@@ -12,7 +12,7 @@ namespace Omni.VersionedConversion
         private static readonly Regex ProfilePattern = new Regex(
             @"\A([0-9]{4})\." + Number + @"\." + Number + "([abfp])" + Number +
             "-URP" + Number + @"\." + Number + @"\." + Number +
-            @"(-(?>[0-9A-Za-z-]+)(?:\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z",
+            @"(-(?>[0-9A-Za-z-]+)(?:\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:@[0-9a-f]{64})?\z",
             RegexOptions.CultureInvariant);
 
         private UrpProfileVersion(int major, int minor, int patch, int releaseOrder, int revision, bool preview)
@@ -59,6 +59,7 @@ namespace Omni.VersionedConversion
     {
         public const string Urp = "com.unity.render-pipelines.universal";
         public const string CoreRp = "com.unity.render-pipelines.core";
+        public const string UrpConfig ="com.unity.render-pipelines.universal-config";
         public const string DigestSpecification = "package-tree-sha256-v1";
 
         [Serializable]
@@ -145,9 +146,127 @@ namespace Omni.VersionedConversion
             public Match SourceMatch { get; internal set; }
             public bool VersionsMatch { get; internal set; }
             public string BlockingReason { get; internal set; }
+            /// <summary>使えない候補の、理由の種類です。使える候補では <see cref="Block.None"/> です。</summary>
+            public Block BlockKind { get; internal set; }
             public UrpProfileCompatibility.Verification VerifiedHere { get; internal set; }
             public bool Selectable => RankReason != Reason.Blocked;
         }
+
+        /// <summary>候補を使えない理由の種類です。</summary>
+        public enum Block { None, Damaged, OmniChanged, PackageMissing, Incompatible }
+
+        /// <summary>厳密に適合する候補が 1 件に決まらなかった原因です。利用者へ伝える順に優先します。</summary>
+        public enum Cause
+        {
+            None, NoCandidates, UrpMissing, Multiple, Damaged, OmniChanged, PackageMissing, Incompatible,
+            Unity, Urp, UrpContents, Package, PackageContents, Unverified,
+        }
+
+        /// <summary>確認済みの値と、このプロジェクトの値が違う 1 項目です。</summary>
+        public sealed class Difference
+        {
+            public string Name;
+            public string Expected;
+            public string Actual;
+            /// <summary>版は同じで、中身（内容の指紋）だけが違うときに true です。</summary>
+            public bool ContentOnly;
+        }
+
+        public sealed class Diagnosis
+        {
+            public Cause Cause;
+            /// <summary>比べた候補です。最も近い使える候補、なければ最初の使えない候補です。</summary>
+            public RankedCandidate Closest;
+            public IReadOnlyList<Difference> Differences = Array.Empty<Difference>();
+            /// <summary>使えない理由の原文、または足りないパッケージの名前です。</summary>
+            public string Detail;
+        }
+
+        /// <summary>
+        /// 厳密に適合する候補が 1 件に決まらなかった原因を、利用者が直せる単位で返します。
+        /// 適合が 1 件なら <see cref="Cause.None"/> です。判定は <see cref="Rank"/> と同じ照合だけを使います。
+        /// </summary>
+        public static Diagnosis Diagnose(IReadOnlyCollection<Candidate> records, Environment environment)
+        {
+            var result = new Diagnosis();
+            if (records == null || records.Count == 0) { result.Cause = Cause.NoCandidates; return result; }
+            var packages = (environment.Packages ?? Array.Empty<PackageIdentity>()).Where(p => p != null)
+                .ToLookup(p => p.Name, StringComparer.Ordinal);
+            if (!packages.Contains(UrpProfileCompatibility.Urp))
+            {
+                result.Cause = Cause.UrpMissing;
+                result.Detail = UrpProfileCompatibility.Urp;
+                return result;
+            }
+
+            // 切替の判定（OmniUrpProfiles.ReadSwitchCandidate）と同じく 1 件ずつ評価し、同じ ID の重複は「複数」と数えます。
+            var ranked = records.SelectMany(record => Rank(new[] { record }, environment))
+                .OrderBy(c => c.RankReason).ThenBy(c => c.Distance)
+                .ThenBy(c => c.Candidate?.Profile?.profileId, StringComparer.Ordinal).ToArray();
+            int exact = ranked.Count(c => c.RankReason == Reason.ExactVerified);
+            if (exact == 1) return result;
+            if (exact > 1) { result.Cause = Cause.Multiple; return result; }
+
+            var closest = ranked.FirstOrDefault(c => c.Selectable);
+            if (closest == null)
+            {
+                // すべて使えないときは、利用者が直せる理由を先に伝えます。
+                var blocked = ranked.OrderBy(c => BlockOrder(c.BlockKind)).First();
+                result.Closest = blocked;
+                result.Detail = blocked.BlockingReason;
+                result.Cause = blocked.BlockKind == Block.OmniChanged ? Cause.OmniChanged
+                    : blocked.BlockKind == Block.PackageMissing ? Cause.PackageMissing
+                    : blocked.BlockKind == Block.Incompatible ? Cause.Incompatible
+                    : Cause.Damaged;
+                if (result.Cause == Cause.PackageMissing)
+                    result.Detail = blocked.Candidate.Profile.dependencies
+                        .Select(d => d.name).FirstOrDefault(name => packages[name].Count() != 1) ?? blocked.BlockingReason;
+                return result;
+            }
+
+            result.Closest = closest;
+            UrpProfileCompatibility profile = closest.Candidate.Profile;
+            var differences = new List<Difference>();
+            if (profile.unityVersion != environment.UnityVersion)
+                differences.Add(new Difference { Name = "Unity", Expected = profile.unityVersion, Actual = environment.UnityVersion });
+            // URP を先に、残りは名前の順に並べます。
+            foreach (var dependency in profile.dependencies
+                .OrderBy(d => d.name == UrpProfileCompatibility.Urp ? 0 : 1).ThenBy(d => d.name, StringComparer.Ordinal))
+            {
+                PackageIdentity current = packages[dependency.name].Single();
+                if (current.Version != dependency.version)
+                    differences.Add(new Difference { Name = dependency.name, Expected = dependency.version, Actual = current.Version });
+                else if (UrpProfileManifestResolver.IsSha256(current.ContentSha256) &&
+                    !UrpProfileManifestResolver.HashesMatch(dependency.contentSha256, current.ContentSha256))
+                    differences.Add(new Difference
+                    {
+                        Name = dependency.name, Expected = dependency.version, Actual = current.Version, ContentOnly = true,
+                    });
+            }
+
+            result.Differences = differences;
+            Difference first = differences.FirstOrDefault();
+            result.Cause = first == null ? Cause.Unverified
+                : first.Name == "Unity" ? Cause.Unity
+                : first.Name == UrpProfileCompatibility.Urp ? (first.ContentOnly ? Cause.UrpContents : Cause.Urp)
+                : differences.Any(d => !d.ContentOnly) ? Cause.Package : Cause.PackageContents;
+            if (result.Cause == Cause.Unverified)
+            {
+                // 版も中身も同じなら、残る違いは Unity の revision か、描画の確認の記録です。
+                string revision = (profile.verification ?? Array.Empty<UrpProfileCompatibility.Verification>())
+                    .Where(v => v != null && v.unityVersion == environment.UnityVersion && !string.IsNullOrEmpty(v.unityRevision))
+                    .Select(v => v.unityRevision).FirstOrDefault();
+                if (revision != null && revision != environment.UnityRevision)
+                    result.Differences = new[]
+                    {
+                        new Difference { Name = "Unity revision", Expected = revision, Actual = environment.UnityRevision },
+                    };
+            }
+            return result;
+        }
+
+        private static int BlockOrder(Block block) => block == Block.PackageMissing ? 0
+            : block == Block.Incompatible ? 1 : block == Block.OmniChanged ? 2 : 3;
 
         public static IReadOnlyList<RankedCandidate> Rank(IEnumerable<Candidate> candidates, Environment environment)
         {
@@ -172,7 +291,7 @@ namespace Omni.VersionedConversion
         {
             var packages = (environment.Packages ?? Array.Empty<PackageIdentity>())
                 .Where(package => package != null).ToLookup(package => package.Name, StringComparer.Ordinal);
-            if (GetProblem(candidate, environment, packages, duplicate: false) != null)
+            if (GetProblem(candidate, environment, packages, duplicate: false, out _) != null)
                 return false;
 
             UrpProfileCompatibility profile = candidate.Profile;
@@ -189,10 +308,11 @@ namespace Omni.VersionedConversion
         {
             var result = new RankedCandidate { Candidate = candidate, RankReason = Reason.Blocked };
             UrpProfileCompatibility profile = candidate?.Profile;
-            string problem = GetProblem(candidate, environment, packages, duplicate);
+            string problem = GetProblem(candidate, environment, packages, duplicate, out Block block);
             if (problem != null)
             {
                 result.BlockingReason = problem;
+                result.BlockKind = block;
                 return result;
             }
 
@@ -226,9 +346,10 @@ namespace Omni.VersionedConversion
         }
 
         private static string GetProblem(Candidate candidate, Environment environment,
-            ILookup<string, PackageIdentity> packages, bool duplicate)
+            ILookup<string, PackageIdentity> packages, bool duplicate, out Block block)
         {
             UrpProfileCompatibility profile = candidate?.Profile;
+            block = Block.Damaged;
             if (duplicate) return "Duplicate compatibility profile.";
             if (!string.IsNullOrEmpty(candidate?.IntegrityError)) return candidate.IntegrityError;
             if (profile == null || profile.schemaVersion != 1 ||
@@ -237,7 +358,7 @@ namespace Omni.VersionedConversion
                 !profile.dependencies.Any(d => d.name == UrpProfileCompatibility.CoreRp))
                 return "Invalid compatibility manifest or dependency hash specification.";
             var urp = profile.dependencies.SingleOrDefault(d => d.name == UrpProfileCompatibility.Urp);
-            if (urp == null || profile.profileId != profile.unityVersion + "-URP" + urp.version ||
+            if (urp == null || !MatchesProfileId(profile, urp.version) ||
                 !UrpProfileVersion.TryParseId(profile.profileId, out _, out _) ||
                 !UrpProfileManifestResolver.IsSha256(profile.converterResolvedHash) ||
                 !UrpProfileManifestResolver.IsSha256(profile.shadersResolvedHash) ||
@@ -248,14 +369,30 @@ namespace Omni.VersionedConversion
                 profile.controllerInterfaceVersion <= 0 || profile.controllerInterfaceVersion != environment.ControllerInterfaceVersion ||
                 !UrpProfileManifestResolver.IsSha256(profile.injectionSha256) ||
                 !UrpProfileManifestResolver.HashesMatch(profile.injectionSha256, environment.InjectionSha256))
+            {
+                block = Block.OmniChanged;
                 return "Omni Runtime, injection sources, or controller interface mismatch.";
+            }
+            block = Block.PackageMissing;
             foreach (var dependency in profile.dependencies)
                 if (packages[dependency.name].Count() != 1) return "Missing or duplicate package: " + dependency.name;
+            block = Block.Incompatible;
             foreach (string requirement in profile.requiredCapabilities ?? Array.Empty<string>())
                 if (environment.Capabilities?.Contains(requirement) != true) return "Required capability unavailable: " + requirement;
             foreach (string condition in profile.incompatibleFacts ?? Array.Empty<string>())
                 if (environment.Facts?.Contains(condition) == true) return "Known incompatibility: " + condition;
+            block = Block.None;
             return null;
+        }
+
+        private static bool MatchesProfileId(UrpProfileCompatibility profile, string urpVersion)
+        {
+            if (profile.unityVersion == null || profile.unityVersion.IndexOf('@') >= 0 || urpVersion.IndexOf('@') >= 0)
+                return false;
+            string versionId = profile.unityVersion + "-URP" + urpVersion;
+            if (profile.profileId == versionId) return true;
+            var config = profile.dependencies.SingleOrDefault(d => d.name == UrpProfileCompatibility.UrpConfig);
+            return config != null && profile.profileId == versionId + "@" + config.contentSha256.ToLowerInvariant();
         }
 
         private static bool ValidDependencies(UrpProfileCompatibility.Dependency[] dependencies) =>

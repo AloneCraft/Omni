@@ -2,7 +2,7 @@
 id: quickstart.switch-to-radial
 status: draft
 description: How to choose logarithmic rendering in the Omni Manager, review the changes and apply them, what gets created, and how to return to standard rendering.
-translationOf: fac58456d699f633
+translationOf: 9b5942b97d85692a
 ---
 # Switch to logarithmic rendering (convert materials)
 
@@ -16,11 +16,12 @@ Choose the rendering mode in the Omni Manager, review the changes, and apply the
 
 ## Steps
 
-### 1. Choose the rendering mode
+### 1. Press the switch button
+
+`Available now` at the top of the Omni Manager tells whether this project can switch to logarithmic rendering. When Omni cannot settle on one Omni converter, `Switch to Logarithmic Rendering` cannot be pressed, and the cause appears in short. Press `Reasons and fixes` to read in the notifications why you cannot switch and what to do. Standard rendering still works as it is, and Omni does not change any assets.
 
 1. Set `Target scope` in the Omni Manager to `Open Scenes`.
-2. Set `Desired rendering mode` to `Logarithmic Rendering`.
-3. Press `Review changes`.
+2. Press `Switch to Logarithmic Rendering`.
 
 ### 2. Review the changes
 
@@ -41,11 +42,11 @@ To close the review window, press `Back`.
 
 ### 3. Apply
 
-1. Press `Apply Logarithmic Rendering`.
+1. The first time you switch, or after an environment change, review the converter setup and press `Apply converter and switch`. With the same environment and converter, press `Apply Logarithmic Rendering`.
 2. Wait until the process finishes. During the process, the Omni Manager shows `Processing...`.
-3. When it finishes, `Current rendering state` changes to `Logarithmic`. If some Materials cannot be converted, it shows `Logarithmic (warnings N)`.
+3. When it finishes, the `Open Scenes` row changes to `Logarithmic`. If some Materials cannot be converted, it shows `Logarithmic (warnings N)`.
 
-The first time you apply, Omni creates logarithmic versions of the project's URP Shaders, so it takes some time. Wait without operating the Editor.
+When Omni prepares the converter, it waits for compilation and loading before switching the rendering mode. If the reviewed scope changes in the meantime, review the latest changes.
 
 ### 4. Check the Console
 
@@ -74,15 +75,14 @@ Applying runs the following steps in one sequence.
 
 ## Return to standard rendering
 
-1. Set `Desired rendering mode` in the Omni Manager to `Standard Rendering`.
-2. Press `Review changes`.
-3. Press `Apply Standard Rendering`.
+1. Press `Restore Standard Rendering` in the Omni Manager.
+2. In the confirmation window, press `Apply Standard Rendering`.
 
 This puts back the original Shaders of the Materials, and disables `RadialCamera`. A `RadialCamera` that you added by hand is not deleted.
 
 ## Result
 
-- `Current rendering state` is `Logarithmic`.
+- The `Open Scenes` row is `Logarithmic`.
 - The Scene View and the Game View show the nearby spheres and the distant bodies.
 
 To check how it looks, see [Check the result](check-result.md). To check for Materials that could not be converted, see the next page, [Check that your shaders are supported](supported-shaders.md).

@@ -53,7 +53,7 @@ URP の設定のうち、variant の数に効くものと、効かないもの�
 
 ## 調べ方
 
-1. **Scene BRG の状態を見る**: Omni Manager の Scene BRG タブで、一括描画が有効か、載っている Material の数、止まっている理由を見ます([Scene BRG](scene-brg.md))。
+1. **Scene BRG の状態を見る**: Omni Manager の一括描画(BRG)のタブで、一括描画が有効か、載っている Material の数、止まっている理由を見ます([Scene BRG](scene-brg.md))。
 2. **Profiler を使う**: Unity の Profiler に、Omni のマーカーが出ます。名前は Omni. で始まります。主なものは次のとおりです。マーカーは、コードで定義されています。どのマーカーがどの条件で出るかを、すべて確認してはいません(未検証)。
 
    ```text

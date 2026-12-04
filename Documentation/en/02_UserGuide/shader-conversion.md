@@ -2,7 +2,7 @@
 id: guide.shader-conversion
 status: draft
 description: "What shader conversion does from the user's point of view: when it runs, what it adds, where the output goes, and how failure looks. For the rules on how to write shaders, it points to the Developer Guide."
-translationOf: bbb8566da455b161
+translationOf: 8fb57ace10cdba54
 ---
 # Shader conversion
 
@@ -22,7 +22,7 @@ A standard Shader draws by placing vertices at their standard positions. To draw
 
 Normally you do nothing. When you switch to Logarithmic Rendering in the Omni Manager, only the Shaders that are needed are created automatically. No manual advance generation is needed.
 
-1. In the Omni Manager, choose Logarithmic Rendering and press "Review changes".
+1. In the Omni Manager, press "Switch to Logarithmic Rendering".
 2. Read the contents in the confirmation window and press "Apply Logarithmic Rendering".
 3. Check the state of the created Shaders in the [Shaders tab](omni-manager-shaders.md).
 

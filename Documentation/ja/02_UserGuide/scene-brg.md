@@ -61,7 +61,7 @@ BRG で描くには、BRG 用の Shader の変種が要ります。Scene BRG は
 
 ## 有効か無効かの見分け方
 
-Omni Manager の「Scene BRG」タブに、いまの backend(描画の方式)が出ます。
+Omni Manager の「一括描画(BRG)」タブに、いまの backend(描画の方式)が出ます。
 
 | 表示 | 内容 |
 | --- | --- |
@@ -94,11 +94,11 @@ Particle System や VFX は Mesh Renderer ではないので、載りません�
 
 通常は何もしません。Omni Manager を開いていなくても、Scene の開閉、資産の変更、Undo、Play の開始、標準と対数の切替の後に、読み込んだ Scene の BRG 用 Material が自動で準備されます。
 
-手動で準備し直すときは、Omni Manager の「Scene BRG」タブの「操作」を使います。どちらも、次の安全な Editor の更新で実行されます。Play 中とコンパイル中は実行できません。
+手動で準備し直すときは、Omni Manager の「一括描画(BRG)」タブの「操作」を使います。どちらも、次の安全な Editor の更新で実行されます。Play 中とコンパイル中は実行できません。
 
 | ボタン | 内容 |
 | --- | --- |
-| ロード済みSceneのBRG用Materialを再確認・再生成 | 読み込んだ Scene の BRG 用 Material を確かめ、足りないものと古いものを作り直し、すべてを元の Material から写し直す。保存する前に変えた Material の値を反映したいときにも使う |
+| 開いているシーンを確かめ、必要なら一括描画用の Material を作り直す | 読み込んだ Scene の BRG 用 Material を確かめ、足りないものと古いものを作り直し、すべてを元の Material から写し直す。保存する前に変えた Material の値を反映したいときにも使う |
 | Build SettingsのSceneを含めて全体生成… | Build Settings の有効な Scene と読み込んだ Scene の BRG 用 Material を作り、manifest をその集合で作り直す。時間がかかる |
 
 詳しい画面は[Omni Manager の Scene BRG](omni-manager-scene-brg.md)を見てください。
@@ -113,7 +113,7 @@ Scene BRG は、元の Material ごとに作る BRG 用の Material で描きま
 
 ## 準備の状態
 
-Omni Manager の上部の「Scene BRG」の行と、「Scene BRG」タブで確かめます。
+Omni Manager の上部の「Scene BRG」の行と、「一括描画(BRG)」タブで確かめます。
 
 | 状態 | 意味 |
 | --- | --- |
@@ -127,7 +127,7 @@ Omni Manager の上部の「Scene BRG」の行と、「Scene BRG」タブで確�
 
 「準備完了」は、BRG 用の Material が揃ったことを示します。GPU がすべての描画を受け入れたことまでは示しません。Unity が「not SRP Batcher compatible」などの理由で描画を拒んだときは、Console にエラーが出ます。
 
-Play を始めるとき、同じ検証を編集中のうちに行います。通らなければ、作り直して(最大 2 回)もう一度検証します。それでも通らなければ、Play の準備を理由つきで止めます。繰り返し止まるときは、上の「再確認・再生成」を押してください。
+Play を始めるとき、同じ検証を編集中のうちに行います。通らなければ、作り直して(最大 2 回)もう一度検証します。それでも通らなければ、Play の準備を理由つきで止めます。繰り返し止まるときは、上の「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。
 
 ## カリングと Layer
 
@@ -145,11 +145,11 @@ Play を始めるとき、同じ検証を編集中のうちに行います。通
 | 項目 | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |
 | `RadialSceneBatchRendererExclusion` | Renderer を一括描画から外す印(Component) | 付けない | 付ける / 付けない |
-| 「Scene BRG」タブのボタン | BRG 用 Material の再生成 | 押したときだけ実行 | ボタン |
+| 「一括描画(BRG)」タブのボタン | BRG 用 Material の再生成 | 押したときだけ実行 | ボタン |
 
 ## 設定を変えたときの結果
 
-- Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「再確認・再生成」を押してください。Material のプロパティを書き換えるだけなら、押さなくても反映されます。
+- Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。Material のプロパティを書き換えるだけなら、押さなくても反映されます。
 - スクリプトで Renderer の Material を差し替えたことは、検知されません。この場合の公式な手順は用意していません(再構築を求める内部の入口は、正式な公開 API ではありません)。差し替える Renderer は、`RadialSceneBatchRendererExclusion` を付けて一括描画から外すと、通常の描画になります。
 - `RadialSceneBatchRendererExclusion` を付けると、その Renderer だけが通常の描画になります。
 
@@ -160,7 +160,7 @@ Play を始めるとき、同じ検証を編集中のうちに行います。通
 
 ## 注意
 
-- 切り替えた直後の最初の Play が「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。もう一度 Play してください。繰り返し止まるときは、Omni Manager の「Scene BRG」タブで再生成します。
+- 切り替えた直後の最初の Play が「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。もう一度 Play してください。繰り返し止まるときは、Omni Manager の「一括描画(BRG)」タブで再生成します。
 - SpeedTree は通常の描画になります。大量に置いたときの負荷に注意してください(測定していません)。
 - Player のビルドでは、Graphics 設定の BatchRendererGroup Variants を Omni が一時的に Keep All にします([レンダリングパイプラインの設定](rendering-pipeline.md))。
 

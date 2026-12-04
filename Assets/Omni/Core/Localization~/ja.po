@@ -771,8 +771,8 @@ msgstr "マニフェストに無い生成マテリアル: {0}"
 msgid "Restore Orphaned Sources can restore {0}."
 msgstr "Restore Orphaned Sources で {0} を復元できます。"
 
-msgid "(Re-)bake it in the \"Bake\" tab of Omni Manager, opened from the Scene View Omni Overlay."
-msgstr "Scene View の Omni Overlay から Omni Manager を開き、「ベイク」タブで（再）ベイクしてください。"
+msgid "(Re-)bake it in the \"Precompute (Bake)\" tab of Omni Manager, opened from the Scene View Omni Overlay."
+msgstr "Scene View の Omni Overlay から Omni Manager を開き、「事前計算（ベイク）」タブで（再）ベイクしてください。"
 
 msgid "Scene \"{0}\" uses RadialCamera but has no bake data."
 msgstr "シーン「{0}」は RadialCamera を使用していますが、ベイクデータがありません。"
@@ -5091,8 +5091,8 @@ msgstr "診断表示にしていたMaterialが変換できるようになった�
 msgid "Confirm Radial switch in the development repository"
 msgstr "開発リポジトリでの対数切替の確認"
 
-msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To undo, use \"Standard Rendering\" in the Manager, not git restore alone: the ledger would go out of sync.\n\nContinue?"
-msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\n対数に変換した状態でコミットしてかまいません。生成物のGUIDを保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。元へ戻すときは、git restore だけでなくManagerの「標準レンダリング」を使ってください（台帳が実際のファイルと食い違います）。\n\n続けますか?"
+msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To undo, use \"Restore Standard Rendering\" in the Manager, not git restore alone: the ledger would go out of sync.\n\nContinue?"
+msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\n対数に変換した状態でコミットしてかまいません。生成物のGUIDを保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。元へ戻すときは、git restore だけでなくManagerの「標準レンダリングへ戻す」を使ってください（台帳が実際のファイルと食い違います）。\n\n続けますか?"
 
 msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Commit them together with ProjectSettings/Omni/Generated.manifest.json, or switch back with \"Standard Rendering\"."
 msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。ProjectSettings/Omni/Generated.manifest.json と一緒にコミットするか、「標準レンダリング」で戻してください。"
@@ -5546,3 +5546,441 @@ msgstr "一番近い物まで {0} ありますが、飛行速度は {1} しか�
 
 msgid "This Unity/URP combination has no matching formal Omni acceptance record. Unity: {0}; URP: {1}."
 msgstr "この Unity／URP の組み合わせは Omni の正式受入が未確認です。Unity {0}、URP {1}。"
+
+msgid "No verified Omni converter matches this Unity and the resolved URP dependencies."
+msgstr "この Unity と解決済みの URP 依存パッケージに合う検証済みの Omni 変換器がありません。"
+
+msgid "Multiple verified Omni converters match this project."
+msgstr "このプロジェクトに合う検証済みの Omni 変換器が複数あります。"
+
+msgid "Could not check Omni compatibility: {0}"
+msgstr "Omni の対応状況を確認できませんでした。{0}"
+
+msgid "A converter change is pending. Check its status before switching."
+msgstr "変換器の変更が保留中です。描画を切り替える前に状態を確認してください。"
+
+msgid "Review the converter and rendering changes before switching."
+msgstr "切り替える前に、変換器と描画の変更内容を確認してください。"
+
+msgid "Unity {0} · Project URP {1}"
+msgstr "Unity {0} ／ プロジェクトの URP {1}"
+
+msgid "Preparing the Omni converter and checking compilation…"
+msgstr "Omni の変換器を準備し、コンパイルを確認しています…"
+
+msgid "Checking Omni compatibility…"
+msgstr "Omni の対応状況を確認しています…"
+
+msgid "Omni is available for this project."
+msgstr "このプロジェクトで Omni を利用できます。"
+
+msgid "Compatibility details"
+msgstr "判定の詳細"
+
+msgid "Omni converter preparation did not complete. Review the converter status before switching."
+msgstr "Omni の変換器の準備が完了しませんでした。切り替える前に状態を確認してください。"
+
+msgid "Prepare Omni for this environment"
+msgstr "この環境で使う Omni の準備"
+
+msgid "Omni will prepare its converter and generated shaders using the project's URP."
+msgstr "プロジェクトの URP を使い、Omni の変換器と生成シェーダーを準備します。"
+
+msgid "You will confirm again when the environment or converter changes."
+msgstr "環境や変換器が変わったときは、もう一度確認します。"
+
+msgid "Apply converter and switch"
+msgstr "変換器を適用して切り替え"
+
+msgid "Material rewritten"
+msgstr "Material を書き換え"
+
+msgid "Replaced with an Omni copy"
+msgstr "Omni の複製へ置き換え"
+
+msgid "Replaced with a diagnostic copy"
+msgstr "診断表示の複製へ置き換え"
+
+msgid "Still logarithmic"
+msgstr "今も対数のまま"
+
+msgid "Already restored (record only)"
+msgstr "元に戻っている（記録だけ残る）"
+
+msgid "Neither (changed by hand)"
+msgstr "どちらでもない（手で変えた）"
+
+msgid "Uses the Omni copy"
+msgstr "Omni の複製を使う"
+
+msgid "Asset not found"
+msgstr "資産が見つかりません"
+
+msgid "Uncommitted changes"
+msgstr "未コミットの差分あり"
+
+msgid "No changes"
+msgstr "差分なし"
+
+msgid "Not added to Git"
+msgstr "Git に未登録"
+
+msgid "Ignored by Git"
+msgstr "Git の対象外"
+
+msgid "Cannot check"
+msgstr "調べられない"
+
+msgid "Not checked"
+msgstr "未確認"
+
+msgid "Switch: {0}"
+msgstr "切り替え：{0}"
+
+msgid "Restore: {0}"
+msgstr "戻す：{0}"
+
+msgid "Waiting for Unity or Omni to finish the current work."
+msgstr "Unity または Omni の処理が終わるのを待っています。"
+
+msgid "No usable Omni converter was identified."
+msgstr "使える Omni の変換器を特定できないためです。"
+
+msgid "Already logarithmic rendering."
+msgstr "すでに対数レンダリングです。"
+
+msgid "The open Scenes are already standard. To restore the other records, set the target to Project-wide."
+msgstr "開いているシーンは、すでに標準です。ほかの記録を戻すには、対象をプロジェクト全体にします。"
+
+msgid "Already standard rendering."
+msgstr "すでに標準レンダリングです。"
+
+msgid "No assets changed"
+msgstr "ありません"
+
+msgid "{0} in total: still logarithmic {1} · already restored {2} · Omni copies {3} · other {4}"
+msgstr "{0} 件：対数のまま {1}・元に戻っている {2}・Omni の複製 {3}・そのほか {4}"
+
+msgid "List of assets changed by Omni"
+msgstr "Omni が変えたアセットの一覧"
+
+msgid "These are the assets Omni changed in the whole project. They are not the number of Git changes. Opening this list changes nothing."
+msgstr "プロジェクト全体で、Omni が変えたアセットです。Git の差分の件数ではありません。一覧を開いただけでは、何も書き換えません。"
+
+msgid "How to decide"
+msgstr "判断の目安"
+
+msgid "Commit: rows that are still logarithmic, when you keep logarithmic rendering. Include ProjectSettings/Omni/Generated.manifest.json in the same commit."
+msgstr "コミットする：対数レンダリングを続けるとき、「今も対数のまま」の行。ProjectSettings/Omni/Generated.manifest.json も同じコミットに入れます。"
+
+msgid "Restore: when you stop using logarithmic rendering. Use \"Restore Standard Rendering\", not Git."
+msgstr "元に戻す：対数レンダリングをやめるとき。Git ではなく「標準レンダリングへ戻す」を使います。"
+
+msgid "Hold: when a row is \"Neither\" or Git \"Cannot check\". Close this list without changing anything."
+msgstr "保留する：「どちらでもない」や、Git が「調べられない」の行があるとき。何も書き換えずに閉じられます。"
+
+msgid "Rows that are already restored need neither a commit nor a restore."
+msgstr "「元に戻っている」の行は、コミットも復元も要りません。"
+
+msgid "Check Git again"
+msgstr "Git を調べ直す"
+
+msgid "Restore project-wide to Standard Rendering…"
+msgstr "プロジェクト全体を標準レンダリングへ戻す…"
+
+msgid "The target is now Project-wide. When scanning finishes, press \"Restore Standard Rendering\"."
+msgstr "対象をプロジェクト全体にしました。走査が終わったら「標準レンダリングへ戻す」を押してください。"
+
+msgid "Git: {0}"
+msgstr "Git：{0}"
+
+msgid "The original Material is not rewritten."
+msgstr "元の Material は書き換えません。"
+
+msgid "A restore was interrupted. Use \"Recover Materials\"."
+msgstr "復元が途中で止まっています。「Material を復元」を使ってください。"
+
+msgid "Preparing the Omni converter. Assets are not changed until it is ready."
+msgstr "Omni の変換器を準備しています。準備が終わるまで、資産は書き換えません。"
+
+msgid "Logarithmic rendering cannot start: more than one Omni converter matches."
+msgstr "対数レンダリングへ切り替えられません。合う Omni の変換器が複数あり、一つに決められません。"
+
+msgid "Logarithmic rendering cannot start yet: no usable Omni converter was identified."
+msgstr "対数レンダリングへの切り替えは、まだ始められません。使える Omni の変換器を特定できませんでした。"
+
+msgid "Logarithmic rendering is available."
+msgstr "対数レンダリングを使えます。"
+
+msgid "Unity or URP changed. Confirm the Omni converter again before switching."
+msgstr "Unity または URP が変わりました。切り替える前に、Omni の変換器をもう一度確認します。"
+
+msgid "Logarithmic rendering is available. The first switch asks you to confirm the Omni converter."
+msgstr "対数レンダリングを使えます。最初の切り替えで、Omni の変換器を確認します。"
+
+msgid "Could not check compatibility"
+msgstr "対応状況を調べられませんでした"
+
+msgid "No Omni compatibility list"
+msgstr "Omni の対応一覧がありません"
+
+msgid "URP is not installed"
+msgstr "URP が入っていません"
+
+msgid "Possible Omni bug"
+msgstr "Omni の不具合の可能性があります"
+
+msgid "Cannot read the compatibility list"
+msgstr "対応一覧を読めません"
+
+msgid "Omni differs from its compatibility list"
+msgstr "Omni 本体が対応一覧と違います"
+
+msgid "{0} is not installed"
+msgstr "{0} が入っていません"
+
+msgid "Meets an unsupported condition"
+msgstr "非対応の条件に当たります"
+
+msgid "Unity {0} is not verified"
+msgstr "Unity {0} は未確認です"
+
+msgid "URP {0} is not verified"
+msgstr "URP {0} は未確認です"
+
+msgid "URP contents differ from the verified ones"
+msgstr "URP の中身が確認時と違います"
+
+msgid "{0} {1} is not verified"
+msgstr "{0} {1} は未確認です"
+
+msgid "{0} contents differ from the verified ones"
+msgstr "{0} の中身が確認時と違います"
+
+msgid "Not verified in this exact environment"
+msgstr "この環境での確認の記録がありません"
+
+msgid "Cannot switch to logarithmic rendering."
+msgstr "対数レンダリングへ切り替えられません。"
+
+msgid "Cannot switch to logarithmic rendering: {0}"
+msgstr "対数レンダリングへ切り替えられません：{0}"
+
+msgid "Why: {0}"
+msgstr "なぜ：{0}"
+
+msgid "What to do: {0}"
+msgstr "どうすればよいか：{0}"
+
+msgid "Standard rendering still works as it is. While this lasts, Omni does not change any assets."
+msgstr "このままでも、標準レンダリングで使えます。この間、Omni は資産を書き換えません。"
+
+msgid "The candidate folder of this development repository has not been built: {0}"
+msgstr "この開発リポジトリの候補の置き場が、まだ作られていません：{0}"
+
+msgid "Omni could not find its list of verified Unity and URP combinations."
+msgstr "Omni が確かめた Unity と URP の組み合わせの一覧が見つかりません。"
+
+msgid "This project has no URP package."
+msgstr "このプロジェクトに URP のパッケージがありません。"
+
+msgid "More than one verified Omni converter matches this project, so Omni cannot choose one."
+msgstr "確認済みの Omni の変換器が 2 つ以上当てはまるため、1 つに決められません。"
+
+msgid "The Omni compatibility list is damaged or does not match its files: {0}"
+msgstr "Omni の対応一覧が壊れているか、ファイルと合いません：{0}"
+
+msgid "The Omni files differ from the ones the compatibility list was made for."
+msgstr "Omni 本体のファイルが、対応一覧を作ったときと違います。"
+
+msgid "The package {0} that Omni was verified with is not installed."
+msgstr "Omni の確認に使ったパッケージ {0} が入っていません。"
+
+msgid "This project meets a condition that Omni does not support: {0}"
+msgstr "このプロジェクトは、Omni が対応しない条件に当たります：{0}"
+
+msgid "Omni has not been verified with this version yet."
+msgstr "この版では、Omni はまだ確かめられていません。"
+
+msgid "The version is the same, but the package contents differ from the ones Omni verified. The package may have been edited or copied into the project."
+msgstr "版は同じですが、パッケージの中身が Omni の確かめたものと違います。パッケージを書き換えたか、プロジェクトへ取り込んだ可能性があります。"
+
+msgid "The versions and contents match, but Omni has no rendering verification for this exact Unity build."
+msgstr "版も中身も同じですが、この Unity のビルドでの描画の確認の記録がありません。"
+
+msgid "Press \"Check again\". If it continues, report it with the copied status."
+msgstr "「もう一度調べる」を押します。直らないときは、状況をコピーして報告します。"
+
+msgid "Build the candidates with this command: {0}"
+msgstr "次のコマンドで候補を作ります：{0}"
+
+msgid "Reinstall Omni."
+msgstr "Omni を入れ直します。"
+
+msgid "Build the candidates again with this command: {0}"
+msgstr "次のコマンドで候補を作り直します：{0}"
+
+msgid "Add {0} in Package Manager."
+msgstr "Package Manager で {0} を入れます。"
+
+msgid "Report it with the copied status."
+msgstr "状況をコピーして報告します。"
+
+msgid "Reinstall Omni. If it continues, report it with the copied status."
+msgstr "Omni を入れ直します。直らないときは、状況をコピーして報告します。"
+
+msgid "Change that setting, or keep using standard rendering."
+msgstr "その設定を変えるか、標準レンダリングのまま使います。"
+
+msgid "Use Unity {0}, or wait for an Omni version that supports Unity {1}."
+msgstr "Unity を {0} にするか、Unity {1} に対応した Omni を待ちます。"
+
+msgid "Set URP to {0} in Package Manager, or wait for an Omni version that supports URP {1}."
+msgstr "Package Manager で URP を {0} にするか、URP {1} に対応した Omni を待ちます。"
+
+msgid "Set {0} to {1} in Package Manager."
+msgstr "Package Manager で {0} を {1} にします。"
+
+msgid "Restore the original package: remove the edited or copied package, and install it again from Package Manager."
+msgstr "パッケージを元に戻します。書き換えた、または取り込んだパッケージを取り除き、Package Manager から入れ直します。"
+
+msgid "Use the Unity build that Omni verified, or wait for an Omni update."
+msgstr "Omni が確かめた Unity のビルドにするか、Omni の更新を待ちます。"
+
+msgid "Open Package Manager"
+msgstr "Package Manager を開く"
+
+msgid "Copy command"
+msgstr "コマンドをコピー"
+
+msgid "{0} {1}: contents differ from the verified ones"
+msgstr "{0} {1}：中身が確認時と違います"
+
+msgid "{0}: verified {1} / this project {2}"
+msgstr "{0}：確認済み {1} ／ このプロジェクト {2}"
+
+msgid "Reasons and fixes"
+msgstr "理由と対処"
+
+msgid "Copy status"
+msgstr "対応状況をコピー"
+
+msgid "Omni converter"
+msgstr "Omni の変換器"
+
+msgid "Checking…"
+msgstr "調べています…"
+
+msgid "Not identified (2 or more matches)"
+msgstr "特定できません（候補 2 件以上）"
+
+msgid "Not identified (no matches)"
+msgstr "特定できません（候補 0 件）"
+
+msgid "Not identified (could not check)"
+msgstr "特定できません（調べられませんでした）"
+
+msgid "Unity revision"
+msgstr "Unity の revision"
+
+msgid "Unity, URP or the Omni converter changed since you last confirmed."
+msgstr "前回の確認から、Unity、URP、Omni の変換器のどれかが変わりました。"
+
+msgid "Unity recompiles scripts first. Materials and Scenes change only after the converter is ready."
+msgstr "先に Unity がスクリプトを再コンパイルします。Material とシーンを書き換えるのは、変換器の準備が終わった後です。"
+
+msgid "Switch to Logarithmic Rendering"
+msgstr "対数レンダリングへ切り替える"
+
+msgid "Restore Standard Rendering"
+msgstr "標準レンダリングへ戻す"
+
+msgid "Available now"
+msgstr "今できること"
+
+msgid "Check again"
+msgstr "もう一度調べる"
+
+msgid "Assets changed by Omni"
+msgstr "Omni が変えたアセット"
+
+msgid "Assets that Omni changed when switching, counted for the whole project. Omni records each one so that it can restore the original. These are not the number of Git changes."
+msgstr "Omni が切り替えで変えたアセットの、プロジェクト全体の件数です。元に戻せるよう、Omni は 1 件ずつ記録しています。Git の差分の件数ではありません。"
+
+msgid "Show list"
+msgstr "一覧を見る"
+
+msgid "Open Batched rendering tab"
+msgstr "一括描画のタブを開く"
+
+msgid "For developers: choose an Omni converter manually"
+msgstr "開発者向け：Omni の変換器を手動で選ぶ"
+
+msgid "Precompute (Bake)"
+msgstr "事前計算（ベイク）"
+
+msgid "An optional preparation that makes logarithmic rendering lighter. For objects that do not move, it calculates in advance how near or far they are from the camera, and saves the result. Rendering works and looks the same without it."
+msgstr "対数レンダリングを軽くするための、任意の下準備です。動かない物について、カメラから近いか遠いかなどを先に計算して保存します。しなくても描画はでき、見た目も変わりません。"
+
+msgid "Cannot bake during Play Mode."
+msgstr "Play Mode 中はベイクできません。"
+
+msgid "Bake needs an active RadialCamera. Switch the Scene to logarithmic rendering first."
+msgstr "ベイクには、有効な RadialCamera が要ります。先にシーンを対数レンダリングへ切り替えます。"
+
+msgid "The active Scene has no active RadialCamera. Only the other open Scenes can be baked."
+msgstr "現在のシーンに、有効な RadialCamera がありません。ベイクできるのは、ほかの開いているシーンだけです。"
+
+msgid "Batched rendering (BRG)"
+msgstr "一括描画（BRG）"
+
+msgid "Draws many objects quickly by sending the Mesh Renderers of a Scene to the GPU together. Omni makes a copy of each Material for this and usually prepares it automatically. Open this tab when a preparation failure is reported."
+msgstr "シーンの Mesh Renderer をまとめて GPU へ渡し、数の多い物を速く描きます。そのために Omni は Material ごとに写しを作り、ふだんは自動で準備します。準備の失敗が知らされたときに、このタブを開きます。"
+
+msgid "Check open Scenes and rebuild batched-rendering Materials when needed"
+msgstr "開いているシーンを確かめ、必要なら一括描画用の Material を作り直す"
+
+msgid "Exists"
+msgstr "対数版あり"
+
+msgid "Preparing the Omni converter"
+msgstr "Omni の変換器を準備中"
+
+msgid "Cannot choose one Omni converter"
+msgstr "変換器を一つに決められません"
+
+msgid "Cannot switch to logarithmic yet"
+msgstr "対数へはまだ切り替えられません"
+
+msgid "Logarithmic rendering is available"
+msgstr "対数レンダリングを使えます"
+
+msgid "Available (confirm the converter again)"
+msgstr "使えます（変換器を再確認）"
+
+msgid "Available (confirm the converter first)"
+msgstr "使えます（初回に変換器を確認）"
+
+msgid "logarithmic {0}"
+msgstr "対数のまま {0}"
+
+msgid "restored {0}"
+msgstr "元に戻っている {0}"
+
+msgid "copies {0}"
+msgstr "複製 {0}"
+
+msgid "other {0}"
+msgstr "そのほか {0}"
+
+msgid "{0} assets"
+msgstr "{0} 件"
+
+msgid "Logarithmic version exists"
+msgstr "対数版あり"
+
+msgid "Diagnostic candidates before generation: {0}"
+msgstr "生成前の診断候補: {0}件"
+
+msgid "[RadialSwitch] Reconnected bake: {0}"
+msgstr "[RadialSwitch] ベイクを再接続しました: {0}"

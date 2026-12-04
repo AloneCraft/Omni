@@ -111,7 +111,6 @@ namespace Omni.VersionedConversion
             }
 
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var editorLines = new HashSet<string>(StringComparer.Ordinal);
             string mismatch = null;
             foreach (ConverterCandidate candidate in candidates)
             {
@@ -120,13 +119,6 @@ namespace Omni.VersionedConversion
                     !string.Equals(expectedFolder, candidate.FolderName, StringComparison.Ordinal))
                 {
                     reason = "Unity " + editorVersion + ": invalid or duplicate converter candidate: " + (candidate?.Id ?? "<missing>");
-                    selected = null;
-                    return false;
-                }
-                string editorLine = GetEditorLine(candidate.EditorVersion);
-                if (!editorLines.Add(editorLine))
-                {
-                    reason = "Unity " + editorVersion + ": multiple converter candidates exist for Unity line " + editorLine + ".";
                     selected = null;
                     return false;
                 }
@@ -193,12 +185,6 @@ namespace Omni.VersionedConversion
                 result.Add(package.Name, package);
             }
             return true;
-        }
-
-        private static string GetEditorLine(string editorVersion)
-        {
-            Match match = EditorVersionPattern.Match(editorVersion);
-            return match.Groups[1].Value + "." + match.Groups[2].Value;
         }
 
         private static bool PackagesMatch(Dictionary<string, PackageIdentity> required,

@@ -33,7 +33,7 @@ namespace Omni.Editor.Manager
         private Vector2 m_Scroll;
         private Vector2 m_ReasonScroll;
 
-        public string DisplayName => OmniL10n.Tr("Scene BRG");
+        public string DisplayName => OmniL10n.Tr("Batched rendering (BRG)");
 
         public void OnEnable() { }
         public void OnDisable() { }
@@ -51,6 +51,12 @@ namespace Omni.Editor.Manager
 
             // 失敗詳細が長くても操作と状態を見失わないよう、タブ全体をスクロールします。
             m_Scroll = EditorGUILayout.BeginScrollView(m_Scroll);
+            // このタブが何のためにあるかを、状態より先に一文で示します。
+            // スクロールの中のラベルは幅が決まらず折り返さないので、折り返す枠に入れます。
+            EditorGUILayout.HelpBox(
+                OmniL10n.Tr(
+                    "Draws many objects quickly by sending the Mesh Renderers of a Scene to the GPU together. Omni makes a copy of each Material for this and usually prepares it automatically. Open this tab when a preparation failure is reported."),
+                MessageType.None);
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Status: {0}", SceneBrgStatusText.Readiness(readiness)),
                 EditorStyles.boldLabel);
@@ -215,7 +221,7 @@ namespace Omni.Editor.Manager
                             CountLoadedScenes()),
                         EditorStyles.wordWrappedMiniLabel);
                     bool recheck = GUILayout.Button(
-                        OmniL10n.Tr("Recheck / regenerate loaded Scene sidecars"),
+                        OmniL10n.Tr("Check open Scenes and rebuild batched-rendering Materials when needed"),
                         OmniGUI.WideButtonStyle);
                     if (Event.current.type == EventType.Repaint)
                         ActionButtonRectForTesting = GUILayoutUtility.GetLastRect();

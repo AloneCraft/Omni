@@ -2,7 +2,7 @@
 id: advanced.large-world
 status: draft
 description: How to build a large world in which the shape of objects and the precision of their positions do not degrade even far from the origin. It explains how to build the Logical Transform hierarchy, how to write positions, where to bake, and the setups to avoid, using values from a verification Scene.
-translationOf: 760e529d32c1410b
+translationOf: c95360b9ae28dc8c
 ---
 # Build a large world
 
@@ -121,7 +121,7 @@ Unity's baking computes with the positions of the Unity Transform (float), so if
 - [Tutorials and what is feasible today](index.md)
 - [Logical Transform](../02_UserGuide/logical-transform.md)
 - [Scene BRG (batched drawing)](../02_UserGuide/scene-brg.md)
-- [Bake tab](../02_UserGuide/omni-manager-bake.md)
+- [Precompute (Bake) tab](../02_UserGuide/omni-manager-bake.md)
 - [Work with logical and render coordinates](../04_DeveloperGuide/logical-and-render-coordinates.md)
 - [Numeric and geometric limits](../05_TechnicalReference/limits.md)
 - [Work with astronomical distances](astronomical-distances.md)

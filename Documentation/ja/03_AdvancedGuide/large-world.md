@@ -120,7 +120,7 @@ Unity のベイクは、Unity の Transform(float)の位置で計算するので
 - [チュートリアルの一覧と実現できる範囲](index.md)
 - [Logical Transform](../02_UserGuide/logical-transform.md)
 - [Scene BRG(一括描画)](../02_UserGuide/scene-brg.md)
-- [Bake タブ](../02_UserGuide/omni-manager-bake.md)
+- [事前計算(ベイク)のタブ](../02_UserGuide/omni-manager-bake.md)
 - [論理座標と描画座標を扱う](../04_DeveloperGuide/logical-and-render-coordinates.md)
 - [数値と幾何の限界](../05_TechnicalReference/limits.md)
 - [天文学的な距離を扱う](astronomical-distances.md)

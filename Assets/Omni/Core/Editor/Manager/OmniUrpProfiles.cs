@@ -33,11 +33,100 @@ namespace Omni.Editor.Manager
         private static string PreferenceKey => "Omni.UrpProfileSelection." +
             UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(Application.dataPath));
 
+        internal sealed class SwitchCandidate
+        {
+            internal UrpProfileStore Store;
+            internal UrpProfileSelection.Environment Environment;
+            internal UrpProfileCompatibility Profile;
+            internal string Problem;
+            /// <summary>厳密に適合した候補の数です。2 は「2 件以上」、-1 は判定できなかったことを表します。</summary>
+            internal int MatchCount;
+            /// <summary>適合が 1 件に決まらなかった原因です。判定そのものに失敗したときは null です。</summary>
+            internal UrpProfileSelection.Diagnosis Diagnosis;
+            internal string Stamp => Profile == null ? null : SelectionStamp(Environment, Profile);
+
+            /// <summary>サポートへ伝えるための、照合した環境と結果の文です。</summary>
+            internal string Describe()
+            {
+                var text = new StringBuilder();
+                text.AppendLine("Unity " + Application.unityVersion + (Environment != null ? " (" + Environment.UnityRevision + ")" : ""));
+                if (Environment != null)
+                    foreach (var package in Environment.Packages)
+                        text.AppendLine(package.Name + " " + package.Version + " " + package.ContentSha256);
+                text.AppendLine("Omni converter: " + (Profile?.profileId ?? "none") + " (matches: " +
+                    (MatchCount < 0 ? "unknown" : MatchCount >= 2 ? "2+" : MatchCount.ToString()) + ")");
+                if (!string.IsNullOrEmpty(Problem)) text.AppendLine(Problem);
+                text.Append("Candidates: " + CandidateRoot);
+                return text.ToString();
+            }
+
+            internal string Activate()
+            {
+                var converter = Store.Resolve(Profile.converterManifest, "converter");
+                var shaders = Store.Resolve(Profile.shadersManifest, "shaders");
+                if (!UrpProfileManifestResolver.HashesMatch(converter.Hash, Profile.converterResolvedHash) ||
+                    !UrpProfileManifestResolver.HashesMatch(shaders.Hash, Profile.shadersResolvedHash))
+                    throw new InvalidDataException("The candidate files changed during profile validation.");
+                return UrpProfileActivation.Activate(Profile.profileId, converter, shaders);
+            }
+        }
+
+        internal static SwitchCandidate ReadSwitchCandidate(bool fresh)
+        {
+            var result = new SwitchCandidate();
+            try
+            {
+                result.Store = new UrpProfileStore(FindProfileRoot());
+                var records = result.Store.ReadCandidates().ToArray();
+                result.Environment = Observe(records, fresh);
+                var exact = FindExactSwitchMatches(records, result.Environment);
+                result.MatchCount = exact.Length;
+                if (exact.Length == 1)
+                    result.Profile = exact[0];
+                else
+                {
+                    result.Diagnosis = UrpProfileSelection.Diagnose(records, result.Environment);
+                    result.Problem = exact.Length == 0
+                        ? OmniL10n.Tr("No verified Omni converter matches this Unity and the resolved URP dependencies.")
+                        : OmniL10n.Tr("Multiple verified Omni converters match this project.");
+                }
+            }
+            catch (Exception error)
+            {
+                result.MatchCount = -1;
+                result.Problem = OmniL10n.Tr("Could not check Omni compatibility: {0}", error.Message);
+            }
+            return result;
+        }
+
+        internal static UrpProfileCompatibility[] FindExactSwitchMatches(
+            IEnumerable<UrpProfileSelection.Candidate> records, UrpProfileSelection.Environment environment) =>
+            // 同一 ID の重複も候補数に含め、切り替えを止めます。
+            records.SelectMany(record => UrpProfileSelection.Rank(new[] { record }, environment))
+                .Where(candidate => candidate.RankReason == UrpProfileSelection.Reason.ExactVerified)
+                .Select(candidate => candidate.Candidate.Profile).Take(2).ToArray();
+
+        /// <summary>候補を読む場所です。開発リポジトリでは、製造器が作る作業用の置き場です。</summary>
+        internal static string CandidateRoot => FindProfileRoot();
+
+        /// <summary>
+        /// 開発リポジトリで、候補の置き場がまだ作られていないかを返します。
+        /// この置き場は <c>OmniUrpProfileCandidateBuilder</c> が作るため、作る前は候補が 0 件になります。
+        /// </summary>
+        internal static bool IsDevelopmentCandidateRootMissing()
+        {
+#if OMNI_DEVELOPMENT
+            if (!OmniProductPaths.IsPackage)
+                return !Directory.Exists(Path.Combine(FindProfileRoot(), "Compatibility"));
+#endif
+            return false;
+        }
+
         internal void Draw()
         {
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                expanded = EditorGUILayout.Foldout(expanded, OmniL10n.Tr("URP profiles"), true);
+                expanded = EditorGUILayout.Foldout(expanded, OmniL10n.Tr("For developers: choose an Omni converter manually"), true);
                 if (!expanded) return;
                 if (GUILayout.Button(OmniL10n.Tr("Check available profiles")))
                     EditorApplication.delayCall += Refresh;
@@ -212,7 +301,7 @@ namespace Omni.Editor.Manager
         {
             var parts = environment.Packages.OrderBy(p => p.Name, StringComparer.Ordinal)
                 .Select(p => p.Name + "@" + p.Version + ":" + p.ContentSha256);
-            string text = environment.UnityVersion + "\n" + environment.UnityRevision + "\n" +
+            string text = profile.profileId + "\n" + environment.UnityVersion + "\n" + environment.UnityRevision + "\n" +
                 environment.RuntimeContract + "\n" + environment.InjectionSha256 + "\n" +
                 profile.converterResolvedHash + "\n" + profile.shadersResolvedHash + "\n" + string.Join("\n", parts);
             return UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(text));
@@ -221,10 +310,7 @@ namespace Omni.Editor.Manager
         internal static UrpProfileSelection.Environment Observe(IEnumerable<UrpProfileSelection.Candidate> records, bool fresh)
         {
             var available = new HashSet<string>(PackageInfo.GetAllRegisteredPackages().Select(p => p.name), StringComparer.Ordinal);
-            var names = new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp }
-                .Concat(records.SelectMany(c => c.Profile?.dependencies ?? Array.Empty<UrpProfileCompatibility.Dependency>())
-                    .Where(d => d != null).Select(d => d.name))
-                .Where(available.Contains).Distinct(StringComparer.Ordinal);
+            var names = GetObservedPackageNames(records, Application.unityVersion).Where(available.Contains);
             var success = fresh
                 ? UnityPackageObservation.TryObserve(names, out string version, out string revision, out var packages, out string error)
                 : UnityPackageObservation.TryObserveCached(names, out version, out revision, out packages, out error);
@@ -235,6 +321,19 @@ namespace Omni.Editor.Manager
                 InjectionSha256 = PackageContentDigest.Compute(InjectionDirectory), ControllerInterfaceVersion = InterfaceVersion,
                 Packages = packages.Select(p => p.Identity).ToArray()
             };
+        }
+
+        internal static IEnumerable<string> GetObservedPackageNames(IEnumerable<UrpProfileSelection.Candidate> records, string unity)
+        {
+            var profiles = records.Select(record => record?.Profile).Where(profile => profile != null).ToArray();
+            var declared = profiles.SelectMany(profile => profile.dependencies ?? Array.Empty<UrpProfileCompatibility.Dependency>());
+            // 描画記録には、変換器の配布に必要なパッケージ以外の試験用依存も含められます。
+            var verified = profiles.SelectMany(profile => profile.verification ?? Array.Empty<UrpProfileCompatibility.Verification>())
+                .Where(record => record?.status == "rendered" && record.unityVersion == unity)
+                .SelectMany(record => record.dependencies ?? Array.Empty<UrpProfileCompatibility.Dependency>());
+            return new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp }
+                .Concat(declared.Concat(verified).Where(dependency => dependency != null).Select(dependency => dependency.name))
+                .Distinct(StringComparer.Ordinal);
         }
     }
 }

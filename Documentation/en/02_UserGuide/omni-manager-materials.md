@@ -2,7 +2,7 @@
 id: guide.omni-manager-materials
 status: draft
 description: "The Materials tab of the Omni Manager: how to read the list and state of Materials, how to filter the display, the Details section, and the fact that applying and restoring are gathered in the switch at the top."
-translationOf: 2a027bbea22a1ded
+translationOf: 6b1e088b8d95eda5
 ---
 # Materials tab
 
@@ -96,7 +96,7 @@ For a Material that uses your own Shader, an "Ask AI to Convert in Shaders Tab" 
 
 ## Relationship to other features
 
-- When all the "Current Shader state" values are in place, the "Current rendering state" at the top becomes "Standard" or "Radial". If there is at least one Material with the diagnostic display, it is "Logarithmic (warnings N)".
+- When all the "Current Shader state" values are in place, the row for the target scope at the top becomes "Standard" or "Logarithmic". If there is at least one Material with the diagnostic display, it is "Logarithmic (warnings N)".
 - The preparation state of Cameras, VFX and Renderers appears in the confirmation and the warnings of a switch. What the display at the top of this tab shows is only the Shader state of the Materials in the range you chose.
 - How Materials are rewritten and restored is described in [Managing materials](materials.md).
 

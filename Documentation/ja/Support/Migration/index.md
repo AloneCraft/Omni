@@ -13,7 +13,7 @@ description: "既存の Timeline 資産を引き継ぐ手順と Unity・URP を�
 | --- | --- |
 | 生成物は、パッケージ本体と分かれている | Omni が、プロジェクトの URP の Shader から作った対数版は、`Assets/Radial` に保存されます。購入したパッケージ本体とは別の場所なので、パッケージを更新しても、上書きされません |
 | 生成物の GUID を、マニフェストが保つ | `ProjectSettings/Omni/Generated.manifest.json` が、生成物の GUID と、元の Asset の対応を記録します。Scene が、生成した Material などを参照しているプロジェクトでは、このファイルを、バージョン管理とバックアップに含めてください。生成フォルダを消しても、マニフェストが残っていれば、再生成のときに同じ GUID を復元します。古い `Assets/Radial/Generated.manifest.json` は、最初の移行の読み取り元として残りますが、Omni は、書き換えたり消したりしません |
-| 古い生成物は、「要再生成」と表示される | Omni Manager のシェーダータブで、Shader の生成物の状態が、`生成済`、`対応済`、`未生成`、`要再生成` のどれかで表示されます。`要再生成` は、生成物が、現在の生成器の出力と食い違う状態です |
+| 古い生成物は、「要再生成」と表示される | Omni Manager のシェーダータブで、Shader の生成物の状態が、`対数版あり`、`対応済`、`未生成`、`要再生成` のどれかで表示されます。`要再生成` は、生成物が、現在の生成器の出力と食い違う状態です |
 
 ## Unity と URP の版を上げるとき
 
@@ -36,8 +36,8 @@ Omni の変換は、URP の Shader のソースを文字列として書き換え
 3. Omni Manager を開き、シェーダータブで、生成物の状態を確かめます。
    - 変換の保証の段階が、「保証済み」、「検査のみ合格」、「変換不能」のどれかで表示されます([Shader の変換](../../02_UserGuide/shader-conversion.md))。
    - 開発側の記録(2026-11-14)では、保証の行がそのまま合うのは、Unity 6000.6.8f1 だけです。ほかのパッチ版では、「検査のみ合格」の警告が出ますが、描画と Build は止まりません。保証は、Shader の中身の指紋で照合するので、同じ版の文字列でも、パッチ版で中身が変わると、「検査のみ合格」になることがあります。
-4. `要再生成` の生成物を、対数への切替(「対数レンダリング」を選び、「変更内容を確認」から適用)で作り直します。
-5. Scene BRG を使うときは、Omni Manager の Scene BRG タブの「ロード済みSceneのBRG用Materialを再確認・再生成」を押します。
+4. `要再生成` の生成物を、対数への切替(「対数レンダリングへ切り替える」を押し、確認の画面から適用)で作り直します。
+5. Scene BRG を使うときは、Omni Manager の一括描画(BRG)のタブの「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押します。
 6. SSAO を使うときは、シェーダータブの「Camera MotionVectors / SSAO」の欄で、SSAO の Omni 版が接続されていることを確かめます。URP の内部の型が変わっていると、接続できず、止まります(Fail Closed)。そのときは、Console の案内に従ってください。
 7. 描画経路を、Verification Hub で確かめます([Verification Hub](../../02_UserGuide/verification-hub.md))。
 8. Player Build を作り、起動して確かめます。
@@ -51,7 +51,7 @@ Omni の変換は、URP の Shader のソースを文字列として書き換え
 
 ### 初回の Play が止まるとき
 
-版を上げたあと、最初の Play だけ、「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。もう一度 Play してください。繰り返し止まるときは、Scene BRG タブで再生成します([操作と状態の症状](../Troubleshooting/operation-and-state.md))。
+版を上げたあと、最初の Play だけ、「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。もう一度 Play してください。繰り返し止まるときは、一括描画(BRG)のタブで再生成します([操作と状態の症状](../Troubleshooting/operation-and-state.md))。
 
 ## 確かめていないこと
 

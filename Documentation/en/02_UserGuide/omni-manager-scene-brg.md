@@ -1,12 +1,12 @@
 ---
 id: guide.omni-manager-scene-brg
 status: draft
-description: "The Scene BRG tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: 747ebcfa2ff7caae
+description: "The Batched rendering (BRG) tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
+translationOf: f7623e0a839a0609
 ---
-# Scene BRG tab
+# Batched rendering (BRG) tab
 
-The "Scene BRG" tab is for viewing the setup state of Scene BRG (the path that draws the MeshRenderers of a Scene in batches with Unity's BatchRendererGroup), and for redoing the setup if needed.
+The "Batched rendering (BRG)" tab is for viewing the setup state of Scene BRG (the path that draws the MeshRenderers of a Scene in batches with Unity's BatchRendererGroup), and for redoing the setup if needed.
 
 ## Purpose
 
@@ -24,7 +24,7 @@ Normally, the setup is done without you doing anything. BRG Materials are create
 
 To check the state in the tab, do the following.
 
-1. In the row of tabs of the Omni Manager, choose "Scene BRG".
+1. In the row of tabs of the Omni Manager, choose "Batched rendering (BRG)".
 2. Read "Status:" at the very top.
 3. To redo the setup, press a button in the "Actions" section.
 
@@ -79,7 +79,7 @@ Until the setup succeeds, Scene BRG does not take over or update Renderers (Fail
 
 | Button | Meaning | Default | Range |
 | --- | --- | --- | --- |
-| Recheck / regenerate loaded Scene sidecars | Checks the BRG Materials of the loaded Scenes, recreates missing and outdated ones, and copies all BRG Materials again from the original Materials. Also use it when you want to reflect Material values that a script changed before saving | None | None |
+| Check open Scenes and rebuild batched-rendering Materials when needed | Checks the BRG Materials of the loaded Scenes, recreates missing and outdated ones, and copies all BRG Materials again from the original Materials. Also use it when you want to reflect Material values that a script changed before saving | None | None |
 | Generate for Build Settings Scenes… | Creates all the BRG Materials of the enabled Scenes in Build Settings and of the loaded Scenes, and rebuilds the manifest from that set. It opens the build Scenes as a preview, so it takes time. A confirmation appears when you press it | None | None |
 
 Both run at the next safe Editor update. You cannot press them during Play or during compilation. While one is waiting to run, "A request is waiting for the next safe editor update." appears.
@@ -87,7 +87,7 @@ Both run at the next safe Editor update. You cannot press them during Play or du
 ## What happens when you change a setting
 
 - After a recheck / regenerate, if the status becomes "Ready", Scene BRG can be used. If it stays failed, read the content of the failure and fix the original Material and Shader.
-- A failure for a Shader that cannot have a logarithmic version (for example, a stencil-only Shader with no program) is not repeated by the automatic setup until the Editor reloads scripts (compilation and so on). The same error is not repeated in the Console either. When you fix that Shader, or register a substitute Shader (`OmniRadialShaderSubstitutes`), the next automatic setup tries again. To try right away, press "Recheck / regenerate loaded Scene sidecars".
+- A failure for a Shader that cannot have a logarithmic version (for example, a stencil-only Shader with no program) is not repeated by the automatic setup until the Editor reloads scripts (compilation and so on). The same error is not repeated in the Console either. When you fix that Shader, or register a substitute Shader (`OmniRadialShaderSubstitutes`), the next automatic setup tries again. To try right away, press "Check open Scenes and rebuild batched-rendering Materials when needed".
 
 ## Relationship to other features
 
@@ -117,7 +117,7 @@ To take one out, attach `RadialSceneBatchRendererExclusion` (Add Component) to t
 
 ## Related
 
-![The Scene BRG tab. The state is ready, the backend is BatchRendererGroup (product), and there are two buttons to regenerate BRG Materials and the result of the last check.](../../Shared/Images/scene-brg-tab.png)
+![The Batched rendering (BRG) tab. The state is ready, the backend is BatchRendererGroup (product), and there are two buttons to regenerate BRG Materials and the result of the last check.](../../Shared/Images/scene-brg-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Scene BRG (batched rendering)](scene-brg.md)

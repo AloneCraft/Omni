@@ -325,7 +325,7 @@ namespace Omni.Editor.Manager
 
             Scene scene = SceneManager.GetActiveScene();
             string bakeTabHint = OmniL10n.Tr(
-                "(Re-)bake it in the \"Bake\" tab of Omni Manager, opened from the Scene View Omni Overlay.");
+                "(Re-)bake it in the \"Precompute (Bake)\" tab of Omni Manager, opened from the Scene View Omni Overlay.");
 
             RadialBakeBinding binding = null;
             GameObject[] roots = scene.GetRootGameObjects();

@@ -44,6 +44,45 @@ Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-Om
 
 [版別定義](../Tools/SampleProjectAcceptance/profiles.json)の値は、現在準備済みのコーパスを指す。サポート表や正式合格記録としては扱わない。`OmniRelease` の実行前に、前回の合格証跡と同じ Editor・revision・URP を選ぶ。異なる場合は、版別コーパスと定義を合わせてから実行する。
 
+`UnityUpgrade -Environment <環境ID>` で、版別定義の `UnityUpgradeEnvironments` に登録した対象を指定できる。省略時は従来の `UnityUpgrade` の既定値を使う。指定環境の完全版、revision、URP、コーパスを事前確認し、worker と再開でも同じ環境を使う。
+
+Unity 6.6.8〜6.6.12 の代表工程（環境、シェーダー、描画）は、URP 本体に加えて Core RP、URP Config、Shader Graph のバージョンと内容 SHA-256 を版別定義と照合する。Unity が登録した実際のパッケージのパスを使用し、合致した記録は各工程の `render-dependency-identity.json` に残す。欠落、重複、バージョン差、内容差があればその工程を不合格とする。Grass を含む29サンプルには可視ライト上限を変更した URP Config が同梱されているため、代表工程の照合にはこのコーパスに固定した内容を使う。Editor 同梱の URP テンプレートで得た標準 URP Config の証跡は、そのテンプレートの環境にひも付ける。
+
+Editor 完全版と URP 本体のバージョンが同じ環境を一つの候補に収録する場合、URP Config の異なる追加プロファイルには `<Unity完全版>-URP<URP版>@<URP Configの内容SHA-256>` の ID を使える。追加プロファイルごとに依存実体と描画証跡を照合する。生成差分がゼロで、変換器とシェーダーの両方の解決済み SHA-256 が一致した場合は、同じ生成ファイルを参照できる。
+
+版別定義に `converterProfile` がある場合、`-Full` の事前確認で、固定した署名済み Core にその ID と Editor revision の描画検証記録が収録されていることを確認する。環境、代表シェーダー、代表描画は別々の Editor で実行し、各工程の開始時に、その ID の変換器がコンパイル境界を満たし、確定済みであり、記録済みの MVID がロード中のアセンブリと一致することを確認する。6.6.8 の `OmniRelease` では従来の URP ルールも照合する。リリース判定は各工程に保存した変換器の証拠を再確認する。
+
+ハーネスが隔離プロジェクトを準備する際は、Manager と同じ適合判定で候補が一意に決まり、その ID が版別定義と一致した場合に限り、その変換器を展開する。各代表工程の開始前と、全サンプル工程では各サンプルの導入直後の観測を済ませてから変換前に準備する。準備の結果は `prepare-converter.json` に残す。全サンプルの変換・再変換・復元・再適用は、その工程を実行する Editor で変換器 ID と MVID を再確認し、工程別の JSON に記録する。Grass は同一 Editor の各工程でも、ドメイン再読み込み後を含め、この確認を行う。リリース判定は準備時と各工程の記録を区別し、変換・再変換・復元・再適用の各記録を照合する。Manager 上の初回確認、候補がゼロまたは複数の場合の停止、未対応環境の案内は、別途実機で操作して証拠を残す。
+
+### UnityUpgrade の Manager 操作証跡
+
+`-Full` では、ホスト設定の `compatibilityUiEvidence` に Manager 操作を観測した JSON の絶対パスを指定する。候補がゼロ、複数、または未対応の各隔離プロジェクトを、対象と同じ Editor revision で開き、OS 入力から対数レンダリングへの切り替えを試みる。未対応のケースでは、対象版の Editor で適合外の依存パッケージ構成を解決した検証用コピーを使う。実際の画面に表示された理由を記録し、入力記録、画面、Editor ログを保存する。各操作の直前と直後に次のコマンドで別々のファイルへスナップショットを採取する。
+
+```powershell
+C:/Python314/python.exe -B Tools/SampleProjectAcceptance/ui_compatibility.py <隔離プロジェクト> <プロジェクト外のスナップショット.json>
+```
+
+JSON の最上位には `schemaVersion: 1`、同じ署名済み Core の `packageSha256`、対象版の `editor`（`version` と `revision`）、`inputRoute: "OS"`、代表サンプル原本の `representativeSourceSha256` と `cases` を記録する。`cases` のキーは `zero`、`multiple`、`unsupported` とし、それぞれ `matchCount` は `0`、`2`（2件以上）、`0`、`reason` は `no-match`、`multiple-matches`、`unsupported-environment` とする。各ケースには `action: "switch-to-logarithmic"`、実際に停止したときの `outcome: "BlockedBeforeAssetWrite"`、画面に表示された `displayedReason`、`artifacts` を記録する。`artifacts` の `nativeInput`、`screen`、`editorLog`、`assetSnapshotBefore`、`assetSnapshotAfter` はそれぞれ、この JSON と同じフォルダー内の相対 `path` と `sha256` で指定する。別々に採取した前後のスナップショットが一致することを確認する。
+
+ハーネスは候補・Editor・入力の指紋を照合し、環境工程へ証拠ファイルを保存する。入力記録と画面の内容は実機試験の担当者が照合する。証拠の欠落、指紋の変更、資産の差があれば、環境工程の合格として扱わない。
+
+### 署名前の変換器の描画確認
+
+まだ描画確認記録がない候補は、`-QualifyConverter` を付けて専用の Run ID で環境、代表シェーダー、代表描画を実行する。`-Full`、`-Samples`、`-WithPlayer` はこの実行方式と併用できない。隔離コピーの準備時に、解決済み依存のバージョンと内容が完全に一致する候補が一つだけあり、その ID が版別定義と一致した場合に展開する。正式受入と同じ GPU 隔離と代表画像判定を使う。
+
+```powershell
+./Tools/Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.12 -QualifyConverter -Config <ホストJSON> -RunId <ID> -Sha256 <診断候補のSHA-256>
+C:/Python314/python.exe -B Tools/SampleProjectAcceptance/qualify_record.py <Runフォルダー> <描画確認記録の出力先.json>
+```
+
+3工程の証跡がそろったら、記録案に記載された Editor revision、依存の指紋、変換器・シェーダー・実行時注入のハッシュを確認する。対象5版の Run で同じ候補と一致した記録は、次のコマンドで署名前の新しい `VersionedUrp~` フォルダーへまとめられる。入力の `VersionedUrp~` は、描画確認に使った Core に入っている版別ペイロードのままとする。
+
+```powershell
+C:/Python314/python.exe -B Tools/SampleProjectAcceptance/stage_qualified_profiles.py <描画確認に使ったCore.tgz> <元のVersionedUrp~フォルダー> <署名前の新しいフォルダー> <6.6.8のRun> <6.6.9のRun> <6.6.10のRun> <6.6.11のRun> <6.6.12のRun>
+```
+
+この処理は各 Run の証跡を読み直し、一つでも別候補や未完了の Run があれば新しいフォルダーを確定しない。元のペイロードは保全し、対象の互換プロファイルに描画記録だけを追加する。描画確認後に署名した Core の SHA-256 を固定し、新しい Run ID で `-Full` を実行する。Manager の OS 入力証跡、全サンプル、Player の合格はこの代表確認とは別に記録する。
+
 ### 未検証の Unity／URP の受入と対応表
 
 Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpCompatibility.json)を対象環境の選定に使う。Omni が同梱する対数シェーダーと変換器は `VersionedUrp~/Compatibility` の JSON で確認する。認定状況の根拠は対象の配布候補を使った Run の `report.json` と環境工程の証跡とし、公開時にリリースノートへ反映する。
@@ -82,6 +121,12 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 ## 工程と証跡
 
+代表シェーダー工程の結果には、標準・変換・再変換・復元の各時点で、Terrain の `materialTemplate` と Renderer の素材スロットが参照する Material と Shader を記録する。GUID とローカル ID、Render Queue、キーワードを照合し、再変換では適用後の状態、復元では元の状態との一致を要求する。比較の起点には Unity が最初の保存で確定した Queue とキーワードを使う。描画を伴わない素材の診断結果は `material-lifecycle-diagnostic.json` に記録し、代表シェーダー工程の合格にはシェーダーの描画コンパイルも必要とする。
+
+描画検証記録に配布プロファイルの依存に加えて試験用パッケージを記録した場合、その Editor 版で解決された追加パッケージも適合判定の対象になる。記録にある版と実体ハッシュを照合する。
+
+`-Full` では共有ブローカーと `-Direct` の両方で、候補の SHA-256 とアーカイブの署名ファイルを、ジョブの登録前と worker の事前確認で検査する。配布元のコミットと書き出し証跡は、後述の受取証で照合する。
+
 ### 描画差分の切り分け
 
 - **条件をそろえ、差を分類する。** 標準と対数でカメラ・時刻・照明をそろえ、差分画素数と、差が属するオブジェクト・メッシュ・マテリアルを記録する。意図した仕様差を除き、同条件で LOD の選択・切替、影の表示範囲、対象の表示／非表示が異なる場合は、少数画素でも不具合とする。輪郭、深度・遮蔽・前後関係、透過・切り抜き、面内の色・霧・反射・SSAO、テクスチャ mip、影の形・濃さ、移動時の点滅や飛びも確認する。対象や材質に再現する系統差は画素数にかかわらず調査する。
@@ -89,7 +134,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 - **許容差の条件を確かめる。** 同じ LOD・メッシュ・マテリアルで、差が薄い輪郭帯に収まり、近接しても目立って広がらず、面内・前後関係・透過・影に系統差がなく、微小移動でも異常な点滅や飛びがない場合は、ラスタライズ由来の許容差に分類できる。調査が長引く案件はこの切り分けを優先する。判断がつかない場合は対象名、遠景と近接の原画像・差分、必要に応じて動きの証跡を示し、ユーザー判断に回す。
 - **数値判定と現象分類を併記する。** 数値による合否と、現象の分類およびその根拠を同じ結果に記録する。現象分類を正式な合格条件に反映する場合は変更点を明示し、判定規則と実装をそろえる。
 
-1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。OmniRelease では、選択された URP ルールがプロファイルの指定と一致し、判定が `InRange` の場合だけ後続へ進む。UnityUpgrade では変換器の asmdef 制約とロードされたアセンブリを照合する。現行の単一共有変換器はこのコンパイル境界を満たさず、この段階で止まる。ゼロ・複数・未対応時の案内を実機で検証できる製品側の公開導線も未整備であり、判定不能のまま後続を許可しない。
+1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。OmniRelease では、選択された URP ルールがプロファイルの指定と一致し、判定が `InRange` の場合だけ後続へ進む。UnityUpgrade では展開先の `Omni.ActiveShaderConverter.asmdef` にある Unity・URP の完全一致制約を、Editor コンパイル時の定義と実際のロード結果に照合する。対象版のプロファイルが有効で、展開が確定済みであり、記録済みの MVID とロードされたアセンブリの MVID が一致することも確認する。候補がゼロ・複数の場合の停止と未対応環境の案内にも実機の証拠が必要で、判定不能のまま後続を許可しない。
 2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。Face Plane は D3D12 で対象 SubShader が実際に選ばれたこととパスの順序を照合し、その全 Pass を Unity の通常描画経路で同期コンパイルする。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
 3. **小規模描画**。URP Lit の専用シーンで霧と太陽影を有効にし、標準近距離・Omni 近距離・100m・共通論理座標 `1e21` を撮影する。標準100mも比較用に撮影する。対象あり・非表示の対照画像で RGB の最大チャンネル差が16を超える画素を数え、対象が描かれたことを先に確かめる。標準と Omni のそれぞれで、近距離では太陽影を切った画像、100mでは霧を切った画像を撮り、各対照で同じ指標の画素が16を超えて変わることを確かめる。標準と Omni の対応比較および Omni 近距離と巨大座標では、同じ指標の画素が0を合格条件とする。この専用試験は実サンプルの Terrain、LOD、ビルボード描画を代替しない。
 4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を確認し、既存の版別ランナーの工程を使う。Grass の変換以降は一つの Editor セッションで Manager と共通の切り替え処理を呼び、Grass 生成後の再コンパイルをまたいで４工程を確認する。ほかのサンプルは各工程を別々の Editor 起動で確認する。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。代表の工程（環境・代表シェーダー・小規模描画）の試行も、代表サンプルの名前で同じファイルに追記する。`report.json` の工程は再開で上書きされるが、この履歴は消えない。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。永続 ID を持つ Renderer の素材スロットと Terrain の materialTemplate も、導入直後と復元後で照合する。永続 ID を取得できない参照は件数を記録する。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。

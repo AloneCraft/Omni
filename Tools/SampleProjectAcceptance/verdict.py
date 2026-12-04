@@ -122,7 +122,7 @@ def sample_proof(run, evidence, name, mapping):
     return proof
 
 
-def editor_evidence_problems(run, evidence, roster, expected_scenes):
+def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_converter=None):
     try:
         mapping = evidence_mapping(evidence, roster)
     except (OSError, ValueError) as error:
@@ -149,6 +149,8 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes):
                     report = read(proof / (step + ".json"))
                     if not isinstance(report, dict) or report.get("step") != step or report.get("errors") != []:
                         raise ValueError("Editor report is for a different phase or contains errors")
+                    if expected_converter is not None and step not in ("baseline", "installed"):
+                        accept.verify_converter_deployment(expected_converter, report)
                     scenes = report["scenes"]
                     if not isinstance(scenes, list) or any(not isinstance(scene, dict) for scene in scenes):
                         raise ValueError("Scene list is malformed")
@@ -201,6 +203,14 @@ def verify_release_environment(proof, inputs, profile):
     resolved = read(proof / "environment-identity.json")
     if inputs.get("urpSha256") != urp_sha or resolved.get("urpSha256") != urp_sha:
         raise ValueError("The Run or resolved URP contents differ from the release profile")
+    expected_dependencies = profile.get("renderDependencies", {})
+    if expected_dependencies:
+        dependencies = read(proof / "render-dependency-identity.json")
+        if (not isinstance(dependencies, dict) or dependencies.keys() != expected_dependencies.keys()
+                or any(not isinstance(dependencies[name], dict) or
+                       any(dependencies[name].get(field) != value for field, value in expected.items())
+                       for name, expected in expected_dependencies.items())):
+            raise ValueError("Resolved render dependencies differ from the release profile")
     process = read(proof / "environment.process.json")
     if (type(process.get("exitCode")) is not int or process["exitCode"] != 0
             or process.get("compileErrors") != [] or process.get("lastCompileError") != -1):
@@ -209,6 +219,8 @@ def verify_release_environment(proof, inputs, profile):
     if signature not in (proof / "environment.log").read_text(encoding="utf-8", errors="replace").splitlines():
         raise ValueError("The Editor log does not show the required release revision")
     observation = read(proof / "environment.json")
+    if profile.get("converterProfile") is not None:
+        accept.verify_converter_deployment(profile["converterProfile"], observation)
     if (observation.get("passed") is not True or observation.get("errors") != []
             or (observation.get("unity"), observation.get("urp")) != (profile["unity"], profile["urp"])
             or (observation.get("selectedUrpRule"), observation.get("selectedUrpMatch"))
@@ -350,14 +362,14 @@ def evaluate(scope, results, catalog, repo=REPO):
     harness_problems = harness_committed(repo, files)
     if inputs.get("harness") != current:
         harness_problems.append("Formal run was judged by a different harness than the committed one")
-    if not inputs.get("full"):
+    if not inputs.get("full") or inputs.get("runPurpose") == "qualify-converter":
         stage_problems.append("Formal run is not a full run")
     prefs = inputs.get("editorPrefs")
     if prefs is None:
         stage_problems.append("Formal run did not record EditorPrefs")
     for key, stage in (("R2", "environment"), ("R3", "shaders"), ("R4", "render")):
         found = [p for p in stage_problems if p.startswith(stage)]
-        if stage in ("environment", "render") and not found and not harness_problems:
+        if not found and not harness_problems:
             try:
                 profile = read(HERE / "profiles.json")["OmniRelease"]
                 evidence = Path(stages[stage]["evidence"]) / "results" / profile["representative"]
@@ -365,10 +377,12 @@ def evaluate(scope, results, catalog, repo=REPO):
                 if stage == "environment":
                     verify_release_environment(proof, inputs, profile)
                 else:
-                    verify_representative_images(proof)
+                    if profile.get("converterProfile") is not None:
+                        accept.verify_converter_deployment(profile["converterProfile"], read(proof / (stage + ".json")))
+                    if stage == "render":
+                        verify_representative_images(proof)
             except (OSError, ValueError, RuntimeError, TypeError, AttributeError, KeyError, struct.error, zlib.error) as error:
-                kind = "environment" if stage == "environment" else "image"
-                found.append(f"Representative {kind} evidence is invalid: {error}")
+                found.append(f"Representative {stage} evidence is invalid: {error}")
         row(key, not found and not harness_problems, found + harness_problems or f"{stage} passed")
 
     roster = sorted(item["name"] for item in read(catalog)["samples"] if item["role"] == "convert")
@@ -401,8 +415,10 @@ def evaluate(scope, results, catalog, repo=REPO):
     if samples_entry.get("status") == "Passed":
         if inventory_problem:
             sample_problems.append(inventory_problem)
+        environment = inputs.get("environment")
         editor_problems, visual_problems = editor_evidence_problems(
-            run, Path(samples_entry["evidence"]), roster, expected_scenes)
+            run, Path(samples_entry["evidence"]), roster, expected_scenes,
+            environment.get("converterProfile") if isinstance(environment, dict) else None)
         sample_problems.extend(editor_problems)
     else:
         visual_problems = ["samples stage did not pass"]

@@ -2,14 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Omni;
 using Omni.Converter;
 using Omni.Converter.Guarantees;
 using Omni.Editor.Manager;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Assemblies;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
@@ -18,6 +21,87 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 // Installed only after the disposable project has a Core package dependency.
 public static class RepresentativeAcceptance
 {
+    private const string PreparationKey = "Omni.Acceptance.PendingRepresentativeConverter";
+
+    // This prepares disposable test inputs. The Manager's confirmation and negative cases have their own UI proof.
+    public static void PrepareConverter()
+    {
+        try
+        {
+            SampleAcceptance.AssertAcceptanceIsolation();
+            string[] arguments = Environment.GetCommandLineArgs();
+            int option = Array.IndexOf(arguments, "-acceptanceConverterProfile");
+            Require(option >= 0 && option + 1 < arguments.Length, "Missing -acceptanceConverterProfile value");
+            string expected = arguments[option + 1];
+            var manager = CurrentAssemblies.GetLoadedAssemblies().Single(assembly => assembly.GetName().Name == "Omni.Manager");
+            var catalog = manager.GetType("Omni.Editor.Manager.OmniUrpProfiles", throwOnError: true);
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            object candidate = catalog.GetMethod("ReadSwitchCandidate", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { true });
+            var type = candidate.GetType();
+            var profileField = type.GetField("Profile", instance);
+            var profile = (UrpProfileCompatibility)profileField.GetValue(candidate);
+            string problem = (string)candidate.GetType().GetField("Problem", instance).GetValue(candidate);
+            if (arguments.Contains("-acceptanceQualification"))
+            {
+                var store = (UrpProfileStore)type.GetField("Store", instance).GetValue(candidate);
+                var environment = (UrpProfileSelection.Environment)type.GetField("Environment", instance).GetValue(candidate);
+                Require(store != null && environment != null, problem ?? "Could not observe the qualification environment");
+                var matches = store.ReadCandidates()
+                    .SelectMany(record => UrpProfileSelection.Rank(new[] { record }, environment))
+                    .Where(ranked => ranked.Selectable && ranked.VersionsMatch && ranked.SourceMatch == UrpProfileSelection.Match.Matching)
+                    .Take(2).ToArray();
+                Require(matches.Length == 1 && matches[0].Candidate.Profile.profileId == expected,
+                    "Converter qualification requires one exact source match for " + expected);
+                profileField.SetValue(candidate, matches[0].Candidate.Profile);
+            }
+            else
+            {
+                Require(problem == null && profile?.profileId == expected,
+                    problem ?? "The verified converter does not match the expected profile: " + expected);
+            }
+            SessionState.SetString(PreparationKey, expected);
+            candidate.GetType().GetMethod("Activate", instance).Invoke(candidate, null);
+            ResumeConverterPreparation();
+        }
+        catch (Exception error)
+        {
+            FinishConverterPreparation(error.InnerException ?? error);
+        }
+    }
+
+    [InitializeOnLoadMethod]
+    private static void ResumeConverterPreparation()
+    {
+        if (string.IsNullOrEmpty(SessionState.GetString(PreparationKey, ""))) return;
+        EditorApplication.update -= CheckConverterPreparation;
+        EditorApplication.update += CheckConverterPreparation;
+    }
+
+    private static void CheckConverterPreparation()
+    {
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        try
+        {
+            var state = ReadConverterDeployment();
+            if (state != null && state.phase == "recovery-failed")
+                throw new InvalidOperationException("Converter activation failed and retained its recovery journal.");
+            if (state != null && !string.IsNullOrEmpty(state.pendingJournal)) return;
+            FinishConverterPreparation(null);
+        }
+        catch (Exception error)
+        {
+            FinishConverterPreparation(error);
+        }
+    }
+
+    private static void FinishConverterPreparation(Exception error)
+    {
+        EditorApplication.update -= CheckConverterPreparation;
+        SessionState.EraseString(PreparationKey);
+        Run("prepare-converter", _ => { if (error != null) throw error; }, checkConverter: error == null);
+    }
+
     public static void ValidateReportedIssue()
     {
         SampleAcceptance.AssertAcceptanceIsolation();
@@ -39,7 +123,8 @@ public static class RepresentativeAcceptance
         Urp + "Shaders/BakedLit.shader",
         Urp + "Shaders/Particles/ParticlesLit.shader",
         Urp + "Shaders/Particles/ParticlesSimpleLit.shader",
-        Urp + "Shaders/Particles/ParticlesUnlit.shader"
+        Urp + "Shaders/Particles/ParticlesUnlit.shader",
+        Lit
     };
 
     [Serializable]
@@ -50,14 +135,49 @@ public static class RepresentativeAcceptance
         public string urpPath;
         public string urpSource;
         public string packageRoot;
+        public string graphicsApi;
+        public string gpu;
+        public ResolvedPackage[] resolvedRenderDependencies;
         public bool isolatedConverter;
         public bool passed;
         public string[] converterAssemblies;
         public string[] compiledConverterAssemblies;
+        public string[] converterDefineConstraints;
+        public string[] compiledConverterDefines;
+        public string activeConverterProfile;
+        public string activeConverterMvid;
+        public bool converterDeploymentCommitted;
         public string selectedUrpRule;
         public string selectedUrpMatch;
+        public MaterialStage[] materialStages;
         public List<string> checks = new List<string>();
         public List<string> errors = new List<string>();
+    }
+
+    [Serializable]
+    private sealed class ResolvedPackage
+    {
+        public string name;
+        public string version;
+        public string path;
+    }
+
+    [Serializable]
+    private sealed class MaterialStage
+    {
+        public string phase;
+        public MaterialState[] bindings;
+    }
+
+    [Serializable]
+    private sealed class MaterialState
+    {
+        public string slot;
+        public string material;
+        public string shader;
+        public int rawRenderQueue;
+        public int renderQueue;
+        public string[] keywords;
     }
 
     [Serializable]
@@ -74,6 +194,7 @@ public static class RepresentativeAcceptance
     {
         public string name = "";
         public string define = "";
+        public string expression = "";
     }
 
     private static string Output
@@ -90,41 +211,120 @@ public static class RepresentativeAcceptance
 
     public static void EnvironmentProbe() => Run("environment", report =>
     {
-        var definitions = Directory.GetFiles(report.packageRoot, "*.asmdef", SearchOption.AllDirectories)
-            .Select(path => JsonUtility.FromJson<AssemblyDefinition>(File.ReadAllText(path)))
-            .Where(definition => definition.name.Contains("Converter"))
-            .ToArray();
-        report.converterAssemblies = definitions.Select(definition => definition.name).ToArray();
-        var loaded = new HashSet<string>(AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name));
-        report.compiledConverterAssemblies = report.converterAssemblies.Where(loaded.Contains).ToArray();
-        report.isolatedConverter = definitions.Length > 0 && report.compiledConverterAssemblies.Length == 1
-            && definitions.All(IsVersionConstrained);
         if (OmniConversionRuleRegistry.TryClassify(Lit, out var item))
         {
             var selection = OmniConversionRuleRegistry.Select(item);
             report.selectedUrpRule = selection.Rule?.Id;
             report.selectedUrpMatch = selection.Match.ToString();
         }
-        report.checks.Add("Zero converter providers: NotRun");
-        report.checks.Add("Multiple converter providers: NotRun");
-        report.checks.Add("Unsupported environment Editor notice: NotRun");
+        report.checks.Add("Manager UI compatibility checks use separately captured OS input evidence.");
     });
 
-    private static bool IsVersionConstrained(AssemblyDefinition definition)
+    private static void RequireExpectedConverter(Report report, string expected)
+    {
+        Require(report.isolatedConverter, "Converter compile isolation is absent");
+        Require(report.converterDeploymentCommitted && report.activeConverterProfile == expected,
+            "Expected a committed, loaded converter for " + expected);
+    }
+
+    public static string ConfirmSampleConverter(string expected)
+    {
+        var urp = PackageInfo.FindForAssetPath(Urp + "package.json");
+        var report = new Report { unity = Application.unityVersion, urp = urp?.version };
+        ObserveConverterDeployment(report);
+        RequireExpectedConverter(report, expected);
+        return report.activeConverterMvid;
+    }
+
+    [Serializable]
+    private sealed class ConverterDeployment
+    {
+        public string activeProfile = "";
+        public string activeAssemblyMvid = "";
+        public string pendingJournal = "";
+        public string phase = "";
+    }
+
+    private static ConverterDeployment ReadConverterDeployment()
+    {
+        const string statePath = "ProjectSettings/Omni/UrpProfileActivation~/state.json";
+        return File.Exists(statePath) ? JsonUtility.FromJson<ConverterDeployment>(File.ReadAllText(statePath)) : null;
+    }
+
+    private static void ObserveConverterDeployment(Report report)
+    {
+        const string assemblyName = "Omni.ActiveShaderConverter";
+        const string definitionPath = "Assets/OmniActiveShaderConverter/Editor/" + assemblyName + ".asmdef";
+        var definition = File.Exists(definitionPath)
+            ? JsonUtility.FromJson<AssemblyDefinition>(File.ReadAllText(definitionPath)) : null;
+        report.converterAssemblies = definition == null ? Array.Empty<string>() : new[] { definition.name };
+        var compiled = UnityEditor.Compilation.CompilationPipeline
+            .GetAssemblies(UnityEditor.Compilation.AssembliesType.Editor)
+            .SingleOrDefault(assembly => assembly.name == assemblyName);
+        var loadedAssembly = CurrentAssemblies.GetLoadedAssemblies().SingleOrDefault(assembly => assembly.GetName().Name == assemblyName);
+        bool loaded = loadedAssembly != null;
+        report.compiledConverterAssemblies = compiled != null && loaded ? new[] { assemblyName } : Array.Empty<string>();
+        report.converterDefineConstraints = definition?.defineConstraints ?? Array.Empty<string>();
+        report.compiledConverterDefines = compiled?.defines ?? Array.Empty<string>();
+        report.isolatedConverter = compiled != null && loaded && definition?.name == assemblyName
+            && IsVersionConstrained(definition, report.compiledConverterDefines, report.unity, report.urp);
+        var state = ReadConverterDeployment();
+        if (state == null) return;
+        report.activeConverterProfile = state.activeProfile;
+        report.activeConverterMvid = loadedAssembly?.ManifestModule.ModuleVersionId.ToString("N");
+        report.converterDeploymentCommitted = string.IsNullOrEmpty(state.pendingJournal) &&
+            !string.IsNullOrEmpty(report.activeConverterMvid) &&
+            string.Equals(state.activeAssemblyMvid, report.activeConverterMvid, StringComparison.Ordinal);
+    }
+
+    private static bool IsVersionConstrained(AssemblyDefinition definition, string[] compiledDefines, string unity, string urp)
     {
         if (definition.includePlatforms == null || !definition.includePlatforms.SequenceEqual(new[] { "Editor" })
             || definition.versionDefines == null || definition.defineConstraints == null)
             return false;
-        return new[] { "Unity", "com.unity.render-pipelines.universal" }.All(resource =>
-            definition.versionDefines.Any(version => version.name == resource
-                && definition.defineConstraints.Contains(version.define)));
+        return Matches("Unity", unity) && Matches("com.unity.render-pipelines.universal", urp);
+
+        bool Matches(string resource, string installedVersion) => definition.versionDefines.Any(version =>
+            version.name == resource && version.expression == "[" + installedVersion + "]"
+            && definition.defineConstraints.Contains(version.define) && compiledDefines.Contains(version.define));
     }
 
-    public static void Shaders() => Run("shaders", report =>
+    public static void Shaders() => Run("shaders", report => CheckMaterialLifecycle(report, verifyGpuCompilation: true));
+
+    // The installed-profile diagnostic invokes this after committing the converter deployment.
+    // It writes a separate record and does not produce the formal shaders result.
+    internal static void DiagnoseInstalledMaterialLifecycle(string output)
+    {
+        var urp = PackageInfo.FindForAssetPath(Urp + "package.json");
+        var report = new Report { unity = Application.unityVersion, urp = urp?.version };
+        try
+        {
+            ObserveConverterDeployment(report);
+            string[] arguments = Environment.GetCommandLineArgs();
+            int option = Array.IndexOf(arguments, "-omni-profile-id");
+            Require(option < 0 || option + 1 < arguments.Length, "Missing -omni-profile-id value");
+            RequireExpectedConverter(report, option < 0 ? report.unity + "-URP" + report.urp : arguments[option + 1]);
+            CheckMaterialLifecycle(report, verifyGpuCompilation: false);
+            Require(report.errors.Count == 0, string.Join("\n", report.errors));
+            report.passed = true;
+        }
+        catch (Exception error)
+        {
+            report.errors.Add(error.ToString());
+            throw;
+        }
+        finally
+        {
+            File.WriteAllText(Path.Combine(output, "material-lifecycle-diagnostic.json"), JsonUtility.ToJson(report, true));
+        }
+    }
+
+    private static void CheckMaterialLifecycle(Report report, bool verifyGpuCompilation)
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SampleAcceptance.EnsurePipeline();
-        InitializeShaderPipeline();
+        if (verifyGpuCompilation)
+            InitializeShaderPipeline();
         Directory.CreateDirectory(Fixture);
         AssetDatabase.Refresh();
         var renderers = new List<Renderer>();
@@ -134,10 +334,18 @@ public static class RepresentativeAcceptance
         {
             try
             {
-                Compile(Generate(source), source, report);
+                Shader generated = Generate(source);
+                Require(generated != null, "Missing generated Shader: " + source);
+                if (verifyGpuCompilation)
+                    Compile(generated, source, report);
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(source);
                 Require(shader != null, "Missing source Shader: " + source);
-                var material = new Material(shader);
+                var material = new Material(shader) { renderQueue = 2451 };
+                if (source == Lit)
+                {
+                    material.SetFloat("_AlphaClip", 1f);
+                    material.EnableKeyword("_ALPHATEST_ON");
+                }
                 AssetDatabase.CreateAsset(material, Fixture + "/" + Path.GetFileNameWithoutExtension(source) + ".mat");
                 originals.Add(material);
                 if (source.Contains("/Terrain/"))
@@ -159,33 +367,90 @@ public static class RepresentativeAcceptance
                 report.errors.Add(error.Message);
             }
         }
-        try
+        if (verifyGpuCompilation)
         {
-            string ssao = OmniShaderGenerator.GenerateSsao();
-            Require(!string.IsNullOrEmpty(ssao), "SSAO/GTAO generation failed");
-            Compile(AssetDatabase.LoadAssetAtPath<Shader>(ssao), "SSAO/GTAO", report);
-        }
-        catch (InvalidOperationException error)
-        {
-            report.errors.Add(error.Message);
+            try
+            {
+                string ssao = OmniShaderGenerator.GenerateSsao();
+                Require(!string.IsNullOrEmpty(ssao), "SSAO/GTAO generation failed");
+                Compile(AssetDatabase.LoadAssetAtPath<Shader>(ssao), "SSAO/GTAO", report);
+            }
+            catch (InvalidOperationException error)
+            {
+                report.errors.Add(error.Message);
+            }
         }
 
         // Do not claim restoration if generation itself failed.
         if (report.errors.Count != 0)
             return;
-        Shader[] originalShaders = originals.Select(material => material.shader).ToArray();
+        AssetDatabase.SaveAssets();
+        var stages = new List<MaterialStage>();
+        MaterialStage before = Snapshot("standard");
+        // URP の初回保存で一部の Shader が Queue を再計算するため、保存後の値を比較の起点にします。
+        Require(before.bindings.Any(binding => binding.rawRenderQueue == 2451) &&
+                before.bindings.Last().keywords.Contains("_ALPHATEST_ON"),
+            "Representative input needs at least one explicit Render Queue and a Lit alpha test");
         var converted = OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.PrepareLoadedScenes());
         Require(converted.Succeeded, "Representative material conversion failed: " + converted.Reason);
-        Require(terrain != null && terrain.materialTemplate.shader != originalShaders[0]
-            && renderers.Select((renderer, index) => renderer.sharedMaterial.shader != originalShaders[index + 1]).All(x => x),
-            "Representative materials did not switch");
+        MaterialStage after = Snapshot("converted");
+        for (int index = 0; index < before.bindings.Length; index++)
+        {
+            MaterialState original = before.bindings[index];
+            MaterialState current = after.bindings[index];
+            Require(original.material == current.material && original.shader != current.shader &&
+                original.rawRenderQueue == current.rawRenderQueue && original.renderQueue == current.renderQueue,
+                "Conversion changed a Material identity or Render Queue, or left its Shader unchanged: " + original.slot);
+            Shader destination = BoundMaterials()[index].shader;
+            Require(original.keywords.Where(keyword => destination.keywordSpace.FindKeyword(keyword).isValid)
+                    .All(current.keywords.Contains),
+                "Conversion lost a keyword declared by the destination Shader: " + original.slot);
+        }
+        var repeated = OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.PrepareLoadedScenes());
+        Require(repeated.Succeeded, "Representative repeat conversion failed: " + repeated.Reason);
+        Require(SameBindings(after, Snapshot("repeated")), "Repeat conversion changed representative material bindings");
         var restored = OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
         Require(restored.Succeeded, "Representative restoration failed: " + restored.Reason);
-        Require(terrain.materialTemplate == originals[0] && originals.Select(m => m.shader).SequenceEqual(originalShaders)
-            && renderers.Select(renderer => renderer.sharedMaterial).SequenceEqual(originals.Skip(1)),
-            "Representative material or Shader identity did not round-trip");
-        report.checks.Add("Original Terrain and Renderer Material and Shader references restored");
-    });
+        Require(SameBindings(before, Snapshot("restored")), "Representative material or Shader state did not round-trip");
+        report.checks.Add("Terrain and Renderer Material and Shader identity, Render Queue, and keywords recorded through conversion and restoration");
+
+        Material[] BoundMaterials() => new[] { terrain.materialTemplate }
+            .Concat(renderers.Select(renderer => renderer.sharedMaterial)).ToArray();
+
+        MaterialStage Snapshot(string phase)
+        {
+            Require(terrain != null && renderers.Count + 1 == originals.Count, "Incomplete Terrain and Renderer fixture");
+            var stage = new MaterialStage
+            {
+                phase = phase,
+                bindings = BoundMaterials().Select((material, index) => new MaterialState
+                {
+                    slot = index == 0 ? "Terrain.materialTemplate" : $"Renderer[{index - 1}].sharedMaterials[0]",
+                    material = AssetIdentity(material),
+                    shader = AssetIdentity(material.shader),
+                    rawRenderQueue = material.rawRenderQueue,
+                    renderQueue = material.renderQueue,
+                    keywords = material.shaderKeywords.OrderBy(keyword => keyword, StringComparer.Ordinal).ToArray(),
+                }).ToArray()
+            };
+            stages.Add(stage);
+            report.materialStages = stages.ToArray();
+            return stage;
+        }
+    }
+
+    private static string AssetIdentity(Object entry)
+    {
+        if (entry == null || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(entry, out string guid, out long localId))
+            throw new InvalidOperationException("Representative binding does not point to a persistent asset");
+        return guid + ":" + localId + ":" + AssetDatabase.GetAssetPath(entry);
+    }
+
+    private static bool SameBindings(MaterialStage left, MaterialStage right) =>
+        left.bindings.Length == right.bindings.Length && left.bindings.Zip(right.bindings, (a, b) =>
+            a.slot == b.slot && a.material == b.material && a.shader == b.shader &&
+            a.rawRenderQueue == b.rawRenderQueue && a.renderQueue == b.renderQueue &&
+            a.keywords.SequenceEqual(b.keywords)).All(same => same);
 
     private static Shader Generate(string source)
     {
@@ -482,12 +747,19 @@ public static class RepresentativeAcceptance
             throw new InvalidOperationException(message);
     }
 
-    private static void Run(string stage, Action<Report> action)
+    private static void Run(string stage, Action<Report> action, bool checkConverter = true)
     {
         var urp = PackageInfo.FindForAssetPath(Urp + "package.json");
         var core = PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
         var report = new Report { unity = Application.unityVersion, urp = urp?.version,
-            urpPath = urp?.resolvedPath, urpSource = urp?.source.ToString(), packageRoot = core?.resolvedPath };
+            urpPath = urp?.resolvedPath, urpSource = urp?.source.ToString(), packageRoot = core?.resolvedPath,
+            graphicsApi = SystemInfo.graphicsDeviceType.ToString(), gpu = SystemInfo.graphicsDeviceName,
+            resolvedRenderDependencies = PackageInfo.GetAllRegisteredPackages()
+                .Where(package => package.name == "com.unity.render-pipelines.core" ||
+                    package.name == "com.unity.render-pipelines.universal-config" ||
+                    package.name == "com.unity.shadergraph")
+                .Select(package => new ResolvedPackage
+                    { name = package.name, version = package.version, path = package.resolvedPath }).ToArray() };
         Application.LogCallback observe = (message, stack, type) =>
         {
             if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
@@ -499,6 +771,14 @@ public static class RepresentativeAcceptance
         {
             SampleAcceptance.AssertAcceptanceIsolation();
             Require(urp != null && core != null, "Resolved URP or Core package is missing");
+            string[] args = Environment.GetCommandLineArgs();
+            int profile = Array.IndexOf(args, "-acceptanceConverterProfile");
+            if (checkConverter && (stage == "environment" || profile >= 0)) ObserveConverterDeployment(report);
+            if (checkConverter && profile >= 0)
+            {
+                Require(profile + 1 < args.Length, "Missing -acceptanceConverterProfile value");
+                RequireExpectedConverter(report, args[profile + 1]);
+            }
             action(report);
         }
         catch (Exception error)

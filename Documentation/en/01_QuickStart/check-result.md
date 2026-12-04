@@ -2,7 +2,7 @@
 id: quickstart.check-result
 status: draft
 description: Press Play and check that near and distant objects are visible at the same time. How to compare with standard rendering, and where to look when the result differs.
-translationOf: 4b6f95242661597e
+translationOf: 60d1e4ea0e60784f
 ---
 # Check the result
 
@@ -11,7 +11,7 @@ Press Play and check that the nearby sphere and the distant bodies are visible i
 ## Prerequisites
 
 - You have completed [Place objects](place-objects.md).
-- `Current rendering state` in the Omni Manager is `Logarithmic`.
+- In the switch panel of the Omni Manager, the `Open Scenes` row is `Logarithmic`.
 
 ## Steps
 
@@ -50,7 +50,7 @@ Before and after Play, check that the Console has no warnings or errors that sta
 | Symptom | Where to look |
 | --- | --- |
 | Nothing appears | Is `RadialCamera` enabled? Is the Material the logarithmic version? ([Check that your shaders are supported](supported-shaders.md)) |
-| The first Play right after switching stops | Press Play again. If it keeps stopping, regenerate from the `Scene BRG` tab of the Omni Manager |
+| The first Play right after switching stops | Press Play again. If it keeps stopping, regenerate from the `Batched rendering (BRG)` tab of the Omni Manager |
 | Some parts show yellow and black stripes | This is the diagnostic display ([Check that your shaders are supported](supported-shaders.md)) |
 | The Scene returns to standard after reopening | `RadialCamera` is a change to the Scene. To keep it, add it by hand and save the Scene |
 | Light or shadows do not apply | Set the URP Renderer's Rendering Path to Forward+ ([Initial setup](initial-setup.md)) |

@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using Omni.Converter;
 using Omni.Editor.Build;
 using Omni.Localization;
+using Omni.VersionedConversion;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,11 +16,30 @@ namespace Omni.Editor.Manager
 {
     public sealed partial class OmniManagerWindow
     {
-        private Mode? m_DesiredMode;
         private SwitchReview m_SwitchReview;
+        /// <summary>
+        /// 切替欄の「今できること」に出す結論です。判定を読み直したときだけ作り直します。
+        /// 判定（<see cref="m_ProfileStatus"/>）は Domain Reload で消えるので、文も保存せず一緒に読み直します。
+        /// </summary>
+        [NonSerialized] private string m_ProfileConclusion;
+        [NonSerialized] private string m_ProfileConclusionShort;
         private bool m_ShowReviewResources;
         private bool m_ShowReviewDetails;
         private Vector2 m_ReviewScroll;
+        private OmniUrpProfiles.SwitchCandidate m_ProfileStatus;
+        private bool m_ShowProfileDetails;
+        private static string ProfileApprovalKey => "Omni.RenderingProfile.Approved." +
+            UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(Application.dataPath));
+        private static string PendingProfileKey => ProfileApprovalKey + ".Pending";
+
+        [Serializable]
+        private sealed class PendingRenderingSwitch
+        {
+            public MaterialScanScope scope;
+            public string stamp;
+            public string review;
+            public string journal;
+        }
 
         /// <summary>確認画面に表示した対象と、適用前の再照合に使う状態です。</summary>
         private sealed class SwitchReview
@@ -32,20 +54,62 @@ namespace Omni.Editor.Manager
             internal string MaterialCheck;
             internal string BlockedReason;
             internal RendererResourceReview Resources;
+            internal OmniUrpProfiles.SwitchCandidate Profile;
+            internal bool ConfirmProfile;
+            /// <summary>前に承認した環境があり、Unity・URP・変換器のどれかが変わったため確認し直すときです。</summary>
+            internal bool EnvironmentChanged;
+        }
+
+        /// <summary>
+        /// 変換器の判定を、利用者が読む一文にします。ID やハッシュは含めません。
+        /// </summary>
+        internal static string DescribeProfileConclusion(
+            OmniUrpProfiles.SwitchCandidate profile, bool preparing, bool approved, bool approvedBefore)
+        {
+            if (preparing) return OmniL10n.Tr("Preparing the Omni converter. Assets are not changed until it is ready.");
+            if (profile == null) return OmniL10n.Tr("Checking Omni compatibility…");
+            string cause = OmniManagerProfileCause.Short(profile);
+            if (cause != null)
+                return OmniL10n.Tr("Cannot switch to logarithmic rendering: {0}", cause);
+            if (profile.Problem != null)
+                return profile.MatchCount >= 2
+                    ? OmniL10n.Tr("Logarithmic rendering cannot start: more than one Omni converter matches.")
+                    : OmniL10n.Tr("Logarithmic rendering cannot start yet: no usable Omni converter was identified.");
+            if (approved) return OmniL10n.Tr("Logarithmic rendering is available.");
+            return approvedBefore
+                ? OmniL10n.Tr("Unity or URP changed. Confirm the Omni converter again before switching.")
+                : OmniL10n.Tr("Logarithmic rendering is available. The first switch asks you to confirm the Omni converter.");
+        }
+
+        /// <summary>
+        /// 切替欄の 1 行に収まる、短い結論です。全文（<see cref="DescribeProfileConclusion"/>）はツールチップと通知に出します。
+        /// </summary>
+        internal static string DescribeProfileConclusionShort(
+            OmniUrpProfiles.SwitchCandidate profile, bool preparing, bool approved, bool approvedBefore)
+        {
+            if (preparing) return OmniL10n.Tr("Preparing the Omni converter");
+            if (profile == null) return OmniL10n.Tr("Checking Omni compatibility…");
+            string cause = OmniManagerProfileCause.Short(profile);
+            if (cause != null) return cause;
+            if (profile.Problem != null)
+                return profile.MatchCount >= 2
+                    ? OmniL10n.Tr("Cannot choose one Omni converter")
+                    : OmniL10n.Tr("Cannot switch to logarithmic yet");
+            if (approved) return OmniL10n.Tr("Logarithmic rendering is available");
+            return approvedBefore
+                ? OmniL10n.Tr("Available (confirm the converter again)")
+                : OmniL10n.Tr("Available (confirm the converter first)");
         }
 
         private bool CanReviewSwitch(MaterialsTab materials) =>
-            !m_SwitchPending && !EditorApplication.isPlayingOrWillChangePlaymode &&
+            !m_SwitchPending && string.IsNullOrEmpty(SessionState.GetString(PendingProfileKey, "")) &&
+            !EditorApplication.isPlayingOrWillChangePlaymode &&
             !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
             materials != null && !materials.ScopeRefreshPending && !materials.SceneRefreshPending;
 
         private static string ModeLabel(Mode mode) => mode == Mode.Logarithmic
             ? OmniL10n.Tr("Logarithmic Rendering")
             : OmniL10n.Tr("Standard Rendering");
-
-        private Mode DesiredMode(MaterialsTab materials) => m_DesiredMode ??
-            (materials?.RenderingCompositionSnapshot.IsFullyStandard == true
-                ? Mode.Standard : Mode.Logarithmic);
 
         private string CurrentRenderingLabel(MaterialsTab materials, in RadialRenderingSwitch.State cameras)
         {
@@ -72,7 +136,6 @@ namespace Omni.Editor.Manager
             if (!CanReviewSwitch(materials))
                 return;
 
-            m_DesiredMode = mode;
             m_ReviewScroll = Vector2.zero;
             m_ShowReviewResources = false;
             m_ShowReviewDetails = false;
@@ -106,6 +169,7 @@ namespace Omni.Editor.Manager
                 composition.DiagnosticMaterials;
             string materialCheck = string.Empty;
             string blockedReason = string.Empty;
+            OmniUrpProfiles.SwitchCandidate profile = null;
             if (logarithmic)
             {
                 if (!OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out string dotsReason))
@@ -122,6 +186,13 @@ namespace Omni.Editor.Manager
                     materialCheck = OmniL10n.Tr("Diagnostic candidates before generation: {0}", plan.DiagnosticItems.Count);
                 if (plan.HardIssues.Count != 0)
                     materialCheck = string.Join("\n", plan.HardIssues);
+                profile = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
+                m_ProfileStatus = profile;
+                UpdateProfileConclusion();
+                if (!string.IsNullOrEmpty(profile.Problem))
+                    blockedReason = profile.Problem;
+                else if (!string.IsNullOrEmpty(UrpProfileActivation.ReadStatus().pendingJournal))
+                    blockedReason = OmniL10n.Tr("A converter change is pending. Check its status before switching.");
             }
 
             m_SwitchReview = new SwitchReview
@@ -140,11 +211,250 @@ namespace Omni.Editor.Manager
                     : OmniL10n.Tr("RadialCamera: disable on {0}", cameras.CamerasWithRadialEnabled),
                 MaterialCheck = materialCheck,
                 BlockedReason = blockedReason,
+                Profile = profile,
+                ConfirmProfile = profile?.Profile != null && !IsApprovedProfile(profile),
+                EnvironmentChanged = profile?.Profile != null && !IsApprovedProfile(profile) &&
+                    !string.IsNullOrEmpty(EditorPrefs.GetString(ProfileApprovalKey, "")),
                 Resources = RendererResourceReview.Read(mode, restoreSharedResources:
                     scope == MaterialScanScope.LoadedScenes
                         ? !composition.IsFullyStandard || cameras.CamerasWithRadialEnabled > 0
                         : !composition.IsFullyStandard && materials.SwitchTargetCount > 0),
             };
+        }
+
+        private static bool IsApprovedProfile(OmniUrpProfiles.SwitchCandidate candidate) =>
+            candidate.Profile != null && candidate.Problem == null &&
+            EditorPrefs.GetString(ProfileApprovalKey, "") == candidate.Stamp &&
+            UrpProfileActivation.ReadStatus().activeProfile == candidate.Profile.profileId;
+
+        private static void RequireApprovedRenderingProfile()
+        {
+            var candidate = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
+            if (candidate.Problem != null)
+                throw new InvalidOperationException(candidate.Problem);
+            if (!IsApprovedProfile(candidate) || UrpProfileActivation.ReadActiveConverter() == null)
+                throw new InvalidOperationException(OmniL10n.Tr("Review the converter and rendering changes before switching."));
+        }
+
+        private void RefreshRenderingProfile()
+        {
+            if (this == null) return;
+            m_ProfileStatus = OmniUrpProfiles.ReadSwitchCandidate(fresh: false);
+            UpdateProfileConclusion();
+            Repaint();
+        }
+
+        /// <summary>承認の照合はファイルを読むので、判定を読み直したときだけ行い、結果を覚えます。</summary>
+        private void UpdateProfileConclusion()
+        {
+            OmniUrpProfiles.SwitchCandidate profile = m_ProfileStatus;
+            bool approved = false;
+            try { approved = profile?.Profile != null && profile.Problem == null && IsApprovedProfile(profile); }
+            catch (Exception error) when (error is System.IO.IOException || error is InvalidOperationException ||
+                error is System.IO.InvalidDataException || error is UnauthorizedAccessException)
+            {
+                approved = false;
+            }
+            bool approvedBefore = !string.IsNullOrEmpty(EditorPrefs.GetString(ProfileApprovalKey, ""));
+            m_ProfileConclusion = DescribeProfileConclusion(profile, preparing: false, approved, approvedBefore);
+            m_ProfileConclusionShort = DescribeProfileConclusionShort(profile, preparing: false, approved, approvedBefore);
+        }
+
+        private bool IsPreparingProfile => !string.IsNullOrEmpty(SessionState.GetString(PendingProfileKey, ""));
+
+        private string ProfileConclusionText(bool shortForm)
+        {
+            if (IsPreparingProfile)
+                return shortForm ? DescribeProfileConclusionShort(m_ProfileStatus, true, false, false)
+                    : DescribeProfileConclusion(m_ProfileStatus, true, false, false);
+            return shortForm
+                ? m_ProfileConclusionShort ?? DescribeProfileConclusionShort(null, false, false, false)
+                : m_ProfileConclusion ?? DescribeProfileConclusion(null, false, false, false);
+        }
+
+        /// <summary>
+        /// 変換器を特定できないときの説明を通知パネルへ足します。切替欄は高さが固定なので、長い説明はここに出します。
+        /// </summary>
+        private void CollectRenderingProfileNotice(List<OmniManagerNotice> notices)
+        {
+            OmniUrpProfiles.SwitchCandidate profile = m_ProfileStatus;
+            m_ProfileNotice = null;
+            if (profile?.Problem == null || IsPreparingProfile) return;
+            bool candidatesMissing = OmniUrpProfiles.IsDevelopmentCandidateRootMissing();
+            OmniManagerProfileCause.Action action = OmniManagerProfileCause.ActionFor(profile, candidatesMissing);
+            // 照合した環境の一覧（サポートへ伝える情報）は詳細に畳みます。通知のコピーには詳細も入ります。
+            m_ProfileNotice = new OmniManagerNotice(OmniNoticeSeverity.Warning,
+                OmniManagerProfileCause.Explain(profile, candidatesMissing),
+                actionLabel: action.Label, action: action.Run, details: profile.Describe());
+            notices.Add(m_ProfileNotice);
+        }
+
+        /// <summary>変換器を決められない理由の通知です。「理由と対処」で、通知パネルをこの項目まで送ります。</summary>
+        [NonSerialized] private OmniManagerNotice m_ProfileNotice;
+        [NonSerialized] private float m_ProfileNoticeY = -1f;
+
+        private void ScrollToProfileNotice()
+        {
+            if (m_ProfileNoticeY >= 0f) m_NoticeScroll.y = m_ProfileNoticeY;
+            Repaint();
+        }
+
+        private void RefreshRenderingProfileAfterPackagesChanged(UnityEditor.PackageManager.PackageRegistrationEventArgs _) =>
+            ScheduleDelayCall(RefreshRenderingProfile);
+
+        /// <summary>
+        /// シェーダータブの上に出す、変換器の判定です。結論は切替欄と同じ文で、詳しい説明は通知パネルにあります。
+        /// ID とハッシュは「判定の詳細」を開いたときだけ出します。
+        /// </summary>
+        internal void DrawRenderingProfileStatus(OmniUrpProfiles manualProfiles = null)
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                var profile = m_ProfileStatus;
+                string urp = profile?.Environment?.Packages.FirstOrDefault(p => p.Name == UrpProfileCompatibility.Urp)?.Version;
+                DrawReviewLine(OmniL10n.Tr("Unity {0} · Project URP {1}", Application.unityVersion, urp ?? "—"));
+                DrawReviewLine(ProfileConclusionText(shortForm: false));
+                m_ShowProfileDetails = EditorGUILayout.Foldout(m_ShowProfileDetails, OmniL10n.Tr("Compatibility details"), true);
+                if (m_ShowProfileDetails)
+                {
+                    DrawDetailLine(OmniL10n.Tr("Omni converter"), profile?.Profile?.profileId ?? (profile == null
+                        ? OmniL10n.Tr("Checking…")
+                        : profile.MatchCount >= 2 ? OmniL10n.Tr("Not identified (2 or more matches)")
+                        : profile.MatchCount == 0 ? OmniL10n.Tr("Not identified (no matches)")
+                        : OmniL10n.Tr("Not identified (could not check)")));
+                    if (profile?.Environment != null)
+                    {
+                        DrawDetailLine(OmniL10n.Tr("Unity revision"), profile.Environment.UnityRevision);
+                        // パッケージ名は長いので、名前の行の下に指紋を折り返して出します。
+                        foreach (var package in profile.Environment.Packages)
+                            EditorGUILayout.SelectableLabel(package.Name + " " + package.Version + "\n" + package.ContentSha256,
+                                EditorStyles.wordWrappedMiniLabel, GUILayout.Height(EditorGUIUtility.singleLineHeight * 2f));
+                    }
+                    if (profile != null && GUILayout.Button(OmniL10n.Tr("Copy status"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                        GUIUtility.systemCopyBuffer = profile.Describe();
+                    manualProfiles?.Draw();
+                }
+            }
+        }
+
+        private static void DrawDetailLine(string label, string value) =>
+            EditorGUILayout.LabelField(label, value, EditorStyles.wordWrappedMiniLabel);
+
+        private static string ReviewFingerprint(SwitchReview review)
+        {
+            var entries = review.Entries.Where(entry => entry.SourceMaterial != null)
+                .Select(entry => JsonUtility.ToJson(new ReviewMaterial
+                {
+                    id = GlobalObjectId.GetGlobalObjectIdSlow(entry.SourceMaterial).ToString(),
+                    content = EditorJsonUtility.ToJson(entry.SourceMaterial),
+                    locations = string.Join("\n", entry.UsageLocations.OrderBy(x => x, StringComparer.Ordinal)),
+                })).OrderBy(x => x, StringComparer.Ordinal);
+            var scenes = Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount)
+                .Select(UnityEngine.SceneManagement.SceneManager.GetSceneAt)
+                .Select(scene => scene.handle + ":" + scene.path + ":" + scene.name);
+            string text = string.Join("\n", review.Target, review.Materials, review.Cameras, review.MaterialCheck,
+                review.Resources.Fingerprint(), string.Join("\n", scenes), string.Join("\n", entries));
+            return UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(text));
+        }
+
+        [Serializable]
+        private sealed class ReviewMaterial
+        {
+            public string id;
+            public string content;
+            public string locations;
+        }
+
+        private void ApplyReviewedProfile(SwitchReview review)
+        {
+            var pending = new PendingRenderingSwitch
+            {
+                stamp = review.Profile.Stamp,
+                review = ReviewFingerprint(review),
+                scope = review.Scope,
+            };
+            m_SwitchPending = true;
+            ScheduleDelayCall(() =>
+            {
+                if (this == null) return;
+                try
+                {
+                    var materials = MaterialsTabForTesting;
+                    if (materials == null || materials.ScanScope != pending.scope ||
+                        materials.ScopeRefreshPending || materials.SceneRefreshPending ||
+                        !ReferenceEquals(review.Entries, materials.MaterialEntriesForTesting))
+                        throw new InvalidOperationException(OmniL10n.Tr("The changes were updated. Review them before applying."));
+                    var candidate = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
+                    if (candidate.Stamp != pending.stamp || candidate.Problem != null)
+                        throw new InvalidOperationException(candidate.Problem ??
+                            OmniL10n.Tr("The changes were updated. Review them before applying."));
+                    pending.journal = candidate.Activate();
+                    SessionState.SetString(PendingProfileKey, JsonUtility.ToJson(pending));
+                }
+                catch (Exception error)
+                {
+                    m_SwitchFailureReason = error.Message;
+                }
+                finally
+                {
+                    m_SwitchPending = false;
+                    Repaint();
+                }
+            });
+        }
+
+        private void ContinueProfileSwitch()
+        {
+            string serialized = SessionState.GetString(PendingProfileKey, "");
+            if (string.IsNullOrEmpty(serialized) || EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            var materials = MaterialsTabForTesting;
+            if (materials == null || materials.ScopeRefreshPending || materials.SceneRefreshPending)
+                return;
+            try
+            {
+                var state = UrpProfileActivation.ReadStatus();
+                if (!string.IsNullOrEmpty(state.pendingJournal) && state.phase != "recovery-failed")
+                    return;
+                var pending = JsonUtility.FromJson<PendingRenderingSwitch>(serialized);
+                var candidate = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
+                m_ProfileStatus = candidate;
+                if (candidate.Problem != null || candidate.Stamp != pending.stamp ||
+                    state.activeProfile != candidate.Profile.profileId ||
+                    (!string.IsNullOrEmpty(pending.journal) && state.previousJournal != pending.journal) ||
+                    !string.IsNullOrEmpty(state.pendingJournal) || UrpProfileActivation.ReadActiveConverter() == null)
+                    throw new InvalidOperationException(candidate.Problem ??
+                        OmniL10n.Tr("Omni converter preparation did not complete. Review the converter status before switching."));
+                if (materials.ScanScope != pending.scope)
+                {
+                    materials.SetScanScope(pending.scope);
+                    return;
+                }
+                BuildSwitchReview(Mode.Logarithmic, materials);
+                SwitchReview review = m_SwitchReview;
+                EditorPrefs.SetString(ProfileApprovalKey, pending.stamp);
+                SessionState.EraseString(PendingProfileKey);
+                UpdateProfileConclusion();
+                review.ConfirmProfile = !IsApprovedProfile(review.Profile);
+                if (review.Profile.Stamp == pending.stamp && string.IsNullOrEmpty(review.BlockedReason) &&
+                    ReviewFingerprint(review) == pending.review)
+                {
+                    m_SwitchReview = null;
+                    RequestSwitch(review.Mode, review.Scope, review.Entries);
+                }
+                else
+                {
+                    m_SwitchFailureReason = OmniL10n.Tr("The changes were updated. Review them before applying.");
+                }
+            }
+            catch (Exception error)
+            {
+                SessionState.EraseString(PendingProfileKey);
+                m_SwitchFailureReason = error.Message;
+                UpdateProfileConclusion();
+            }
+            Repaint();
         }
 
         private void DrawSwitchReview()
@@ -159,6 +469,19 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField(OmniL10n.Tr("Review rendering changes"), EditorStyles.largeLabel);
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     DrawReviewLine(OmniL10n.Tr("Current: {0}  →  After applying: {1}", review.Current, ModeLabel(review.Mode)));
+
+                if (review.ConfirmProfile)
+                {
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        EditorGUILayout.LabelField(OmniL10n.Tr("Prepare Omni for this environment"), EditorStyles.boldLabel);
+                        if (review.EnvironmentChanged)
+                            DrawReviewLine(OmniL10n.Tr("Unity, URP or the Omni converter changed since you last confirmed."));
+                        DrawReviewLine(OmniL10n.Tr("Omni will prepare its converter and generated shaders using the project's URP."));
+                        DrawReviewLine(OmniL10n.Tr("Unity recompiles scripts first. Materials and Scenes change only after the converter is ready."));
+                        DrawReviewLine(OmniL10n.Tr("You will confirm again when the environment or converter changes."));
+                    }
+                }
 
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
@@ -224,6 +547,7 @@ namespace Omni.Editor.Manager
                 using (new EditorGUI.DisabledScope(!ready || (!stale && !string.IsNullOrEmpty(review.BlockedReason))))
                 {
                     string label = stale ? OmniL10n.Tr("Review latest changes")
+                        : review.ConfirmProfile ? OmniL10n.Tr("Apply converter and switch")
                         : review.Mode == Mode.Logarithmic ? OmniL10n.Tr("Apply Logarithmic Rendering")
                         : OmniL10n.Tr("Apply Standard Rendering");
                     Color previous = GUI.backgroundColor;
@@ -238,10 +562,13 @@ namespace Omni.Editor.Manager
                             review.Cameras == m_SwitchReview.Cameras &&
                             review.Materials == m_SwitchReview.Materials &&
                             review.MaterialCheck == m_SwitchReview.MaterialCheck &&
+                            review.Profile?.Stamp == m_SwitchReview.Profile?.Stamp &&
+                            review.ConfirmProfile == m_SwitchReview.ConfirmProfile &&
                             string.IsNullOrEmpty(m_SwitchReview.BlockedReason) &&
                             review.Resources.Equals(m_SwitchReview.Resources))
                         {
-                            RequestSwitch(review.Mode, review.Scope, review.Entries);
+                            if (review.ConfirmProfile) ApplyReviewedProfile(review);
+                            else RequestSwitch(review.Mode, review.Scope, review.Entries);
                             m_SwitchReview = null;
                         }
                         else
@@ -266,6 +593,7 @@ namespace Omni.Editor.Manager
         private readonly string m_Shadows;
         private readonly int m_Changes;
         internal bool NeedsAttention { get; }
+        internal string Fingerprint() => string.Join("\n", m_Motion, m_Ssao, m_Shadows, m_Changes, NeedsAttention);
 
         private RendererResourceReview(string motion, string ssao, string shadows, int changes, bool attention)
         {

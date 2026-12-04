@@ -6,8 +6,23 @@
     "urp": "17.6.0",
     "urpContentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8",
     "urpRule": "Urp.17_6",
+    "converterProfile": "6000.6.8f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2",
     "representative": "grass",
-    "compatibility": false
+    "compatibility": false,
+    "renderDependencies": {
+      "com.unity.render-pipelines.core": {
+        "version": "17.6.0",
+        "sha256": "db5efc5dc8c3b0632e2af633a3cdc2c7f2ffbcd6d88306f3145e50f2c10fa3f7"
+      },
+      "com.unity.render-pipelines.universal-config": {
+        "version": "17.0.1",
+        "sha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+      },
+      "com.unity.shadergraph": {
+        "version": "17.6.0",
+        "sha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+      }
+    }
   },
   "UnityUpgrade": {
     "environment": "6.7.0b7",
@@ -16,5 +31,103 @@
     "urp": "17.7.0",
     "representative": "grass",
     "compatibility": true
+  },
+  "UnityUpgradeEnvironments": {
+    "6.6.9": {
+      "environment": "6.6.9",
+      "unity": "6000.6.9f1",
+      "revision": "8c45277fb9c5",
+      "urp": "17.6.0",
+      "urpContentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46",
+      "representative": "grass",
+      "compatibility": true,
+      "renderDependencies": {
+        "com.unity.render-pipelines.core": {
+          "version": "17.6.0",
+          "sha256": "13d6bb210d3748675c1cbef7f0fc07f633c9c67ee42e1d73bf2f1b28d61d28ba"
+        },
+        "com.unity.render-pipelines.universal-config": {
+          "version": "17.0.1",
+          "sha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+        },
+        "com.unity.shadergraph": {
+          "version": "17.6.0",
+          "sha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+        }
+      },
+      "converterProfile": "6000.6.9f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+    },
+    "6.6.10": {
+      "environment": "6.6.10",
+      "unity": "6000.6.10f1",
+      "revision": "40e81493c67d",
+      "urp": "17.6.0",
+      "urpContentSha256": "468424d0f59dfbe2074dcb035244c3848d31c6924183933ef8669a1c1806c9a2",
+      "representative": "grass",
+      "compatibility": true,
+      "renderDependencies": {
+        "com.unity.render-pipelines.core": {
+          "version": "17.6.0",
+          "sha256": "231b5ea66f811532ccaa1a8cd9349a7c6999de9ba88067bf4da2ec9a3dd3cbea"
+        },
+        "com.unity.render-pipelines.universal-config": {
+          "version": "17.0.1",
+          "sha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+        },
+        "com.unity.shadergraph": {
+          "version": "17.6.0",
+          "sha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+        }
+      },
+      "converterProfile": "6000.6.10f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+    },
+    "6.6.11": {
+      "environment": "6.6.11",
+      "unity": "6000.6.11f1",
+      "revision": "34837772f4f8",
+      "urp": "17.6.0",
+      "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88",
+      "representative": "grass",
+      "compatibility": true,
+      "renderDependencies": {
+        "com.unity.render-pipelines.core": {
+          "version": "17.6.0",
+          "sha256": "a54cce00b51f89473f92561cc84c5c6698981572808d71857d567f433783509f"
+        },
+        "com.unity.render-pipelines.universal-config": {
+          "version": "17.0.1",
+          "sha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+        },
+        "com.unity.shadergraph": {
+          "version": "17.6.0",
+          "sha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+        }
+      },
+      "converterProfile": "6000.6.11f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+    },
+    "6.6.12": {
+      "environment": "6.6.12",
+      "unity": "6000.6.12f1",
+      "revision": "ab2f669eaf9f",
+      "urp": "17.6.0",
+      "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88",
+      "representative": "grass",
+      "compatibility": true,
+      "renderDependencies": {
+        "com.unity.render-pipelines.core": {
+          "version": "17.6.0",
+          "sha256": "2b3b39ac1fe8be64d21edb958fe369bb81f110aa94fc1767cf804e9f91fee765"
+        },
+        "com.unity.render-pipelines.universal-config": {
+          "version": "17.0.1",
+          "sha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+        },
+        "com.unity.shadergraph": {
+          "version": "17.6.0",
+          "sha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+        }
+      },
+      "converterProfile": "6000.6.12f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+    }
   }
 }

@@ -2,7 +2,7 @@
 id: quickstart.omni-manager
 status: draft
 description: How to open the Omni Manager from the Omni Overlay in the Scene View, and how to show the Overlay when it is hidden.
-translationOf: 2b1e8cf3f14603ad
+translationOf: b599dd88adcb6a72
 ---
 # Open the Omni Manager
 
@@ -44,13 +44,14 @@ The rendering mode switch is at the top of the window.
 | Item | Meaning |
 | --- | --- |
 | Rendering switch | The heading of the switch area |
-| Current rendering state | The current state. One of `Standard`, `Logarithmic`, `Logarithmic (warnings N)` or `Mixed rendering` (only some objects have been switched) |
+| Available now | Whether this project can switch to logarithmic rendering. `Check again` checks it again |
+| Open Scenes | The current state of the target scope. One of `Standard`, `Logarithmic`, `Logarithmic (warnings N)` or `Mixed rendering` (only some objects have been switched). The row name changes when the target is project-wide |
+| Assets changed by Omni | Assets that Omni changed when switching. How many remain in the whole project. This is not the number of Git changes. `Show list` opens the list |
 | Target scope | The range to switch. Choose `Open Scenes` or `Project-wide (writable Assets)` |
-| Desired rendering mode | Choose `Standard Rendering` or `Logarithmic Rendering` |
-| Review changes | Opens a window that shows the changes before you switch |
+| Switch to Logarithmic Rendering / Restore Standard Rendering | Opens a window that shows the changes before you switch. When a button cannot be pressed, the reason appears in the row just below |
 
-- At the top right or at the bottom of the window, there is a `Notifications (N)` area. Warnings and the results of switching appear here.
-- The tabs at the bottom are `Materials`, `Shaders`, `Bake Optimization` and `Scene BRG`.
+- At the top right or at the bottom of the window, there is a `Notifications (N)` area. Warnings and the results of switching appear here. When you cannot switch to logarithmic rendering, the detailed reason also appears here.
+- The tabs at the bottom are `Materials`, `Shaders`, `Precompute (Bake)` and `Batched rendering (BRG)`.
 - This Quick Start uses only the switch at the top and the `Materials` tab. For the other tabs, see [Omni Manager](../02_UserGuide/omni-manager.md).
 
 `QuickStart.unity` is saved in the standard rendering state. You can leave the target as `Open Scenes`.

@@ -54,7 +54,7 @@ For none of these has the size of the effect been measured. Measure before and a
 | Method | Purpose |
 | --- | --- |
 | Use Forward+ for the URP Renderer | While any camera is drawn with a Forward Renderer, Scene BRG is not used and regular Renderers draw. With Forward+, Scene BRG can draw ([Forward and Forward+](../02_UserGuide/forward-and-forward-plus.md)) |
-| Bake in Omni Manager | Baking is optional processing to make drawing lighter. Drawing works unbaked ([Bake tab](../02_UserGuide/omni-manager-bake.md)) |
+| Bake in Omni Manager | Baking is optional processing to make drawing lighter. Drawing works unbaked ([Precompute (Bake) tab](../02_UserGuide/omni-manager-bake.md)) |
 | Make the URP settings that affect variants the same across quality levels | URP keeps variants for the union of all quality levels of the build target. Render Scale, shadow resolution, distance and cascade count, Soft Shadows quality, MSAA and HDR precision do not add variants. Whether Soft Shadows is on, additional light shadows, Light Layers, Terrain Holes, LOD Cross Fade, Rendering Path and Renderer Features should be made the same |
 | Split large faces only as much as needed | Splitting is to fix the appearance ([Numerical and geometric limits](limits.md)). Splitting too much adds vertices |
 | Take out objects that do not suit Scene BRG | Keep them on the regular path with [RadialSceneBatchRendererExclusion](../APIReference/CSharp/Runtime/components/radial-scene-batch-renderer-exclusion.md) |

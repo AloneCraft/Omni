@@ -825,6 +825,10 @@ namespace Omni.Editor.Manager
 
         // ── 収集 ──────────────────────────────────────────
 
+        /// <summary>ベイクに使える、有効な RadialCamera がシーンにあるかを返します。画面がボタンを押せるか決めるのに使います。</summary>
+        internal static bool HasActiveRadialCamera(Scene scene) =>
+            scene.IsValid() && scene.isLoaded && FindRadialCameraInScene(scene) != null;
+
         private static RadialCamera FindRadialCameraInScene(Scene scene)
         {
             // 自動付与のRadialCameraはDontSaveInEditorでFindObjectsByType<RadialCamera>に出ないため、Cameraを経由して探します。

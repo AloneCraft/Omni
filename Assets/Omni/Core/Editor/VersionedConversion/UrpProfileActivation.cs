@@ -105,7 +105,7 @@ namespace Omni.VersionedConversion
             return true;
         }
 
-        internal static void Activate(string profileId, ResolvedUrpProfileFiles converter, ResolvedUrpProfileFiles shaders)
+        internal static string Activate(string profileId, ResolvedUrpProfileFiles converter, ResolvedUrpProfileFiles shaders)
         {
             RequireIdleEditor();
             var deployment = Open();
@@ -122,6 +122,7 @@ namespace Omni.VersionedConversion
                         CaptureShaderIdentities(path, identities);
                 }, identities);
                 if (journal != null) Start(deployment, state, journal, false, false);
+                return journal?.id;
             }
         }
 

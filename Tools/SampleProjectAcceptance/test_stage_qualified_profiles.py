@@ -1,0 +1,62 @@
+import json
+from pathlib import Path
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import stage_qualified_profiles as staging
+
+
+class QualifiedProfilesTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.input = self.root / "VersionedUrp~"
+        (self.input / "Compatibility").mkdir(parents=True)
+        self.candidate = self.root / "Core.tgz"
+        self.output = self.root / "for-signing"
+        self.definitions = {"OmniRelease": {"converterProfile": "eight"},
+                            "UnityUpgradeEnvironments": {"6.6.9": {"converterProfile": "nine"}}}
+        self.runs = [self.root / "run-eight", self.root / "run-nine"]
+        for profile in ("stock", "eight", "nine"):
+            (self.input / "Compatibility" / (profile + ".json")).write_text(
+                json.dumps({"profileId": profile, "verification": []}), encoding="utf-8")
+        (self.input / "payload.hlsl").write_bytes(b"shader body\r\n")
+        with tarfile.open(self.candidate, "w:gz") as archive:
+            archive.add(self.input, arcname="package/VersionedUrp~")
+        self.records = [{"profileId": profile, "qualificationPackageSha256": staging.accept.harness.sha(self.candidate),
+                         "verification": {"runId": run.name, "status": "rendered"}}
+                        for profile, run in zip(("eight", "nine"), self.runs, strict=True)]
+
+    def run_stage(self):
+        with patch.object(staging.qualify_record, "draft", side_effect=self.records):
+            return staging.stage(self.candidate, self.input, self.output, self.runs, self.definitions)
+
+    def test_new_staging_changes_only_target_descriptors(self):
+        before = staging.payload_from_tree(self.input)
+        receipt = self.run_stage()
+        after = staging.payload_from_tree(self.output)
+        self.assertEqual(before.keys(), after.keys())
+        self.assertEqual({key for key in before if before[key] != after[key]},
+                         {"Compatibility/eight.json", "Compatibility/nine.json"})
+        self.assertEqual(staging.payload_from_tree(self.input), before)
+        self.assertEqual(receipt["profiles"]["nine"]["descriptorSha256"], after["Compatibility/nine.json"])
+        self.assertIs(receipt["signed"], False)
+
+    def test_mixed_cores_or_changed_payload_leave_no_signing_input(self):
+        original = self.records[1]["qualificationPackageSha256"]
+        self.records[1]["qualificationPackageSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "different Core"):
+            self.run_stage()
+        self.assertFalse(self.output.exists())
+        self.records[1]["qualificationPackageSha256"] = original
+        (self.input / "payload.hlsl").write_bytes(b"changed\r\n")
+        with self.assertRaisesRegex(ValueError, "byte for byte"):
+            self.run_stage()
+        self.assertFalse(self.output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

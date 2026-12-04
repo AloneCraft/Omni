@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class BakeTab : IOmniManagerTab
     {
-        public string DisplayName => OmniL10n.Tr("Bake Optimization");
+        public string DisplayName => OmniL10n.Tr("Precompute (Bake)");
 
         private EditorWindow m_HostWindow;
         private Vector2 m_LogScrollPos;
@@ -33,9 +33,12 @@ namespace Omni.Editor.Manager
         {
             EditorGUILayout.HelpBox(
                 OmniL10n.Tr(
-                    "Baking is optional and can improve performance. Rendering works without baking."),
+                    "An optional preparation that makes logarithmic rendering lighter. For objects that do not move, it calculates in advance how near or far they are from the camera, and saves the result. Rendering works and looks the same without it."),
                 MessageType.Info);
             DrawToolbar();
+            // 押せない理由は常に 1 行ぶん確保します。出入りすると、下の状態とログの位置が動くためです。
+            string reason = BakeUnavailableReason(out _, out _);
+            EditorGUILayout.LabelField(reason, EditorStyles.miniLabel, GUILayout.Height(EditorGUIUtility.singleLineHeight));
             EditorGUILayout.Space();
             DrawActiveSceneStatus();
             EditorGUILayout.Space();
@@ -44,20 +47,45 @@ namespace Omni.Editor.Manager
 
         private void DrawToolbar()
         {
+            BakeUnavailableReason(out bool activeReady, out bool anyReady);
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 string bakeActiveLabel = OmniL10n.Tr("Bake Active Scene");
-                if (GUILayout.Button(bakeActiveLabel, EditorStyles.toolbarButton,
-                        GUILayout.Width(ToolbarButtonWidth(bakeActiveLabel))))
-                    BakeActiveScene();
+                using (new EditorGUI.DisabledScope(!activeReady))
+                {
+                    if (GUILayout.Button(bakeActiveLabel, EditorStyles.toolbarButton,
+                            GUILayout.Width(ToolbarButtonWidth(bakeActiveLabel))))
+                        BakeActiveScene();
+                }
 
                 string bakeAllLabel = OmniL10n.Tr("Bake All Loaded Scenes");
-                if (GUILayout.Button(bakeAllLabel, EditorStyles.toolbarButton,
-                        GUILayout.Width(ToolbarButtonWidth(bakeAllLabel))))
-                    BakeAllLoadedScenes();
+                using (new EditorGUI.DisabledScope(!anyReady))
+                {
+                    if (GUILayout.Button(bakeAllLabel, EditorStyles.toolbarButton,
+                            GUILayout.Width(ToolbarButtonWidth(bakeAllLabel))))
+                        BakeAllLoadedScenes();
+                }
 
                 GUILayout.FlexibleSpace();
             }
+        }
+
+        /// <summary>
+        /// ベイクには有効な RadialCamera が要ります。無いシーンでは押しても失敗するだけなので、先に理由を出します。
+        /// </summary>
+        private static string BakeUnavailableReason(out bool activeReady, out bool anyReady)
+        {
+            activeReady = !Application.isPlaying && RadialBaker.HasActiveRadialCamera(SceneManager.GetActiveScene());
+            anyReady = activeReady;
+            for (int index = 0; !anyReady && index < SceneManager.sceneCount; index++)
+                anyReady = RadialBaker.HasActiveRadialCamera(SceneManager.GetSceneAt(index));
+            anyReady &= !Application.isPlaying;
+            if (Application.isPlaying) return OmniL10n.Tr("Cannot bake during Play Mode.");
+            if (!anyReady)
+                return OmniL10n.Tr("Bake needs an active RadialCamera. Switch the Scene to logarithmic rendering first.");
+            if (!activeReady)
+                return OmniL10n.Tr("The active Scene has no active RadialCamera. Only the other open Scenes can be baked.");
+            return string.Empty;
         }
 
         private static float ToolbarButtonWidth(string label)

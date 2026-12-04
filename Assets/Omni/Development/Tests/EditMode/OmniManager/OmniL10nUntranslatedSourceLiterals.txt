@@ -108,3 +108,4 @@ Unknown benchmark scene: {0}. Specify a supported interaction stage, Galaxy, Sca
 {0} Shader cannot be converted by Omni. Material conversion was not started. Shader={1}, Path={2}
 {0} camera(s) have no RadialCamera. Add it to every camera and continue?\n\n{1}
 ⚠ VFX {0}: ready {1}/{2}
+Report Issue

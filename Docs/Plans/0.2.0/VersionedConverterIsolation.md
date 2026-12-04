@@ -7,7 +7,7 @@ Unity／URP の版ごとに変換器の実装をコピーし、検証済みの�
 ## 現状の観察
 
 - `Assets/Omni/Core/Converter/Omni.Converter.asmdef` と `Editor/Manager/Omni.Manager.asmdef` は版制約を持たず、共通 HLSL rewrite の中に URP 17.6／17.7 の分岐がある。
-- 現在の候補は `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1` に配置している。同系列の最新パッチだけを残す方針に従い、移行途中の `6.6.6f1` から、４ソース・４ `.meta` とフォルダー `.meta` の内容を保持して移した（[移動結果](../../../TestResults/SampleProjects/20261106-radial-668-layout-move-01/result.json)、`2a02c382eb0249e1a1358775d0178f44`）。移動後の Manager は保存済み Unity 6000.6.8 参照で単独コンパイルに成功（`b91ef7ae4d5a4eaaa11a6d21a6d6d352`）。フォルダー名は候補の配置を示すもので、6000.6.8f1 対応の認定ではない。Unity import、版別選択と実環境受入は未実施で、`Hlsl`・`ShaderLab` や `Core/Converter` への共有依存も残る。初回の移動実行（`e01a4a370ca04bdc87d70689799545c4`）はスクリプト実行ポリシーにより開始前に失敗した。
+- 現在の候補は `Assets/Omni/Core/Editor/Manager/Radial/6.6.8f1` に配置している。当時の最新パッチだけを保持する方針に従い、移行途中の `6.6.6f1` から、４ソース・４ `.meta` とフォルダー `.meta` の内容を保持して移した（[移動結果](../../../TestResults/SampleProjects/20261106-radial-668-layout-move-01/result.json)、`2a02c382eb0249e1a1358775d0178f44`）。移動後の Manager は保存済み Unity 6000.6.8 参照で単独コンパイルに成功（`b91ef7ae4d5a4eaaa11a6d21a6d6d352`）。フォルダー名は候補の配置を示すもので、6000.6.8f1 対応の認定ではない。Unity import、版別選択と実環境受入は未実施で、`Hlsl`・`ShaderLab` や `Core/Converter` への共有依存も残る。初回の移動実行（`e01a4a370ca04bdc87d70689799545c4`）はスクリプト実行ポリシーにより開始前に失敗した。
 - `OmniShaderPatcher.Patch` は `IShaderFileSystem` と `RadialPipelineProfile` を受け、`ShaderLabParser`・`ShaderLabLexer`・`HlslIncludeGraph`・`HlslIncludeResolver`・`HlslDirectiveScanner`・`HlslSpatialMappingFamilyRewrite` を呼ぶ。逆に `OmniShaderGenerator`、`OmniMaterialScanner`、`OmniShaderPipelineValidator` は patcher の内部結果型を参照する。版別アセンブリへの単純移動では参照の循環または内部型の可視性が問題になるため、先に共通契約と版別の閉包を切り分ける。
 - [文字列ベースの依存候補一覧](../../../TestResults/SampleProjects/20261106-radial-static-dependency-inventory-64.json)は深さ３で119ファイルを拾ったが、コメント・同名型・文字列を含む粗い候補であり、実際の依存数や必要な移動対象の確定には使わない。
 - `Converter/Guarantees/OmniVersionSupport.cs` は版範囲の外を警告するが変換を止めず、取得できないパッケージも判定から外す。完全な Editor 版を選択条件にしていない。
@@ -30,7 +30,7 @@ Unity／URP の版ごとに変換器の実装をコピーし、検証済みの�
 ## 提案設計
 
 1. Unity Editor 自体と安定した基本 API だけを参照する共通の Editor 入口と診断契約を独立させる。対応組合せが０／複数、版・実体を取得不能、明示指定の不一致の場合に環境と理由を示す。共通入口から版別アセンブリへの直接参照は避け、版別側が限定された契約へ登録する。
-2. 版別実装は `Assets/Omni/Core/Editor/Manager/Radial/<Unity版>/` に置く。フォルダー名には `6.0.85f2`、`6.3.28f1` のようにパッチのリリース識別子まで含める。たとえば Editor 完全版 `6000.6.6f1` に対応するフォルダー表記は `6.6.6f1` とし、この表記と完全版の対応は台帳へ明示する。各 Unity 系列について最新のバグフィックス版のフォルダーを１つだけ残す。同じ系列で更新するときは旧パッチ用フォルダーと併存させず、名前を更新して新しい版へ対応させる。旧系列の凍結と、同系列の古いパッチの同時サポートは区別する。旧パッチを残さないことは未検証の新パッチを自動的に合格扱いにする根拠にはならない。
+2. 版別実装は `Assets/Omni/Core/Editor/Manager/Radial/<Unity版>/` に置く。フォルダー名には `6.0.85f2`、`6.3.28f1` のようにパッチのリリース識別子まで含める。たとえば Editor 完全版 `6000.6.6f1` に対応するフォルダー表記は `6.6.6f1` とし、この表記と完全版の対応は台帳へ明示する。Unity 6.6.8〜6.6.12 は同じ配布候補で正式受入を行うため、各パッチの候補を同じ台帳に登録できる。適合は Editor の完全版・revision と依存実体の組で判定する。完全版ごとの受入証跡が得られた環境を対応表に載せる。
 3. 各フォルダーに独立した実装の依存閉包と別アセンブリ・名前空間・GUID、版別のテンプレート・参照データを持たせる。フォルダー名だけで適合を判定せず、完全版・実体と選択台帳を検証する。Unity のバージョン条件と各版の asmdef 自身の Version Defines／Define Constraints 等で不適合ソースを除外する。Version Defines のシンボルを別アセンブリへ共有できると仮定しない。依存パッケージ未導入時の asmdef 参照解決も、実環境で検証して方式を確定する。
 4. 実行時選択は `Application.unityVersion` の完全版と Editor revision、Package Manager が解決した対象パッケージの完全版・実体・内容 fingerprint、認定済みの版別登録の一意性を照合する。未確定なら生成前に停止する。再 import／Editor 切替／パッケージ入替後は結果を再評価し、古い選択を再利用しない。Unity／URP の必要十分な fingerprint 範囲は入力閉包を調べて定める。
 5. 共有を許すのは、版別ロジックを参照しない安定したデータ契約、診断表示、検証済みの選択機構などに限定する。共有部の変更が出力や挙動に影響し得る場合、旧版を不変と主張せず、各版の代表入力・出力 hash と振る舞いを再検証する。必要なパーサや計画器は版ごとに固定する。
@@ -44,11 +44,11 @@ Unity／URP の版ごとに変換器の実装をコピーし、検証済みの�
 
 ## 移行手順
 
-現在の未コミット内容と並行ジョブを保全し、既存の生成入力・出力・依存を固定する。依存一覧と最小安定契約を確定し、共通案内と版別の閉じたコピーを一度の論理変更で導入する。同一系列のパッチ更新では既存フォルダーとその `.meta` を整合して移動し、古いパッチの並存・GUID 破損を防ぐ。手動・自動を含む全入口を同じ選択門へ接続し、版別 assets と manifest を配布物へ含める。既存 Scene・GUID と元資産の復元を検証する。
+現在の未コミット内容と並行ジョブを保全し、既存の生成入力・出力・依存を固定する。依存一覧と最小安定契約を確定し、共通案内と版別の閉じたコピーを一度の論理変更で導入する。同一系列のパッチを追加するときも、既存のフォルダーとその `.meta` の参照整合を維持する。手動・自動を含む全入口を同じ選択門へ接続し、版別 assets と manifest を配布物へ含める。既存 Scene・GUID と元資産の復元を検証する。
 
 Unity 6.7 用は 6.6 用の版別実装を土台に、変換結果に影響する HLSL 書換え・テンプレート・参照データも固定して別系列として複製する。6.7 側に独立したアセンブリ・名前空間・GUID を割り当て、6.6 側の元の参照を維持する。6.7 でインポートとコンパイルを確認し、代表シェーダーの生成・描画・復元で必要な差分を特定してから候補を固定する。フォルダー名は対象 Editor の完全版が確定した時点で決める。`6.7.1f1` は命名例である。
 
-着手済み: `Core/Editor/VersionedConversion` に Unity／URP の型やアセンブリを参照しない Editor 専用の候補選択部品を追加した。完全な Editor 版からリリース識別子付きフォルダーを求め、候補の認定状態、必要パッケージの版・内容 hash、候補の一意性と手動指定の一致を検査する。同一 Unity 系列で複数パッチが候補に残る場合も停止する。`Tools/VersionedConversionTests` の[18ケース](../../../TestResults/SampleProjects/20261106-versioned-selector-unit-61/result.json)は .NET 単独で合格したが、Unity アセンブリとしての import は未確認。この部品は既存の変換入口や実環境の取得処理にまだ接続しておらず、現時点の変換器選択やコンパイル境界は変わっていない。正式な認定 profile はまだ登録していない。
+着手済み: `Core/Editor/VersionedConversion` に Unity／URP の型やアセンブリを参照しない Editor 専用の候補選択部品を追加した。完全な Editor 版からリリース識別子付きフォルダーを求め、候補の認定状態、必要パッケージの版・内容 hash、候補の一意性と手動指定の一致を検査する。同一 Unity 系列の別パッチも同じ台帳で扱う。観測した環境への適合候補が 0 件、または複数件なら停止する。`Tools/VersionedConversionTests` の[18ケース](../../../TestResults/SampleProjects/20261106-versioned-selector-unit-61/result.json)は .NET 単独で合格したが、Unity アセンブリとしての import は未確認。この部品は既存の変換入口や実環境の取得処理にまだ接続しておらず、現時点の変換器選択やコンパイル境界は変わっていない。正式な認定 profile はまだ登録していない。
 
 解決済み Package Manager 情報の観測部品と、パッケージ内のファイルパス・内容から fingerprint を作る部品を追加した。パッケージ内容の安定した共有読み取りは呼出し元の責任であり、更新中の実体を安全に採用しない。合成 package を使う選択と digest の[24ケース](../../../TestResults/SampleProjects/20261106-versioned-selector-digest-62/result.json)が .NET 単独で合格し、独立した参照値および既存 Grass digest と一致した。Unity 6000.6.6f1 の Editor 参照を使い、package／project の参照を取り除いた Roslyn 単独コンパイルも成功した。ただし Unity による import・実パッケージの観測・URP 未導入プロジェクトでの共通案内は未実行である。観測部品はまだ入口へ接続していない。
 
@@ -104,4 +104,4 @@ asmdef の不適合参照がコンパイル前に失敗する可能性を、欠�
 
 ## 合意状態
 
-ユーザーは版別コピー、厳密な選択、コンパイル境界、安全停止、旧系列の凍結と実環境別の検証に加え、リリース識別子を含む `Radial/<Unity版>/` の配置、および同系列では最新パッチのフォルダーだけを残す方針を指示済み。詳細な依存閉包と未確定の対応版は現行調査に基づく提案であり、実装・受入済みではない。
+ユーザーは版別コピー、厳密な選択、コンパイル境界、安全停止、旧系列の凍結と実環境別の検証に加え、リリース識別子を含む `Radial/<Unity版>/` の配置を指示済み。Unity 6.6.8〜6.6.12 は同一候補での同時受入が対象となる。詳細な依存閉包と未確定の対応版は現行調査に基づく提案であり、実装・受入済みではない。

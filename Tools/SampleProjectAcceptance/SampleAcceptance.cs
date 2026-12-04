@@ -28,6 +28,10 @@ public static class SampleAcceptance
         public string urp;
         public string urpPath;
         public string pipeline;
+        public string activeConverterProfile;
+        public string activeConverterMvid;
+        public bool isolatedConverter;
+        public bool converterDeploymentCommitted;
         public List<SceneRecord> scenes = new List<SceneRecord>();
         public List<string> errors = new List<string>();
     }
@@ -346,6 +350,21 @@ public static class SampleAcceptance
         return null;
     }
 
+    static void ConfirmPinnedConverter(Report report)
+    {
+        string[] arguments = Environment.GetCommandLineArgs();
+        int option = Array.IndexOf(arguments, "-acceptanceConverterProfile");
+        if (option < 0) return;
+        if (option + 1 >= arguments.Length) throw new InvalidOperationException("Missing -acceptanceConverterProfile value.");
+        var probe = typeof(SampleAcceptance).Assembly.GetType("RepresentativeAcceptance", throwOnError: true)
+            .GetMethod("ConfirmSampleConverter", BindingFlags.Static | BindingFlags.Public);
+        string profile = arguments[option + 1];
+        report.activeConverterMvid = (string)probe.Invoke(null, new object[] { profile });
+        report.activeConverterProfile = profile;
+        report.isolatedConverter = true;
+        report.converterDeploymentCommitted = true;
+    }
+
     static void Run(string mode)
     {
         Directory.CreateDirectory(Output);
@@ -375,6 +394,7 @@ public static class SampleAcceptance
         int failed = 0;
         try
         {
+            ConfirmPinnedConverter(report);
             EnsurePipeline();
             var pipeline = QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline;
             report.pipeline = AssetDatabase.GetAssetPath(pipeline);
@@ -530,6 +550,7 @@ public static class SampleAcceptance
         Application.logMessageReceived += callback;
         try
         {
+            ConfirmPinnedConverter(report);
             var scene = SceneManager.GetActiveScene();
             if (!scene.isLoaded || scene.path != GrassScene)
                 throw new InvalidOperationException("Grass lifecycle lost its loaded Scene across compilation.");

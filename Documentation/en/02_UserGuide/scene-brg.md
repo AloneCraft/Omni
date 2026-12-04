@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: e68e28ca1f5e0487
+translationOf: 2540723ee17b98fe
 ---
 # Scene BRG (batched rendering)
 
@@ -62,7 +62,7 @@ On the other hand, when preparing the BRG Materials itself fails, Scene BRG does
 
 ## How to tell whether it is on or off
 
-The "Scene BRG" tab of the Omni Manager shows the current backend (the rendering method).
+The "Batched rendering (BRG)" tab of the Omni Manager shows the current backend (the rendering method).
 
 | Display | Content |
 | --- | --- |
@@ -95,7 +95,7 @@ There is an entry point for putting Mesh Renderers created by code at run time i
 
 Normally you do nothing. Even if the Omni Manager is not open, the BRG Materials of the loaded Scenes are prepared automatically after a Scene is opened or closed, an asset changes, an Undo, the start of Play, or the switch between Standard and Logarithmic.
 
-To prepare them again by hand, use "Operations" in the "Scene BRG" tab of the Omni Manager. Either one runs at the next safe Editor update. They cannot run during Play or compilation.
+To prepare them again by hand, use "Operations" in the "Batched rendering (BRG)" tab of the Omni Manager. Either one runs at the next safe Editor update. They cannot run during Play or compilation.
 
 | Button | Content |
 | --- | --- |
@@ -114,7 +114,7 @@ Scene BRG draws with BRG Materials made for each original Material.
 
 ## Preparation state
 
-Check it in the "Scene BRG" row at the top of the Omni Manager and in the "Scene BRG" tab.
+Check it in the "Scene BRG" row at the top of the Omni Manager and in the "Batched rendering (BRG)" tab.
 
 | State | Meaning |
 | --- | --- |
@@ -146,7 +146,7 @@ When Play starts, the same verification is done while still in edit mode. If it 
 | Field | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | `RadialSceneBatchRendererExclusion` | A marker (Component) that takes a Renderer out of batched rendering | Not attached | Attached / not attached |
-| Buttons in the "Scene BRG" tab | Regenerating BRG Materials | Runs only when pressed | Button |
+| Buttons in the "Batched rendering (BRG)" tab | Regenerating BRG Materials | Runs only when pressed | Button |
 
 ## Result of changing the settings
 
@@ -161,7 +161,7 @@ When Play starts, the same verification is done while still in edit mode. If it 
 
 ## Notes
 
-- The first Play right after a switch may stop with "BRG sidecar is stale" or "BRG sidecar is incomplete". Press Play again. If it keeps stopping, regenerate in the "Scene BRG" tab of the Omni Manager.
+- The first Play right after a switch may stop with "BRG sidecar is stale" or "BRG sidecar is incomplete". Press Play again. If it keeps stopping, regenerate in the "Batched rendering (BRG)" tab of the Omni Manager.
 - SpeedTree uses normal rendering. Watch the load when you place a large amount of it (not measured).
 - In a Player build, Omni temporarily sets BatchRendererGroup Variants in the Graphics settings to Keep All ([Render pipeline settings](rendering-pipeline.md)).
 

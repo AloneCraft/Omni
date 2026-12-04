@@ -10,6 +10,7 @@ param(
     [switch]$PlanOnly,
     [switch]$Resume,
     [switch]$Full,
+    [switch]$QualifyConverter,
     [switch]$WithPlayer,
     [ValidateSet('environment','shaders','render','samples','player')][string]$StopAfter,
     [string]$Python = 'python.exe',
@@ -17,7 +18,8 @@ param(
     [switch]$ReportOnly,
     [string]$ReportOutput,
     [string]$ImageManifest,
-    [string]$ImageOutput
+    [string]$ImageOutput,
+    [string]$Environment
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +40,7 @@ if ($CaseFile -or $ReportOutput) { throw 'CaseFile and ReportOutput require Repo
 if (-not $Config -or -not $RunId -or -not $Sha256) { throw 'Execution requires Config, RunId and Sha256.' }
 $arguments = @('-B', (Join-Path $PSScriptRoot 'SampleProjectAcceptance\accept.py'),
     $Profile, '--config', $Config, '--run-id', $RunId, '--sha256', $Sha256)
+if ($Environment) { $arguments += @('--environment', $Environment) }
 if ($Samples) { $arguments += @('--samples') + $Samples }
 if ($FirstSamples) { $arguments += @('--first-samples') + $FirstSamples }
 if ($Preflight) { $arguments += '--preflight' }
@@ -45,6 +48,7 @@ if ($Direct) { $arguments += '--direct' }
 if ($PlanOnly) { $arguments += '--plan-only' }
 if ($Resume) { $arguments += '--resume' }
 if ($Full) { $arguments += '--full' }
+if ($QualifyConverter) { $arguments += '--qualify-converter' }
 if ($WithPlayer) { $arguments += '--with-player' }
 if ($StopAfter) { $arguments += @('--stop-after', $StopAfter) }
 & $Python @arguments

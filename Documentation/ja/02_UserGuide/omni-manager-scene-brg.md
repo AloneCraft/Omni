@@ -1,11 +1,11 @@
 ---
 id: guide.omni-manager-scene-brg
 status: draft
-description: "Omni Manager の「Scene BRG」タブ。準備の状態の読み方、BRG 用 Material の再確認と全体生成の操作、失敗の読み方、Renderer を Scene BRG から外す方法。"
+description: "Omni Manager の「一括描画(BRG)」タブ。準備の状態の読み方、BRG 用 Material の再確認と全体生成の操作、失敗の読み方、Renderer を Scene BRG から外す方法。"
 ---
-# Scene BRG タブ
+# 一括描画(BRG)のタブ
 
-「Scene BRG」のタブは、Scene BRG(Scene の MeshRenderer を、Unity の BatchRendererGroup でまとめて描く経路)の準備の状態を見て、必要なら準備をやり直すタブです。
+「一括描画(BRG)」のタブは、Scene BRG(Scene の MeshRenderer を、Unity の BatchRendererGroup でまとめて描く経路)の準備の状態を見て、必要なら準備をやり直すタブです。
 
 ## 目的
 
@@ -23,7 +23,7 @@ Scene BRG は、Renderer の元の Material ごとに、BRG 用の Material を�
 
 タブで状態を確かめるには、次のようにします。
 
-1. Omni Manager のタブの並びで、「Scene BRG」を選びます。
+1. Omni Manager のタブの並びで、「一括描画(BRG)」を選びます。
 2. 一番上の「状態:」を読みます。
 3. 準備をやり直したいときは、「操作」の欄のボタンを押します。
 
@@ -78,15 +78,15 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 | ボタン | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |
-| ロード済みSceneのBRG用Materialを再確認・再生成 | ロード済みの Scene の BRG 用 Material を確認し、足りない物と古い物を作り直し、すべての BRG 用 Material を元の Material から写し直す。保存する前にスクリプトで変えた Material の値を反映したいときにも使う | なし | なし |
+| 開いているシーンを確かめ、必要なら一括描画用の Material を作り直す | ロード済みの Scene の BRG 用 Material を確認し、足りない物と古い物を作り直し、すべての BRG 用 Material を元の Material から写し直す。保存する前にスクリプトで変えた Material の値を反映したいときにも使う | なし | なし |
 | Build SettingsのSceneを含めて全体生成… | Build Settings の有効な Scene とロード済みの Scene の、BRG 用 Material をすべて作り、manifest をその集合で作り直す。ビルドの Scene を preview として開くので、時間がかかる。押すと確認が出る | なし | なし |
 
 どちらも、次の安全な Editor の更新で実行します。Play 中とコンパイル中は押せません。実行待ちのときは、「次の安全なEditor更新で実行します。」と出ます。
 
 ## 設定を変えたときの結果
 
-- 再確認・再生成の後、状態が「準備完了」になれば、Scene BRG が使えます。失敗のままなら、失敗の内容を読んで、元の Material と Shader を直します。
-- 対数版を作れない Shader(プログラムを持たないステンシル専用の Shader など)の失敗は、Editor がスクリプトを読み直す(コンパイルなど)までの間、自動の準備では繰り返しません。Console にも同じエラーを繰り返しません。その Shader を直すか、代わりの Shader(`OmniRadialShaderSubstitutes`)を登録すると、次の自動の準備で試し直します。すぐに試すときは、「ロード済みSceneのBRG用Materialを再確認・再生成」を押します。
+- 確かめて作り直した後、状態が「準備完了」になれば、Scene BRG が使えます。失敗のままなら、失敗の内容を読んで、元の Material と Shader を直します。
+- 対数版を作れない Shader(プログラムを持たないステンシル専用の Shader など)の失敗は、Editor がスクリプトを読み直す(コンパイルなど)までの間、自動の準備では繰り返しません。Console にも同じエラーを繰り返しません。その Shader を直すか、代わりの Shader(`OmniRadialShaderSubstitutes`)を登録すると、次の自動の準備で試し直します。すぐに試すときは、「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押します。
 
 ## ほかの機能との関係
 

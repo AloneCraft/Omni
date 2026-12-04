@@ -276,6 +276,17 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("BakedLit debug/APV physical inputs anchor changed.");
             matches += count;
 
+            if (!useDistanceFog)
+            {
+                // URP 17.6 は頂点の positionVS.z（Omni では写像後）を霧の奥行きにする。
+                // 標準と同じ濃さにするため、画素ごとに復元した物理の位置から奥行きを求める。
+                if (!ReplaceOne(ref text, "    inputData.fogCoord = input.uv0AndFogCoord.z;",
+                        "    inputData.fogCoord = TransformWorldToView(omniFragmentPositionWSTrue).z;",
+                        out count))
+                    return Fail("BakedLit fragment fog anchor changed.");
+                matches += count;
+            }
+
             if (useDistanceFog)
             {
                 if (!ReplaceOne(ref text, "    giParams.positionWS = input.positionWS;",
@@ -315,7 +326,20 @@ namespace Omni.Editor.Manager.Hlsl
                     "    output.positionWS = _OmniRadialTrueWS;",
                     out int second))
                 return Fail("Unlit debug position anchor changed.");
-            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = count + second };
+            int fog = 0;
+            if (!text.Contains("ShaderLibrary/DistanceFog.hlsl", StringComparison.Ordinal))
+            {
+                // URP 17.6 は頂点の positionVS.z（Omni では写像後）を霧の奥行きにする。
+                // 標準と同じ濃さにするため、画素ごとに復元した物理の位置から奥行きを求める（Lit と同じ）。
+                if (!ReplaceOne(ref text,
+                        "        float viewZ = -input.fogCoord;",
+                        "        float viewZ = -TransformWorldToView(\n" +
+                        "            OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z;",
+                        out fog))
+                    return Fail("Unlit fragment fog anchor changed.");
+            }
+
+            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = count + second + fog };
         }
 
         private static bool ReplaceOne(

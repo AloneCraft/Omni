@@ -166,6 +166,9 @@ namespace Omni.Editor.Manager
 
         private void OnEnable()
         {
+            ScheduleDelayCall(RefreshRenderingProfile);
+            EditorApplication.update += ContinueProfileSwitch;
+            UnityEditor.PackageManager.Events.registeredPackages += RefreshRenderingProfileAfterPackagesChanged;
             m_SceneRefreshState ??= new OmniManagerSceneRefreshState();
             OmniManagerOverlayBridge.Register(this);
             m_Tabs = new IOmniManagerTab[]
@@ -202,6 +205,7 @@ namespace Omni.Editor.Manager
 
         private void OnFocus()
         {
+            ScheduleDelayCall(RefreshRenderingProfile);
             RetryResolvedDiagnostics();
         }
 
@@ -282,6 +286,8 @@ namespace Omni.Editor.Manager
 
         private void OnDisable()
         {
+            EditorApplication.update -= ContinueProfileSwitch;
+            UnityEditor.PackageManager.Events.registeredPackages -= RefreshRenderingProfileAfterPackagesChanged;
             CancelSceneDependentTabRefresh();
             UnsubscribeRadialStateEvents();
             OmniAiConversionCoordinator.Shared.Changed -= OnAiConversionChanged;
@@ -318,6 +324,12 @@ namespace Omni.Editor.Manager
                 return;
             }
 
+            if (m_SwitchRecords != null)
+            {
+                DrawSwitchRecords();
+                return;
+            }
+
             DrawRadialSwitchBar();
             DrawTabBar();
             if (Event.current.type == EventType.Repaint)
@@ -345,7 +357,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>左ヘッダの行数です。通知で増減させないため、条件付きの行は持ちません。</summary>
-        private const int HeaderRows = 6;
+        private const int HeaderRows = 8;
         private const float HeaderRowHeight = 20f;
         private const float HeaderLabelWidth = 130f;
         private const float HeaderPadding = 28f;
@@ -393,6 +405,7 @@ namespace Omni.Editor.Manager
             if (m_Notices == null || Event.current.type == EventType.Layout)
             {
                 RebuildNotices(in state, materials);
+                RefreshRecordSummary();
             }
 
             float headerWidth = MeasureHeaderWidth();
@@ -410,6 +423,7 @@ namespace Omni.Editor.Manager
                     ? new[] { GUILayout.Width(headerWidth), GUILayout.Height(boxHeight) }
                     : new[] { GUILayout.Height(boxHeight) };
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, headerOptions))
+                using (new EditorGUI.DisabledScope(!string.IsNullOrEmpty(SessionState.GetString(PendingProfileKey, ""))))
                 {
                     DrawSwitchControls(in state, scope, materials);
                 }
@@ -438,14 +452,24 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>左ヘッダが必要とする幅です。通知パネルを右に置けるかの判断に使います。</summary>
-        private static float MeasureHeaderWidth()
+        private float MeasureHeaderWidth()
         {
             float scopeRow = HeaderLabelWidth +
                 RadioButtonWidth(OmniL10n.Tr("Open Scenes")) +
                 RadioButtonWidth(OmniL10n.Tr("Project-wide (writable Assets)"));
             float modeRow = HeaderLabelWidth + 300f;
-            return Mathf.Max(scopeRow, modeRow) + HeaderPadding;
+            float buttonRow = SwitchButtonWidth(OmniL10n.Tr("Switch to Logarithmic Rendering")) +
+                SwitchButtonWidth(OmniL10n.Tr("Restore Standard Rendering"));
+            // 「今できること」の行は、原因の文と二つのボタンが並ぶので、実際の文で測ります。
+            float availableRow = HeaderLabelWidth +
+                EditorStyles.miniLabel.CalcSize(new GUIContent(ProfileConclusionText(shortForm: true))).x +
+                MiniButtonWidth(OmniL10n.Tr("Check again")) +
+                (m_ProfileNotice != null ? MiniButtonWidth(OmniL10n.Tr("Reasons and fixes")) : 0f);
+            return Mathf.Max(Mathf.Max(scopeRow, modeRow), Mathf.Max(buttonRow, availableRow)) + HeaderPadding;
         }
+
+        private static float MiniButtonWidth(string label) =>
+            EditorStyles.miniButton.CalcSize(new GUIContent(label)).x + EditorStyles.miniButton.margin.horizontal;
 
         /// <summary>
         /// 現在の状態と、ユーザーが選ぶ適用先を別の行に表示します。
@@ -475,7 +499,46 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            EditorGUILayout.LabelField(OmniL10n.Tr("Current rendering state"), CurrentRenderingLabel(materials, in state));
+            // 今できること: 変換器の判定の結論です。詳しい理由は通知パネルに出します。
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            {
+                EditorGUILayout.LabelField(OmniL10n.Tr("Available now"), GUILayout.Width(HeaderLabelWidth));
+                // 幅は MeasureHeaderWidth で文に合わせて確保します。ラベルの既定の最小幅でヘッダを押し広げないよう、最小幅は 0 にします。
+                EditorGUILayout.LabelField(
+                    new GUIContent(ProfileConclusionText(shortForm: true), ProfileConclusionText(shortForm: false)),
+                    EditorStyles.miniLabel, GUILayout.MinWidth(0f));
+                // 切り替えられないときは、理由と対処を書いた通知へ送るボタンを先に置きます。
+                // 表示の有無は Layout で組んだ通知と揃えます（イベントごとに項目数を変えないため）。
+                if (m_ProfileNotice != null &&
+                    GUILayout.Button(OmniL10n.Tr("Reasons and fixes"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                    ScrollToProfileNotice();
+                using (new EditorGUI.DisabledScope(IsPreparingProfile || EditorApplication.isCompiling || EditorApplication.isUpdating))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Check again"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                        ScheduleDelayCall(RefreshRenderingProfileFresh);
+                }
+            }
+
+            // すでに変わったもの: 対象の範囲の状態と、プロジェクト全体の記録を別の行に出します。
+            string scopeName = scope == MaterialScanScope.ProjectAssets
+                ? OmniL10n.Tr("Project-wide (writable Assets)") : OmniL10n.Tr("Open Scenes");
+            EditorGUILayout.LabelField(scopeName, CurrentRenderingLabel(materials, in state));
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            {
+                EditorGUILayout.LabelField(OmniL10n.Tr("Assets changed by Omni"), GUILayout.Width(HeaderLabelWidth));
+                EditorGUILayout.LabelField(new GUIContent(DescribeRecordSummaryShort(m_RecordSummary),
+                    DescribeRecordSummary(m_RecordSummary) + "\n" + OmniL10n.Tr(
+                        "Assets that Omni changed when switching, counted for the whole project. Omni records each one so that it can restore the original. These are not the number of Git changes.")),
+                    EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(m_RecordSummary.Total == 0))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Show list"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                    {
+                        OpenSwitchRecords();
+                        GUIUtility.ExitGUI();
+                    }
+                }
+            }
 
             using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
@@ -505,31 +568,38 @@ namespace Omni.Editor.Manager
                 GUILayout.FlexibleSpace();
             }
 
+            // 描画方式を変える: どちらのボタンも、押すと確認画面を開くだけです。押せない理由は次の行に出します。
+            SwitchAvailability availability = ReadSwitchAvailability(in state, scope, materials);
             using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
-                EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Desired rendering mode"),GUILayout.Width(HeaderLabelWidth));
-                var selected = DesiredMode(materials);
-                int chosen = EditorGUILayout.Popup((int)selected, new[]
+                string toLogarithmic = OmniL10n.Tr("Switch to Logarithmic Rendering");
+                using (new EditorGUI.DisabledScope(availability.LogarithmicReason != null))
                 {
-                    ModeLabel(RadialRenderingSwitch.RenderingMode.Standard),
-                    ModeLabel(RadialRenderingSwitch.RenderingMode.Logarithmic),
-                });
+                    if (GUILayout.Button(new GUIContent(toLogarithmic, availability.LogarithmicReason),
+                            GUILayout.Width(SwitchButtonWidth(toLogarithmic))))
+                    {
+                        ClearGuideForSwitch();
+                        OpenSwitchReview(RadialRenderingSwitch.RenderingMode.Logarithmic, materials);
+                    }
+                }
                 DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
                 DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
-                if (chosen != (int)selected)
-                    m_DesiredMode = (RadialRenderingSwitch.RenderingMode)chosen;
-            }
 
-            using (new EditorGUI.DisabledScope(!CanReviewSwitch(materials)))
-            {
-                if (GUILayout.Button(OmniL10n.Tr("Review changes")))
+                string toStandard = OmniL10n.Tr("Restore Standard Rendering");
+                using (new EditorGUI.DisabledScope(availability.StandardReason != null))
                 {
-                    if (s_GuideTarget == GuideLogarithmicRendering ||
-                        s_GuideTarget == GuideProjectLogarithmicRendering) s_GuideTarget = null;
-                    OpenSwitchReview(DesiredMode(materials), materials);
+                    if (GUILayout.Button(new GUIContent(toStandard, availability.StandardReason),
+                            GUILayout.Width(SwitchButtonWidth(toStandard))))
+                    {
+                        ClearGuideForSwitch();
+                        OpenSwitchReview(RadialRenderingSwitch.RenderingMode.Standard, materials);
+                    }
                 }
+                GUILayout.FlexibleSpace();
             }
+            string reasons = availability.Describe();
+            EditorGUILayout.LabelField(new GUIContent(reasons, reasons), EditorStyles.miniLabel,
+                GUILayout.Height(HeaderRowHeight));
 
             DrawRenderingModeSetting();
         }
@@ -575,6 +645,10 @@ namespace Omni.Editor.Manager
 
                 for (int index = 0; index < m_Notices.Count; index++)
                 {
+                    // 高さ 0 の目印で、各通知の上端をスクロール内の座標で覚えます（「理由と対処」の移動先）。
+                    Rect top = GUILayoutUtility.GetRect(0f, 0f);
+                    if (Event.current.type == EventType.Repaint && m_Notices[index] == m_ProfileNotice)
+                        m_ProfileNoticeY = top.y;
                     DrawNotice(m_Notices[index]);
                 }
 
@@ -673,8 +747,9 @@ namespace Omni.Editor.Manager
                 GUIContent copyLabel = new GUIContent(OmniL10n.Tr("Copy"));
                 float copyWidth = EditorStyles.miniButton.CalcSize(copyLabel).x + 8f;
                 float textWidth = Mathf.Max(60f, m_NoticeTextWidth - 22f - actionWidth - copyWidth);
+                // 幅も高さの計算と同じ値に固定します。折り返せない長いパスがあっても、パネルを押し広げないためです。
                 EditorGUILayout.SelectableLabel(
-                    notice.Text, textStyle,
+                    notice.Text, textStyle, GUILayout.Width(textWidth),
                     GUILayout.Height(textStyle.CalcHeight(new GUIContent(notice.Text), textWidth)));
                 if (GUILayout.Button(copyLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                 {
@@ -742,9 +817,7 @@ namespace Omni.Editor.Manager
                 m_Notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info, m_SwitchResultMessage));
             CollectSceneBrgFailureNotice(m_Notices);
             CollectSceneBrgForwardNotice(m_Notices);
-#if OMNI_DEVELOPMENT
-            OmniDevelopmentSwitchNotice.Collect(m_Notices);
-#endif
+            CollectRenderingProfileNotice(m_Notices);
             CollectAiConversionNotice(m_Notices);
             if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
             {
@@ -942,7 +1015,7 @@ namespace Omni.Editor.Manager
                     SceneBrgStatusText.Stage(failure.Stage),
                     SceneBrgStatusText.OrUnknown(failure.SourceMaterialPath),
                     firstLine),
-                actionLabel: OmniL10n.Tr("Open Scene BRG tab"),
+                actionLabel: OmniL10n.Tr("Open Batched rendering tab"),
                 action: SelectTab<SceneBrgTab>));
         }
         /// <summary>
@@ -1203,6 +1276,8 @@ namespace Omni.Editor.Manager
                         m_SwitchFailureReason = OmniL10n.Tr("The changes were updated. Review them before applying.");
                         return;
                     }
+                    if (mode == RadialRenderingSwitch.RenderingMode.Logarithmic)
+                        RequireApprovedRenderingProfile();
                     if (TryHandleGrassSwitch(mode, scope)) return;
                     string refusal=null;
                     RadialRenderingSwitch.RadialRenderingSwitchResult? result =
@@ -1841,6 +1916,36 @@ namespace Omni.Editor.Manager
         private static GUIStyle s_TabStyle;
 
         /// <summary>タブ用スタイルです。選択中は本文と同じ背景・太字、非選択は背景なしで薄い文字にします。</summary>
+        private const float TabIconGap = 2f;
+        private static readonly Dictionary<int, GUIStyle> s_TabStylesWithIcons = new Dictionary<int, GUIStyle>();
+
+        /// <summary>アイコンの数だけ、文字の左の余白を広げた見出しの形です。</summary>
+        private static GUIStyle TabStyleWithIcons(GUIStyle baseStyle, int iconCount)
+        {
+            if (iconCount <= 0) return baseStyle;
+            if (!s_TabStylesWithIcons.TryGetValue(iconCount, out GUIStyle style) || style == null)
+            {
+                style = new GUIStyle(baseStyle);
+                style.padding = new RectOffset(
+                    baseStyle.padding.left + Mathf.CeilToInt(iconCount * (OmniManagerTabIcons.SizePoints + TabIconGap) + 2f),
+                    baseStyle.padding.right, baseStyle.padding.top, baseStyle.padding.bottom);
+                s_TabStylesWithIcons[iconCount] = style;
+            }
+            return style;
+        }
+
+        private static void DrawTabIcons(Rect tab, float left, IReadOnlyList<Texture> icons)
+        {
+            float size = OmniManagerTabIcons.SizePoints;
+            float x = tab.x + left;
+            float y = tab.y + (tab.height - size) * 0.5f - 1f;
+            foreach (Texture icon in icons)
+            {
+                GUI.DrawTexture(new Rect(x, y, size, size), icon, ScaleMode.ScaleToFit);
+                x += size + TabIconGap;
+            }
+        }
+
         private static GUIStyle GetTabStyle()
         {
             if (s_TabStyle == null)
@@ -1891,12 +1996,16 @@ namespace Omni.Editor.Manager
                 for (int i = 0; i < m_Tabs.Length; i++)
                 {
                     bool selected = i == m_SelectedTabIndex;
-                    bool clicked = GUILayout.Toggle(selected, m_Tabs[i].DisplayName, tabStyle,
+                    // アイコンは 1 つまたは 2 つ並ぶので、文字の左に場所を空けて、押す範囲の上へ重ねて描きます。
+                    IReadOnlyList<Texture> icons = OmniManagerTabIcons.For(m_Tabs[i]);
+                    bool clicked = GUILayout.Toggle(selected, m_Tabs[i].DisplayName, TabStyleWithIcons(tabStyle, icons.Count),
                         GUILayout.ExpandWidth(false));
-                    if (selected && Event.current.type == EventType.Repaint)
+                    if (Event.current.type == EventType.Repaint)
                     {
                         Rect r = GUILayoutUtility.GetLastRect();
-                        EditorGUI.DrawRect(new Rect(r.x, r.yMax - 2f, r.width, 2f), accent);
+                        DrawTabIcons(r, tabStyle.padding.left, icons);
+                        if (selected)
+                            EditorGUI.DrawRect(new Rect(r.x, r.yMax - 2f, r.width, 2f), accent);
                     }
                     if (clicked && !selected)
                         newIndex = i;

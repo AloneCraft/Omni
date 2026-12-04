@@ -2,7 +2,7 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: d701808a7e2e6f3f
+translationOf: 7a6af49a355a4c5f
 ---
 # Migrate an existing project to Omni
 
@@ -12,7 +12,7 @@ You add Omni to an existing URP project and switch to logarithmic rendering. The
 
 ## What you will build
 
-Your existing Scene is displayed with logarithmic rendering. The `Current rendering state` in the Omni Manager becomes `Logarithmic`, and any Materials that could not be converted can be found by the diagnostic display.
+Your existing Scene is displayed with logarithmic rendering. In the switch panel of the Omni Manager, the row for the target scope becomes `Logarithmic`, and any Materials that could not be converted can be found by the diagnostic display.
 
 (The screenshot is in preparation.)
 
@@ -50,7 +50,7 @@ Before you update Omni as well, put `Assets/Radial` and `Generated.manifest.json
 ### 4. Switch to logarithmic rendering
 
 1. Open the Scene you want to switch. Open the Omni Manager.
-2. Set `Desired rendering mode` to `Logarithmic Rendering` and press `Review changes`.
+2. Press `Switch to Logarithmic Rendering`.
 3. Read the contents, such as `Materials to switch: N`. Shared Materials and project-wide rendering settings are also reflected in other Scenes that use the same ones.
 4. Press `Apply Logarithmic Rendering` and wait for it to finish. The first time you apply, it takes time because the logarithmic versions are made from your URP shaders.
 5. After applying, check the Console.
@@ -94,7 +94,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 | With Forward, point lights and spot lights do not hit batched objects | Forward cannot pass the list of point lights to batched drawing (BatchRendererGroup). The same is true in standard Unity | Set the Rendering Path to Forward+. If it stays Forward, Omni stops batched drawing and goes back to normal drawing |
 | 2D (Sprite and so on) does not become logarithmic | 2D Shaders and Renderer2D are outside the scope of Omni 0.1 | For far-away 2D, draw it into a RenderTexture with another camera that has no RadialCamera, and composite it with the main camera |
 | When you reopen the Scene, it returns to standard | RadialCamera is a change to the Scene and is lost unless saved | Turn on `Auto-add RadialCamera (opened Scenes / Play / Build)` in the Omni Manager. To keep it saved, add it by hand and save |
-| You changed a Material but the look does not change | Batched drawing makes a copy for each original Material and draws it. Unsaved changes are not reflected in the copy | In the `Scene BRG` tab of the Omni Manager, press `Recheck / regenerate loaded Scene sidecars` |
+| You changed a Material but the look does not change | Batched rendering makes a copy for each original Material and draws it. Unsaved changes are not reflected in the copy | In the `Batched rendering (BRG)` tab of the Omni Manager, press `Check open Scenes and rebuild batched-rendering Materials when needed` |
 | The conversion stops because of a version difference | The rules that rewrite the source of URP's shaders assume the verified version `17.6.x` | Match the verified version. In newer versions the conversion may stop |
 
 ## Why the settings are what they are
@@ -108,7 +108,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 
 ## Results
 
-- The `Current rendering state` in the Omni Manager is `Logarithmic`. When there are Materials that cannot be converted, it is `Logarithmic (warnings N)`.
+- In the switch panel of the Omni Manager, the row for the target scope is `Logarithmic`. When there are Materials that cannot be converted, it is `Logarithmic (warnings N)`.
 - The converted Scene is displayed with logarithmic rendering.
 - To go back to standard, choose `Standard Rendering` and apply it with the same steps.
 

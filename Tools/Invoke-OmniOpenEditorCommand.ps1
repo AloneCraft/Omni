@@ -793,7 +793,7 @@ param(
             return $true
         }
         # Screens for the user documentation (Documentation/). Handled by OmniDocsScreenCapture.cs.
-        if ($commandText -cmatch '^docs-(omni-manager:[0-3]:[0-9]{2,4}x[0-9]{2,4}|inspector:[0-9]{2,4}x[0-9]{2,4}|open:[A-Za-z.]{1,128}:[0-9]{2,4}x[0-9]{2,4}|menu:[^|\r\n:]{1,200}|package-manager:[a-z0-9.\-]{1,128}:[0-9]{2,4}x[0-9]{2,4}|project-settings:[A-Za-z0-9/ ]{1,128}:[0-9]{2,4}x[0-9]{2,4}|select:[^|\r\n]{1,260}|expand:[A-Za-z.,]{1,260}|tutorial-place:[1-5]|close:[A-Za-z.]{1,128}|capture:[A-Za-z.]{1,128}:[A-Za-z]:[\\/][^|\r\n]{1,400}\.png)$') {
+        if ($commandText -cmatch '^docs-(omni-manager:[0-3]:[0-9]{2,4}x[0-9]{2,4}|omni-manager-records:[0-9]{2,4}x[0-9]{2,4}|inspector:[0-9]{2,4}x[0-9]{2,4}|open:[A-Za-z.]{1,128}:[0-9]{2,4}x[0-9]{2,4}|menu:[^|\r\n:]{1,200}|package-manager:[a-z0-9.\-]{1,128}:[0-9]{2,4}x[0-9]{2,4}|project-settings:[A-Za-z0-9/ ]{1,128}:[0-9]{2,4}x[0-9]{2,4}|select:[^|\r\n]{1,260}|expand:[A-Za-z.,]{1,260}|tutorial-place:[1-5]|close:[A-Za-z.]{1,128}|capture:[A-Za-z.]{1,128}:[A-Za-z]:[\\/][^|\r\n]{1,400}\.png)$') {
             return $true
         }
         $captureSceneViewWindowPrefix = 'capture-sceneview-window:'

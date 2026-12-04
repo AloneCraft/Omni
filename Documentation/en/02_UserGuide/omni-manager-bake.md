@@ -1,12 +1,12 @@
 ---
 id: guide.omni-manager-bake
 status: draft
-description: "The Bake Optimization tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
-translationOf: a5b7f49fb366607b
+description: "The Precompute (Bake) tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
+translationOf: 2effd93fe75f15e7
 ---
-# Bake tab
+# Precompute (Bake) tab
 
-The "Bake Optimization" tab runs an optional precomputation that makes logarithmic rendering lighter. You can render without baking.
+The "Precompute (Bake)" tab runs an optional precomputation that makes logarithmic rendering lighter. You can render without baking.
 
 ## Purpose
 
@@ -21,12 +21,12 @@ You do not need to bake first. Check that rendering is correct, and then use it 
 
 ## Steps
 
-1. In the row of tabs of the Omni Manager, choose "Bake Optimization".
+1. In the row of tabs of the Omni Manager, choose "Precompute (Bake)".
 2. To bake the current Scene, press "Bake Active Scene".
 3. To bake all open Scenes, press "Bake All Loaded Scenes".
 4. The result appears in the "Active Scene" section and in the "Log".
 
-Baking needs an enabled RadialCamera. If none is found, "Bake failed: Scene name (no enabled RadialCamera was found)" appears. Switch to Logarithmic Rendering first ([Omni Manager overview](omni-manager.md)).
+Baking needs an enabled RadialCamera. Without one, the bake buttons cannot be pressed, and the reason appears in the row just below them. Switch to Logarithmic Rendering first ([Omni Manager overview](omni-manager.md)). When only other open Scenes have one, only "Bake All Loaded Scenes" can be pressed.
 
 ### What baking precomputes
 
@@ -82,7 +82,7 @@ The result of baking is saved in `Assets/Radial/Bake/<Scene name>.RadialBake.ass
 
 ## Related
 
-![The Bake tab. It shows a note that baking is optional, buttons to bake the current scene, and a note that the scene has not been baked yet.](../../Shared/Images/bake-tab.png)
+![The Precompute (Bake) tab. It shows a note that baking is optional, buttons to bake the current scene, and a note that the scene has not been baked yet.](../../Shared/Images/bake-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Managing cameras](camera.md)

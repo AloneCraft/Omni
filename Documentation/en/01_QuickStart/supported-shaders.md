@@ -2,7 +2,7 @@
 id: quickstart.supported-shaders
 status: draft
 description: After switching, check each Material's state on the Materials tab. Materials that could not be converted show a diagonal-stripe diagnostic display, and how to tell them apart.
-translationOf: eb63044a9dcc3360
+translationOf: af4be1362bca4cab
 ---
 # Check that your shaders are supported
 
@@ -26,7 +26,7 @@ The list columns are `Material`, `Shader in use`, `Current Shader state` and `Us
 | Conversion error / Diagnostic display active | Could not be converted, and replaced by a diagnostic Material | See "When the diagnostic display appears" below |
 | Conversion not required / Excluded | Confirmed that conversion is not needed (such as Fullscreen or Skybox) | Nothing |
 
-- Even if Materials that cannot be converted remain, the switch still completes. In this case, `Current rendering state` at the top shows `Logarithmic (warnings N)`.
+- Even if Materials that cannot be converted remain, the switch still completes. In this case, the row for the target scope at the top shows `Logarithmic (warnings N)`.
 - The warnings area shows `Conversion error / Diagnostic display active: N Material(s) that cannot be converted (M Renderer slot(s) that use them)`. This area disappears when you reopen the Omni Manager.
 
 ## When the diagnostic display appears

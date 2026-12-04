@@ -20,7 +20,7 @@ description: "保存したら標準に戻る、切替直後の最初の Play が
 - **症状**: 変換や Shader の変更の直後の最初の Play だけ、「BRG sidecar is stale」または「BRG sidecar is incomplete」で止まることがあります。
 - **原因**: 変換直後は、複製(BRG 用 Material)の保存や取り込みが、Play の検証に間に合わないことがあります。
 - **確かめ方**: Console に上の 2 つのメッセージが出ます。繰り返し止まるときは、保存済みの Hash と現在の Hash などの理由が出ます。
-- **直し方**: もう一度 Play します。繰り返し止まるときは、Omni Manager の「Scene BRG」タブで再生成します。Play の開始時に、Omni は編集中のうちに同じ検証を行い、通らなければ作り直します(最大 2 回)。
+- **直し方**: もう一度 Play します。繰り返し止まるときは、Omni Manager の「一括描画(BRG)」タブで再生成します。Play の開始時に、Omni は編集中のうちに同じ検証を行い、通らなければ作り直します(最大 2 回)。
 - **標準の Unity では**: 標準にはない、Omni 固有の仕組みです。
 
 ## Play せずにデモを開くと、キーが効かない
@@ -43,6 +43,6 @@ description: "保存したら標準に戻る、切替直後の最初の Play が
 
 - [トラブルシューティング](index.md)
 - [Omni Manager](../../02_UserGuide/omni-manager.md)
-- [Scene BRG タブ](../../02_UserGuide/omni-manager-scene-brg.md)
+- [一括描画のタブ](../../02_UserGuide/omni-manager-scene-brg.md)
 - [検証 Hub](../../02_UserGuide/verification-hub.md)
 - [不具合を報告する](report-an-issue.md)

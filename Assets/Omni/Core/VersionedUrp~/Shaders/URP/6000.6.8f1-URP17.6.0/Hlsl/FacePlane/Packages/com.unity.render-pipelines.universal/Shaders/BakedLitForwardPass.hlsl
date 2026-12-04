@@ -81,7 +81,7 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     #endif
 
     inputData.shadowCoord = float4(0, 0, 0, 0);
-    inputData.fogCoord = input.uv0AndFogCoord.z;
+    inputData.fogCoord = TransformWorldToView(omniFragmentPositionWSTrue).z;
     inputData.vertexLighting = half3(0, 0, 0);
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
     inputData.shadowMask = half4(1, 1, 1, 1);

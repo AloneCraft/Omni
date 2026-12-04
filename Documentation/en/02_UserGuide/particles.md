@@ -2,7 +2,7 @@
 id: guide.particles
 status: draft
 description: Support status for drawing the URP shaders used by Particle System (Particles Lit, Simple Lit, Unlit) with Logarithmic Rendering, the verification Scenes (Shader_07 to 09), and how Simulation Space is handled.
-translationOf: ee9463b24ebac160
+translationOf: 4830f7475f47d56f
 ---
 # Particles
 
@@ -20,7 +20,7 @@ When you switch the Materials of URP's Particle shaders to Logarithmic Rendering
 ## Steps
 
 1. Assign a URP Particle Material to the Renderer of the Particle System (Particles/Lit, Particles/Simple Lit, Particles/Unlit).
-2. In the Omni Manager, choose "Logarithmic Rendering" and apply it from "Review changes". The Materials switch to the logarithmic shader variants ([Materials in the Omni Manager](omni-manager-materials.md)).
+2. In the Omni Manager, press "Switch to Logarithmic Rendering" and apply it from the confirmation window. The Materials switch to the logarithmic shader variants ([Materials in the Omni Manager](omni-manager-materials.md)).
 3. Enter Play mode with a camera that has `RadialCamera` and check.
 
 ## Support status

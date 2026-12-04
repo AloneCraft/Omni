@@ -46,14 +46,22 @@ internal static class Program
         Check(reason.Contains("6000.6.6f1") && reason.Contains("17.7.0") && reason.Contains("17.6.0") && reason.Contains(urp.Name), "version mismatch explained");
         Check(!VersionedConverterSelection.TrySelect(new[] { first }, "6000.6.6f1", revision, new[] { new PackageIdentity(urp.Name, "17.6.0", secondHash), graph }, null, out selected, out reason), "wrong content");
         Check(reason.Contains(urp.Name) && reason.Contains(secondHash), "content mismatch explained");
-        Check(!VersionedConverterSelection.TrySelect(new[] { first, second }, "6000.6.6f1", revision, new[] { urp, graph }, "first", out selected, out reason), "ambiguous despite manual request");
+        Check(!VersionedConverterSelection.TrySelect(new[] { first, second }, "6000.6.6f1", revision, new[] { urp, graph }, "first", out selected, out reason)
+            && selected == null, "ambiguous despite manual request");
         Check(!VersionedConverterSelection.TrySelect(new[] { first }, "6000.6.6f1", revision, new[] { urp, graph }, "second", out selected, out reason), "wrong manual request");
         Check(!VersionedConverterSelection.TrySelect(new[] { new ConverterCandidate("unqualified", "6000.6.6f1", revision, "6.6.6f1", false, new[] { urp }) }, "6000.6.6f1", revision, new[] { urp }, null, out selected, out reason), "unqualified");
         Check(reason.Contains("not qualified"), "unqualified reason explained");
         Check(!VersionedConverterSelection.TrySelect(new[] { first }, "6000.6.6f1", revision, new[] { urp, urp, graph }, null, out selected, out reason), "duplicate package");
         Check(!VersionedConverterSelection.TrySelect(new[] { first, first }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason), "duplicate identifier");
-        var olderPatch = new ConverterCandidate("old", "6000.6.5f1", revision, "6.6.5f1", true, new[] { urp, graph });
-        Check(!VersionedConverterSelection.TrySelect(new[] { first, olderPatch }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason), "two patches in one Unity line rejected");
+        var olderPatch = new ConverterCandidate("old", "6000.6.5f1", "abcdefabcdef", "6.6.5f1", true, new[] { urp, graph });
+        Check(VersionedConverterSelection.TrySelect(new[] { olderPatch, first }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason)
+            && selected == first, "installed patch selects its own converter in a shared catalog");
+        Check(VersionedConverterSelection.TrySelect(new[] { first, olderPatch }, "6000.6.5f1", "abcdefabcdef", new[] { urp, graph }, null, out selected, out reason)
+            && selected == olderPatch, "earlier installed patch selects its own converter");
+        Check(!VersionedConverterSelection.TrySelect(new[] { first, olderPatch }, "6000.6.7f1", revision, new[] { urp, graph }, null, out selected, out reason)
+            && selected == null && reason.Contains("No qualified converter"), "same-series candidates do not cover an unregistered patch");
+        Check(!VersionedConverterSelection.TrySelect(new[] { olderPatch, first, second }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason)
+            && selected == null && reason.Contains("Multiple qualified converters"), "same-series catalog rejects two exact matches");
         var otherLine = new ConverterCandidate("other", "6000.3.28f1", revision, "6.3.28f1", true, new[] { urp, graph });
         Check(VersionedConverterSelection.TrySelect(new[] { first, otherLine }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason) && selected == first, "independent Unity lines allowed");
         Check(!VersionedConverterSelection.TrySelect(new[] { new ConverterCandidate("bad", "6000.6.6f1", revision, "6.6.6", true, new[] { urp }) }, "6000.6.6f1", revision, new[] { urp }, null, out selected, out reason), "missing suffix in folder");

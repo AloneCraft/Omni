@@ -2,7 +2,7 @@
 id: support.troubleshooting-operation
 status: draft
 description: The causes and fixes for when the Scene returns to standard after saving, the first Play after switching stops, keys do not work without Play, or the Verification Hub shows many Unsupported results.
-translationOf: fe8da5a47b0d50a9
+translationOf: 3b8a53a4b9da3b4f
 ---
 # Operation and state symptoms
 
@@ -21,7 +21,7 @@ This page covers symptoms where the state after an operation is not what you exp
 - **Symptom**: Only the first Play right after a conversion or a Shader change may stop with "BRG sidecar is stale" or "BRG sidecar is incomplete".
 - **Cause**: Right after a conversion, saving or importing the BRG Materials may not finish in time for the check at Play.
 - **How to check**: The two messages above appear in the Console. If it stops repeatedly, the reason is shown, such as the saved Hash and the current Hash.
-- **Fix**: Press Play again. If it keeps stopping, regenerate in the "Scene BRG" tab of the Omni Manager. When Play starts, Omni runs the same check while still in edit mode, and rebuilds if the check does not pass (up to 2 times).
+- **Fix**: Press Play again. If it keeps stopping, regenerate in the "Batched rendering (BRG)" tab of the Omni Manager. When Play starts, Omni runs the same check while still in edit mode, and rebuilds if the check does not pass (up to 2 times).
 - **In standard Unity**: This is a mechanism specific to Omni and does not exist in standard Unity.
 
 ## Keys do not work when I open the demo without Play
@@ -44,6 +44,6 @@ This page covers symptoms where the state after an operation is not what you exp
 
 - [Troubleshooting](index.md)
 - [Omni Manager](../../02_UserGuide/omni-manager.md)
-- [Scene BRG tab](../../02_UserGuide/omni-manager-scene-brg.md)
+- [Batched rendering tab](../../02_UserGuide/omni-manager-scene-brg.md)
 - [Verification Hub](../../02_UserGuide/verification-hub.md)
 - [Report an issue](report-an-issue.md)

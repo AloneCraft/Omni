@@ -10,7 +10,7 @@ Play して、Game View に近くの球と遠くの天体が同時に映るこ�
 ## 前提
 
 - [物体を置く](place-objects.md)まで済んでいます。
-- Omni Manager の `現在の描画状態` が `対数` です。
+- Omni Manager の切替欄で、`開いているシーン` の行が `対数` です。
 
 ## 手順
 
@@ -49,7 +49,7 @@ Play の前後で、Console に `[Omni]` で始まる警告やエラーが出て
 | 症状 | 見る所 |
 | --- | --- |
 | 何も映らない | `RadialCamera` が有効か。Material が対数版か([対応シェーダーを確かめる](supported-shaders.md)) |
-| 切り替えた直後の最初の Play が止まる | もう一度 Play します。繰り返し止まるときは、Omni Manager の `Scene BRG` のタブで再生成します |
+| 切り替えた直後の最初の Play が止まる | もう一度 Play します。繰り返し止まるときは、Omni Manager の `一括描画(BRG)` のタブで再生成します |
 | 一部が黄色と黒の斜線になる | 診断表示です([対応シェーダーを確かめる](supported-shaders.md)) |
 | Scene を開き直したら標準に戻った | `RadialCamera` は Scene の変更です。保存して残すときは、手で付けて保存します |
 | 光や影が当たらない | URP の Renderer の Rendering Path を Forward+ にします([初期設定](initial-setup.md)) |

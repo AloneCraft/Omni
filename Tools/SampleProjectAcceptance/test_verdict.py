@@ -122,13 +122,17 @@ class Fixture:
         run.mkdir(parents=True)
         (run / "Omni.tgz").write_bytes(self.archive.read_bytes())
         stages = {}
+        deployment = {"isolatedConverter": True, "converterDeploymentCommitted": True, "activeConverterMvid": "1" * 32,
+                      "activeConverterProfile": RELEASE_ENVIRONMENT["converterProfile"]}
         for stage in accept.STAGES:
             proof = run / (stage + "-1")
             if stage == "environment":
                 folder = proof / "results" / RELEASE_ENVIRONMENT["representative"]
                 write(folder / "environment-identity.json", {"urpSha256": RELEASE_ENVIRONMENT["urpContentSha256"]})
+                write(folder / "render-dependency-identity.json", RELEASE_ENVIRONMENT["renderDependencies"])
                 write(folder / "environment.process.json", {"exitCode": 0, "compileErrors": [], "lastCompileError": -1})
                 write(folder / "environment.json", {"unity": RELEASE_ENVIRONMENT["unity"], "urp": RELEASE_ENVIRONMENT["urp"],
+                      **deployment,
                       "passed": True, "errors": [], "selectedUrpRule": RELEASE_ENVIRONMENT["urpRule"], "selectedUrpMatch": "InRange"})
                 (folder / "environment.log").write_text(
                     f"Initialize engine version: {RELEASE_ENVIRONMENT['unity']} ({RELEASE_ENVIRONMENT['revision']})\n",
@@ -143,7 +147,8 @@ class Fixture:
                                  "materialBindings": ["renderer|original"]}
                         write(folder / (step + ".process.json"),
                               {"exitCode": 0, "compileErrors": [], "lastCompileError": -1})
-                        write(folder / (step + ".json"), {"step": step, "errors": [], "scenes": [
+                        observed = deployment if step not in ("baseline", "installed") else {}
+                        write(folder / (step + ".json"), {"step": step, "errors": [], **observed, "scenes": [
                             {**scene, "path": f"Assets/{sample}.unity"},
                             {**scene, "path": f"Assets/{sample}-review.unity"},
                             {"path": "Assets/OmniAcceptance/fixture.unity", "exclusion": "verification/generated asset",
@@ -157,9 +162,11 @@ class Fixture:
                 grass = proof / "results/grass"
                 write_player(grass, ["Assets/grass-review.unity", "Assets/grass.unity"], "build-standard", radial=False)
                 write(grass / "grass-player-pair.json", {"outcome": "Passed"})
+            elif stage == "shaders":
+                write(proof / "results/grass/shaders.json", {"passed": True, "errors": [], **deployment})
             elif stage == "render":
                 folder = proof / "results/grass"
-                write(folder / "render.json", {"passed": True, "errors": []})
+                write(folder / "render.json", {"passed": True, "errors": [], **deployment})
                 for name in ("01-standard-near", "reference-standard-100m", "02-omni-near",
                              "03-omni-100m", "04-omni-1e21"):
                     write_pixel_png(folder / (name + ".png"), 200, size=256)
@@ -222,11 +229,17 @@ class VerdictTests(unittest.TestCase):
         stage = report["stages"]["environment"]
         proof = Path(stage["evidence"])
         folder = proof / "results" / RELEASE_ENVIRONMENT["representative"]
+        observed = accept.read(folder / "environment.json")
         for name, text in (
             ("environment-identity.json", None),
             ("environment-identity.json", json.dumps({"urpSha256": "0" * 64})),
+            ("render-dependency-identity.json", None),
+            ("render-dependency-identity.json", "{}"),
             ("environment.log", f"Initialize engine version: {RELEASE_ENVIRONMENT['unity']} (000000000000)\n"),
             ("environment.json", json.dumps({"passed": True, "errors": [], "urp": "17.7.0"})),
+            ("environment.json", json.dumps({**observed, "activeConverterMvid": ""})),
+            ("environment.json", json.dumps({**observed, "activeConverterProfile":
+                                              RELEASE_ENVIRONMENT["converterProfile"].split("@")[0]})),
         ):
             with self.subTest(name=name, text=text):
                 path = folder / name
@@ -332,6 +345,26 @@ class VerdictTests(unittest.TestCase):
         (self.fixture.run / "render-1" / "results/grass/render.json").write_text("{\"x\":1}", encoding="utf-8")
         self.assertIn("R4", self.failed(self.fixture.judge()))
 
+    def test_representative_results_cannot_reuse_only_the_environment_converter_proof(self):
+        run = self.fixture.run
+        receipt = accept.read(run / "report.json")
+        for stage, criterion in (("shaders", "R3"), ("render", "R4")):
+            with self.subTest(stage=stage):
+                entry = receipt["stages"][stage]
+                directory = Path(entry["evidence"])
+                path = directory / "results" / RELEASE_ENVIRONMENT["representative"] / (stage + ".json")
+                original = accept.read(path)
+                prior_hash = entry["sha256"]
+                try:
+                    write(path, {**original, "converterDeploymentCommitted": False})
+                    entry["sha256"] = accept.digest_tree(directory)
+                    write(run / "report.json", receipt)
+                    self.assertIn(criterion, self.failed(self.fixture.judge()))
+                finally:
+                    write(path, original)
+                    entry["sha256"] = prior_hash
+                    write(run / "report.json", receipt)
+
     def test_sample_pass_summary_requires_restored_material_evidence(self):
         run = self.fixture.run
         evidence = run / "samples-1"
@@ -345,6 +378,20 @@ class VerdictTests(unittest.TestCase):
         requirement = self.fixture.judge()["requirements"]["R5"]
         self.assertEqual(requirement["outcome"], "Failed")
         self.assertIn("Restored materials differ", " ".join(requirement["detail"]))
+
+    def test_sample_repeat_requires_the_actual_loaded_converter(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        path = evidence / "results/base/repeat.json"
+        observed = accept.read(path)
+        observed["activeConverterProfile"] = RELEASE_ENVIRONMENT["converterProfile"].split("@")[0]
+        write(path, observed)
+        report = accept.read(run / "report.json")
+        report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)
+        write(run / "report.json", report)
+        requirement = self.fixture.judge()["requirements"]["R5"]
+        self.assertEqual(requirement["outcome"], "Failed")
+        self.assertIn("base/repeat: Expected a committed, loaded converter", " ".join(requirement["detail"]))
 
     def test_representative_pass_summary_requires_originals_and_controls(self):
         run = self.fixture.run

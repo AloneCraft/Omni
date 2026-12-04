@@ -2,7 +2,7 @@
 id: overview.demos
 status: draft
 description: This page introduces the demos included with Omni (EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents) and the experimental demos. It explains what you can see, which package each one is in, and where to start.
-translationOf: f550d0beb650c99e
+translationOf: 739ea43294bfd821
 ---
 # Demo scenes
 
@@ -19,7 +19,7 @@ The demos are large, so they are distributed as a separate Unity project, `Omni.
 The demos are distributed in the **standard rendering state**. This lets you try the steps for switching from standard to logarithmic rendering in the demo. When you open a Scene, guidance appears in the Scene View.
 
 1. Open the Omni Manager from the Omni Overlay in the Scene View.
-2. Under "Desired rendering mode" at the top, select "Logarithmic Rendering", and press "Review changes".
+2. Press "Switch to Logarithmic Rendering" at the top.
 3. Check the targets, and press "Apply Logarithmic Rendering".
 4. To go back, select "Standard Rendering" and apply it using the same steps.
 

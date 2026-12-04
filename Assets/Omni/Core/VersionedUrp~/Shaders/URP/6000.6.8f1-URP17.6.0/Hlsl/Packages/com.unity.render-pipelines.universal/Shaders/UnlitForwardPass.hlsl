@@ -160,7 +160,8 @@ void UnlitPassFragment(
     
     if (anyFogEnabled)
     {
-        float viewZ = -input.fogCoord;
+        float viewZ = -TransformWorldToView(
+            OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z;
         float nearToFarZ = max(viewZ - _ProjectionParams.y, 0);
         fogFactor = ComputeFogFactorZ0ToFar(nearToFarZ);
     }

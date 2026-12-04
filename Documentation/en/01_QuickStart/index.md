@@ -2,7 +2,7 @@
 id: quickstart.index
 status: draft
 description: The steps to install Omni, compare standard and logarithmic rendering in the same Scene, and place your own object.
-translationOf: c3807032de4eaf98
+translationOf: d91e8114ea657c35
 ---
 # Quick Start at a glance
 
@@ -17,7 +17,7 @@ In this Quick Start, you install Omni, switch the sample Scene to logarithmic re
 | 3 | [Initial setup](initial-setup.md) | Set the URP Renderer to Forward+ (recommended) |
 | 4 | [Open the sample scene](sample-scene.md) | Import the Quick Start and open `QuickStart.unity` |
 | 5 | [Open the Omni Manager](omni-manager.md) | Open the Omni Manager from the Omni Overlay in the Scene View |
-| 6 | [Switch to logarithmic rendering (convert materials)](switch-to-radial.md) | Choose the rendering mode, review the changes and apply them |
+| 6 | [Switch to logarithmic rendering (convert materials)](switch-to-radial.md) | Press the switch button, review the changes and apply them |
 | 7 | [Check that your shaders are supported](supported-shaders.md) | Check for any Materials that could not be converted |
 | 8 | [Set up the camera](camera.md) | Check the logical near and logical far values of `RadialCamera` |
 | 9 | [Place objects](place-objects.md) | Add a Logical Transform to a sphere and place it 1 light year away |

@@ -41,13 +41,22 @@ Omni is developed and verified with this combination.
 
 The package can be installed into Unity `6000.6.0f1` or newer. Being installable does not mean every feature is verified on that version.
 
-### Combinations the shader converter is verified for
+### Bundled shader converters
 
-The converter that generates the logarithmic shader variants is verified for the following combinations. On newer versions the conversion may stop.
+A converter applies when the contents of the resolved URP and related packages match its requirements. “Verified” means conversion, restoration, and representative Direct3D 12 rendering were checked in the Grass test copy. Full corpus and Player acceptance are tracked separately.
 
-| Unity | Universal RP | Shader Graph | Conversion targets |
-| --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows |
+| Unity | Universal RP | URP Config | Shader Graph | Conversion targets | Representative rendering |
+| --- | --- | --- | --- | --- | --- |
+| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 
 ### Unity and URP series (from Unity)
 

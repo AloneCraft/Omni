@@ -19,7 +19,7 @@ URP の Particle 用シェーダーの Material を、対数レンダリング�
 ## 操作
 
 1. Particle System の Renderer に、URP の Particle 用の Material を割り当てます(Particles/Lit、Particles/Simple Lit、Particles/Unlit)。
-2. Omni Manager で「対数レンダリング」を選び、「変更内容を確認」から適用します。Material が対数版のシェーダーに切り替わります([Omni Manager の Material](omni-manager-materials.md))。
+2. Omni Manager で「対数レンダリングへ切り替える」を押し、確認の画面から適用します。Material が対数版のシェーダーに切り替わります([Omni Manager の Material](omni-manager-materials.md))。
 3. `RadialCamera` のあるカメラで Play して確かめます。
 
 ## 対応の状況

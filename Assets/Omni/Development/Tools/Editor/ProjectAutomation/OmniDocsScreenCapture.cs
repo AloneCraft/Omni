@@ -20,6 +20,7 @@ using UnityEngine;
 /// 命令(<c>Tools/Invoke-OmniOpenEditorCommand.ps1 -Command</c> で送る):
 /// <list type="bullet">
 /// <item><c>docs-omni-manager:&lt;タブの番号 0..3&gt;:&lt;幅&gt;x&lt;高さ&gt;</c> Omni Manager を開き、タブを選ぶ(0 Materials、1 Shaders、2 Bake、3 Scene BRG)。</item>
+/// <item><c>docs-omni-manager-records:&lt;幅&gt;x&lt;高さ&gt;</c> Omni Manager の「元に戻すための記録」の一覧を開く(読むだけ)。</item>
 /// <item><c>docs-inspector:&lt;幅&gt;x&lt;高さ&gt;</c> Inspector を開く。</item>
 /// <item><c>docs-open:&lt;窓の型の完全名&gt;:&lt;幅&gt;x&lt;高さ&gt;</c> Editor の窓を型の名前で開く(例 <c>UnityEditor.SceneHierarchyWindow</c>)。</item>
 /// <item><c>docs-menu:&lt;メニューのパス&gt;</c> Editor のメニューを実行する。</item>
@@ -54,6 +55,9 @@ internal static class OmniDocsScreenCapture
             {
                 case "omni-manager":
                     respond(true, OpenOmniManager(argument));
+                    return;
+                case "omni-manager-records":
+                    respond(true, OpenOmniManagerRecords(argument));
                     return;
                 case "inspector":
                     respond(true, OpenByTypeName("UnityEditor.InspectorWindow", argument));
@@ -115,6 +119,23 @@ internal static class OmniDocsScreenCapture
         Resize(window, parts.Length > 1 ? parts[1] : string.Empty);
         window.Repaint();
         return "Omni Manager tab=" + tab + " " + Describe(window);
+    }
+
+    /// <summary>Omni Manager の「元に戻すための記録」の一覧を開きます。一覧は読むだけで、資産を書き換えません。</summary>
+    private static string OpenOmniManagerRecords(string size)
+    {
+        OmniManagerWindow.Open();
+        OmniManagerWindow window = EditorWindow.GetWindow<OmniManagerWindow>();
+        MethodInfo open = typeof(OmniManagerWindow).GetMethod("OpenSwitchRecords", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (open == null)
+        {
+            throw new InvalidOperationException("OmniManagerWindow.OpenSwitchRecords was not found.");
+        }
+
+        open.Invoke(window, null);
+        Resize(window, size);
+        window.Repaint();
+        return "Omni Manager records " + Describe(window);
     }
 
     private static string OpenByTypeName(string typeName, string size)

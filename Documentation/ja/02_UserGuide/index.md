@@ -44,8 +44,8 @@ description: "ユーザーガイドの構成(8 つの区分)、機能のペー�
 - [Omni Manager の全体](omni-manager.md)
 - [Materials タブ](omni-manager-materials.md)
 - [Shaders タブ](omni-manager-shaders.md)
-- [Scene BRG タブ](omni-manager-scene-brg.md)
-- [Bake タブ](omni-manager-bake.md)
+- [一括描画のタブ](omni-manager-scene-brg.md)
+- [事前計算(ベイク)のタブ](omni-manager-bake.md)
 
 ### カメラと空間
 

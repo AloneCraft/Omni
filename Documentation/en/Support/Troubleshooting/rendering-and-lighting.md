@@ -2,7 +2,7 @@
 id: support.troubleshooting-rendering
 status: draft
 description: "The causes and fixes for five symptoms: lights do not light objects, the build stops, Light Probe brightness differs, a large surface covers nearby objects, and a huge sphere looks angular."
-translationOf: 0e5ad61b07f1c661
+translationOf: b1a92b8d5e1376df
 ---
 # Rendering and lighting symptoms
 
@@ -37,7 +37,7 @@ For details, see [Forward and Forward+](../../02_UserGuide/forward-and-forward-p
 
 - **Symptom**: In a Scene where the display Root has been moved away from where the Light Probes were baked, the brightness of objects lit by Light Probes differs from standard Unity.
 - **Cause**: The process that maps the Light Probe interpolation back to the position in the baked space exists only for MeshRenderers drawn with Scene BRG. Normal rendering (Legacy) keeps the standard Unity interpolation.
-- **How to check**: Check whether the object is drawn with Scene BRG, in the "Scene BRG" tab of the Omni Manager.
+- **How to check**: Check whether the object is drawn with Scene BRG, in the "Batched rendering (BRG)" tab of the Omni Manager.
 - **Fix**: In a Scene that has objects lit by Light Probes, draw them with Scene BRG (Forward+). When you bake Reflection Probes, bake them with Omni's Scene BRG too. In a Scene that moves its display Root, check the correspondence between the Root and the baked space before the Player Build, and stop the build if they do not match. Extending the correspondence for Light Probes is planned for ver0.2. This is a plan and is not implemented yet.
 - **Where to bake**: Bake Lightmaps, Light Probes and Reflection Probes with the placements near the origin (inside the 10,000 m safety zone). Unity bakes with positions in its Transform (float), so baking far from the origin rounds the positions, and the light positions and shadows shift. Moving the baked objects far away later with a display Root is not a problem.
 - **In standard Unity**: Standard Unity does not use this way of moving Roots, so the symptom does not occur. It is specific to Omni.

@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 2ae78c1369945f6b
+translationOf: 399e049c19ba6b21
 ---
 # Shader analysis, conversion and injection
 
@@ -94,7 +94,9 @@ A verdict is given only to conversions that go through the generator. The target
 
 A **URP profile** is a verified converter together with the converted URP shaders, for one pair of a full Unity version and a URP version. The pairs that ship are listed in the JSON under `VersionedUrp~/Compatibility` in the package (at the time this page was written, one pair: `6000.6.8f1-URP17.6.0`).
 
-In the "URP profiles" section of the "Shaders" tab in Omni Manager, you check the candidates and activate one. The candidates are ordered as follows.
+When switching rendering in Omni Manager, Omni uses the detected Unity version and the project's URP to resolve exactly one verified candidate. Review the converter setup and rendering changes on the first switch and when the environment or candidate changes.
+
+Use "For developers: choose an Omni converter manually" under "Compatibility details" in the "Shaders" tab to inspect and manually activate candidates. The candidates are ordered as follows.
 
 | Rank | Display | Meaning |
 | --- | --- | --- |
@@ -107,7 +109,7 @@ In the "URP profiles" section of the "Shaders" tab in Omni Manager, you check th
 | — | Unavailable | Cannot be chosen (the reason is shown) |
 
 - A profile is chosen automatically only when there is no record of a manual choice and exactly one candidate is "Exact match and rendering verified". With zero or two or more, nothing is chosen automatically.
-- A profile is activated only when you press "Activate selected profile". For a candidate whose rendering has not been verified, one confirmation is shown.
+- To activate a profile manually, press "Activate selected profile". For a candidate whose rendering has not been verified, one confirmation is shown.
 - "Restore previous URP profile" returns the converter and shaders to the previous state. Material references are restored by switching the rendering method.
 
 ### Generated files and GUIDs
@@ -159,7 +161,7 @@ For a custom shader that fails the verdict, there is a procedure for asking an A
 | The GUID ledger | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | Registering replacement shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
 | Why shipping was dropped, and the idea of the guarantee | `Docs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
-| Words on screen | `Assets/Omni/Core/Localization~/ja.po` | "URP profiles", "Activate selected profile" and others |
+| Words on screen | `Assets/Omni/Core/Localization~/ja.po` | "For developers: choose an Omni converter manually", "Activate selected profile" and others |
 
 ## Related
 

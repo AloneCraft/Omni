@@ -49,6 +49,10 @@ CompatibilityはConverterとShaderのManifest参照と完成版ハッシュを�
 
 ローカル候補は実描画の検証記録を持たず、正式配布物へ収録する前に、パッケージ配置でのinclude、クリーン導入、既存プロジェクト、実描画を確認する。Unity由来のShader・HLSLの配布時は、元パッケージの著作権、Unity Companion Licenseおよび該当する第三者通知を反映する。
 
-Core Exporter は `Assets/Omni/Core/VersionedUrp~` を `package/VersionedUrp~` に収録する。ハッシュ照合のため、このフォルダの本文と展開用 `.meta` はバイト列を保持する。開発配置からUPM配置へShaderの参照を変えた場合は、Exporterに渡す前にmanifestを更新し、UPM配置の出力を別に検証する。Exporterは解決済みのConverter・Shaderハッシュと現在のRuntimeハッシュが一致することを確認し、開発配置を参照するShaderの収録を拒否する。
+配布用の候補を生成するときは `-omniUrpCandidateForDistribution` を追加する。生成器は Shader、Shader Graph、HLSL の Core 参照を UPM 配置に変えてから manifest のハッシュを計算する。展開先の変換器 asmdef は、生成時の Unity 完全版と URP 版が両方一致した場合にだけ Editor でコンパイルされる。候補には解決済み URP、Core RP、URP Config、Shader Graph の実体ハッシュが入る。実機での検証記録は、UPM 配置の候補を検証してから付ける。
+
+Core Exporter は `Assets/Omni/Core/VersionedUrp~` を `package/VersionedUrp~` に収録する。ハッシュ照合のため、このフォルダの本文と展開用 `.meta` はバイト列を保持する。Exporterは解決済みのConverter・Shaderハッシュと現在のRuntimeハッシュが一致することを確認し、開発配置を参照するShaderの収録を拒否する。
+
+配布用の再生成で同じ展開先を使う Shader には、既存配布プロファイルの GUID を適用してから manifest を確定する。今回のインポート設定は維持する。配布プロファイル間で GUID が食い違う場合や、変更前の GUID を別の生成ファイルが参照している場合は生成を停止する。
 
 Virtual Shadows・Face Plane・Depth HistoryのCore内HLSL参照は、開発配置とUPM配置の両方で解決できる相対パスで記述する。Face Planeの最近点比較の6つの生成HLSL参照は、UPM用の書き出し時に `6000.6.8f1-URP17.6.0` の同梱データを指す。Exporterは参照先がベースラインのmanifestに含まれることを確認する。これによりプロファイルの有効化がCoreの初回取り込みの前提にならない。

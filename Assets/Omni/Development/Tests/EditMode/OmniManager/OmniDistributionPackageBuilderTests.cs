@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using Omni.Development.ShaderManufacturing;
 using NUnit.Framework;
 
 namespace Omni.Editor.Manager.Tests
@@ -11,6 +12,45 @@ namespace Omni.Editor.Manager.Tests
     /// <summary><see cref="OmniDistributionPackageBuilder"/> の依存検査の部品を確かめます。</summary>
     public sealed class OmniDistributionPackageBuilderTests
     {
+        [TestCase("#include \"Assets/Omni/Core/Runtime/Sharders/Radial.hlsl\"")]
+        [TestCase("{\"path\":\"Assets/Omni/Core/Runtime/Sharders/Radial.hlsl\"}")]
+        public void UrpCandidateShaderPathsTargetInstalledCore(string source)
+        {
+            byte[] output = OmniUrpProfileCandidateBuilder.RewriteShaderForDistribution(Encoding.UTF8.GetBytes(source));
+            Assert.That(Encoding.UTF8.GetString(output),
+                Is.EqualTo(source.Replace("Assets/Omni/Core/", "Packages/com.omni.rendering/")));
+            Assert.That(OmniUrpProfileCandidateBuilder.RewriteShaderForDistribution(output), Is.EqualTo(output));
+        }
+
+        [Test]
+        public void DistributionCandidateRetainsPublishedShaderIdentityAndCurrentImporterSettings()
+        {
+            const string path = "Shaders/ScreenSpaceShadows.shader.meta";
+            const string published = "4b6662ad33ab72f4d96cbd9a60a72c73";
+            const string imported = "34d89b9b7dd5b4e46b7ce034e828ac76";
+            string source = "fileFormatVersion: 2\r\nguid: " + imported + "\r\nShaderImporter:\r\n  userData: current\r\n";
+            var generated = new Dictionary<string, byte[]> { [path] = Encoding.UTF8.GetBytes(source) };
+            var baseline = new Dictionary<string, byte[]> { [path] = Encoding.UTF8.GetBytes("guid: " + published + "\n") };
+            OmniUrpProfileCandidateBuilder.PreservePublishedShaderGuids(generated, baseline);
+            Assert.That(Encoding.UTF8.GetString(generated[path]), Is.EqualTo(source.Replace(imported, published)));
+        }
+
+        [Test]
+        public void DistributionCandidateRejectsChangingAReferencedGeneratedGuid()
+        {
+            const string path = "Shaders/ScreenSpaceShadows.shader.meta";
+            const string published = "4b6662ad33ab72f4d96cbd9a60a72c73";
+            const string imported = "34d89b9b7dd5b4e46b7ce034e828ac76";
+            var generated = new Dictionary<string, byte[]>
+            {
+                [path] = Encoding.UTF8.GetBytes("guid: " + imported + "\n"),
+                ["Shaders/Consumer.shadergraph"] = Encoding.UTF8.GetBytes("{\"guid\":\"" + imported + "\"}")
+            };
+            var baseline = new Dictionary<string, byte[]> { [path] = Encoding.UTF8.GetBytes("guid: " + published + "\n") };
+            Assert.That(() => OmniUrpProfileCandidateBuilder.PreservePublishedShaderGuids(generated, baseline),
+                Throws.TypeOf<InvalidDataException>().With.Message.Contains("references the Shader GUID"));
+        }
+
         [Test]
         public void IsShippedOrPackageAsset()
         {

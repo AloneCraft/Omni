@@ -16,7 +16,7 @@ description: "Omni を入れてから、標準の描画と対数レンダリン�
 | 3 | [初期設定](initial-setup.md) | URP の Renderer を Forward+ にする(推奨) |
 | 4 | [サンプルの Scene を開く](sample-scene.md) | Quick Start を取り込み、`QuickStart.unity` を開く |
 | 5 | [Omni Manager を開く](omni-manager.md) | Scene View の Omni の Overlay から Omni Manager を開く |
-| 6 | [対数レンダリングへ切り替える](switch-to-radial.md) | 描画方式を選び、変更内容を確認して適用する |
+| 6 | [対数レンダリングへ切り替える](switch-to-radial.md) | 切り替えのボタンを押し、変更内容を確認して適用する |
 | 7 | [対応シェーダーを確かめる](supported-shaders.md) | 変換できなかった Material がないかを見る |
 | 8 | [カメラを設定する](camera.md) | `RadialCamera` の論理 Near と論理 Far を見る |
 | 9 | [物体を置く](place-objects.md) | 球に Logical Transform を付け、1 光年先へ置く |

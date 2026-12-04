@@ -22,10 +22,12 @@ import sample_visual
 import issue_cases
 import native_isolation
 import provenance
+import ui_compatibility
 
 
 HERE = Path(__file__).resolve().parent
 STAGES = ("environment", "shaders", "render", "samples", "player")
+PROFILE_NAMES = ("OmniRelease", "UnityUpgrade")
 
 
 def selected_stages(full, has_samples, stop_after=None, with_player=False):
@@ -47,10 +49,14 @@ def worker_arguments(args):
                  "--run-id", args.run_id, "--sha256", args.sha256, "--worker"]
     if getattr(args, "direct", False):
         arguments += ["--direct"]
+    if getattr(args, "environment", None):
+        arguments += ["--environment", args.environment]
     if args.samples:
         arguments += ["--samples", *args.samples]
     if args.full:
         arguments += ["--full"]
+    if getattr(args, "qualify_converter", False):
+        arguments += ["--qualify-converter"]
     if args.resume:
         arguments += ["--resume"]
     if args.stop_after:
@@ -66,7 +72,7 @@ CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence",
 BROKER_PATHS = ("bgo", "bgoState", "mailbox")
 HARNESS_FILES = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
                  "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
-                 "sample_visual.py", "visual-policy.json", "issue_cases.py")
+                 "sample_visual.py", "visual-policy.json", "issue_cases.py", "ui_compatibility.py")
 
 
 def harness_files(direct):
@@ -75,6 +81,17 @@ def harness_files(direct):
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def select_profile(profiles, name, environment=None):
+    profile = profiles[name]
+    if environment is None or environment == profile["environment"]:
+        return profile
+    if name == "UnityUpgrade":
+        alternative = profiles.get("UnityUpgradeEnvironments", {}).get(environment)
+        if alternative is not None and alternative.get("environment") == environment:
+            return alternative
+    raise ValueError(f"No registered {name} environment: {environment}")
 
 
 def inspect_visual_safely(runner, directory, check):
@@ -420,6 +437,11 @@ def paths(config_path, direct=False):
         if not path.is_absolute():
             raise ValueError(f"Expected an absolute path for {key}: {path}")
         result[key] = path.resolve()
+    if "compatibilityUiEvidence" in config:
+        value = config["compatibilityUiEvidence"]
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            raise ValueError("compatibilityUiEvidence must be an absolute path")
+        result["compatibilityUiEvidence"] = Path(value).resolve()
     result["transport"] = config.get("transport", "file")
     if result["transport"] not in ("file", "pipe"):
         raise ValueError("Transport must be explicitly file or pipe")
@@ -558,6 +580,32 @@ def broker_command(config, *args):
     return command
 
 
+def require_candidate_converter_profile(archive, profile, require_rendered=True):
+    expected = profile.get("converterProfile")
+    if expected is None:
+        return
+    name = f"package/VersionedUrp~/Compatibility/{expected}.json"
+    matches = [member for member in archive if member.name == name]
+    if len(matches) != 1 or not matches[0].isfile() or matches[0].size > 1024 * 1024:
+        raise ValueError(f"Core must contain exactly one regular converter profile {expected}")
+    with archive.extractfile(matches[0]) as stream:
+        descriptor = json.load(stream)
+    if (not isinstance(descriptor, dict) or descriptor.get("profileId") != expected
+            or descriptor.get("unityVersion") != profile["unity"]):
+        raise ValueError(f"Core converter profile identity does not match {expected}")
+    if not require_rendered:
+        return
+    records = descriptor.get("verification")
+    if not isinstance(records, list) or not any(
+            isinstance(record, dict) and record.get("status") == "rendered"
+            and record.get("unityVersion") == profile["unity"] and record.get("unityRevision") == profile["revision"]
+            and isinstance(record.get("runId"), str) and record["runId"].strip()
+            and isinstance(record.get("testedCases"), list)
+            and any(isinstance(case, str) and case.strip() for case in record["testedCases"])
+            for record in records):
+        raise ValueError(f"Core converter profile {expected} has no rendering verification for the expected Editor revision")
+
+
 def preflight(config, profile, args):
     require_default_editor_prefs(omni_editor_prefs())
     direct = getattr(args, "direct", False)
@@ -569,6 +617,18 @@ def preflight(config, profile, args):
             raise ValueError(f"Missing {key}: {config[key]}")
     if config["package"].suffix != ".tgz" or harness.sha(config["package"]) != args.sha256:
         raise ValueError("Core .tgz SHA-256 mismatch")
+    if getattr(args, "qualify_converter", False):
+        if not profile.get("converterProfile"):
+            raise ValueError("Converter qualification requires a pinned converterProfile")
+        with tarfile.open(config["package"], "r:gz") as archive:
+            require_candidate_converter_profile(archive, profile, require_rendered=False)
+    if args.full:
+        with tarfile.open(config["package"], "r:gz") as archive:
+            if problem := provenance.attestation_problem(archive):
+                raise ValueError(f"Full acceptance requires a signed Core candidate: {problem}")
+            require_candidate_converter_profile(archive, profile)
+        if profile.get("compatibility"):
+            ui_compatibility.load(config.get("compatibilityUiEvidence"), profile, args.sha256)
     if read(config["urpContents"] / "package.json")["version"] != profile["urp"]:
         raise ValueError("Configured URP contents do not match the profile")
     maintenance = config["corpus"] / "_maintenance"
@@ -615,6 +675,32 @@ def digest_tree(root, folders=None):
             result.update(path.relative_to(root).as_posix().encode() + b"\0")
             result.update(bytes.fromhex(harness.sha(path)))
     return result.hexdigest()
+
+
+def verify_render_dependencies(expected, observed):
+    verified = {}
+    for name, identity in expected.items():
+        matches = [package for package in observed if package.get("name") == name]
+        if len(matches) != 1 or matches[0].get("version") != identity["version"]:
+            raise RuntimeError(f"Expected exactly one resolved {name} {identity['version']}")
+        path = Path(matches[0]["path"])
+        if not path.is_absolute() or not filesystem_path(path).is_dir():
+            raise RuntimeError(f"Resolved package path is unavailable for {name}: {path}")
+        actual = digest_tree(path.resolve())
+        if actual != identity["sha256"]:
+            raise RuntimeError(f"Resolved {name} contents differ from the expected package: {path}")
+        verified[name] = {"version": identity["version"], "sha256": actual, "path": str(path)}
+    return verified
+
+
+def verify_converter_deployment(expected_profile, observed):
+    if observed.get("isolatedConverter") is not True:
+        raise ValueError("Converter compile isolation is absent")
+    mvid = observed.get("activeConverterMvid")
+    if (observed.get("converterDeploymentCommitted") is not True
+            or observed.get("activeConverterProfile") != expected_profile
+            or not isinstance(mvid, str) or not re.fullmatch(r"[a-f0-9]{32}", mvid)):
+        raise ValueError(f"Expected a committed, loaded converter for {expected_profile}")
 
 
 def image_dependency_identity():
@@ -704,7 +790,15 @@ def require_profile_urp_contents(profile, urp_sha):
 def identity(config, profile, args, sources, requested, trees=None):
     trees = tree_identity(config, sources) if trees is None else trees
     require_profile_urp_contents(profile, trees["urpSha256"])
+    compatibility = {}
+    if (profile.get("compatibility") and not getattr(args, "qualify_converter", False)
+            and config.get("compatibilityUiEvidence") is not None):
+        _, digest, _ = ui_compatibility.load(config["compatibilityUiEvidence"], profile, args.sha256,
+                                             trees["sources"][profile["representative"]]["sha256"])
+        compatibility = {"compatibilityUiEvidenceSha256": digest}
     return {
+        **compatibility,
+        **({"runPurpose": "qualify-converter"} if getattr(args, "qualify_converter", False) else {}),
         "profile": args.profile, "environment": profile,
         "packageSha256": args.sha256, "unityExeSha256": harness.sha(config["editor"]),
         "urpSha256": trees["urpSha256"],
@@ -894,10 +988,23 @@ class Execution:
 
     def install(self, run, name, project, representative=False):
         harness.install_core(project, self.package)
-        if representative:
+        if representative or self.profile.get("converterProfile") is not None:
             shutil.copyfile(HERE / "RepresentativeAcceptance.cs",
                             project / "Assets/OmniAcceptance/Editor/RepresentativeAcceptance.cs")
         self.unity(run, name, project, "import")
+
+    def prepare_converter(self, run, name, project, expected_profile):
+        args = ("-acceptanceConverterProfile", expected_profile)
+        if getattr(getattr(self, "args", None), "qualify_converter", False):
+            args += ("-acceptanceQualification",)
+        step = "prepare-converter"
+        self.unity(run, name, project, step, "RepresentativeAcceptance.PrepareConverter", args)
+        directory = run / "results" / name
+        prepared = self.inspect_identity(directory, step)
+        if not prepared.get("passed"):
+            raise RuntimeError(f"Converter preparation failed: {directory}")
+        verify_converter_deployment(expected_profile, prepared)
+        return args
 
     def inspect_identity(self, directory, step):
         observed = read(directory / (step + ".json"))
@@ -918,14 +1025,18 @@ class Execution:
         # The baseline step rewrites the scene list; keep the verified authored copy for the Player build.
         build_settings = snapshot_build_settings(project, directory)
         grass_process = None
+        expected_profile = self.profile.get("converterProfile")
+        converter_args = ()
         for step, method in steps:
             if step == "installed":
                 self.install(run, name, project)
+            if step == "convert" and expected_profile is not None:
+                converter_args = self.prepare_converter(run, name, project, expected_profile)
             if name == "grass" and step == "convert":
                 grass_process = self.unity(run, name, project, "grass-lifecycle", "GrassLifecycle",
-                                           ("-acceptanceGrassStandardSnapshot", "1"))
+                                           (*converter_args, "-acceptanceGrassStandardSnapshot", "1"))
             elif name != "grass" or step in ("baseline", "installed"):
-                self.unity(run, name, project, step, method)
+                self.unity(run, name, project, step, method, converter_args)
             if name == "grass" and step in ("baseline", "installed"):
                 self.sample_runner.record_grass_material(project, directory, step)
             stage_profile = self.profile
@@ -942,6 +1053,8 @@ class Execution:
                               {**grass_process, "processReceipt": "grass-lifecycle.process.json"})
             if self.sample_runner.inspect_stage(directory, step, stage_profile) != "Passed":
                 raise RuntimeError(f"Failed acceptance observations: {directory / (step + '.json')}")
+            if converter_args:
+                verify_converter_deployment(expected_profile, read(directory / (step + ".json")))
             if step == "restore":
                 verify_restored_materials(read(directory / "installed.json"), read(directory / "restore.json"),
                                           require_bindings=True)
@@ -1049,24 +1162,41 @@ class Execution:
             self.install(run, name, project, representative=True)
             directory = run / "results" / name
             method = {"environment": "EnvironmentProbe", "shaders": "Shaders", "render": "Render"}[stage]
-            self.unity(run, name, project, stage, "RepresentativeAcceptance." + method)
+            expected_profile = self.profile.get("converterProfile")
+            if expected_profile is None and self.profile["compatibility"]:
+                expected_profile = self.profile["unity"] + "-URP" + self.profile["urp"]
+            converter_args = self.prepare_converter(run, name, project, expected_profile) if expected_profile is not None else ()
+            self.unity(run, name, project, stage, "RepresentativeAcceptance." + method, converter_args)
             observed = self.inspect_identity(directory, stage)
             if not observed["passed"]:
                 raise RuntimeError(f"Representative {stage} failed: {directory}")
+            if expected_profile is not None:
+                verify_converter_deployment(expected_profile, observed)
+            identities = verify_render_dependencies(self.profile.get("renderDependencies", {}),
+                                                   observed.get("resolvedRenderDependencies") or [])
+            if identities:
+                harness.write(directory / "render-dependency-identity.json", identities)
             if stage == "render":
                 for entry in issue_cases.entries():
                     issue_cases.replay(entry, project,
                         lambda step, extra: self.unity(run, name, project, step,
                             "RepresentativeAcceptance.ValidateReportedIssue", extra), directory)
             if stage == "environment":
-                if self.profile["compatibility"]:
-                    if not observed["isolatedConverter"]:
-                        raise RuntimeError("Converter compile isolation is absent")
-                    raise RuntimeError("Zero/multiple/unsupported converter cases have no product probe contract")
-                rule, match = observed.get("selectedUrpRule"), observed.get("selectedUrpMatch")
-                expected = self.profile["urpRule"]
-                if (rule, match) != (expected, "InRange"):
-                    raise RuntimeError(f"Expected URP rule {expected} (InRange), observed {rule!r} ({match!r})")
+                if getattr(getattr(self, "args", None), "qualify_converter", False):
+                    harness.write(directory / "qualification-mode.json", {"converterProfile": expected_profile,
+                                                                          "formalAcceptance": False})
+                elif self.profile["compatibility"]:
+                    expected_evidence = self.inputs.get("compatibilityUiEvidenceSha256")
+                    if not expected_evidence:
+                        raise RuntimeError("Manager UI evidence is required for zero, multiple, and unsupported converter cases")
+                    ui_compatibility.archive(self.config["compatibilityUiEvidence"], self.profile,
+                                             self.inputs["packageSha256"], self.inputs["sources"][name]["sha256"],
+                                             expected_evidence, directory / "manager-compatibility")
+                else:
+                    rule, match = observed.get("selectedUrpRule"), observed.get("selectedUrpMatch")
+                    expected = self.profile["urpRule"]
+                    if (rule, match) != (expected, "InRange"):
+                        raise RuntimeError(f"Expected URP rule {expected} (InRange), observed {rule!r} ({match!r})")
                 # inspect_identity has just verified the resolved package bytes against this fingerprint.
                 harness.write(directory / "environment-identity.json", {"urpSha256": self.inputs["urpSha256"]})
         except (OSError, ValueError, RuntimeError, KeyError) as error:
@@ -1243,7 +1373,8 @@ def execution_plan(inputs, run, temp, names, requested):
             if stage in ("samples", "player"):
                 row["samples"] = {name: "Reuse" if load_sample_checkpoint(run, stage, name, temp) else "Execute" for name in names}
         rows.append(row)
-    return {"matchingIdentity": matching, "stages": rows, "unityStarted": False}
+    purpose = {"runPurpose": inputs["runPurpose"]} if "runPurpose" in inputs else {}
+    return {**purpose, "matchingIdentity": matching, "stages": rows, "unityStarted": False}
 
 
 def maintenance_path(config):
@@ -1327,13 +1458,15 @@ def worker(config, profile, args, sources, names, run):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=tuple(read(HERE / "profiles.json")))
+    parser.add_argument("profile", choices=PROFILE_NAMES)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--environment", help="Select a registered environment for this acceptance profile")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--sha256", required=True, type=str.lower)
     parser.add_argument("--samples", nargs="+")
     parser.add_argument("--first-samples", nargs="+", default=[])
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--qualify-converter", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--plan-only", action="store_true")
@@ -1350,13 +1483,18 @@ def main():
         parser.error("Invalid Run ID")
     if not re.fullmatch(r"[a-f0-9]{64}", args.sha256) or (args.full and args.samples):
         parser.error("Provide a SHA-256 and choose either --samples or --full")
+    if args.qualify_converter and (args.full or args.samples or args.first_samples or args.with_player):
+        parser.error("Converter qualification only runs the representative environment, shader and render stages")
     try:
         selected_stages(args.full, bool(args.samples), args.stop_after, args.with_player)
     except ValueError as error:
         parser.error(str(error))
     args.config = args.config.resolve()
     config = paths(args.config, args.direct)
-    profile = read(HERE / "profiles.json")[args.profile]
+    try:
+        profile = select_profile(read(HERE / "profiles.json"), args.profile, args.environment)
+    except ValueError as error:
+        parser.error(str(error))
     sources, names = preflight(config, profile, args)
     run = inside((config["results"] / args.run_id).resolve(), config["results"])
     if args.plan_only:
@@ -1376,12 +1514,7 @@ def main():
         os.environ["OMNI_ACCEPT_ISOLATION_REQUIRED"] = "1"
         return worker(config, profile, args, sources, names, run)
     env = broker_env(config)
-    if args.direct:
-        if args.full:
-            with tarfile.open(config["package"], "r:gz") as archive:
-                if problem := provenance.attestation_problem(archive):
-                    raise ValueError(f"Direct full acceptance requires a signed Core candidate: {problem}")
-    else:
+    if not args.direct:
         require_isolated_broker(broker_status(config))
     if not guard_call(config, "--status").get("healthy"):
         raise RuntimeError("MemoryGuard is unavailable")

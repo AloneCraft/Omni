@@ -126,12 +126,44 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Selection.HasFormalAcceptance(candidate, environment), Is.EqualTo(expected));
         }
 
+        [TestCase("17.6.0", false)]
+        [TestCase("17.0.1", true)]
+        public void SameEditorAndUrpSelectOneProfileForTheResolvedConfig(string configVersion, bool useAlternate)
+        {
+            var environment = Environment();
+            var stock = Candidate(environment.UnityVersion, "17.0.2", Hash);
+            var embedded = Candidate(environment.UnityVersion, "17.0.2", Hash);
+            stock.Profile.dependencies = stock.Profile.dependencies.Append(
+                Dependency(Profile.UrpConfig, "17.6.0", Hash)).ToArray();
+            embedded.Profile.dependencies = embedded.Profile.dependencies.Append(
+                Dependency(Profile.UrpConfig, "17.0.1", DifferentHash)).ToArray();
+            embedded.Profile.profileId += "@" + DifferentHash;
+            environment.Packages = environment.Packages.Append(
+                new PackageIdentity(Profile.UrpConfig, "17.6.0", Hash)).ToArray();
+            stock.Profile.verification = new[] { Verification(environment, stock.Profile) };
+            environment.Packages = environment.Packages.Take(2).Append(
+                new PackageIdentity(Profile.UrpConfig, "17.0.1", DifferentHash)).ToArray();
+            embedded.Profile.verification = new[] { Verification(environment, embedded.Profile) };
+            environment.Packages = environment.Packages.Take(2).Append(
+                new PackageIdentity(Profile.UrpConfig, configVersion, useAlternate ? DifferentHash : Hash)).ToArray();
+
+            var candidates = new[] { stock, embedded };
+            Assert.That(Selection.SelectAutomatically(Selection.Rank(candidates, environment), null)?.Candidate,
+                Is.SameAs(useAlternate ? embedded : stock));
+            embedded.Profile.profileId = stock.Profile.profileId + "@" + Hash;
+            Assert.That(Selection.Rank(candidates, environment).Single(row => row.Candidate == embedded).RankReason,
+                Is.EqualTo(Selection.Reason.Blocked));
+        }
+
         [TestCase("valid", Selection.Match.Matching, true)]
         [TestCase("modified", Selection.Match.Different, false)]
         [TestCase("unknown", Selection.Match.Unknown, false)]
         [TestCase("compiled", Selection.Match.Matching, false)]
         [TestCase("stale-output", Selection.Match.Matching, false)]
         [TestCase("stale-injection", Selection.Match.Matching, false)]
+        [TestCase("verified-extra-dependency", Selection.Match.Matching, true)]
+        [TestCase("changed-extra-dependency", Selection.Match.Matching, false)]
+        [TestCase("missing-extra-dependency", Selection.Match.Matching, false)]
         public void ExactSelection_RequiresCurrentInputAndMatchingRenderingEvidence(
             string observation, Selection.Match expected, bool automatic)
         {
@@ -142,6 +174,15 @@ namespace Omni.Editor.Manager.Tests
             if (observation == "compiled") verification.status = "compiled";
             if (observation == "stale-output") verification.shadersResolvedHash = DifferentHash;
             if (observation == "stale-injection") verification.injectionSha256 = DifferentHash;
+            if (observation.EndsWith("-extra-dependency", System.StringComparison.Ordinal))
+            {
+                const string extra = "com.unity.ugui";
+                verification.dependencies = verification.dependencies.Concat(new[] { new Profile.Dependency
+                    { name = extra, version = "2.6.0", contentSha256 = Hash } }).ToArray();
+                if (observation != "missing-extra-dependency")
+                    environment.Packages = environment.Packages.Concat(new[] { new PackageIdentity(extra, "2.6.0",
+                        observation == "changed-extra-dependency" ? DifferentHash : Hash) }).ToArray();
+            }
             if (observation == "unknown" || observation == "modified")
                 environment.Packages = new[] { new PackageIdentity(Profile.Urp, "17.0.2",
                     observation == "unknown" ? null : DifferentHash), new PackageIdentity(Profile.CoreRp, "17.0.2", Hash) };
@@ -151,6 +192,75 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(ranked[0].SourceMatch, Is.EqualTo(expected));
             Assert.That(Selection.SelectAutomatically(ranked, null) != null, Is.EqualTo(automatic));
             Assert.That(Selection.SelectAutomatically(ranked, "saved-manual-selection"), Is.Null);
+        }
+
+        [TestCase("unqualified", 0)]
+        [TestCase("exact", 1)]
+        [TestCase("duplicate", 2)]
+        [TestCase("other-editor", 0)]
+        [TestCase("other-revision", 0)]
+        public void SwitchMatchCountDistinguishesExactUnavailableAndDuplicateCandidates(string scenario, int expected)
+        {
+            var environment = Environment();
+            var candidate = Candidate(environment.UnityVersion, "17.0.2", Hash);
+            if (scenario != "unqualified")
+                candidate.Profile.verification = new[] { Verification(environment, candidate.Profile) };
+            if (scenario == "other-editor")
+                environment.UnityVersion = "6000.6.3f1";
+            if (scenario == "other-revision")
+                environment.UnityRevision = "0123456789ab";
+            var records = scenario == "duplicate" ? new[] { candidate, candidate } : new[] { candidate };
+
+            Assert.That(OmniUrpProfiles.FindExactSwitchMatches(records, environment), Has.Length.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// 変換器を 1 つに決められない原因を、利用者が直せる単位で 1 つに分類することを固定します。
+        /// 違う値は、確認済みの値と今の値を組で返します。
+        /// </summary>
+        [TestCase("none", Selection.Cause.NoCandidates, null, null, null)]
+        [TestCase("exact", Selection.Cause.None, null, null, null)]
+        [TestCase("duplicate", Selection.Cause.Multiple, null, null, null)]
+        [TestCase("no-urp", Selection.Cause.UrpMissing, null, null, null)]
+        [TestCase("damaged", Selection.Cause.Damaged, null, null, null)]
+        [TestCase("omni-changed", Selection.Cause.OmniChanged, null, null, null)]
+        [TestCase("missing-core", Selection.Cause.PackageMissing, null, null, null)]
+        [TestCase("other-editor", Selection.Cause.Unity, "Unity", "6000.6.2f1", "6000.6.3f1")]
+        [TestCase("other-urp", Selection.Cause.Urp, Profile.Urp, "17.0.2", "17.0.3")]
+        [TestCase("urp-contents", Selection.Cause.UrpContents, Profile.Urp, "17.0.2", "17.0.2")]
+        [TestCase("core-version", Selection.Cause.Package, Profile.CoreRp, "17.0.2", "17.0.3")]
+        [TestCase("other-revision", Selection.Cause.Unverified, "Unity revision", "123456789abc", "0123456789ab")]
+        public void Diagnose_NamesOneFixableCauseAndTheDifferingValues(
+            string scenario, Selection.Cause expected, string name, string verified, string actual)
+        {
+            var environment = Environment();
+            var candidate = Candidate(environment.UnityVersion, "17.0.2", Hash);
+            candidate.Profile.verification = new[] { Verification(environment, candidate.Profile) };
+            var records = new List<Selection.Candidate> { candidate };
+            if (scenario == "none") records.Clear();
+            if (scenario == "duplicate") records.Add(candidate);
+            if (scenario == "damaged") candidate.IntegrityError = "corrupt payload";
+            if (scenario == "omni-changed") environment.InjectionSha256 = DifferentHash;
+            if (scenario == "other-editor") environment.UnityVersion = "6000.6.3f1";
+            if (scenario == "other-revision") environment.UnityRevision = "0123456789ab";
+            if (scenario == "no-urp") environment.Packages = environment.Packages.Where(p => p.Name != Profile.Urp).ToArray();
+            if (scenario == "missing-core") environment.Packages = environment.Packages.Where(p => p.Name != Profile.CoreRp).ToArray();
+            if (scenario == "other-urp" || scenario == "urp-contents" || scenario == "core-version")
+                environment.Packages = new[]
+                {
+                    new PackageIdentity(Profile.Urp, scenario == "other-urp" ? "17.0.3" : "17.0.2",
+                        scenario == "urp-contents" ? DifferentHash : Hash),
+                    new PackageIdentity(Profile.CoreRp, scenario == "core-version" ? "17.0.3" : "17.0.2", Hash),
+                };
+
+            var diagnosis = Selection.Diagnose(records, environment);
+
+            Assert.That(diagnosis.Cause, Is.EqualTo(expected));
+            if (scenario == "missing-core") Assert.That(diagnosis.Detail, Is.EqualTo(Profile.CoreRp));
+            if (name == null) return;
+            var first = diagnosis.Differences.First();
+            Assert.That((first.Name, first.Expected, first.Actual), Is.EqualTo((name, verified, actual)));
+            Assert.That(first.ContentOnly, Is.EqualTo(scenario == "urp-contents"));
         }
 
 #if UNITY_EDITOR

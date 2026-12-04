@@ -36,7 +36,7 @@ description: "光が当たらない、ビルドが止まる、Light Probe の明
 
 - **症状**: 表示用の Root を、Light Probe を焼いた位置から移動した Scene で、Light Probe で照らす物体の明るさが標準と変わります。
 - **原因**: Light Probe の補間を、焼成した空間の位置へ戻す処理は、Scene BRG で描く MeshRenderer にだけ入っています。通常の描画(Legacy)は、Unity 標準の補間のままです。
-- **確かめ方**: その物体が Scene BRG で描かれているか、Omni Manager の「Scene BRG」タブで確かめます。
+- **確かめ方**: その物体が Scene BRG で描かれているか、Omni Manager の「一括描画(BRG)」タブで確かめます。
 - **直し方**: Light Probe で照らす物体がある Scene では、Scene BRG(Forward+)で描きます。Reflection Probe を焼くときも、Omni の Scene BRG で焼きます。表示 Root を移動する Scene では、Player Build の前に Root と焼成空間の対応を検査し、合わなければ止めます。Light Probe まわりの対応の拡張は ver0.2 の予定です(計画であり、今は未実装です)。
 - **ベイクする場所**: Lightmap・Light Probe・Reflection Probe は、原点の近く(安全域 1 万 m の内側)に置いた配置で焼きます。Unity のベイクは Unity の Transform(float)の位置で計算するので、原点から遠い場所で焼くと位置が丸まり、光の位置や影がずれます。焼いた後に表示用の Root で遠い場所へ動かすのは問題ありません。
 - **標準の Unity では**: 標準では、そもそも Root を動かす使い方をしないため起きません。Omni 固有です。

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import accept
 import progress
 import run
+import ui_compatibility
 
 
 GRASS_PROFILE = {"unity": "6000.6.8f1", "revision": "237b6593792b", "urp": "17.6.0"}
@@ -23,6 +24,134 @@ GRASS_URP_SHA = "a" * 64
 QUALIFIED_GRASS = {"id": "6000.6-urp17.6", "qualified": True, "editorVersion": GRASS_PROFILE["unity"],
                    "editorFullVersion": "6000.6.8f1 (237b6593792b)", "urpVersion": GRASS_PROFILE["urp"],
                    "urpContentSha256": GRASS_URP_SHA}
+
+
+class FullCandidateTests(unittest.TestCase):
+    def test_unsigned_core_cannot_pass_full_preflight_on_either_execution_path(self):
+        package = Path("Core.tgz")
+        config = dict.fromkeys(
+            ("package", "editor", "licenseEvidence", "memoryGuard", "bgo", "corpus", "temp",
+             "results", "urpContents", "bgoState", "mailbox"), package)
+        empty_archive = io.BytesIO()
+        with tarfile.open(fileobj=empty_archive, mode="w:gz"):
+            pass
+
+        for direct in (False, True):
+            with self.subTest(direct=direct):
+                args = SimpleNamespace(direct=direct, full=True, sha256=GRASS_URP_SHA)
+                empty_archive.seek(0)
+                with tarfile.open(fileobj=empty_archive, mode="r:gz") as archive, \
+                     mock.patch.object(Path, "is_file", return_value=True), \
+                     mock.patch.object(Path, "is_dir", return_value=True), \
+                     mock.patch.object(accept, "require_default_editor_prefs"), \
+                     mock.patch.object(accept, "omni_editor_prefs"), \
+                     mock.patch.object(accept.harness, "sha", return_value=args.sha256), \
+                     mock.patch.object(accept.tarfile, "open", return_value=archive):
+                    with self.assertRaisesRegex(ValueError, "Full acceptance requires a signed Core candidate"):
+                        accept.preflight(config, GRASS_PROFILE, args)
+
+    def test_pinned_converter_requires_one_matching_rendered_descriptor(self):
+        stock = "6000.6.8f1-URP17.6.0"
+        expected = stock + "@" + "a" * 64
+        profile = {**GRASS_PROFILE, "converterProfile": expected}
+        root = "package/VersionedUrp~/Compatibility/"
+        rendered = {"unityVersion": profile["unity"], "unityRevision": profile["revision"], "status": "rendered",
+                    "runId": "fixture", "testedCases": ["Lit"]}
+        descriptor = {"profileId": expected, "unityVersion": profile["unity"], "verification": [rendered]}
+        for filenames, payload, error in (
+            ([expected], descriptor, None),
+            ([stock], descriptor, "exactly one"),
+            ([expected, expected], descriptor, "exactly one"),
+            ([expected], {**descriptor, "profileId": stock}, "identity"),
+            ([expected], {**descriptor, "verification": []}, "no rendering verification"),
+            ([expected], {**descriptor, "verification": [{**rendered, "unityRevision": "1" * 12}]},
+             "no rendering verification"),
+            ([expected], {**descriptor, "verification": [{**rendered, "runId": ""}]}, "no rendering verification"),
+        ):
+            with self.subTest(filenames=filenames, payload=payload):
+                buffer = io.BytesIO()
+                content = json.dumps(payload).encode()
+                with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                    for filename in filenames:
+                        entry = tarfile.TarInfo(root + filename + ".json")
+                        entry.size = len(content)
+                        archive.addfile(entry, io.BytesIO(content))
+                buffer.seek(0)
+                with tarfile.open(fileobj=buffer, mode="r:gz") as archive:
+                    if error is None:
+                        accept.require_candidate_converter_profile(archive, profile)
+                    else:
+                        with self.assertRaisesRegex(ValueError, error):
+                            accept.require_candidate_converter_profile(archive, profile)
+
+
+class ProfileSelectionTests(unittest.TestCase):
+    def test_upgrade_selects_the_named_environment_without_changing_defaults(self):
+        release = {"environment": "6.6.8"}
+        default_upgrade = {"environment": "6.7.0b7"}
+        patch_upgrade = {"environment": "6.6.9"}
+        profiles = {"OmniRelease": release, "UnityUpgrade": default_upgrade,
+                    "UnityUpgradeEnvironments": {"6.6.9": patch_upgrade}}
+        self.assertIs(accept.select_profile(profiles, "OmniRelease"), release)
+        self.assertIs(accept.select_profile(profiles, "UnityUpgrade"), default_upgrade)
+        self.assertIs(accept.select_profile(profiles, "UnityUpgrade", "6.7.0b7"), default_upgrade)
+        self.assertIs(accept.select_profile(profiles, "UnityUpgrade", "6.6.9"), patch_upgrade)
+        for name, environment in (("OmniRelease", "6.6.9"), ("UnityUpgrade", "6.6.10")):
+            with self.assertRaisesRegex(ValueError, "No registered"):
+                accept.select_profile(profiles, name, environment)
+
+
+class CompatibilityUiEvidenceTests(unittest.TestCase):
+    def test_pinned_evidence_freezes_observations_and_rejects_writes_or_missing_media(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            evidence_path = root / "observations.json"
+            snapshot = {"project": str(root / "fixture"), "roots": list(ui_compatibility.PROJECT_ROOTS),
+                        "treeSha256": "b" * 64}
+            manifest = {"schemaVersion": 1, "packageSha256": GRASS_URP_SHA,
+                        "editor": {"version": GRASS_PROFILE["unity"], "revision": GRASS_PROFILE["revision"]},
+                        "inputRoute": "OS", "representativeSourceSha256": "c" * 64, "cases": {}}
+            for name, (matches, reason) in ui_compatibility.CASES.items():
+                files = {}
+                for kind in ui_compatibility.ARTIFACTS:
+                    file = root / (name + "-" + kind + ".json")
+                    content = json.dumps(snapshot) if kind.startswith("assetSnapshot") else kind
+                    if kind == "editorLog":
+                        content = f"Initialize engine version: {GRASS_PROFILE['unity']} ({GRASS_PROFILE['revision']})\n"
+                    file.write_text(content, encoding="utf-8")
+                    files[kind] = {"path": file.name, "sha256": ui_compatibility.file_hash(file)}
+                manifest["cases"][name] = {"matchCount": matches, "reason": reason, "action": "switch-to-logarithmic",
+                                            "outcome": "BlockedBeforeAssetWrite", "displayedReason": "warning",
+                                            "artifacts": files}
+            run.write(evidence_path, manifest)
+            _, digest, _ = ui_compatibility.load(evidence_path, GRASS_PROFILE, GRASS_URP_SHA, "c" * 64)
+            frozen = ui_compatibility.archive(evidence_path, GRASS_PROFILE, GRASS_URP_SHA, "c" * 64, digest, root / "frozen")
+            self.assertEqual(ui_compatibility.load(frozen, GRASS_PROFILE, GRASS_URP_SHA)[0]["cases"].keys(),
+                             ui_compatibility.CASES.keys())
+            with self.assertRaisesRegex(ValueError, "does not identify"):
+                ui_compatibility.load(evidence_path, GRASS_PROFILE, GRASS_URP_SHA, "d" * 64)
+            with self.assertRaisesRegex(ValueError, "candidate, Editor"):
+                ui_compatibility.load(evidence_path, GRASS_PROFILE, "d" * 64)
+            files = manifest["cases"]["multiple"]["artifacts"]
+            screen = root / files["screen"]["path"]
+            screen.write_text("changed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing or changed: multiple/screen"):
+                ui_compatibility.load(evidence_path, GRASS_PROFILE, GRASS_URP_SHA)
+            screen.write_text("screen", encoding="utf-8")
+            after = root / files["assetSnapshotAfter"]["path"]
+            after.write_text(json.dumps({**snapshot, "treeSha256": "f" * 64}), encoding="utf-8")
+            files["assetSnapshotAfter"]["sha256"] = ui_compatibility.file_hash(after)
+            run.write(evidence_path, manifest)
+            with self.assertRaisesRegex(ValueError, "identical asset state: multiple"):
+                ui_compatibility.load(evidence_path, GRASS_PROFILE, GRASS_URP_SHA)
+            after.write_text(json.dumps(snapshot), encoding="utf-8")
+            files["assetSnapshotAfter"]["sha256"] = ui_compatibility.file_hash(after)
+            log = root / files["editorLog"]["path"]
+            log.write_text(f"Initialize engine version: {GRASS_PROFILE['unity']} (0123456789ab)\n", encoding="utf-8")
+            files["editorLog"]["sha256"] = ui_compatibility.file_hash(log)
+            run.write(evidence_path, manifest)
+            with self.assertRaisesRegex(ValueError, "required revision: multiple"):
+                ui_compatibility.load(evidence_path, GRASS_PROFILE, GRASS_URP_SHA)
 
 
 class ReleaseEnvironmentTests(unittest.TestCase):
@@ -246,6 +375,9 @@ class StageTests(unittest.TestCase):
                                  run=Path("run"), new_project=mock.Mock(),
                                  install=mock.Mock(), unity=mock.Mock(), inspect_identity=mock.Mock(),
                                  passed=mock.Mock(return_value={"status": "Passed"}))
+        worker.prepare_converter = accept.Execution.prepare_converter.__get__(worker)
+        deployment = {"isolatedConverter": True, "activeConverterMvid": "1" * 32,
+                      "converterDeploymentCommitted": True, "activeConverterProfile": profile["converterProfile"]}
         for observed, expected in (
             ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "InRange"}, "Passed"),
             ({}, "Failed"),
@@ -253,8 +385,9 @@ class StageTests(unittest.TestCase):
             ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "RetiredOnly"}, "Failed"),
         ):
             with self.subTest(observed=observed):
-                worker.inspect_identity.return_value = {"passed": True, **observed}
-                with mock.patch.object(accept.harness, "write") as write:
+                worker.inspect_identity.return_value = {"passed": True, **deployment, **observed}
+                with mock.patch.object(accept.harness, "write") as write, \
+                        mock.patch.object(accept, "verify_render_dependencies", return_value={}):
                     result = accept.Execution.stage(worker, "environment")
                 self.assertEqual(result["status"], expected)
                 if expected == "Failed":
@@ -264,12 +397,116 @@ class StageTests(unittest.TestCase):
                     write.assert_called_once()
                     self.assertEqual(write.call_args.args[0].name, "environment-identity.json")
                     self.assertEqual(write.call_args.args[1], worker.inputs)
+        worker.inspect_identity.return_value = {"passed": True, **deployment,
+                                               "activeConverterProfile": profile["converterProfile"].split("@")[0]}
+        with mock.patch.object(accept, "verify_render_dependencies", return_value={}):
+            failure = accept.Execution.stage(worker, "environment")
+        self.assertEqual(failure["status"], "Failed")
+        self.assertIn("Expected a committed, loaded converter", failure["reason"])
+
+    def test_render_dependency_requires_resolved_bytes_even_at_the_same_version(self):
+        name = "com.unity.render-pipelines.core"
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder).resolve()
+            source = package / "Shader.hlsl"
+            source.write_bytes(b"original")
+            resolved = {"name": name, "version": "17.6.0", "path": str(package)}
+            expected = {name: {"version": "17.6.0", "sha256": accept.digest_tree(package)}}
+            verified = accept.verify_render_dependencies(expected, [resolved])
+            self.assertEqual(verified[name], {**expected[name], "path": str(package)})
+            for entries in ([], [resolved, resolved], [{**resolved, "version": "17.7.0"}]):
+                with self.assertRaisesRegex(RuntimeError, "Expected exactly one resolved"):
+                    accept.verify_render_dependencies(expected, entries)
+            source.write_bytes(b"changed")
+            with self.assertRaisesRegex(RuntimeError, "contents differ"):
+                accept.verify_render_dependencies(expected, [resolved])
 
     def test_retry_skips_verified_pass_and_retries_failure(self):
         self.run_stages("shaders")
         self.called.clear()
         self.assertEqual(self.run_stages(), 0)
         self.assertEqual(self.called, list(accept.STAGES[1:]))
+
+    def test_upgrade_rejects_an_uncommitted_or_wrong_converter(self):
+        stock_profile = "6000.6.9f1-URP17.6.0"
+        corpus_profile = stock_profile + "@" + "a" * 64
+        worker = SimpleNamespace(profile={"compatibility": True, "unity": "6000.6.9f1", "urp": "17.6.0",
+                                           "representative": "grass", "converterProfile": corpus_profile},
+                                 run=Path("run"), new_project=mock.Mock(),
+                                 install=mock.Mock(), unity=mock.Mock(), inspect_identity=mock.Mock(), inputs={})
+        worker.prepare_converter = accept.Execution.prepare_converter.__get__(worker)
+        good = {"passed": True, "isolatedConverter": True, "converterDeploymentCommitted": True,
+                "activeConverterProfile": corpus_profile, "activeConverterMvid": "1" * 32}
+        for override, expected in (
+            ({"converterDeploymentCommitted": False}, "Expected a committed"),
+            ({"activeConverterProfile": "6000.6.8f1-URP17.6.0"}, "Expected a committed"),
+            ({"activeConverterProfile": stock_profile}, "Expected a committed"),
+            ({"activeConverterMvid": "not-an-mvid"}, "Expected a committed"),
+            ({"activeConverterMvid": 123}, "Expected a committed"),
+            ({}, "Manager UI evidence is required"),
+        ):
+            with self.subTest(override=override):
+                worker.inspect_identity.return_value = {**good, **override}
+                result = accept.Execution.stage(worker, "environment")
+                self.assertEqual(result["status"], "Failed")
+                self.assertIn(expected, result["reason"])
+        worker.config = {"compatibilityUiEvidence": Path("observations.json")}
+        worker.inputs = {"compatibilityUiEvidenceSha256": "2" * 64, "packageSha256": "3" * 64,
+                         "sources": {"grass": {"sha256": "4" * 64}}, "urpSha256": "5" * 64}
+        worker.passed = mock.Mock(return_value={"status": "Passed"})
+        worker.inspect_identity.return_value = good
+        with mock.patch.object(ui_compatibility, "archive") as archive, mock.patch.object(accept.harness, "write"):
+            self.assertEqual(accept.Execution.stage(worker, "environment")["status"], "Passed")
+        self.assertEqual(archive.call_args.args[2:5], ("3" * 64, "4" * 64, "2" * 64))
+
+    def test_representative_shaders_and_render_require_the_pinned_converter_in_each_editor(self):
+        expected = "6000.6.9f1-URP17.6.0@" + "a" * 64
+        worker = SimpleNamespace(profile={"compatibility": True, "converterProfile": expected,
+                                           "representative": "grass"},
+                                 run=Path("run"), new_project=mock.Mock(), install=mock.Mock(),
+                                 unity=mock.Mock(), inspect_identity=mock.Mock(),
+                                 passed=mock.Mock(return_value={"status": "Passed"}))
+        worker.prepare_converter = accept.Execution.prepare_converter.__get__(worker)
+        healthy = {"passed": True, "isolatedConverter": True, "converterDeploymentCommitted": True,
+                   "activeConverterProfile": expected, "activeConverterMvid": "1" * 32}
+        for stage in ("shaders", "render"):
+            for active in (expected, expected.split("@")[0]):
+                with self.subTest(stage=stage, converter=active), \
+                        mock.patch.object(accept.issue_cases, "entries", return_value=[]) as replay:
+                    worker.inspect_identity.side_effect = [healthy, {**healthy, "activeConverterProfile": active}]
+                    worker.unity.reset_mock()
+                    result = accept.Execution.stage(worker, stage)
+                    self.assertEqual(worker.unity.call_args_list[0].args[3:5],
+                                     ("prepare-converter", "RepresentativeAcceptance.PrepareConverter"))
+                    self.assertEqual(worker.unity.call_args.args[-1], ("-acceptanceConverterProfile", expected))
+                    self.assertEqual(result["status"], "Passed" if active == expected else "Failed")
+                    self.assertEqual(replay.called, stage == "render" and active == expected)
+
+    def test_sample_prepares_only_after_recording_the_installed_baseline(self):
+        phases = []
+        converter = "6000.6.9f1-URP17.6.0@" + "a" * 64
+        converter_args = ("-acceptanceConverterProfile", converter)
+
+        def unity(run, name, project, step, method, args):
+            phases.append(step)
+            self.assertEqual(args, converter_args if step == "convert" else ())
+            if step == "convert":
+                raise RuntimeError("stop before render fixtures")
+
+        def prepare(*_):
+            phases.append("prepare")
+            return converter_args
+
+        worker = SimpleNamespace(profile={"converterProfile": converter}, inputs={}, new_project=lambda *_: Path("project"),
+                                 install=lambda *_: phases.append("import"), unity=unity,
+                                 prepare_converter=mock.Mock(side_effect=prepare),
+                                 sample_runner=SimpleNamespace(inspect_stage=lambda *_: "Passed"),
+                                 inspect_identity=lambda *_: phases.append("observed"))
+        with mock.patch.object(accept, "snapshot_build_settings"), \
+                self.assertRaisesRegex(RuntimeError, "stop before render fixtures"):
+            accept.Execution.sample(worker, Path("run"), "base")
+        self.assertEqual(phases, ["baseline", "observed", "import", "installed", "observed", "prepare", "convert"])
+        self.assertEqual(worker.prepare_converter.call_args.args[-1], converter)
 
     def test_representative_only_leaves_full_and_player_unrun(self):
         self.assertEqual(self.run_stages(requested=accept.STAGES[:3]), 0)
@@ -300,6 +537,32 @@ class StageTests(unittest.TestCase):
         self.assertIn("--resume", worker)
         self.assertIn("--full", worker)
         self.assertEqual(worker[worker.index("--stop-after") + 1], "shaders")
+
+    def test_worker_receives_the_selected_environment(self):
+        args = SimpleNamespace(profile="UnityUpgrade", environment="6.6.9", config=Path("config.json"),
+                               run_id="run-1", sha256="a" * 64, samples=None,
+                               full=True, resume=False, stop_after=None)
+        worker = accept.worker_arguments(args)
+        self.assertEqual(worker[worker.index("--environment") + 1], "6.6.9")
+
+    def test_qualification_passes_only_the_distinct_preparation_flag_and_keeps_its_own_evidence(self):
+        converter = "6000.6.9f1-URP17.6.0@" + "a" * 64
+        worker = SimpleNamespace(profile={"compatibility": True, "converterProfile": converter,
+                                          "representative": "grass"}, inputs={"urpSha256": "b" * 64},
+                                 args=SimpleNamespace(qualify_converter=True), run=Path("run"),
+                                 new_project=mock.Mock(), install=mock.Mock(), unity=mock.Mock(),
+                                 inspect_identity=mock.Mock(return_value={"passed": True, "isolatedConverter": True,
+                                     "converterDeploymentCommitted": True, "activeConverterMvid": "1" * 32,
+                                     "activeConverterProfile": converter}),
+                                 passed=mock.Mock(return_value={"status": "Passed"}))
+        worker.prepare_converter = accept.Execution.prepare_converter.__get__(worker)
+        with mock.patch.object(accept.harness, "write") as write, mock.patch.object(ui_compatibility, "archive") as archive:
+            self.assertEqual(accept.Execution.stage(worker, "environment")["status"], "Passed")
+        self.assertEqual(worker.unity.call_args_list[0].args[-1],
+                         ("-acceptanceConverterProfile", converter, "-acceptanceQualification"))
+        self.assertEqual(write.call_args_list[0].args[0].name, "qualification-mode.json")
+        self.assertIs(write.call_args_list[0].args[1]["formalAcceptance"], False)
+        archive.assert_not_called()
 
 
 

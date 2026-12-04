@@ -40,13 +40,22 @@ Omni をこの組み合わせで開発し、検証しています。
 
 `6000.6.0f1` 以上の Unity へ導入できます。導入できることと、すべての機能が検証済みであることは別です。
 
-### シェーダーの変換器が検証された組み合わせ
+### 同梱するシェーダー変換器
 
-対数版のシェーダーを作る変換器は、次の組み合わせで検証しています。これより新しい版では、変換が止まることがあります。
+変換器は、プロジェクトが解決した URP と関連パッケージの内容が一致する場合に使えます。「代表確認済み」は、Grass の検証用コピーで変換・復元と Direct3D 12 の代表描画を確認した状態です。全サンプルと Player の正式受入結果は別途確認します。
 
-| Unity | Universal RP | Shader Graph | 変換の対象 |
-| --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows |
+| Unity | Universal RP | URP Config | Shader Graph | 変換の対象 | 代表描画 |
+| --- | --- | --- | --- | --- | --- |
+| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 
 ### Unity と URP の系列(Unity 公式)
 

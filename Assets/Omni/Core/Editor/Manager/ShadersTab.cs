@@ -278,7 +278,10 @@ namespace Omni.Editor.Manager
         public void OnGUI()
         {
             DrawToolbar();
-            m_UrpProfiles.Draw();
+            if (m_HostWindow is OmniManagerWindow manager)
+                manager.DrawRenderingProfileStatus(m_UrpProfiles);
+            else
+                m_UrpProfiles.Draw();
             // RadialCameraを含むPlayer buildは、URPの共有resource（Camera MotionVectors、SSAOを使う場合はSSAO）が
             // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。接続は対数への切替が
             // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
@@ -590,7 +593,7 @@ namespace Omni.Editor.Manager
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawSummaryItem(OmniL10n.Tr("Generated"),
+                DrawSummaryItem(OmniL10n.Tr("Logarithmic version exists"),
                     $"{generated}",
                     generated == total && total > 0 ? Color.green : Color.yellow);
                 DrawSummaryItem(OmniL10n.Tr("Not Generated"), $"{notGenerated}", Color.white);
@@ -878,6 +881,13 @@ namespace Omni.Editor.Manager
                 padding = new RectOffset(2, 2, 0, 0),
             };
             string shaderName = Path.GetFileName(entry.SourcePath);
+            // Project ウィンドウと同じく、Shader Graph と手書きのシェーダーでアイコンを分けます。
+            const float iconSize = 16f;
+            Texture icon = OmniAssetIcons.ForShaderSource(entry.SourcePath);
+            if (icon != null && Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(new Rect(cellRect.x + 2f, cellRect.y + (cellRect.height - iconSize) * 0.5f, iconSize, iconSize),
+                    icon, ScaleMode.ScaleToFit);
+            cellRect.xMin += iconSize + 4f;
             if (GUI.Button(cellRect, shaderName, linkStyle))
             {
                 m_Grid.SetSelection(new[] { rowIndex });
@@ -1041,7 +1051,7 @@ namespace Omni.Editor.Manager
         // 英語では意図的に短縮語を使います。
         private static string StatusLabel(ShaderStatus s) => s switch
         {
-            ShaderStatus.Generated => OmniL10n.Tr("Done"),
+            ShaderStatus.Generated => OmniL10n.Tr("Exists"),
             ShaderStatus.NotGenerated => OmniL10n.Tr("None"),
             ShaderStatus.Stale => OmniL10n.Tr("Stale"),
             ShaderStatus.InvalidReference => OmniL10n.Tr("Invalid"),

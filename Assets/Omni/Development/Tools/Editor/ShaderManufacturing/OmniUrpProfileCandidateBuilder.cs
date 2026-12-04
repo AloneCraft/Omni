@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Omni.Converter;
 using Omni.Editor.Manager;
 using Omni.Editor.Manager.Hlsl;
@@ -16,18 +17,23 @@ namespace Omni.Development.ShaderManufacturing
     public static class OmniUrpProfileCandidateBuilder
     {
         private const string GraphPackage = "com.unity.shadergraph";
+        private const string UrpConfigPackage = "com.unity.render-pipelines.universal-config";
         private const string RadialRoot = "Assets/Radial/";
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+        private static readonly Regex MetaGuid = new Regex(@"(?m)^guid: ([0-9a-fA-F]{32})[ \t]*\r?$",
+            RegexOptions.CultureInvariant);
 
         public static void Run()
         {
             var args = Environment.GetCommandLineArgs();
             int option = Array.IndexOf(args, "-omniUrpCandidateOutput");
             if (option < 0 || option == args.Length - 1) throw new ArgumentException("Supply -omniUrpCandidateOutput.");
-            Build(args[option + 1]);
+            Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0);
         }
 
-        public static void Build(string outputPath)
+        public static void Build(string outputPath) => Build(outputPath, forDistribution: false);
+
+        private static void Build(string outputPath, bool forDistribution)
         {
             string output = Path.GetFullPath(outputPath);
             if (Directory.Exists(output) || File.Exists(output))
@@ -36,15 +42,17 @@ namespace Omni.Development.ShaderManufacturing
             if (!string.IsNullOrEmpty(current.activeProfile) || !string.IsNullOrEmpty(current.pendingJournal))
                 throw new InvalidOperationException("Manufacture the first local profile using the bundled Legacy converter.");
 
-            var names = new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp, GraphPackage };
+            var names = new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp, UrpConfigPackage, GraphPackage };
             if (!UnityPackageObservation.TryObserve(names, out string unity, out _, out var packages, out string error))
                 throw new InvalidOperationException(error);
             string urp = packages.Single(p => p.Identity.Name == UrpProfileCompatibility.Urp).Identity.Version;
             string id = unity + "-URP" + urp;
             if (!UrpProfileVersion.TryParseId(id, out _, out _)) throw new InvalidDataException("Unsupported profile ID: " + id);
 
-            var converter = CaptureConverter();
-            var shaders = CaptureShaders();
+            var converter = CaptureConverter(unity, urp, forDistribution);
+            var shaders = CaptureShaders(forDistribution);
+            if (forDistribution)
+                PreservePublishedShaderGuids(shaders, ReadPublishedShaderMetadata());
             string converterManifest = "Converter/" + id + "/manifest.json";
             string shadersManifest = "Shaders/URP/" + id + "/manifest.json";
             string converterHash = WriteLayer(output, converterManifest, id, "converter", converter);
@@ -62,7 +70,9 @@ namespace Omni.Development.ShaderManufacturing
                 {
                     name = p.Identity.Name, version = p.Identity.Version, contentSha256 = p.Identity.ContentSha256
                 }).ToArray(),
-                converterSettings = "Local Legacy generation using the snapshotted Omni working tree. No rendering qualification.",
+                converterSettings = forDistribution
+                    ? "Generated with the development converter. Shader paths target the Omni UPM package. No rendering qualification."
+                    : "Local Legacy generation using the snapshotted Omni working tree. No rendering qualification.",
                 verification = Array.Empty<UrpProfileCompatibility.Verification>(),
                 features = new[] { "ShaderLab", "Shader Graph", "Terrain", "SSAO", "Screen Space Shadows" }
             };
@@ -74,7 +84,7 @@ namespace Omni.Development.ShaderManufacturing
             Debug.Log($"OMNI_URP_LOCAL_CANDIDATE {id} converterFiles={converter.Count} shaderFiles={shaders.Count} output={output}");
         }
 
-        private static Dictionary<string, byte[]> CaptureConverter()
+        private static Dictionary<string, byte[]> CaptureConverter(string unity, string urp, bool forDistribution)
         {
             string root = OmniProductPaths.AbsoluteRoot;
             string manager = Path.Combine(root, "Editor/Manager");
@@ -91,9 +101,7 @@ namespace Omni.Development.ShaderManufacturing
                 AddConverterFile(payload, "Graph/" + Path.GetFileName(path),
                     "using Omni.Converter;\n" + File.ReadAllText(path).Replace("namespace Omni.Converter", "namespace Omni.ActiveGraph"));
 
-            AddConverterFile(payload, "Omni.ActiveShaderConverter.asmdef",
-                "{\"name\":\"Omni.ActiveShaderConverter\",\"includePlatforms\":[\"Editor\"],\"autoReferenced\":false," +
-                "\"references\":[\"Omni.VersionedConversion\",\"Radial.Runtime\",\"Omni.Converter\"]}");
+            AddConverterFile(payload, "Omni.ActiveShaderConverter.asmdef", CreateConverterAssemblyDefinition(unity, urp, forDistribution));
             AddConverterFile(payload, "ProfileConverterEntry.cs", @"using Omni.VersionedConversion;
 public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersionedShaderGraphConverter
 {
@@ -109,6 +117,19 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
             return payload;
         }
 
+        internal static string CreateConverterAssemblyDefinition(string unity, string urp, bool forDistribution)
+        {
+            const string common = "{\"name\":\"Omni.ActiveShaderConverter\",\"includePlatforms\":[\"Editor\"],\"autoReferenced\":false," +
+                "\"references\":[\"Omni.VersionedConversion\",\"Radial.Runtime\",\"Omni.Converter\"]";
+            if (!forDistribution)
+                return common + "}";
+
+            return common +
+                ",\"defineConstraints\":[\"OMNI_PROFILE_UNITY\",\"OMNI_PROFILE_URP\"],\"versionDefines\":[" +
+                "{\"name\":\"Unity\",\"expression\":\"[" + unity + "]\",\"define\":\"OMNI_PROFILE_UNITY\"}," +
+                "{\"name\":\"" + UrpProfileCompatibility.Urp + "\",\"expression\":\"[" + urp + "]\",\"define\":\"OMNI_PROFILE_URP\"}]}";
+        }
+
         private static void AddConverterFile(Dictionary<string, byte[]> payload, string path, string text)
         {
             payload.Add(path, Utf8.GetBytes(text));
@@ -117,7 +138,70 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
             payload.Add(path + ".meta", Utf8.GetBytes("fileFormatVersion: 2\nguid: " + guid + "\n"));
         }
 
-        private static Dictionary<string, byte[]> CaptureShaders()
+        internal static byte[] RewriteShaderForDistribution(byte[] source)
+        {
+            string text = Utf8.GetString(source);
+            string rewritten = text.Replace(OmniDistributionPackageBuilder.DevelopmentSourceRoot + "/",
+                OmniDistributionPackageBuilder.PackageAssetRoot + "/");
+            return ReferenceEquals(text, rewritten) ? source : Utf8.GetBytes(rewritten);
+        }
+
+        private static IEnumerable<KeyValuePair<string, byte[]>> ReadPublishedShaderMetadata()
+        {
+            var store = new UrpProfileStore(Path.Combine(OmniProductPaths.AbsoluteRoot, "VersionedUrp~"));
+            foreach (var candidate in store.ReadCandidates())
+            {
+                if (candidate.IntegrityError != null)
+                    throw new InvalidDataException(candidate.IntegrityError);
+                var files = store.Resolve(candidate.Profile.shadersManifest, "shaders");
+                if (!UrpProfileManifestResolver.HashesMatch(files.Hash, candidate.Profile.shadersResolvedHash))
+                    throw new InvalidDataException("Published shader manifest differs from its profile: " + candidate.Profile.profileId);
+                foreach (string path in files.Paths.Where(path => path.EndsWith(".meta", StringComparison.Ordinal)))
+                    yield return new KeyValuePair<string, byte[]>(path, files.ReadFile(path));
+            }
+        }
+
+        internal static void PreservePublishedShaderGuids(Dictionary<string, byte[]> shaders,
+            IEnumerable<KeyValuePair<string, byte[]>> publishedMetadata)
+        {
+            var published = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var file in publishedMetadata)
+            {
+                string guid = GuidField(Utf8.GetString(file.Value), file.Key).Value.ToLowerInvariant();
+                if (published.TryGetValue(file.Key, out string other) && other != guid)
+                    throw new InvalidDataException("Published profiles disagree on the GUID for " + file.Key);
+                published[file.Key] = guid;
+            }
+
+            var retainedGuids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string path in shaders.Keys.Where(path => path.EndsWith(".meta", StringComparison.Ordinal)).ToArray())
+            {
+                string text = Utf8.GetString(shaders[path]);
+                Group field = GuidField(text, path);
+                string imported = field.Value.ToLowerInvariant();
+                string intended = published.TryGetValue(path, out string prior) ? prior : imported;
+                if (!retainedGuids.Add(intended))
+                    throw new InvalidDataException("Distribution would reuse a Shader GUID: " + path);
+                if (intended == imported)
+                    continue;
+
+                // Rewriting a mixed asset graph needs proof of how the old GUID is referenced.
+                if (shaders.Any(file => file.Key != path &&
+                    Utf8.GetString(file.Value).IndexOf(imported, StringComparison.OrdinalIgnoreCase) >= 0))
+                    throw new InvalidDataException("A generated file references the Shader GUID being changed: " + path);
+                shaders[path] = Utf8.GetBytes(text.Remove(field.Index, field.Length).Insert(field.Index, intended));
+            }
+        }
+
+        private static Group GuidField(string metadata, string path)
+        {
+            var matches = MetaGuid.Matches(metadata);
+            if (matches.Count != 1)
+                throw new InvalidDataException("Expected exactly one Shader GUID in " + path);
+            return matches[0].Groups[1];
+        }
+
+        private static Dictionary<string, byte[]> CaptureShaders(bool forDistribution)
         {
             var sources = OmniStandardUrpSources.ModuleSources.Concat(OmniStandardUrpSources.StandardGraphs)
                 .Concat(new[] { OmniStandardUrpSources.DecalGraph });
@@ -141,7 +225,7 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
                 if (extension != ".shader" && extension != ".shadergraph" && extension != ".hlsl") continue;
                 UrpProfileDeployment.ValidateDestination(path);
                 byte[] source = File.ReadAllBytes(path);
-                payload.Add(path.Substring(RadialRoot.Length), source);
+                payload.Add(path.Substring(RadialRoot.Length), forDistribution ? RewriteShaderForDistribution(source) : source);
                 payload.Add(path.Substring(RadialRoot.Length) + ".meta", File.ReadAllBytes(path + ".meta"));
                 if (extension == ".shadergraph") continue;
                 string text = Utf8.GetString(source);

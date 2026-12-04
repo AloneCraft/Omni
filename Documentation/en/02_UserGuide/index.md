@@ -2,7 +2,7 @@
 id: guide.index
 status: draft
 description: How the User Guide is organized (eight sections), the items every feature page contains, and the list of pages.
-translationOf: 640edcddb169863d
+translationOf: 0a96a6e63abf9ec0
 ---
 # How to use this guide
 
@@ -45,8 +45,8 @@ Pages marked as in preparation may not have any text yet.
 - [Omni Manager overview](omni-manager.md)
 - [Materials tab](omni-manager-materials.md)
 - [Shaders tab](omni-manager-shaders.md)
-- [Scene BRG tab](omni-manager-scene-brg.md)
-- [Bake tab](omni-manager-bake.md)
+- [Batched rendering tab](omni-manager-scene-brg.md)
+- [Precompute (Bake) tab](omni-manager-bake.md)
 
 ### Cameras and space
 

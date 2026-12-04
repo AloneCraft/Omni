@@ -12,7 +12,7 @@ description: "デモを開いても何も映らない、黄色と黒の斜線が
 - **症状**: デモの Scene を開くと、Game View や Play で何も映りません。
 - **原因**: デモは標準レンダリングの状態で配布しています。Scene には RadialCamera が有効なまま保存してあります。Material が標準のままだと、Logical Transform の下の物体は Radial の画面に表示されません。非対応の Material を持つ物体は、安全のため隠します。
 - **確かめ方**: Scene を開くと、Scene View に案内が出ます。
-- **直し方**: Scene View の Omni Overlay から Omni Manager を開きます。「対数レンダリング」を選び、「変更内容を確認」から「対数レンダリングを適用」を押すと、Material が対数版に切り替わります。「標準レンダリング」も同じ手順で適用できます。
+- **直し方**: Scene View の Omni Overlay から Omni Manager を開きます。「対数レンダリングへ切り替える」を押し、確認の画面で「対数レンダリングを適用」を押すと、Material が対数版に切り替わります。標準へは「標準レンダリングへ戻す」で、同じ手順で戻せます。
 - **標準の Unity では**: 標準にはない、Omni 固有の挙動です。
 
 ## 変換できない Material が、黄色と黒の斜線に赤い X で出る
@@ -36,7 +36,7 @@ description: "デモを開いても何も映らない、黄色と黒の斜線が
 - **症状**: Material の値を書き換えたのに画面が変わりません。スクリプトで `sharedMaterial` を差し替えても反映されません。
 - **原因**: Scene BRG は、元の Material ごとに複製(BRG 用 Material)を作って描きます。保存されていない変更は複製に反映されません。Renderer の Material をスクリプトで差し替えたことも検知しません。
 - **確かめ方**: Material のプロパティを書き換えるだけなら反映されます。保存前の変更か、Renderer の差し替えかを切り分けます。
-- **直し方**: Omni Manager の「Scene BRG」タブにある「ロード済みSceneのBRG用Materialを再確認・再生成」を押します。スクリプトで差し替えたときは、`RadialSceneBatchRendererService.RequestRebuild()` を呼びます。
+- **直し方**: Omni Manager の「一括描画(BRG)」タブにある「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押します。スクリプトで差し替えたときは、`RadialSceneBatchRendererService.RequestRebuild()` を呼びます。
 - **標準の Unity では**: 標準の Renderer では起きません。Scene BRG の仕組みによる Omni 固有の挙動です。
 
 ## 関連

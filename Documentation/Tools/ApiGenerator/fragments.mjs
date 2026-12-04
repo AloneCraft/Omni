@@ -18,9 +18,12 @@ const T = {
 		version: '版',
 		minimum: 'パッケージが指定する最低の Unity',
 		minimumNote: (v) => `\`${v}\` 以上の Unity へ導入できます。導入できることと、すべての機能が検証済みであることは別です。`,
-		profiles: 'シェーダーの変換器が検証された組み合わせ',
-		profilesNote: '対数版のシェーダーを作る変換器は、次の組み合わせで検証しています。これより新しい版では、変換が止まることがあります。',
+		profiles: '同梱するシェーダー変換器',
+		profilesNote: '変換器は、プロジェクトが解決した URP と関連パッケージの内容が一致する場合に使えます。「代表確認済み」は、Grass の検証用コピーで変換・復元と Direct3D 12 の代表描画を確認した状態です。全サンプルと Player の正式受入結果は別途確認します。',
 		features: '変換の対象',
+		verification: '代表描画',
+		rendered: '確認済み',
+		unverified: '記録なし',
 		series: 'Unity と URP の系列(Unity 公式)',
 		seriesNote: (d) => `Unity の版ごとに、対応する URP の系列が決まっています(${d} に確認)。`,
 		source: '出典',
@@ -36,9 +39,12 @@ const T = {
 		version: 'Version',
 		minimum: 'Minimum Unity version declared by the package',
 		minimumNote: (v) => `The package can be installed into Unity \`${v}\` or newer. Being installable does not mean every feature is verified on that version.`,
-		profiles: 'Combinations the shader converter is verified for',
-		profilesNote: 'The converter that generates the logarithmic shader variants is verified for the following combinations. On newer versions the conversion may stop.',
+		profiles: 'Bundled shader converters',
+		profilesNote: 'A converter applies when the contents of the resolved URP and related packages match its requirements. “Verified” means conversion, restoration, and representative Direct3D 12 rendering were checked in the Grass test copy. Full corpus and Player acceptance are tracked separately.',
 		features: 'Conversion targets',
+		verification: 'Representative rendering',
+		rendered: 'Verified',
+		unverified: 'No record',
 		series: 'Unity and URP series (from Unity)',
 		seriesNote: (d) => `Each Unity version maps to a URP series (checked on ${d}).`,
 		source: 'Source',
@@ -60,10 +66,20 @@ function compatibilityVersions(facts, lang) {
 		out.push(`| ${label}${optional} | \`${version}\` |`);
 	}
 	out.push('', `### ${t.minimum}`, '', t.minimumNote(facts.unityMinimum), '');
-	out.push(`### ${t.profiles}`, '', t.profilesNote, '', `| Unity | Universal RP | Shader Graph | ${t.features} |`, '| --- | --- | --- | --- |');
-	for (const p of facts.profiles) {
+	out.push(
+		`### ${t.profiles}`, '', t.profilesNote, '',
+		`| Unity | Universal RP | URP Config | Shader Graph | ${t.features} | ${t.verification} |`,
+		'| --- | --- | --- | --- | --- | --- |',
+	);
+	const profiles = [...facts.profiles].sort((a, b) => a.profileId.localeCompare(b.profileId, 'en', { numeric: true }));
+	for (const p of profiles) {
 		const dep = (name) => p.dependencies?.find((d) => d.name === name)?.version ?? '';
-		out.push(`| \`${p.unityVersion}\` | \`${dep('com.unity.render-pipelines.universal')}\` | \`${dep('com.unity.shadergraph')}\` | ${(p.features ?? []).join(lang === 'ja' ? '、' : ', ')} |`);
+		const configVersion = dep('com.unity.render-pipelines.universal-config');
+		const verified = p.verification?.some((record) => record.status === 'rendered' && record.unityVersion === p.unityVersion);
+		const features = (p.features ?? []).join(lang === 'ja' ? '、' : ', ');
+		out.push(
+			`| \`${p.unityVersion}\` | \`${dep('com.unity.render-pipelines.universal')}\` | ${configVersion ? `\`${configVersion}\`` : '—'} | \`${dep('com.unity.shadergraph')}\` | ${features} | ${verified ? t.rendered : t.unverified} |`,
+		);
 	}
 	const c = facts.compatibility;
 	out.push('', `### ${t.series}`, '', t.seriesNote(c.checkedOn), '', `| Unity | Universal RP | ${t.source} |`, '| --- | --- | --- |');
