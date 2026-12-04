@@ -3,7 +3,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-repo = Path(r'G:\Unity\6.6\Omni')
+repo = Path(__file__).resolve().parents[2]
 maintenance = Path(r'G:\Unity\6.3\SampleProjects\_maintenance')
 run_id = sys.argv[1] if len(sys.argv) > 1 else '20261106-frozen-harness-scope-01'
 if not run_id.startswith('20261106-frozen-harness-') or any(c in run_id for c in '/\\:'):
