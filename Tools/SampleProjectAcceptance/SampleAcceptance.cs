@@ -13,6 +13,7 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
@@ -835,39 +836,58 @@ public static class SampleAcceptance
         {
             if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data) && data.renderType == CameraRenderType.Overlay)
             { record.captureNotes.Add("Overlay camera is captured by its base: " + camera.name); continue; }
-            var previous = camera.targetTexture;
-            var active = RenderTexture.active;
-            var rt = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32);
-            var texture = new Texture2D(640, 360, TextureFormat.RGB24, false);
-            try
+            if (scene.path == "Assets/Scenes/Cockpit/CockpitScene.unity" || scene.path == "Assets/Scenes/Oasis/OasisScene.unity")
             {
-                // URPの描画要求で撮る（Camera.Renderの直接呼出しは使わない）。描画先はrtで、Cameraの設定は変えない。
-                var request = new RenderPipeline.StandardRequest { destination = rt };
-                if (!RenderPipeline.SupportsRenderRequest(camera, request))
-                { record.captureNotes.Add("Unavailable: StandardRequest is not supported for " + camera.name); continue; }
+                // 標準と変換後で、時刻依存の描画を同じ二つの時点で比較する。
+                int capturedBefore = record.captures.Count;
+                CaptureCamera(camera, record, step, 1f);
+                CaptureCamera(camera, record, step, 2f);
+                if (record.captures.Count != capturedBefore + 2)
+                    throw new InvalidOperationException("Two fixed-time captures are required for " + scene.path);
+                continue;
+            }
+            CaptureCamera(camera, record, step);
+        }
+    }
+
+    static void CaptureCamera(Camera camera, SceneRecord record, string step, float? shaderTime = null)
+    {
+        var previous = camera.targetTexture;
+        var active = RenderTexture.active;
+        var rt = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32);
+        var texture = new Texture2D(640, 360, TextureFormat.RGB24, false);
+        try
+        {
+            // URP の描画要求で撮る。描画先は rt で、Camera の設定は変えない。
+            var request = new RenderPipeline.StandardRequest { destination = rt };
+            if (!RenderPipeline.SupportsRenderRequest(camera, request))
+            { record.captureNotes.Add("Unavailable: StandardRequest is not supported for " + camera.name); return; }
+            using (shaderTime.HasValue ? SampleCaptureClock.Begin(camera, shaderTime.Value) : null)
+            {
                 RenderPipeline.SubmitRenderRequest(camera, request);
                 RenderPipeline.SubmitRenderRequest(camera, request);
-                RenderTexture.active = rt;
-                texture.ReadPixels(new Rect(0, 0, 640, 360), 0, 0);
-                texture.Apply();
-                string name = AssetDatabase.AssetPathToGUID(record.path) + "-" + record.captures.Count + ".png";
-                string directory = Path.Combine(Output, "captures", step ?? Step);
-                Directory.CreateDirectory(directory);
-                string file = Path.Combine(directory, name);
-                File.WriteAllBytes(file, texture.EncodeToPNG());
-                record.captures.Add(file);
-                record.captureNotes.Add("StandardRequest: " + camera.name + "; activeRenderers=" + record.activeRenderers
-                    + "; batchmode VFX visual coverage is not guaranteed");
             }
-            catch (Exception ex) { record.captureNotes.Add("Failed: " + ex); }
-            finally
-            {
-                camera.targetTexture = previous;
-                RenderTexture.active = active;
-                UnityEngine.Object.DestroyImmediate(texture);
-                rt.Release();
-                UnityEngine.Object.DestroyImmediate(rt);
-            }
+            RenderTexture.active = rt;
+            texture.ReadPixels(new Rect(0, 0, 640, 360), 0, 0);
+            texture.Apply();
+            string name = AssetDatabase.AssetPathToGUID(record.path) + "-" + record.captures.Count + ".png";
+            string directory = Path.Combine(Output, "captures", step ?? Step);
+            Directory.CreateDirectory(directory);
+            string file = Path.Combine(directory, name);
+            File.WriteAllBytes(file, texture.EncodeToPNG());
+            record.captures.Add(file);
+            string timeNote = shaderTime.HasValue ? "; shaderTimeSeconds=" + shaderTime.Value : "";
+            record.captureNotes.Add("StandardRequest: " + camera.name + timeNote + "; activeRenderers=" + record.activeRenderers
+                + "; batchmode VFX visual coverage is not guaranteed");
+        }
+        catch (Exception ex) { record.captureNotes.Add("Failed: " + ex); }
+        finally
+        {
+            camera.targetTexture = previous;
+            RenderTexture.active = active;
+            UnityEngine.Object.DestroyImmediate(texture);
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
         }
     }
 
@@ -926,4 +946,100 @@ public static class SampleAcceptance
     }
     [Serializable] public class BuildRecord
     { public string result, target, unity; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; }
+}
+
+sealed class SampleCaptureClock : ScriptableRendererFeature, IDisposable
+{
+    readonly HashSet<UniversalRendererData> renderers = new();
+    Camera captureCamera;
+    float clock;
+    ClockPass beforeShadows;
+    ClockPass afterShadows;
+
+    public static IDisposable Begin(Camera camera, float time)
+    {
+        if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline))
+            throw new InvalidOperationException("Expected URP for shader clock capture");
+        var feature = CreateInstance<SampleCaptureClock>();
+        feature.hideFlags = HideFlags.HideAndDontSave;
+        feature.captureCamera = camera;
+        feature.clock = time;
+        try
+        {
+            foreach (var data in pipeline.rendererDataList)
+            {
+                if (!(data is UniversalRendererData renderer) || !feature.renderers.Add(renderer))
+                    continue;
+                renderer.rendererFeatures.Add(feature);
+                renderer.SetDirty();
+            }
+            if (feature.renderers.Count == 0)
+                throw new InvalidOperationException("No Universal Renderer is available for shader clock capture");
+            return feature;
+        }
+        catch
+        {
+            ((IDisposable)feature).Dispose();
+            throw;
+        }
+    }
+
+    public override void Create()
+    {
+        // URP は影の前と、影の描画後にカメラを再設定するときに時刻を上書きする。
+        beforeShadows = new ClockPass(RenderPassEvent.BeforeRenderingShadows, clock);
+        afterShadows = new ClockPass(RenderPassEvent.AfterRenderingShadows, clock);
+    }
+
+    public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+    {
+        if (data.cameraData.camera != captureCamera)
+            return;
+        renderer.EnqueuePass(beforeShadows);
+        renderer.EnqueuePass(afterShadows);
+    }
+
+    void IDisposable.Dispose()
+    {
+        foreach (var renderer in renderers)
+        {
+            renderer.rendererFeatures.Remove(this);
+            renderer.SetDirty();
+        }
+        renderers.Clear();
+        DestroyImmediate(this);
+    }
+
+    sealed class ClockPass : ScriptableRenderPass
+    {
+        sealed class PassData { public float time; }
+        readonly float clock;
+
+        public ClockPass(RenderPassEvent stage, float time)
+        {
+            renderPassEvent = stage;
+            clock = time;
+        }
+
+        public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+        {
+            using var builder = graph.AddRasterRenderPass<PassData>("Omni diagnostic capture time", out var data);
+            builder.AllowPassCulling(false);
+            builder.AllowGlobalStateModification(true);
+            data.time = clock;
+            builder.SetRenderFunc(static (PassData payload, RasterGraphContext context) =>
+            {
+                float t = payload.time;
+                const float delta = 1f / 60f;
+                float prev = t - delta;
+                var cmd = context.cmd;
+                cmd.SetGlobalVector(Shader.PropertyToID("_Time"), t * new Vector4(1f / 20f, 1f, 2f, 3f));
+                cmd.SetGlobalVector(Shader.PropertyToID("_SinTime"), new Vector4(Mathf.Sin(t / 8f), Mathf.Sin(t / 4f), Mathf.Sin(t / 2f), Mathf.Sin(t)));
+                cmd.SetGlobalVector(Shader.PropertyToID("_CosTime"), new Vector4(Mathf.Cos(t / 8f), Mathf.Cos(t / 4f), Mathf.Cos(t / 2f), Mathf.Cos(t)));
+                cmd.SetGlobalVector(Shader.PropertyToID("unity_DeltaTime"), new Vector4(delta, 60f, delta, 60f));
+                cmd.SetGlobalVector(Shader.PropertyToID("_TimeParameters"), new Vector4(t, Mathf.Sin(t), Mathf.Cos(t), 0f));
+                cmd.SetGlobalVector(Shader.PropertyToID("_LastTimeParameters"), new Vector4(prev, Mathf.Sin(prev), Mathf.Cos(prev), 0f));
+            });
+        }
+    }
 }
