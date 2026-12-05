@@ -320,6 +320,8 @@ Production Ready の実 TerrainData を density 1.0 で観測すると、Unity �
 
 [対象別の結果](../../../TestResults/CoreAcceptanceCleanProof/results/release-d1-36fb34d3-signed-pipe01/sample-attempts.json) [工程別の結果](../../../TestResults/CoreAcceptanceCleanProof/results/release-d1-36fb34d3-signed-pipe01/report.json)
 
+表Dに関連して、12月5日の署名済み Core でも赤青の入替を観測した。12月6日の対照では、原点移動前の標準 URP で薄板の描画順だけを変えると、12月5日の差分7,590画素が位置まで一致した。原点移動後の標準対照と署名済み Core の変換・復元はそれぞれ別の Run で確認した。[LargeWorld の対照条件と画素比較](../../VerificationArtifacts/UnityPatch/20261206-LargeWorld/README.md)
+
 ### 次の統合候補までの修正と確認
 
 | 独立した修正・確認の単位 | 発見済みの事実と未確認事項 | 全件実行の前に行う短い確認 |
