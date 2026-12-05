@@ -780,7 +780,8 @@ public static class SampleAcceptance
             }
         }
         // Terrain の Shader 既定 Queue は初回描画で初期化される。各工程で撮影後の値を比較する。
-        Capture(scene, record, phase);
+        if (!CaptureWithAuthoredOrigin(scene, record, phase))
+            Capture(scene, record, phase);
         foreach (var material in materials.OrderBy(AssetDatabase.GetAssetPath))
         {
             string shaderPath = material.shader == null ? "<null>" : AssetDatabase.GetAssetPath(material.shader);
@@ -825,6 +826,44 @@ public static class SampleAcceptance
         }
         finally { setVisible(true); }
         Capture(scene, new SceneRecord { path = scene.path }, Step + "-" + subject + "-restored");
+    }
+
+    static bool CaptureWithAuthoredOrigin(Scene scene, SceneRecord record, string phase)
+    {
+        if (scene.path != "Assets/ConversionTests/Scenes/LargeWorld.unity")
+            return false;
+
+        // Edit Mode の描画要求では、付属の FloatingOriginShift の LateUpdate が実行されない。
+        // 先に同じ処理を通して、巨大座標の丸めで試験用の薄板の前後差が消えるのを防ぐ。
+        var roots = scene.GetRootGameObjects().Select(item => item.transform).ToArray();
+        var camera = roots.SelectMany(root => root.GetComponentsInChildren<Camera>())
+            .Single(item => item.enabled && item.cameraType == CameraType.Game);
+        var shift = camera.GetComponents<MonoBehaviour>()
+            .Single(item => item != null && item.GetType().FullName == "FloatingOriginShift");
+        var shiftMethod = shift.GetType().GetMethod("ShiftIfNeeded", BindingFlags.Public | BindingFlags.Instance);
+        if (shiftMethod == null || shiftMethod.ReturnType != typeof(bool) || shiftMethod.GetParameters().Length != 0)
+            throw new InvalidOperationException("The sample's first-frame origin shift could not be identified.");
+
+        var originalPositions = roots.Select(root => root.localPosition).ToArray();
+        byte[] originalScene = File.ReadAllBytes(scene.path);
+        try
+        {
+            if (!(bool)shiftMethod.Invoke(shift, null) || camera.transform.position.sqrMagnitude > 1e-6f)
+                throw new InvalidOperationException("The sample's authored origin shift did not move the camera to the origin.");
+            int capturesBefore = record.captures.Count;
+            Capture(scene, record, phase);
+            if (record.captures.Count != capturesBefore + 1)
+                throw new InvalidOperationException("LargeWorld requires one image after the authored origin shift.");
+            record.captureNotes.Add("LargeWorld: executed FloatingOriginShift.ShiftIfNeeded before the Editor render.");
+        }
+        finally
+        {
+            for (int index = 0; index < roots.Length; index++)
+                roots[index].localPosition = originalPositions[index];
+            if (!originalScene.SequenceEqual(File.ReadAllBytes(scene.path)))
+                throw new InvalidOperationException("The capture changed the LargeWorld scene asset.");
+        }
+        return true;
     }
 
     static void Capture(Scene scene, SceneRecord record, string step = null)
