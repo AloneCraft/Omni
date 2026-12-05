@@ -108,8 +108,7 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             var intent = GrassManagerSession.Open(project);
             bool active = intent != null && intent.Current != GrassSwitchIntent.Phase.Restored;
             if (!radial && !active) return Result.ExistingSwitch;
-            var roots = target == GrassSwitchIntent.Scope.ProjectAssets
-                ? GrassSceneProviderBatch.DiscoverProjectRoots() : GrassSceneProviderBatch.DiscoverRoots();
+            var roots = FindRoots(target);
             if (GrassManagerRoute.Decide(radial, target, roots, intent) == GrassManagerRoute.Decision.ExistingSwitch)
                 return Result.ExistingSwitch;
 
@@ -133,6 +132,29 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             }
         }
 
+        internal static bool NeedsPreparation(MaterialScanScope scope)
+        {
+            var target = scope == MaterialScanScope.ProjectAssets
+                ? GrassSwitchIntent.Scope.ProjectAssets : GrassSwitchIntent.Scope.LoadedScenes;
+            return GrassManagerRoute.Decide(true, target, FindRoots(target),
+                GrassManagerSession.Open(Path.GetDirectoryName(Application.dataPath))) == GrassManagerRoute.Decision.BeginGrass;
+        }
+
+        internal static void StagePreparation(MaterialScanScope scope)
+        {
+            var target = scope == MaterialScanScope.ProjectAssets
+                ? GrassSwitchIntent.Scope.ProjectAssets : GrassSwitchIntent.Scope.LoadedScenes;
+            string project = Path.GetDirectoryName(Application.dataPath);
+            using var operation = new GrassManagerOperation(project, Application.consoleLogPath,
+                asset => GrassManagerSession.JournalPathForAsset(project, asset));
+            if (operation.Step(true, target, FindRoots(target), null, null, deferRefresh: true) != Result.AwaitingCompilation)
+                throw new InvalidOperationException("Grass preparation changed before import.");
+        }
+
+        private static IReadOnlyList<string> FindRoots(GrassSwitchIntent.Scope scope) =>
+            scope == GrassSwitchIntent.Scope.ProjectAssets
+                ? GrassSceneProviderBatch.DiscoverProjectRoots() : GrassSceneProviderBatch.DiscoverRoots();
+
         private static IEnumerable<Material> EnumerateProjectMaterials()
         {
             // 登録後に列挙することで Grass が追加した Material も対象に含める。
@@ -143,17 +165,19 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         }
 
         internal Result Step(bool radial, GrassSwitchIntent.Scope scope, IReadOnlyList<string> roots,
-            IEnumerable<Material> projectMaterials, Func<bool> externalReferencesClear)
+            IEnumerable<Material> projectMaterials, Func<bool> externalReferencesClear, bool deferRefresh = false)
         {
             var intent=GrassManagerSession.Open(projectRoot);
             var route=GrassManagerRoute.Decide(radial,scope,roots,intent);
+            if (deferRefresh && route != GrassManagerRoute.Decision.BeginGrass)
+                throw new InvalidOperationException("Grass preparation may only be staged before the first import.");
             if (route==GrassManagerRoute.Decision.ExistingSwitch) return Result.ExistingSwitch;
             if (route==GrassManagerRoute.Decision.Refuse) throw new InvalidOperationException("Grass operation scope or phase does not permit this request.");
             if (route==GrassManagerRoute.Decision.BeginGrass)
             {
                 if (intent!=null) GrassManagerSession.ArchiveCompleted(projectRoot);
                 intent=GrassManagerSession.Create(projectRoot,roots[0],scope,logPath);
-                try { return Convert(Use(intent).Advance(projectMaterials)); }
+                try { return Convert(Use(intent).Advance(projectMaterials, deferRefresh)); }
                 catch (Exception original)
                 {
                     try { var current=GrassManagerSession.Open(projectRoot); if (current!=null && current.OperationId==intent.OperationId && current.Current==GrassSwitchIntent.Phase.Prepared) { GrassManagerSession.CancelPrepared(projectRoot); Dispose(); } }

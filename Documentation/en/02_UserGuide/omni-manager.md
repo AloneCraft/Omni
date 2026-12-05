@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 8ae457e1dc261ab4
+translationOf: 2341434777c9c694
 ---
 # Omni Manager overview
 
@@ -197,7 +197,10 @@ When the window is narrow (less than 680 wide), these buttons move to the row be
 | Button | When it appears |
 | --- | --- |
 | Recover Materials | When a Material restore that stopped partway remains and the saved contents can be verified |
-| Continue Grass conversion, Restore Grass and standard rendering | When the Grass conversion has stopped partway. Choose the range where you started the switch, then press |
+| Continue Grass conversion | When the switch could not resume automatically. Choose the original scope and review the changes before continuing |
+| Restore Grass and standard rendering | After Grass is applied or when restoration stopped partway. Choose the original scope before pressing |
+
+When matching bundled Shaders cover the selected targets, the switch needs no converter C# compilation. If both Grass and the converter need preparation, Unity compiles them together. After your first confirmation, the switch resumes automatically once Unity finishes reloading. If the target scope, open scenes, or converter changes, the switch stops and shows the reason. If application is interrupted, follow the recovery guidance shown in the Manager.
 
 ### Tabs
 

@@ -50,7 +50,7 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         internal GrassSwitchIntent.Phase CurrentPhase => RequireContext().Current;
 
         /// <summary>製品同梱 profile を使う既存入口に、生成を一度だけ要求する。</summary>
-        internal void Begin()
+        internal void Begin(bool deferRefresh = false)
         {
             var context = RequireContext();
             if (context.Current != GrassSwitchIntent.Phase.Prepared)
@@ -66,10 +66,10 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             driver.RequestImport(() => {
                 if (context.TargetScope == GrassSwitchIntent.Scope.LoadedScenes)
                     GrassUnitySceneWorkflow.BeginSceneFromProduct(context.ProjectRoot, context.SourceRoot,
-                        context.OutputRoot, context.ManifestPath, context.LogPath, context.CheckpointPath);
+                        context.OutputRoot, context.ManifestPath, context.LogPath, context.CheckpointPath, deferRefresh);
                 else
                     GrassUnitySceneWorkflow.BeginProjectFromProduct(context.ProjectRoot, context.SourceRoot,
-                        context.OutputRoot, context.ManifestPath, context.LogPath, context.CheckpointPath);
+                        context.OutputRoot, context.ManifestPath, context.LogPath, context.CheckpointPath, deferRefresh);
             });
         }
 

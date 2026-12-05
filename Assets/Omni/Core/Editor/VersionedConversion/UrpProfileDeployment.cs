@@ -39,6 +39,8 @@ namespace Omni.VersionedConversion
             public string previousProfile;
             public string previousAssemblyMvid;
             public string nextProfile;
+            public string previousConverterProfile;
+            public string nextConverterProfile;
             public FileState[] previousFiles;
             public FileState[] nextFiles;
             public Change[] changes;
@@ -58,6 +60,7 @@ namespace Omni.VersionedConversion
         internal sealed class State
         {
             public string activeProfile;
+            public string activeConverterProfile;
             public string activeAssemblyMvid;
             public FileState[] activeFiles = Array.Empty<FileState>();
             public string previousJournal;
@@ -65,6 +68,8 @@ namespace Omni.VersionedConversion
             public string phase;
             public bool reverting;
             public bool manual;
+
+            internal string ConverterProfile => ConverterProfileFor(activeConverterProfile, activeProfile, activeFiles);
         }
 
         private readonly string root;
@@ -109,9 +114,22 @@ namespace Omni.VersionedConversion
                 throw new InvalidDataException("Invalid profile ID: " + profileId);
 
             var target = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (string path in converter.Paths) target.Add(ConverterRoot + path, converter.ReadFile(path));
+            if (converter != null)
+            {
+                foreach (string path in converter.Paths) target.Add(ConverterRoot + path, converter.ReadFile(path));
+                ValidateConverterLayout(target);
+            }
+            else
+            {
+                foreach (FileState file in state.activeFiles.Where(file => IsConverterFile(file.path)))
+                {
+                    byte[] bytes = ReadIfPresent(SafePath(root, file.path));
+                    if (bytes == null || !SameHash(file.hash, Hash(bytes)))
+                        throw new InvalidDataException("Active file was changed outside the deployment: " + file.path);
+                    target.Add(file.path, bytes);
+                }
+            }
             foreach (string path in shaders.Paths) target.Add(RadialRoot + path, shaders.ReadFile(path));
-            ValidateConverterLayout(target);
             if (!shaders.Paths.Any()) throw new InvalidDataException("No Shader payload was supplied.");
             foreach (string path in target.Keys)
             {
@@ -128,7 +146,9 @@ namespace Omni.VersionedConversion
             {
                 id = Guid.NewGuid().ToString("N"), previousProfile = state.activeProfile,
                 previousAssemblyMvid = state.activeAssemblyMvid,
-                nextProfile = profileId, previousFiles = state.activeFiles
+                nextProfile = profileId, previousFiles = state.activeFiles,
+                previousConverterProfile = state.ConverterProfile,
+                nextConverterProfile = converter == null ? state.ConverterProfile : profileId
             };
             string directory = JournalDirectory(journal.id);
             var changes = new List<Change>(all.Length);
@@ -163,11 +183,17 @@ namespace Omni.VersionedConversion
             journal.changes = changes.ToArray();
             journal.nextFiles = nextFiles.ToArray();
             journal.shaderIdentities = shaderIdentities.ToArray();
-            if (profileId == state.activeProfile && !changes.Any(change => change.Modified))
+            if (profileId == state.activeProfile && journal.nextConverterProfile == state.ConverterProfile &&
+                !changes.Any(change => change.Modified))
                 return null;
             WriteFile(SafePath(directory, "journal.json"), System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(journal)));
             return journal;
         }
+
+        internal static bool IsConverterFile(string path) => path.StartsWith(ConverterRoot, StringComparison.Ordinal);
+
+        internal static string ConverterProfileFor(string recorded, string shaderProfile, FileState[] files) =>
+            string.IsNullOrEmpty(recorded) && files.Any(file => IsConverterFile(file.path)) ? shaderProfile : recorded;
 
         internal void WriteFiles(Journal journal, bool forward)
         {

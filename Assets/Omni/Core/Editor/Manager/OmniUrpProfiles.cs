@@ -60,14 +60,23 @@ namespace Omni.Editor.Manager
                 return text.ToString();
             }
 
-            internal string Activate()
+            internal ResolvedUrpProfileFiles ResolveBundledShaders()
             {
-                var converter = Store.Resolve(Profile.converterManifest, "converter");
                 var shaders = Store.Resolve(Profile.shadersManifest, "shaders");
-                if (!UrpProfileManifestResolver.HashesMatch(converter.Hash, Profile.converterResolvedHash) ||
-                    !UrpProfileManifestResolver.HashesMatch(shaders.Hash, Profile.shadersResolvedHash))
+                if (!UrpProfileManifestResolver.HashesMatch(shaders.Hash, Profile.shadersResolvedHash))
                     throw new InvalidDataException("The candidate files changed during profile validation.");
-                return UrpProfileActivation.Activate(Profile.profileId, converter, shaders);
+                return shaders;
+            }
+
+            internal string Activate() => PrepareSwitch(includeConverter: true, stageAdditionalScripts: null);
+
+            internal string PrepareSwitch(bool includeConverter, Action stageAdditionalScripts)
+            {
+                var shaders = ResolveBundledShaders();
+                var converter = includeConverter ? Store.Resolve(Profile.converterManifest, "converter") : null;
+                if (converter != null && !UrpProfileManifestResolver.HashesMatch(converter.Hash, Profile.converterResolvedHash))
+                    throw new InvalidDataException("The candidate files changed during profile validation.");
+                return UrpProfileActivation.Activate(Profile.profileId, converter, shaders, stageAdditionalScripts);
             }
         }
 

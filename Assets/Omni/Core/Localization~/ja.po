@@ -5226,8 +5226,23 @@ msgstr "草の変換を続ける"
 msgid "The selected scope or Editor state changed. Wait for the scan, then try the switch again."
 msgstr "選んだ範囲か Editor の状態が変わりました。調べ終わるのを待ってから、もう一度切り替えてください。"
 
-msgid "Grass files were generated. After compilation, select Continue Grass conversion."
-msgstr "草のファイルを作りました。コンパイルが終わったら「草の変換を続ける」を選んでください。"
+msgid "Grass conversion will continue automatically after Unity finishes compiling."
+msgstr "Unity のコンパイルが終わると、草の変換を自動で続けます。"
+
+msgid "The Grass switch scope changed. Review the changes before continuing."
+msgstr "草の切り替え範囲が変わりました。続ける前に、変更内容を確認してください。"
+
+msgid "The Scenes changed while Grass was compiling. Review the changes before continuing."
+msgstr "草のコンパイル中にシーンが変わりました。続ける前に、変更内容を確認してください。"
+
+msgid "The Omni converter changed while Grass was compiling. Review the changes before continuing."
+msgstr "草のコンパイル中に Omni の変換器が変わりました。続ける前に、変更内容を確認してください。"
+
+msgid "Grass conversion paused because compilation failed. Check the Console, then review the changes before continuing."
+msgstr "コンパイルに失敗したため、草の変換を止めました。Console の内容を確認し、変更内容をもう一度確認してください。"
+
+msgid "Grass conversion was interrupted. Inspect the switch log before recovering."
+msgstr "草の変換が中断しました。復旧する前に、切り替えの記録を確認してください。"
 
 msgid "Grass was applied with material conversion errors. See the Console for details."
 msgstr "草を適用しましたが、Material の変換にエラーがありました。詳しくは Console を見てください。"
@@ -5583,8 +5598,11 @@ msgstr "Omni の変換器の準備が完了しませんでした。切り替え�
 msgid "Prepare Omni for this environment"
 msgstr "この環境で使う Omni の準備"
 
-msgid "Omni will prepare its converter and generated shaders using the project's URP."
-msgstr "プロジェクトの URP を使い、Omni の変換器と生成シェーダーを準備します。"
+msgid "Some targets need shader generation. Omni will prepare the converter for the project's URP."
+msgstr "生成が必要なシェーダーがあるため、このプロジェクトの URP に合う変換器を準備します。"
+
+msgid "Omni will use the bundled shaders that match the project's URP."
+msgstr "プロジェクトの URP に合う同梱シェーダーを使います。"
 
 msgid "You will confirm again when the environment or converter changes."
 msgstr "環境や変換器が変わったときは、もう一度確認します。"
@@ -5886,8 +5904,20 @@ msgstr "Unity の revision"
 msgid "Unity, URP or the Omni converter changed since you last confirmed."
 msgstr "前回の確認から、Unity、URP、Omni の変換器のどれかが変わりました。"
 
-msgid "Unity recompiles scripts first. Materials and Scenes change only after the converter is ready."
-msgstr "先に Unity がスクリプトを再コンパイルします。Material とシーンを書き換えるのは、変換器の準備が終わった後です。"
+msgid "Unity recompiles once for the converter and Grass. The switch continues automatically."
+msgstr "変換器と Grass をまとめて1回コンパイルし、自動で切り替えを続けます。"
+
+msgid "Unity recompiles for Grass. The switch continues automatically."
+msgstr "Grass のコンパイル後、自動で切り替えを続けます。"
+
+msgid "Unity recompiles once for the converter. The switch continues automatically."
+msgstr "変換器を1回コンパイルし、自動で切り替えを続けます。"
+
+msgid "Switching these targets does not recompile C# scripts."
+msgstr "この対象の切り替えで C# スクリプトの再コンパイルはありません。"
+
+msgid "The switch scope changed. Review the changes before continuing."
+msgstr "切り替えの対象範囲が変わりました。変更内容を確認してから続けてください。"
 
 msgid "Switch to Logarithmic Rendering"
 msgstr "対数レンダリングへ切り替える"

@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
     internal static class GrassUnityImportLifecycle
     {
         internal static void Begin(string projectRoot, GrassIndirectPlan plan, string manifestPath, string logPath, string checkpointPath,
-            GrassUnityEnvironment.Observation plannedEnvironment)
+            GrassUnityEnvironment.Observation plannedEnvironment, bool deferRefresh = false)
         {
             ValidateStart(manifestPath, logPath, checkpointPath);
             GrassUnityEnvironment.RequireSame(plannedEnvironment, GrassUnityEnvironment.Observe());
@@ -29,7 +29,7 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
             }
             finally { AssetDatabase.StopAssetEditing(); }
             // C# の import と domain reload は後続工程。ここでコンパイル成功とは判定しない。
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            if (!deferRefresh) AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             if (checkpointFailure != null) ExceptionDispatchInfo.Capture(checkpointFailure).Throw();
         }
 

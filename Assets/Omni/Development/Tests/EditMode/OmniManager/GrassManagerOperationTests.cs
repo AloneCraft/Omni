@@ -1,11 +1,49 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using Omni.Converter;
+using UnityEngine;
 using Omni.Editor.Manager.NativeDraw.Grass;
 namespace Omni.Editor.Manager.Tests
 {
     public sealed class GrassManagerOperationTests
     {
+        [Test]
+        public void ConverterPreparationOnlyResumesAnUnchangedReviewWithoutNewDiagnostics()
+        {
+            var before = new[] {"grass", "terrain"};
+            Assert.That(OmniManagerWindow.CanResumePreparedReview("review", "review", before, Array.Empty<string>()), Is.True);
+            Assert.That(OmniManagerWindow.CanResumePreparedReview("review", "review", before, new[] {"terrain"}), Is.True);
+            Assert.That(OmniManagerWindow.CanResumePreparedReview("review", "changed", before, Array.Empty<string>()), Is.False);
+            Assert.That(OmniManagerWindow.CanResumePreparedReview("review", "review", before, new[] {"other"}), Is.False);
+        }
+
+        [TestCase("different", MaterialScanScope.LoadedScenes, "scene", "converter", "ImportRequested", "OperationChanged")]
+        [TestCase("operation", MaterialScanScope.ProjectAssets, "scene", "converter", "ImportRequested", "ScopeChanged")]
+        [TestCase("operation", MaterialScanScope.LoadedScenes, "different", "converter", "ImportRequested", "SceneChanged")]
+        [TestCase("operation", MaterialScanScope.LoadedScenes, "scene", "different", "ImportRequested", "ConverterChanged")]
+        [TestCase("operation", MaterialScanScope.LoadedScenes, "scene", "converter", "ApplyRequested", "OperationChanged")]
+        [TestCase("operation", MaterialScanScope.LoadedScenes, "scene", "converter", "ImportRequested", "None")]
+        public void GrassContinuationRequiresTheOriginalRequestAfterCompilation(
+            string operation, MaterialScanScope scope, string scene, string converter,
+            string phase, string expected)
+        {
+            var pending = new OmniManagerWindow.PendingGrassRenderingSwitch
+            {
+                operation = "operation",
+                scope = MaterialScanScope.LoadedScenes,
+                scene = "scene",
+                converter = "converter",
+                domain = "original",
+            };
+            var reloaded = JsonUtility.FromJson<OmniManagerWindow.PendingGrassRenderingSwitch>(
+                JsonUtility.ToJson(pending));
+            Assert.That(reloaded.IsWaitingForReload("original"), Is.True);
+            Assert.That(reloaded.IsWaitingForReload("reloaded"), Is.False);
+            Assert.That(reloaded.Check(operation, scope, scene, converter,
+                Enum.Parse<GrassSwitchIntent.Phase>(phase)).ToString(), Is.EqualTo(expected));
+        }
+
         private static void Clean(string root)
         {
             string active=GrassManagerSession.IntentPath(root), folder=Path.GetDirectoryName(active);

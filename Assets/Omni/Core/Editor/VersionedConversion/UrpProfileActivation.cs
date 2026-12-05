@@ -51,7 +51,7 @@ namespace Omni.VersionedConversion
             var state = deployment.ReadState();
             if (!string.IsNullOrEmpty(state.pendingJournal))
                 throw new InvalidOperationException("The URP profile transition must finish before converting Shaders.");
-            if (string.IsNullOrEmpty(state.activeProfile)) return null;
+            if (string.IsNullOrEmpty(state.ConverterProfile) || state.ConverterProfile != state.activeProfile) return null;
             if (cachedConverter != null && cachedConverterMvid == state.activeAssemblyMvid) return cachedConverter;
 
             var type = FindActiveConverterType();
@@ -105,7 +105,8 @@ namespace Omni.VersionedConversion
             return true;
         }
 
-        internal static string Activate(string profileId, ResolvedUrpProfileFiles converter, ResolvedUrpProfileFiles shaders)
+        internal static string Activate(string profileId, ResolvedUrpProfileFiles converter, ResolvedUrpProfileFiles shaders,
+            Action stageAdditionalScripts = null)
         {
             RequireIdleEditor();
             var deployment = Open();
@@ -121,7 +122,7 @@ namespace Omni.VersionedConversion
                     else if (IsShader(path) && before != null && after != null)
                         CaptureShaderIdentities(path, identities);
                 }, identities);
-                if (journal != null) Start(deployment, state, journal, false, false);
+                if (journal != null) Start(deployment, state, journal, false, false, stageAdditionalScripts: stageAdditionalScripts);
                 return journal?.id;
             }
         }
@@ -171,7 +172,8 @@ namespace Omni.VersionedConversion
         }
 
         private static void Start(UrpProfileDeployment deployment, UrpProfileDeployment.State state,
-            UrpProfileDeployment.Journal journal, bool reverting, bool manual, bool codeAlreadyRestored = false)
+            UrpProfileDeployment.Journal journal, bool reverting, bool manual, bool codeAlreadyRestored = false,
+            Action stageAdditionalScripts = null)
         {
             ValidateShaderRemovals(journal, forward: !reverting);
             state.pendingJournal = journal.id;
@@ -179,23 +181,29 @@ namespace Omni.VersionedConversion
             state.manual = manual;
             state.phase = Writing;
             deployment.SaveState(state);
-            bool changedCode = !codeAlreadyRestored && journal.changes.Any(change => change.Modified &&
-                change.path.StartsWith(UrpProfileDeployment.ConverterRoot, StringComparison.Ordinal) &&
-                !change.path.EndsWith(".meta", StringComparison.Ordinal));
+            bool changedCode = stageAdditionalScripts != null || (!codeAlreadyRestored && journal.changes.Any(change =>
+                change.Modified && UrpProfileDeployment.IsConverterFile(change.path) &&
+                !change.path.EndsWith(".meta", StringComparison.Ordinal)));
             try
             {
                 EditorApplication.LockReloadAssemblies();
                 AssetDatabase.DisallowAutoRefresh();
                 try
                 {
+                    stageAdditionalScripts?.Invoke();
                     deployment.WriteFiles(journal, forward: !reverting);
-                    ImportChanges(journal, forward: !reverting, codeAlreadyRestored);
                     if (changedCode)
                     {
                         state.phase = Compiling;
                         deployment.SaveState(state);
                         SessionState.SetString(SessionKey, journal.id);
-                        CompilationPipeline.RequestScriptCompilation();
+                    }
+                    if (stageAdditionalScripts != null)
+                        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                    else
+                    {
+                        ImportChanges(journal, forward: !reverting, codeAlreadyRestored);
+                        if (changedCode) CompilationPipeline.RequestScriptCompilation();
                     }
                 }
                 finally
@@ -258,7 +266,7 @@ namespace Omni.VersionedConversion
                     var state = deployment.ReadState();
                     if (state.phase != Compiling || SessionState.GetString(SessionKey, "") != state.pendingJournal) return;
                     var journal = deployment.LoadJournal(state.pendingJournal);
-                    bool expectActiveAssembly = !state.reverting || !string.IsNullOrEmpty(journal.previousProfile);
+                    bool expectActiveAssembly = !string.IsNullOrEmpty(JournalConverterProfile(journal, !state.reverting));
                     bool hasActiveAssembly = CompilationPipeline.GetAssemblies(AssembliesType.Editor)
                         .Any(assembly => assembly.name == UrpProfileDeployment.ConverterAssembly);
                     if (compilerError || expectActiveAssembly != hasActiveAssembly)
@@ -341,10 +349,12 @@ namespace Omni.VersionedConversion
             bool forward = !state.reverting;
             deployment.VerifyFiles(journal, forward);
             string next = forward ? journal.nextProfile : journal.previousProfile;
-            string loaded = ValidateLoadedConverter(expectAssembly: !string.IsNullOrEmpty(next));
+            string converterProfile = JournalConverterProfile(journal, forward);
+            string loaded = ValidateLoadedConverter(expectAssembly: !string.IsNullOrEmpty(converterProfile));
             if (forward || state.manual || !string.IsNullOrEmpty(next))
                 ValidateImportedShaders(journal, forward);
             state.activeProfile = next;
+            state.activeConverterProfile = converterProfile;
             state.activeAssemblyMvid = loaded;
             state.activeFiles = forward ? journal.nextFiles : journal.previousFiles;
             if (forward) state.previousJournal = journal.id;
@@ -356,6 +366,11 @@ namespace Omni.VersionedConversion
             deployment.SaveState(state);
             SessionState.EraseString(SessionKey);
         }
+
+        private static string JournalConverterProfile(UrpProfileDeployment.Journal journal, bool forward) =>
+            forward
+                ? UrpProfileDeployment.ConverterProfileFor(journal.nextConverterProfile, journal.nextProfile, journal.nextFiles)
+                : UrpProfileDeployment.ConverterProfileFor(journal.previousConverterProfile, journal.previousProfile, journal.previousFiles);
 
         private static Assembly FindLoadedConverterAssembly() => CurrentAssemblies.GetLoadedAssemblies()
             .SingleOrDefault(assembly => assembly.GetName().Name == UrpProfileDeployment.ConverterAssembly);

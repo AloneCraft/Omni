@@ -35,12 +35,12 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         }
 
         internal static void BeginSceneFromProduct(string projectRoot, string sourceRoot, string outputRoot,
-            string manifestPath, string logPath, string checkpointPath)
+            string manifestPath, string logPath, string checkpointPath, bool deferRefresh = false)
         {
             string dataRoot = ResolveProductDataRoot();
-            Begin(projectRoot, sourceRoot, outputRoot, dataRoot,
+            BeginCore(projectRoot, sourceRoot, outputRoot, dataRoot,
                 GrassEnvironmentProfileCatalog.Load(Path.Combine(dataRoot, "environment-profiles.json")),
-                manifestPath, logPath, checkpointPath);
+                manifestPath, logPath, checkpointPath, false, deferRefresh);
         }
 
         internal static GrassProviderRegistration ResumeSceneFromProduct(string projectRoot, string sourceRoot, string outputRoot,
@@ -53,8 +53,13 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         }
 
         internal static void BeginProjectFromProduct(string projectRoot, string sourceRoot, string outputRoot,
-            string manifestPath, string logPath, string checkpointPath) =>
-            BeginProjectFromCatalog(projectRoot, sourceRoot, outputRoot, ResolveProductDataRoot(), manifestPath, logPath, checkpointPath);
+            string manifestPath, string logPath, string checkpointPath, bool deferRefresh = false)
+        {
+            string dataRoot = ResolveProductDataRoot();
+            BeginCore(projectRoot, sourceRoot, outputRoot, dataRoot,
+                GrassEnvironmentProfileCatalog.Load(Path.Combine(dataRoot, "environment-profiles.json")),
+                manifestPath, logPath, checkpointPath, true, deferRefresh);
+        }
 
         internal static GrassProviderRegistration ResumeProjectFromProduct(string projectRoot, string sourceRoot, string outputRoot,
             string manifestPath, string logPath, string checkpointPath, Func<string, string> journalPathForAsset) =>
@@ -97,10 +102,11 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         }
 
         private static void BeginCore(string projectRoot, string sourceRoot, string outputRoot, string dataRoot,
-            IEnumerable<GrassEnvironmentSelection.Profile> qualifiedProfiles, string manifestPath, string logPath, string checkpointPath, bool projectAssets)
+            IEnumerable<GrassEnvironmentSelection.Profile> qualifiedProfiles, string manifestPath, string logPath,
+            string checkpointPath, bool projectAssets, bool deferRefresh = false)
         {
             var plan = PrepareCore(projectRoot, sourceRoot, outputRoot, dataRoot, qualifiedProfiles, projectAssets, out var environment);
-            GrassUnityImportLifecycle.Begin(projectRoot, plan, manifestPath, logPath, checkpointPath, environment);
+            GrassUnityImportLifecycle.Begin(projectRoot, plan, manifestPath, logPath, checkpointPath, environment, deferRefresh);
         }
 
         private static GrassIndirectPlan PrepareCore(string projectRoot, string sourceRoot, string outputRoot, string dataRoot,

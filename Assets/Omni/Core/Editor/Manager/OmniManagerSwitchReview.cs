@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Omni.Converter;
 using Omni.Editor.Build;
+using Omni.Editor.Manager.NativeDraw.Grass;
 using Omni.Localization;
 using Omni.VersionedConversion;
 using UnityEditor;
@@ -38,7 +39,10 @@ namespace Omni.Editor.Manager
             public MaterialScanScope scope;
             public string stamp;
             public string review;
+            public string[] diagnosticMaterials;
             public string journal;
+            public bool requireConverter;
+            public string grass;
         }
 
         /// <summary>確認画面に表示した対象と、適用前の再照合に使う状態です。</summary>
@@ -52,10 +56,15 @@ namespace Omni.Editor.Manager
             internal string Materials;
             internal string Cameras;
             internal string MaterialCheck;
+            internal string HardMaterialIssues;
+            internal string[] DiagnosticMaterials;
             internal string BlockedReason;
             internal RendererResourceReview Resources;
             internal OmniUrpProfiles.SwitchCandidate Profile;
             internal bool ConfirmProfile;
+            internal bool RequiresConverter;
+            internal bool PrepareProfile;
+            internal bool PrepareGrass;
             /// <summary>前に承認した環境があり、Unity・URP・変換器のどれかが変わったため確認し直すときです。</summary>
             internal bool EnvironmentChanged;
         }
@@ -101,8 +110,9 @@ namespace Omni.Editor.Manager
                 : OmniL10n.Tr("Available (confirm the converter first)");
         }
 
-        private bool CanReviewSwitch(MaterialsTab materials) =>
+        private bool CanReviewSwitch(MaterialsTab materials, bool allowGrassResume = false) =>
             !m_SwitchPending && string.IsNullOrEmpty(SessionState.GetString(PendingProfileKey, "")) &&
+            (allowGrassResume || !IsGrassResumePending) &&
             !EditorApplication.isPlayingOrWillChangePlaymode &&
             !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
             materials != null && !materials.ScopeRefreshPending && !materials.SceneRefreshPending;
@@ -169,7 +179,12 @@ namespace Omni.Editor.Manager
                 composition.DiagnosticMaterials;
             string materialCheck = string.Empty;
             string blockedReason = string.Empty;
+            string hardMaterialIssues = string.Empty;
+            string[] diagnosticMaterials = Array.Empty<string>();
             OmniUrpProfiles.SwitchCandidate profile = null;
+            bool requiresConverter = false;
+            bool prepareProfile = false;
+            bool prepareGrass = false;
             if (logarithmic)
             {
                 if (!OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(out string dotsReason))
@@ -183,16 +198,36 @@ namespace Omni.Editor.Manager
                     : OmniMaterialShaderSwitchService.AnalyzeLoadedScenesForReview();
                 materialChanges = plan.Items.Count + plan.BuiltInItems.Count + plan.DiagnosticItems.Count;
                 if (plan.DiagnosticItems.Count != 0)
+                {
                     materialCheck = OmniL10n.Tr("Diagnostic candidates before generation: {0}", plan.DiagnosticItems.Count);
+                    diagnosticMaterials = plan.DiagnosticItems.Select(item => JsonUtility.ToJson(new ReviewMaterial
+                    {
+                        id = GlobalObjectId.GetGlobalObjectIdSlow(item.OriginalMaterial).ToString(),
+                        content = item.StateHash,
+                        locations = item.AssetPath,
+                    })).ToArray();
+                }
                 if (plan.HardIssues.Count != 0)
-                    materialCheck = string.Join("\n", plan.HardIssues);
+                    materialCheck = hardMaterialIssues = string.Join("\n", plan.HardIssues);
                 profile = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
                 m_ProfileStatus = profile;
                 UpdateProfileConclusion();
                 if (!string.IsNullOrEmpty(profile.Problem))
                     blockedReason = profile.Problem;
-                else if (!string.IsNullOrEmpty(UrpProfileActivation.ReadStatus().pendingJournal))
-                    blockedReason = OmniL10n.Tr("A converter change is pending. Check its status before switching.");
+                else
+                {
+                    var deployment = UrpProfileActivation.ReadStatus();
+                    if (!string.IsNullOrEmpty(deployment.pendingJournal))
+                        blockedReason = OmniL10n.Tr("A converter change is pending. Check its status before switching.");
+                    else
+                    {
+                        var bundled = new HashSet<string>(profile.ResolveBundledShaders().Paths, StringComparer.Ordinal);
+                        requiresConverter = RequiresConverter(plan, bundled);
+                        prepareProfile = deployment.activeProfile != profile.Profile.profileId ||
+                            (requiresConverter && deployment.ConverterProfile != profile.Profile.profileId);
+                        prepareGrass = GrassManagerOperation.NeedsPreparation(scope);
+                    }
+                }
             }
 
             m_SwitchReview = new SwitchReview
@@ -210,9 +245,14 @@ namespace Omni.Editor.Manager
                         cameras.CamerasWithoutRadial, cameras.CamerasWithRadialDisabled)
                     : OmniL10n.Tr("RadialCamera: disable on {0}", cameras.CamerasWithRadialEnabled),
                 MaterialCheck = materialCheck,
+                HardMaterialIssues = hardMaterialIssues,
+                DiagnosticMaterials = diagnosticMaterials,
                 BlockedReason = blockedReason,
                 Profile = profile,
-                ConfirmProfile = profile?.Profile != null && !IsApprovedProfile(profile),
+                ConfirmProfile = profile?.Profile != null && (prepareProfile || !IsApprovedProfile(profile)),
+                RequiresConverter = requiresConverter,
+                PrepareProfile = prepareProfile,
+                PrepareGrass = prepareGrass,
                 EnvironmentChanged = profile?.Profile != null && !IsApprovedProfile(profile) &&
                     !string.IsNullOrEmpty(EditorPrefs.GetString(ProfileApprovalKey, "")),
                 Resources = RendererResourceReview.Read(mode, restoreSharedResources:
@@ -222,18 +262,42 @@ namespace Omni.Editor.Manager
             };
         }
 
+        private static bool RequiresConverter(OmniMaterialShaderSwitchService.Plan plan, HashSet<string> bundled)
+        {
+            const string root = OmniGeneratedAssetPaths.UserDataRoot + "/";
+            bool ContainsOutput(string path) => !string.IsNullOrEmpty(path) && path.StartsWith(root, StringComparison.Ordinal) &&
+                bundled.Contains(path.Substring(root.Length));
+
+            bool HasBundledSource(Shader source)
+            {
+                string path = AssetDatabase.GetAssetPath(source);
+                return !string.IsNullOrEmpty(path) && path.StartsWith("Packages/", StringComparison.Ordinal) &&
+                    ContainsOutput(RadialMaterialConverter.GetOmniOutputPath(path));
+            }
+
+            return plan.Items.Any(item => !HasBundledSource(item.SourceShader) &&
+                       !ContainsOutput(AssetDatabase.GetAssetPath(item.TargetShader))) ||
+                plan.BuiltInItems.Any(item => !HasBundledSource(item.SourceShader) &&
+                       !ContainsOutput(AssetDatabase.GetAssetPath(item.TargetShader))) ||
+                plan.DiagnosticItems.Any(item => !HasBundledSource(item.SourceShader)) ||
+                !ContainsOutput(RadialMaterialConverter.GetOmniOutputPath(OmniSsaoResourceAdapter.SourceShaderPath)) ||
+                (OmniScreenSpaceShadowsAdapter.LoadAllFeatures().Count != 0 &&
+                    !ContainsOutput(RadialMaterialConverter.GetOmniOutputPath(OmniScreenSpaceShadowsAdapter.SourceShaderPath)));
+        }
+
         private static bool IsApprovedProfile(OmniUrpProfiles.SwitchCandidate candidate) =>
             candidate.Profile != null && candidate.Problem == null &&
             EditorPrefs.GetString(ProfileApprovalKey, "") == candidate.Stamp &&
             UrpProfileActivation.ReadStatus().activeProfile == candidate.Profile.profileId;
 
-        private static void RequireApprovedRenderingProfile()
+        private static string RequireApprovedRenderingProfile(bool requireConverter)
         {
             var candidate = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
             if (candidate.Problem != null)
                 throw new InvalidOperationException(candidate.Problem);
-            if (!IsApprovedProfile(candidate) || UrpProfileActivation.ReadActiveConverter() == null)
+            if (!IsApprovedProfile(candidate) || (requireConverter && UrpProfileActivation.ReadActiveConverter() == null))
                 throw new InvalidOperationException(OmniL10n.Tr("Review the converter and rendering changes before switching."));
+            return candidate.Stamp;
         }
 
         private void RefreshRenderingProfile()
@@ -352,10 +416,16 @@ namespace Omni.Editor.Manager
             var scenes = Enumerable.Range(0, UnityEngine.SceneManagement.SceneManager.sceneCount)
                 .Select(UnityEngine.SceneManagement.SceneManager.GetSceneAt)
                 .Select(scene => scene.handle + ":" + scene.path + ":" + scene.name);
-            string text = string.Join("\n", review.Target, review.Materials, review.Cameras, review.MaterialCheck,
+            string text = string.Join("\n", review.Target, review.Materials, review.Cameras, review.HardMaterialIssues,
                 review.Resources.Fingerprint(), string.Join("\n", scenes), string.Join("\n", entries));
             return UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(text));
         }
+
+        /// <summary>同じ対象で、変換器の準備によって解消した診断候補だけは再確認を求めない。</summary>
+        internal static bool CanResumePreparedReview(string previous, string current, string[] previousDiagnostics,
+            string[] currentDiagnostics) =>
+            previous == current && previousDiagnostics != null && currentDiagnostics != null &&
+            new HashSet<string>(previousDiagnostics, StringComparer.Ordinal).IsSupersetOf(currentDiagnostics);
 
         [Serializable]
         private sealed class ReviewMaterial
@@ -371,7 +441,9 @@ namespace Omni.Editor.Manager
             {
                 stamp = review.Profile.Stamp,
                 review = ReviewFingerprint(review),
+                diagnosticMaterials = review.DiagnosticMaterials,
                 scope = review.Scope,
+                requireConverter = review.RequiresConverter,
             };
             m_SwitchPending = true;
             ScheduleDelayCall(() =>
@@ -388,7 +460,21 @@ namespace Omni.Editor.Manager
                     if (candidate.Stamp != pending.stamp || candidate.Problem != null)
                         throw new InvalidOperationException(candidate.Problem ??
                             OmniL10n.Tr("The changes were updated. Review them before applying."));
-                    pending.journal = candidate.Activate();
+                    if (review.PrepareProfile)
+                    {
+                        Action stageGrass = null;
+                        if (review.PrepareGrass)
+                        {
+                            string scene = GrassResumeScene();
+                            stageGrass = () =>
+                            {
+                                GrassManagerOperation.StagePreparation(pending.scope);
+                                pending.grass = JsonUtility.ToJson(
+                                    CaptureGrassResume(pending.scope, scene, pending.stamp, pending.requireConverter));
+                            };
+                        }
+                        pending.journal = candidate.PrepareSwitch(review.RequiresConverter, stageGrass);
+                    }
                     SessionState.SetString(PendingProfileKey, JsonUtility.ToJson(pending));
                 }
                 catch (Exception error)
@@ -423,7 +509,8 @@ namespace Omni.Editor.Manager
                 if (candidate.Problem != null || candidate.Stamp != pending.stamp ||
                     state.activeProfile != candidate.Profile.profileId ||
                     (!string.IsNullOrEmpty(pending.journal) && state.previousJournal != pending.journal) ||
-                    !string.IsNullOrEmpty(state.pendingJournal) || UrpProfileActivation.ReadActiveConverter() == null)
+                    !string.IsNullOrEmpty(state.pendingJournal) ||
+                    (pending.requireConverter && UrpProfileActivation.ReadActiveConverter() == null))
                     throw new InvalidOperationException(candidate.Problem ??
                         OmniL10n.Tr("Omni converter preparation did not complete. Review the converter status before switching."));
                 if (materials.ScanScope != pending.scope)
@@ -433,15 +520,24 @@ namespace Omni.Editor.Manager
                 }
                 BuildSwitchReview(Mode.Logarithmic, materials);
                 SwitchReview review = m_SwitchReview;
+                PendingGrassRenderingSwitch grass = null;
+                if (!string.IsNullOrEmpty(pending.grass))
+                {
+                    grass = JsonUtility.FromJson<PendingGrassRenderingSwitch>(pending.grass);
+                    if (grass.IsWaitingForReload(GrassResumeDomain)) return;
+                    RequireMatchingGrassResume(grass, materials.ScanScope, candidate.Stamp);
+                }
                 EditorPrefs.SetString(ProfileApprovalKey, pending.stamp);
                 SessionState.EraseString(PendingProfileKey);
                 UpdateProfileConclusion();
                 review.ConfirmProfile = !IsApprovedProfile(review.Profile);
                 if (review.Profile.Stamp == pending.stamp && string.IsNullOrEmpty(review.BlockedReason) &&
-                    ReviewFingerprint(review) == pending.review)
+                    (!review.RequiresConverter || pending.requireConverter) &&
+                    CanResumePreparedReview(pending.review, ReviewFingerprint(review),
+                        pending.diagnosticMaterials, review.DiagnosticMaterials))
                 {
                     m_SwitchReview = null;
-                    RequestSwitch(review.Mode, review.Scope, review.Entries);
+                    RequestSwitch(review.Mode, review.Scope, review.Entries, grass, pending.requireConverter);
                 }
                 else
                 {
@@ -451,6 +547,7 @@ namespace Omni.Editor.Manager
             catch (Exception error)
             {
                 SessionState.EraseString(PendingProfileKey);
+                m_SwitchReview = null;
                 m_SwitchFailureReason = error.Message;
                 UpdateProfileConclusion();
             }
@@ -477,10 +574,23 @@ namespace Omni.Editor.Manager
                         EditorGUILayout.LabelField(OmniL10n.Tr("Prepare Omni for this environment"), EditorStyles.boldLabel);
                         if (review.EnvironmentChanged)
                             DrawReviewLine(OmniL10n.Tr("Unity, URP or the Omni converter changed since you last confirmed."));
-                        DrawReviewLine(OmniL10n.Tr("Omni will prepare its converter and generated shaders using the project's URP."));
-                        DrawReviewLine(OmniL10n.Tr("Unity recompiles scripts first. Materials and Scenes change only after the converter is ready."));
+                        if (review.RequiresConverter && review.PrepareProfile)
+                            DrawReviewLine(OmniL10n.Tr("Some targets need shader generation. Omni will prepare the converter for the project's URP."));
+                        else
+                            DrawReviewLine(OmniL10n.Tr("Omni will use the bundled shaders that match the project's URP."));
                         DrawReviewLine(OmniL10n.Tr("You will confirm again when the environment or converter changes."));
                     }
+                }
+                if (review.Mode == Mode.Logarithmic)
+                {
+                    if (review.PrepareGrass && review.RequiresConverter && review.PrepareProfile)
+                        DrawReviewLine(OmniL10n.Tr("Unity recompiles once for the converter and Grass. The switch continues automatically."));
+                    else if (review.PrepareGrass)
+                        DrawReviewLine(OmniL10n.Tr("Unity recompiles for Grass. The switch continues automatically."));
+                    else if (review.RequiresConverter && review.PrepareProfile)
+                        DrawReviewLine(OmniL10n.Tr("Unity recompiles once for the converter. The switch continues automatically."));
+                    else
+                        DrawReviewLine(OmniL10n.Tr("Switching these targets does not recompile C# scripts."));
                 }
 
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -547,7 +657,7 @@ namespace Omni.Editor.Manager
                 using (new EditorGUI.DisabledScope(!ready || (!stale && !string.IsNullOrEmpty(review.BlockedReason))))
                 {
                     string label = stale ? OmniL10n.Tr("Review latest changes")
-                        : review.ConfirmProfile ? OmniL10n.Tr("Apply converter and switch")
+                        : review.RequiresConverter && review.PrepareProfile ? OmniL10n.Tr("Apply converter and switch")
                         : review.Mode == Mode.Logarithmic ? OmniL10n.Tr("Apply Logarithmic Rendering")
                         : OmniL10n.Tr("Apply Standard Rendering");
                     Color previous = GUI.backgroundColor;
@@ -564,11 +674,14 @@ namespace Omni.Editor.Manager
                             review.MaterialCheck == m_SwitchReview.MaterialCheck &&
                             review.Profile?.Stamp == m_SwitchReview.Profile?.Stamp &&
                             review.ConfirmProfile == m_SwitchReview.ConfirmProfile &&
+                            review.RequiresConverter == m_SwitchReview.RequiresConverter &&
+                            review.PrepareProfile == m_SwitchReview.PrepareProfile &&
+                            review.PrepareGrass == m_SwitchReview.PrepareGrass &&
                             string.IsNullOrEmpty(m_SwitchReview.BlockedReason) &&
                             review.Resources.Equals(m_SwitchReview.Resources))
                         {
                             if (review.ConfirmProfile) ApplyReviewedProfile(review);
-                            else RequestSwitch(review.Mode, review.Scope, review.Entries);
+                            else RequestSwitch(review.Mode, review.Scope, review.Entries, requireConverter: review.RequiresConverter);
                             m_SwitchReview = null;
                         }
                         else

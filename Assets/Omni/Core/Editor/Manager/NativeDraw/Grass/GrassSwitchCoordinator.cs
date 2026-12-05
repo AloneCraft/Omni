@@ -22,12 +22,12 @@ namespace Omni.Editor.Manager.NativeDraw.Grass
         }
 
         /// <summary>生成後は戻り値を受けて、コンパイル終了・再読込み後に改めて呼び出す。</summary>
-        internal StepResult Advance(IEnumerable<Material> projectMaterials)
+        internal StepResult Advance(IEnumerable<Material> projectMaterials, bool deferRefresh = false)
         {
             switch (bridge.CurrentPhase)
             {
                 case GrassSwitchIntent.Phase.Prepared:
-                    bridge.Begin();
+                    bridge.Begin(deferRefresh);
                     return StepResult.AwaitingCompilation;
                 case GrassSwitchIntent.Phase.ImportRequested:
                     bridge.ConfirmImported();

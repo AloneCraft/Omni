@@ -103,7 +103,7 @@ namespace Omni.Editor.Manager
                 window.m_Tabs != null && window.m_Tabs.Length > 0 &&
                 window.m_Tabs[0] is MaterialsTab materials)
             {
-                materials.SetScanScope(MaterialScanScope.ProjectAssets);
+                window.SetGrassAwareScanScope(materials, MaterialScanScope.ProjectAssets);
             }
 
             window.Repaint();
@@ -166,6 +166,7 @@ namespace Omni.Editor.Manager
 
         private void OnEnable()
         {
+            titleContent = new GUIContent(OmniL10n.Tr("Omni Manager"), titleContent.image, titleContent.tooltip);
             ScheduleDelayCall(RefreshRenderingProfile);
             EditorApplication.update += ContinueProfileSwitch;
             UnityEditor.PackageManager.Events.registeredPackages += RefreshRenderingProfileAfterPackagesChanged;
@@ -186,6 +187,7 @@ namespace Omni.Editor.Manager
                 m_Tabs[i].OnEnable();
             }
 
+            AttachGrassResume();
             m_RadialSwitchStateCache = new RadialSwitchStateCache(
                 RadialRenderingSwitch.Scan,
                 ScheduleDelayCall,
@@ -287,6 +289,7 @@ namespace Omni.Editor.Manager
         private void OnDisable()
         {
             EditorApplication.update -= ContinueProfileSwitch;
+            DetachGrassResume();
             UnityEditor.PackageManager.Events.registeredPackages -= RefreshRenderingProfileAfterPackagesChanged;
             CancelSceneDependentTabRefresh();
             UnsubscribeRadialStateEvents();
@@ -558,12 +561,12 @@ namespace Omni.Editor.Manager
                 if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
                 {
                     ClearSwitchFailure();
-                    materials?.SetScanScope(MaterialScanScope.LoadedScenes);
+                    SetGrassAwareScanScope(materials, MaterialScanScope.LoadedScenes);
                 }
                 else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
                 {
                     ClearSwitchFailure();
-                    materials?.SetScanScope(MaterialScanScope.ProjectAssets);
+                    SetGrassAwareScanScope(materials, MaterialScanScope.ProjectAssets);
                 }
                 GUILayout.FlexibleSpace();
             }
@@ -658,6 +661,7 @@ namespace Omni.Editor.Manager
 
         private GrassSwitchIntent m_GrassIntent;
         private string m_GrassIntentReadError;
+        private bool m_ShowGrassResumePending;
 
         private void DrawGrassContinuation(MaterialScanScope scope, MaterialsTab materials)
         {
@@ -666,6 +670,7 @@ namespace Omni.Editor.Manager
             {
                 m_GrassIntent = null;
                 m_GrassIntentReadError = null;
+                m_ShowGrassResumePending = IsGrassResumePending;
                 try
                 {
                     m_GrassIntent = GrassManagerSession.Open(GrassProjectRoot);
@@ -680,6 +685,12 @@ namespace Omni.Editor.Manager
 
             if (!string.IsNullOrEmpty(m_GrassIntentReadError))
                 EditorGUILayout.HelpBox(m_GrassIntentReadError, MessageType.Error);
+            if (m_ShowGrassResumePending)
+            {
+                EditorGUILayout.HelpBox(OmniL10n.Tr(
+                    "Grass conversion will continue automatically after Unity finishes compiling."), MessageType.Info);
+                return;
+            }
             if (m_GrassIntent == null || m_GrassIntent.Current == GrassSwitchIntent.Phase.Restored) return;
 
             var phase = m_GrassIntent.Current;
@@ -704,8 +715,12 @@ namespace Omni.Editor.Manager
             {
                 if (GUILayout.Button(restore ? OmniL10n.Tr("Restore Grass and standard rendering")
                     : OmniL10n.Tr("Continue Grass conversion"), EditorStyles.miniButton))
-                    RequestSwitch(restore ? RadialRenderingSwitch.RenderingMode.Standard
-                        : RadialRenderingSwitch.RenderingMode.Logarithmic, scope);
+                {
+                    if (restore)
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard, scope);
+                    else
+                        OpenSwitchReview(RadialRenderingSwitch.RenderingMode.Logarithmic, materials);
+                }
             }
         }
 
@@ -1241,7 +1256,8 @@ namespace Omni.Editor.Manager
 
         private void RequestSwitch(
             RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope,
-            IReadOnlyList<MaterialEntry> reviewedEntries = null)
+            IReadOnlyList<MaterialEntry> reviewedEntries = null, PendingGrassRenderingSwitch grassResume = null,
+            bool requireConverter = false)
         {
             if (!CanReviewSwitch(MaterialsTabForTesting))
             {
@@ -1250,7 +1266,7 @@ namespace Omni.Editor.Manager
 
 #if OMNI_DEVELOPMENT
             // 開発リポジトリでは、切替が追跡中の元データを書き換えてgitの差分になることを先に確認する。
-            if(reviewedEntries == null && mode==RadialRenderingSwitch.RenderingMode.Logarithmic&&
+            if(reviewedEntries == null && grassResume == null && mode==RadialRenderingSwitch.RenderingMode.Logarithmic&&
                 !OmniDevelopmentSwitchNotice.ConfirmSwitchToRadial())
             {
                 return;
@@ -1276,9 +1292,11 @@ namespace Omni.Editor.Manager
                         m_SwitchFailureReason = OmniL10n.Tr("The changes were updated. Review them before applying.");
                         return;
                     }
-                    if (mode == RadialRenderingSwitch.RenderingMode.Logarithmic)
-                        RequireApprovedRenderingProfile();
-                    if (TryHandleGrassSwitch(mode, scope)) return;
+                    string converterStamp = mode == RadialRenderingSwitch.RenderingMode.Logarithmic
+                        ? RequireApprovedRenderingProfile(requireConverter) : null;
+                    if (grassResume != null)
+                        RequireMatchingGrassResume(grassResume, materials.ScanScope, converterStamp);
+                    if (TryHandleGrassSwitch(mode, scope, converterStamp, requireConverter)) return;
                     string refusal=null;
                     RadialRenderingSwitch.RadialRenderingSwitchResult? result =
                         mode == RadialRenderingSwitch.RenderingMode.Standard
@@ -1344,7 +1362,8 @@ namespace Omni.Editor.Manager
             });
         }
 
-        private bool TryHandleGrassSwitch(RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope)
+        private bool TryHandleGrassSwitch(RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope,
+            string converterStamp, bool requireConverter)
         {
             var materials = MaterialsTabForTesting;
             if (materials == null || materials.ScopeRefreshPending || materials.ScanScope != scope ||
@@ -1352,14 +1371,16 @@ namespace Omni.Editor.Manager
                 EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException(OmniL10n.Tr("The selected scope or Editor state changed. Wait for the scan, then try the switch again."));
 
-            var result = GrassManagerOperation.SwitchRendering(
-                mode == RadialRenderingSwitch.RenderingMode.Logarithmic, scope);
+            bool radial = mode == RadialRenderingSwitch.RenderingMode.Logarithmic;
+            string scene = radial ? GrassResumeScene() : null;
+            var result = GrassManagerOperation.SwitchRendering(radial, scope);
             switch (result)
             {
                 case GrassManagerOperation.Result.ExistingSwitch:
                     return false;
                 case GrassManagerOperation.Result.AwaitingCompilation:
-                    ShowNotification(new GUIContent(OmniL10n.Tr("Grass files were generated. After compilation, select Continue Grass conversion.")));
+                    var pending = CaptureGrassResume(scope, scene, converterStamp, requireConverter);
+                    SessionState.SetString(PendingGrassResumeKey, JsonUtility.ToJson(pending));
                     break;
                 case GrassManagerOperation.Result.AppliedWithConversionErrors:
                     m_SwitchFailureReason = OmniL10n.Tr("Grass was applied with material conversion errors. See the Console for details.");
