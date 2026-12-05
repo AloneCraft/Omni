@@ -1,0 +1,143 @@
+{
+  "editor": "6000.6.8f1",
+  "revision": "237b6593792b",
+  "urp": "17.6.0",
+  "urpSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8",
+  "sample": "convfplus",
+  "sourceSha256": "cfb11da17817003c1d3ad6be2c3f897cf4325f37b3ee5d22b3774a1ba090488f",
+  "sceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+  "candidateSha256": "d48e8f02a5b4f97ed85361908b56bc358e5ba43d7ba9aace17cc543b8fc6876b",
+  "sourceCommit": "5002171e52d90965d18bd9cac47a2cbb4c329d14",
+  "frame": {
+    "width": 640,
+    "height": 360,
+    "channelThresholdExclusive": 16,
+    "maxDifferentFraction": 0.001
+  },
+  "stockOrder": {
+    "run": "1206depthorder01",
+    "changedPixels": 7590,
+    "sameMaskAsPreviousRun": true,
+    "blueLastEqualsArchivedBaselineRGB": true,
+    "redLastEqualsArchivedRestoreRGB": true,
+    "boundsInclusiveXY": [
+      370,
+      25,
+      501,
+      334
+    ],
+    "pngSha256": {
+      "blue-last": "cdf7d90ebd712fa596dbb15cc3fb973bc2ff5efb0af514001572fe5d14610ee8",
+      "red-last": "5be8cabe5e5090a0f0c583dfe51d662866ee43aab49d4cc9046d3b7c0406a5bc"
+    }
+  },
+  "stockOriginShift": {
+    "run": "1206authoredshift01",
+    "changedPixels": 98,
+    "repeatRgbIdentical": true
+  },
+  "signedOriginShift": {
+    "run": "1206shiftlifecycle01",
+    "subjectFraction": 0.5887065972222222,
+    "sampleOutcome": "Passed",
+    "shaderConverterMvid": "edb953731d2d4973807af3bf493de9ec",
+    "restoredMaterialsEqual": true,
+    "restoredBindingsEqual": true,
+    "phases": {
+      "baseline": {
+        "differentPixels": 0,
+        "sameRGBAsInstalled": true,
+        "redDominantCenters": 10,
+        "pngSha256": "39ba63bbfbd26da3179bb64ee7bc34f8faab728f8fd8c5f1d6d8a40e6b195b68"
+      },
+      "installed": {
+        "differentPixels": 0,
+        "sameRGBAsInstalled": true,
+        "redDominantCenters": 10,
+        "pngSha256": "39ba63bbfbd26da3179bb64ee7bc34f8faab728f8fd8c5f1d6d8a40e6b195b68"
+      },
+      "convert": {
+        "differentPixels": 65,
+        "sameRGBAsInstalled": false,
+        "redDominantCenters": 10,
+        "pngSha256": "e53370a915716bcf71410f07ceded9691c01a564ccda7839dbcca97be1d4d0ce"
+      },
+      "repeat": {
+        "differentPixels": 65,
+        "sameRGBAsInstalled": false,
+        "redDominantCenters": 10,
+        "pngSha256": "e53370a915716bcf71410f07ceded9691c01a564ccda7839dbcca97be1d4d0ce"
+      },
+      "restore": {
+        "differentPixels": 0,
+        "sameRGBAsInstalled": true,
+        "redDominantCenters": 10,
+        "pngSha256": "39ba63bbfbd26da3179bb64ee7bc34f8faab728f8fd8c5f1d6d8a40e6b195b68"
+      },
+      "reenter": {
+        "differentPixels": 65,
+        "sameRGBAsInstalled": false,
+        "redDominantCenters": 10,
+        "pngSha256": "e53370a915716bcf71410f07ceded9691c01a564ccda7839dbcca97be1d4d0ce"
+      }
+    }
+  },
+  "sourceRecords": [
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/candidate.json",
+      "sha256": "884305910cc4a39094b56ef79f84f39e75fc992bafacc4caaa184cb5acc7b844"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/largeworld-authored-depth-precision.json",
+      "sha256": "0a9535d858e461ec8048a7008e0f3790b9c4cbcfaf7171020f7712cdd8f27366"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/largeworld-restore-probe-projection.json",
+      "sha256": "5a72ca8972dddbcb90d7f2340338985e72faea0a7960ca223521fea7946de75b"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/largeworld-c-repeat.json",
+      "sha256": "a35d17a8b2e1df8d97770b8da6e25bd58f5d347dc0a3d1f42d33ec7f25283c42"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/20261205-668-full-d48e8f02/samples-9bda79c73c/results/convfplus/visual-parity.json",
+      "sha256": "5e498d3dae12d7d9282a1dd39b21f399d9d58ed93a220e7b7166d7f2b9b77ae1"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/20261205-668-full-d48e8f02/samples-9bda79c73c/results/convdecal/visual-parity.json",
+      "sha256": "962d7bbfda8b8794650d2117ed51167a731d22e912b8d846ad54f2c793116866"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/1206depthorder01/diagnostic-result.json",
+      "sha256": "88c02f745e6935b55a3b1088ca73573110fa4c28fc2afad87a98f66df809bae4"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/1206authoredshift01/diagnostic-result.json",
+      "sha256": "361037ff08486e5d2fb5040884f95747b7c34028ab08c2ecd7a3185aa3650fde"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/1206shiftlifecycle01/diagnostic-result.json",
+      "sha256": "8cb3ef762913badb4fecf534dcdc0756a9404a1b1fcecfbf21727e8bab516375"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/1206shiftlifecycle01/results/convfplus/visual-parity.json",
+      "sha256": "72eb3d7b88ee7b3aa18623b6f30089ea199ab238d6a036995d1d3d97564f9da1"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/1206shiftlifecycle01/results/convfplus/restore.json",
+      "sha256": "616c9922b8f122249e7e50113b0d6389c081ec2eb1641331ccde1c84a9ac2f16"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/LargeWorldDepthOrderProbe.cs",
+      "sha256": "f75ec8ed380f87801cc05ded0e86c1975cf3e0a5337e77fdb3a4e3c4b881a8c5"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/LargeWorldAuthoredShiftProbe.cs",
+      "sha256": "9701049e60bfa6c78815ef60dca6a091b019d37764daaef41aea5bc15b271e58"
+    },
+    {
+      "file": "TestResults/UnityPatchAcceptance-20261204/formal-results-d48e8f02a5b4/LargeWorldLifecycleCapture.cs.txt",
+      "sha256": "77486785cfd74f1e207309b7d0fe9be67856f1f849d87ddeded44f9f7aaab821"
+    }
+  ]
+}
