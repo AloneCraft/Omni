@@ -382,7 +382,11 @@ public static class SampleAcceptance
             { report.errors.Add(message + "\n" + stack); }
         };
         Application.logMessageReceived += callback;
-        try { AssertAcceptanceIsolation(); }
+        try
+        {
+            AssertAcceptanceIsolation();
+            ConfirmPinnedConverter(report);
+        }
         catch (Exception error)
         {
             report.errors.Add(error.ToString());
@@ -394,7 +398,6 @@ public static class SampleAcceptance
         int failed = 0;
         try
         {
-            ConfirmPinnedConverter(report);
             EnsurePipeline();
             var pipeline = QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline;
             report.pipeline = AssetDatabase.GetAssetPath(pipeline);
