@@ -58,6 +58,8 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 | 変換できないシェーダー | 登録表 [OmniRadialShaderSubstitutes](../APIReference/CSharp/Editor/conversion/omni-radial-shader-substitutes.md) で代わりの URP シェーダーを指定できる | 代わりのシェーダーは元の全 Property を同じ名前と型で持つ必要がある |
 | 自作のシェーダーと Graph | 変換保証の対象外。代わりに機械判定を出す(下の「自作シェーダーの機械判定」) | — |
 
+開いているシーンを切り替えると、Omni は MonoBehaviour のシリアライズされた参照も調べます。Fullscreen Shader Graph に埋め込まれたマテリアルをその参照が使っていれば、対数描画用のマテリアルに差し替え、標準レンダリングへ戻すと元の参照を復元します。
+
 ### 書き換える内容
 
 | 対象 | 内容 |

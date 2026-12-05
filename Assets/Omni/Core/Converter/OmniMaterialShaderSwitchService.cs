@@ -1489,6 +1489,8 @@ namespace Omni.Converter{
                 AddMaterial(projector.material,materials,usageCount);
             }
 
+            CollectLoadedFullscreenComponentMaterials(materials,usageCount);
+
             // 閉じたSubSceneの依存Materialや、実行時にEntityを作る所有者のMaterial（開発環境の許可がある間だけ）。
             foreach(Material material in OmniExternalMaterialSources.Enumerate()){
                 AddMaterial(material,materials,usageCount);
@@ -1526,6 +1528,50 @@ namespace Omni.Converter{
                         }
                     }
                 }
+            }
+        }
+
+        private static void CollectLoadedFullscreenComponentMaterials(
+            HashSet<Material> materials,Dictionary<Material,int> usageCount){
+            var eligible=new Dictionary<Material,bool>();
+            var store=GetStore(false);
+            if(store!=null){
+                foreach(var entry in store.BuiltInReplacements){
+                    RememberFullscreenReplacement(eligible,entry.ManagedMaterial,entry.OriginalMaterial);
+                }
+                foreach(var entry in store.DiagnosticReplacements){
+                    RememberFullscreenReplacement(eligible,entry.ManagedMaterial,entry.OriginalMaterial);
+                }
+            }
+
+            // シーンのスクリプトから登録する全画面Passは、Rendererのスロットには現れない。
+            foreach(MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include)){
+                if(!RadialSceneMaterialState.IsPersistentSceneComponent(behaviour)){
+                    continue;
+                }
+                using var serialized=new SerializedObject(behaviour);
+                using var property=serialized.GetIterator();
+                while(property.NextVisible(true)){
+                    if(property.propertyType!=SerializedPropertyType.ObjectReference||
+                        !(property.objectReferenceValue is Material material)){
+                        continue;
+                    }
+                    if(!eligible.TryGetValue(material,out bool include)){
+                        include=IsEmbeddedFullscreenGraphMaterial(material,AssetDatabase.GetAssetPath(material));
+                        eligible.Add(material,include);
+                    }
+                    if(include){
+                        AddMaterial(material,materials,usageCount);
+                    }
+                }
+            }
+        }
+
+        private static void RememberFullscreenReplacement(Dictionary<Material,bool> eligible,
+            Material managed,Material original){
+            if(managed!=null&&original!=null&&
+                IsEmbeddedFullscreenGraphMaterial(original,AssetDatabase.GetAssetPath(original))){
+                eligible[managed]=true;
             }
         }
 
@@ -1813,9 +1859,17 @@ namespace Omni.Converter{
         private static int ReplaceMaterialReferences(
             ReferenceScope scope,Material from,Material to,bool recordUndo,string undoName){
             using(OmniSwitchActivity.Measure("replaceReferences")){
-                return scope==ReferenceScope.ProjectAssets
-                    ?ReplaceProjectMaterialReferences(from,to,recordUndo,undoName)
-                    :ReplaceLoadedSceneMaterialReferences(from,to,recordUndo,undoName);
+                if(scope==ReferenceScope.ProjectAssets){
+                    return ReplaceProjectMaterialReferences(from,to,recordUndo,undoName);
+                }
+                int changed=ReplaceLoadedSceneMaterialReferences(from,to,recordUndo,undoName);
+                if(from!=null&&to!=null&&from!=to&&
+                    (IsEmbeddedFullscreenGraphMaterial(from,AssetDatabase.GetAssetPath(from))||
+                     IsEmbeddedFullscreenGraphMaterial(to,AssetDatabase.GetAssetPath(to)))){
+                    changed+=ReplaceLoadedSceneSerializedReferences(from,to,recordUndo,undoName,
+                        persistentBehavioursOnly:true);
+                }
+                return changed;
             }
         }
 
@@ -2450,7 +2504,7 @@ namespace Omni.Converter{
 
         private static int ReplaceLoadedSceneSerializedReferences(
             Material from,Material to,bool recordUndo,string undoName,
-            HashSet<Scene> changedScenes=null){
+            HashSet<Scene> changedScenes=null,bool persistentBehavioursOnly=false){
             int changed=0;
             for(int sceneIndex=0;sceneIndex<SceneManager.sceneCount;sceneIndex++){
                 Scene scene=SceneManager.GetSceneAt(sceneIndex);
@@ -2461,7 +2515,8 @@ namespace Omni.Converter{
                     Component[] components=root.GetComponentsInChildren<Component>(true);
                     for(int componentIndex=0;componentIndex<components.Length;componentIndex++){
                         Component component=components[componentIndex];
-                        if(component==null){
+                        if(component==null||(persistentBehavioursOnly&&
+                            (!(component is MonoBehaviour)||!RadialSceneMaterialState.IsPersistentSceneComponent(component)))){
                             continue;
                         }
                         var serialized=new SerializedObject(component);

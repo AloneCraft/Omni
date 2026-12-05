@@ -122,6 +122,19 @@ class ParityTests(unittest.TestCase):
             encode(path / "captures" / (phase + "-lod-hidden") / (key + ".png"), scene_image(uniform=True))
         self.assertEqual(visual.inspect(path, "shadingrate", POLICY)["outcome"], "Passed")
 
+    def test_base_ship_setup_requires_visible_worm_after_restoring_visibility(self):
+        key = "ShipSetup-0"
+        image = scene_image()
+        self.sample.write({phase: {key: image} for phase in STEPS}, scenes=(visual.SHIP_SETUP_SCENE,))
+        path = self.sample.root
+        self.assertEqual(visual.inspect(path, "base", POLICY)["outcome"], "Unavailable")
+        for phase in STEPS:
+            encode(path / "captures" / (phase + "-worm-hidden") / (key + ".png"), scene_image(uniform=True))
+            encode(path / "captures" / (phase + "-worm-restored") / (key + ".png"), image)
+        self.assertEqual(visual.inspect(path, "base", POLICY)["shipSetupWorm"]["outcome"], "Passed")
+        encode(path / "captures/reenter-worm-hidden" / (key + ".png"), image)
+        self.assertEqual(visual.inspect(path, "base", POLICY)["outcome"], "Failed")
+
     def test_identical_images_pass(self):
         self.assertEqual(self.judge()["outcome"], "Passed")
 

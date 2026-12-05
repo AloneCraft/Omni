@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 399e049c19ba6b21
+translationOf: 09e075f4268c3157
 ---
 # Shader analysis, conversion and injection
 
@@ -58,6 +58,8 @@ A Material that is unconvertible is not replaced by a similar shader by guesswor
 | URP 2D shaders | Not converted (out of scope) | — |
 | Shaders that cannot be converted | A replacement URP shader can be specified in the registry [OmniRadialShaderSubstitutes](../APIReference/CSharp/Editor/conversion/omni-radial-shader-substitutes.md) | The replacement shader must have all of the source's Properties with the same names and types |
 | Your own shaders and Graphs | Outside the conversion guarantee. A machine verdict is given instead (see "Machine verdict for your own shaders" below) | — |
+
+When switching open scenes, Omni also checks serialized references on MonoBehaviour components. If a reference points to a material embedded in a Fullscreen Shader Graph, Omni switches that reference to the logarithmic material and restores the original reference when switching back to standard rendering.
 
 ### What is rewritten
 

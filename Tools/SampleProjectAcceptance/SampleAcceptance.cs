@@ -492,6 +492,7 @@ public static class SampleAcceptance
     { File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(report, true)); }
 
     const string WaterScene = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity";
+    const string ShipSetupScene = "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity";
     const string ShadingRateLodScene = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity";
     const string GrassScene = "Assets/GrassInstancer/Scenes/SampleScene.unity";
     const string GrassSession = "Omni.SampleAcceptance.GrassLifecycle";
@@ -831,6 +832,11 @@ public static class SampleAcceptance
         var cameras = scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Camera>(true))
             .Where(c => c.enabled && c.gameObject.activeInHierarchy && c.cameraType == CameraType.Game)
             .OrderBy(c => c.depth).ToArray();
+        if (cameras.Length == 0 && scene.path == ShipSetupScene && step == null)
+        {
+            CaptureShipSetup(scene, record);
+            return;
+        }
         if (cameras.Length == 0) { record.captureNotes.Add("Unavailable: no active Game camera"); return; }
         foreach (var camera in cameras)
         {
@@ -848,6 +854,45 @@ public static class SampleAcceptance
             }
             CaptureCamera(camera, record, step);
         }
+    }
+
+    static void CaptureShipSetup(Scene scene, SceneRecord record)
+    {
+        // ShipSetup はカメラを持たないモデル設定用シーン。全工程で同じ試験カメラを使う。
+        var worm = scene.GetRootGameObjects().Single(root => root.name == "Worm");
+        var visible = worm.GetComponentsInChildren<Renderer>(false).Where(renderer => renderer.enabled).ToArray();
+        if (visible.Length == 0)
+            throw new InvalidOperationException("ShipSetup has no visible Worm renderers");
+        var view = new GameObject("ShipSetup acceptance camera") { hideFlags = HideFlags.HideAndDontSave };
+        try
+        {
+            var camera = view.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(21, 19, 27, 255);
+            camera.nearClipPlane = 0.03f;
+            camera.farClipPlane = 1000f;
+            camera.fieldOfView = 42f;
+            Vector3 direction = new Vector3(1f, 0.65f, -1f).normalized;
+            Vector3 target = new Vector3(0f, 0f, 14.38f);
+            view.transform.SetPositionAndRotation(target + direction * 440f, Quaternion.LookRotation(-direction));
+            if (Step == "convert" || Step == "repeat" || Step == "reenter")
+                view.AddComponent(Find("Omni.RadialCamera") ?? throw new InvalidOperationException("RadialCamera is unavailable"));
+
+            CaptureCamera(camera, record, Step, 1f);
+            var hidden = new SceneRecord { path = scene.path };
+            try
+            {
+                foreach (var renderer in visible) renderer.enabled = false;
+                CaptureCamera(camera, hidden, Step + "-worm-hidden", 1f);
+            }
+            finally { foreach (var renderer in visible) renderer.enabled = true; }
+            var restored = new SceneRecord { path = scene.path };
+            CaptureCamera(camera, restored, Step + "-worm-restored", 1f);
+            if (record.captures.Count != 1 || hidden.captures.Count != 1 || restored.captures.Count != 1)
+                throw new InvalidOperationException("ShipSetup subject captures are incomplete");
+            record.captureNotes.Add("ShipSetup acceptance camera; the authored Scene has no Game camera");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(view); }
     }
 
     static void CaptureCamera(Camera camera, SceneRecord record, string step, float? shaderTime = null)

@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: 1cf525cec9fb8537
+translationOf: 67329bb569641c5c
 ---
 # The rendering pipeline
 
@@ -119,6 +119,8 @@ The quantity the GPU feeds into the mapping is $x = \log_2\lVert\mathbf{m}\rVert
 ### Renderer bounds
 
 While the mapping is in use, `Renderer.bounds` is a conservative box that is rewritten for each camera that draws. It is not the physical extent. For tests of intersection, containment and distance, use the original Mesh bounds transformed by the Transform. If you use `Renderer.bounds`, the result depends on which camera drew last.
+
+For a standard Renderer using per-camera bounds with Light Probes set to `Blend Probes`, no Anchor Override, and no static lightmap, Omni preserves the original bounds center. The culling box expands around that center to contain the mapped geometry. Unity uses that center to sample Light Probes.
 
 ## Limits
 

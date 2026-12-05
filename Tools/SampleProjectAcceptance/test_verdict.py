@@ -11,6 +11,7 @@ import zlib
 
 import accept
 import provenance
+import sample_visual
 import verdict
 
 SAMPLES = ["base", "grass"]
@@ -95,7 +96,8 @@ class Fixture:
                 {"path": f"Assets/{n}-review.unity", "staticHarnessSceneSelected": True,
                  "pipelineScope": "HistoricalPipelineExclusionRequiresReview"},
                 {"path": f"Assets/{n}-excluded.unity", "staticHarnessSceneSelected": False}
-            ]} for n in SAMPLES
+            ] + ([{"path": sample_visual.SHIP_SETUP_SCENE, "staticHarnessSceneSelected": True}]
+                 if n == "base" else [])} for n in SAMPLES
         ]})
         self.run = self.make_run("formal")
         evidence = self.root / "manual.txt"
@@ -140,7 +142,6 @@ class Fixture:
             elif stage == "samples":
                 for sample in SAMPLES:
                     folder = proof / "results" / sample
-                    write(folder / "visual-parity.json", {"outcome": "Passed"})
                     for step in verdict.EDITOR_SCENE_STEPS:
                         scene = {"exclusion": "", "exception": "", "missingScripts": 0, "shaderErrors": [],
                                  "materials": ["Assets/Original.mat|Original|Assets/Original.shader"],
@@ -153,11 +154,23 @@ class Fixture:
                             {**scene, "path": f"Assets/{sample}-review.unity"},
                             {"path": "Assets/OmniAcceptance/fixture.unity", "exclusion": "verification/generated asset",
                              "materials": []},
-                        ]})
+                        ] + ([{**scene, "path": sample_visual.SHIP_SETUP_SCENE,
+                               "captures": ["ShipSetup-0.png"]}] if sample == "base" else [])})
+                        if sample == "base":
+                            for suffix, value in (("", 200), ("-worm-hidden", 0), ("-worm-restored", 200)):
+                                image = folder / "captures" / (step + suffix) / "ShipSetup-0.png"
+                                image.parent.mkdir(parents=True, exist_ok=True)
+                                write_pixel_png(image, value)
+                    visual = {"outcome": "Passed"}
+                    if sample == "base":
+                        visual["shipSetupWorm"] = sample_visual.subject_presence(folder, sample, sample_visual.load_policy())
+                    write(folder / "visual-parity.json", visual)
             elif stage == "player":
                 for sample in SAMPLES:
-                    write_player(proof / "results" / sample,
-                                 [f"Assets/{sample}-review.unity", f"Assets/{sample}.unity"],
+                    player_scenes = [f"Assets/{sample}-review.unity", f"Assets/{sample}.unity"]
+                    if sample == "base":
+                        player_scenes.append(sample_visual.SHIP_SETUP_SCENE)
+                    write_player(proof / "results" / sample, player_scenes,
                                  radial=True if sample == "grass" else None)
                 grass = proof / "results/grass"
                 write_player(grass, ["Assets/grass-review.unity", "Assets/grass.unity"], "build-standard", radial=False)
@@ -521,16 +534,18 @@ class VerdictTests(unittest.TestCase):
         base_proof = proof / "results/base"
         base = "Assets/base.unity"
         review = "Assets/base-review.unity"
-        for scenes, outcome in (([base, review], "Passed"), ([review, base], "Passed"),
-                                ([base], "Failed"), ([base, review, "Assets/extra.unity"], "Failed"),
-                                ([base, review, base], "Failed")):
+        ship = sample_visual.SHIP_SETUP_SCENE
+        for scenes, outcome in (([base, review, ship], "Passed"), ([review, ship, base], "Passed"),
+                                ([base, review], "Failed"),
+                                ([base], "Failed"), ([base, review, ship, "Assets/extra.unity"], "Failed"),
+                                ([base, review, ship, base], "Failed")):
             with self.subTest(scenes=scenes):
                 write_player(base_proof, scenes)
                 report = accept.read(run / "report.json")
                 report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
                 write(run / "report.json", report)
                 self.assertEqual(self.fixture.judge()["requirements"]["R8"]["outcome"], outcome)
-        write_player(base_proof, [base, review])
+        write_player(base_proof, [base, review, ship])
         report = accept.read(run / "report.json")
         report["stages"]["player"]["sha256"] = accept.digest_tree(proof)
         write(run / "report.json", report)

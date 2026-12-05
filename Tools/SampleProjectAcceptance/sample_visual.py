@@ -22,7 +22,9 @@ COMPARED_STEPS = (*OMNI_STEPS, "restore")
 UNAVAILABLE_CATEGORIES = ("nondeterministic", "noSubject", "noCapture")
 WATER_SCENE = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
 LOD_SCENE = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity"
+SHIP_SETUP_SCENE = "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity"
 SUBJECT_CONTROLS = {
+    "base": ("shipSetupWorm", SHIP_SETUP_SCENE, "worm", "ShipSetup Worm"),
     "water": ("waterSurface", WATER_SCENE, "water", "Water surface"),
     "shadingrate": ("lodGrass", LOD_SCENE, "lod", "LOD grass"),
 }

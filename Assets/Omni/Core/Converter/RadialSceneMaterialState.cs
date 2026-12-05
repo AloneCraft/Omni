@@ -135,7 +135,7 @@ namespace Omni.Converter
         /// 一時生成するRendererは非Asset Materialを持つため、混入すると安定状態を誤って
         /// Unreliableへ落としてしまいます。
         /// </summary>
-        private static bool IsPersistentSceneComponent(Component component)
+        internal static bool IsPersistentSceneComponent(Component component)
         {
             if (component == null || EditorUtility.IsPersistent(component))
             {

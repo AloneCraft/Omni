@@ -21,6 +21,7 @@ namespace Omni
             internal Bounds AppliedLocalBounds;
             internal Bounds AppliedWorldBounds;
             internal Matrix4x4 AppliedLocalToWorldMatrix;
+            internal bool PreservesImplicitProbeCenter;
             internal int TouchedScopeRevision;
             internal int AppliedIndex = -1;
             internal bool IsApplied;
@@ -248,7 +249,11 @@ namespace Omni
             Bounds currentLocalBounds = renderer.localBounds;
             Bounds currentRendererWorldBounds = renderer.bounds;
             Matrix4x4 currentLocalToWorldMatrix = renderer.transform.localToWorldMatrix;
+            int lightmapIndex = renderer.lightmapIndex;
+            bool preserveProbeCenter = renderer.probeAnchor == null && renderer.lightProbeUsage == LightProbeUsage.BlendProbes &&
+                (lightmapIndex < 0 || lightmapIndex >= 65534);
             if (record.IsApplied &&
+                record.PreservesImplicitProbeCenter == preserveProbeCenter &&
                 record.AppliedWorldBounds.Equals(worldBounds) &&
                 record.AppliedLocalBounds.Equals(currentLocalBounds) &&
                 record.AppliedLocalToWorldMatrix.Equals(currentLocalToWorldMatrix) &&
@@ -289,6 +294,16 @@ namespace Omni
                     out record.OriginalLocalBoundsWasCustom);
             }
 
+            // 明示アンカーのない Light Probe は Renderer Bounds の中心で評価される。
+            // 描画に必要な範囲を維持しながら、ローカル箱の中心を適用前の物理位置へ揃える。
+            bool probeCenterPreserved = false;
+            if (preserveProbeCenter && TryCreateCenterPreservingBounds(
+                record.OriginalLocalBounds.center, in localBounds, out Bounds probeBounds))
+            {
+                localBounds = probeBounds;
+                probeCenterPreserved = true;
+            }
+
             TouchRecord(record);
             renderer.localBounds = localBounds;
             Bounds appliedRendererWorldBounds = renderer.bounds;
@@ -316,6 +331,7 @@ namespace Omni
             record.AppliedLocalBounds = localBounds;
             record.AppliedWorldBounds = worldBounds;
             record.AppliedLocalToWorldMatrix = currentLocalToWorldMatrix;
+            record.PreservesImplicitProbeCenter = probeCenterPreserved;
             s_BoundsWriteCount++;
             s_ScopeBoundsWrites++;
             if (!record.IsApplied)

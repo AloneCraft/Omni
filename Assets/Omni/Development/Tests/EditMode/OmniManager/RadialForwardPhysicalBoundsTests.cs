@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -27,8 +28,22 @@ namespace Omni.Editor.Manager.Tests
         {
             RadialRendererBoundsRegistry.RestoreForwardPhysicalBounds();
             RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            RadialRendererBoundsRegistry.Restore(renderer);
             Object.DestroyImmediate(renderer.gameObject);
             Object.DestroyImmediate(camera.gameObject);
+        }
+
+        [Test]
+        public void CameraLocalBoundsKeepImplicitLightProbeCenterAndCoverMappedGeometry()
+        {
+            renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
+            Assert.IsTrue(RadialRendererBoundsRegistry.TryApply(renderer, in coverage));
+            Assert.AreEqual(physical.center, renderer.bounds.center);
+            Assert.That(renderer.bounds.Contains(coverage.min), Is.True);
+            Assert.That(renderer.bounds.Contains(coverage.max), Is.True);
+
+            RadialRendererBoundsRegistry.Restore(renderer);
+            Assert.AreEqual(physical, renderer.bounds);
         }
 
         [Test]
