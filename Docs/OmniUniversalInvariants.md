@@ -15,6 +15,8 @@
 
 ## 描画と照明
 
+- 暗黙の Light Probe を使う Renderer（`BlendProbes`、明示 `probeAnchor` なし、有効な静的 lightmap なし）の保守的な world Bounds は、適用前の中心を維持したまま必要な描画範囲を包む。再適用による範囲拡張でも同じ中心を使う。Unity が境界中心で評価する Probe が切り替わると、Oasis の Shadowmask に画素差が出る。適用条件と対照は [6.6.8 の測定記録](Plans/History/UnityPatchInvestigationInventory.md#描画復元実操作) にある（実装 `59e772cfd`）。
+
 - object位置からのfragment深度はCoreの `OmniRadialResolveFragmentDepth` に集約する。2引数APIは通常clip、3引数APIは明示的なConservative opt-inを受ける。`OmniRadialRasterClip` と同じopt-inを全対象passへ渡し、同じpreciseなprojected値で真near/farと深度を求める。頂点clipと同次object位置は `OmniRadialInvariantLogicalClip` / `OmniRadialInvariantObjectClip` / `OmniRadialInvariantDepthPosition` を通す。デモの旧helperは互換委譲で、深度の別実装を持たない。POM・raymarch・点中心の入力位置、および既存深度のコピー・履歴・scene depth復元は用途を維持する（[深度統合](Plans/0.1.0/RadialDepthUnification.md)、[監査](Plans/0.1.0/RadialDepthAudit.md)）。
 
 - Legacy Renderer、BRG、Terrain、VFX、Scene View、Game View、Player は、それぞれの責務を保ったまま同じ Logical／Radial 空間規約へ接続する。

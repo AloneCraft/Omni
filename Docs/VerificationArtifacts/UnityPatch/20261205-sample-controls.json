@@ -1,0 +1,468 @@
+[
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668bfeature01/diagnostic-result.json",
+    "sourceSha256": "22c8ac896acd8154ee5350086a2c826b88ad9a8ac2b2b57a6116e54e7a78ef65",
+    "observed": {
+      "Cockpit": {
+        "freeClockPercent": 2.0047743055555554,
+        "sameTimePercent": 0.0,
+        "differentTimePercent": 3.869357638888889
+      },
+      "Oasis": {
+        "freeClockPercent": 16.05685763888889,
+        "sameTimePercent": 0.0,
+        "differentTimePercent": 10.559027777777779
+      }
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668oasisbind01/diagnostic-result.json",
+    "sourceSha256": "e604e2f062af6b78697cd483627dbc2715604a93fcc8cabce60795dfb2e79e9c",
+    "observed": {
+      "standard": [
+        0.0,
+        0.0
+      ],
+      "converted": [
+        0.02165798611111111,
+        0.021106770833333333
+      ],
+      "repeat": [
+        0.02165798611111111,
+        0.021106770833333333
+      ],
+      "restored": [
+        6.510416666666667e-05,
+        0.00010416666666666667
+      ],
+      "reenter": [
+        0.02165798611111111,
+        0.021106770833333333
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668oasisdepth02/diagnostic-result.json",
+    "sourceSha256": "2160409e88ced3dd4dc20e7335b189707bba820107ed08214f55b4a963223cb9",
+    "observed": {
+      "withFog": [
+        0.021597222222222223,
+        0.021067708333333334
+      ],
+      "withoutFog": [
+        0.025594618055555556,
+        0.02526909722222222
+      ],
+      "standardFogEffect": [
+        0.15454427083333333,
+        0.15491753472222222
+      ],
+      "radialFogEffect": [
+        0.15502170138888888,
+        0.15549913194444445
+      ],
+      "no-ssao": [
+        0.025403645833333332,
+        0.025221354166666668
+      ],
+      "no-shadows": [
+        0.004539930555555556,
+        0.004683159722222222
+      ],
+      "no-vfx": [
+        0.025594618055555556,
+        0.02526909722222222
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668oasiscasters03/diagnostic-result.json",
+    "sourceSha256": "37020834a519031d9a85f3a5d7314972c9b6aec7b0109dac1a07ebf7d83e883f",
+    "observed": {
+      "withFog": [
+        0.021597222222222223,
+        0.021067708333333334
+      ],
+      "withoutFog": [
+        0.025594618055555556,
+        0.02526909722222222
+      ],
+      "standardFogEffect": [
+        0.15454427083333333,
+        0.15491753472222222
+      ],
+      "radialFogEffect": [
+        0.15502170138888888,
+        0.15549913194444445
+      ],
+      "no-plant-casters": [
+        0.02546875,
+        0.02536892361111111
+      ],
+      "no-other-mesh-casters": [
+        0.025611979166666667,
+        0.025282118055555556
+      ],
+      "no-terrain-casters": [
+        0.025594618055555556,
+        0.02526909722222222
+      ],
+      "no-casters": [
+        0.02551215277777778,
+        0.025416666666666667
+      ],
+      "hard-shadows": [
+        0.025594618055555556,
+        0.02526909722222222
+      ],
+      "realtime-light": [
+        0.0019184027777777778,
+        0.001966145833333333
+      ],
+      "no-mask-channel": [
+        0.0019184027777777778,
+        0.001966145833333333
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668probeanchors01/diagnostic-result.json",
+    "sourceSha256": "4b4af4724dbe136bd3dced61ff00ced95eb22e7beacd05a8b161d9516de22bb4",
+    "observed": {
+      "standard-anchored": [
+        0.0,
+        0.0
+      ],
+      "radial-default": [
+        0.02165798611111111,
+        0.021106770833333333
+      ],
+      "radial-anchored": [
+        0.0005642361111111111,
+        0.0005425347222222222
+      ],
+      "radial-default-again": [
+        0.02165798611111111,
+        0.021106770833333333
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668probefix01/diagnostic-result.json",
+    "sourceSha256": "d1fd17f82215c8ca6784190f2c6e81e610ae72287c89c284d2c7ecc99192b100",
+    "observed": {
+      "standard-anchored": [
+        0.0,
+        0.0
+      ],
+      "radial-default": [
+        0.0005642361111111111,
+        0.0005425347222222222
+      ],
+      "radial-anchored": [
+        0.0005642361111111111,
+        0.0005425347222222222
+      ],
+      "radial-default-again": [
+        0.0005642361111111111,
+        0.0005425347222222222
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668proberegistry01/registry-summary.json",
+    "sourceSha256": "605013c7516312aba8852f72e7082411bf3479c128239f1178490d32ebcdcf67",
+    "observed": {
+      "layout": [
+        "cameraLocal",
+        "persistentWorld",
+        "transientWorld"
+      ],
+      "implicitByPath": {
+        "1,0,0": 940,
+        "0,0,0": 55,
+        "0,1,0": 85,
+        "0,0,1": 1
+      },
+      "movedMoreThanPointOneByPath": {
+        "1,0,0": 940,
+        "0,0,1": 1
+      }
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668bfix02/results/base/visual-parity.json",
+    "sourceSha256": "1bf5c85efa2b2a77e3ec0d86ee85548e5807207bece4781d87a6f09ad92e13e8",
+    "observed": {
+      "outcome": "Passed",
+      "counts": {
+        "Passed": 8
+      },
+      "policySha256": "fcb3a80e7484ba73ed536bbfd9972fe7609ff7d4edff38416181734cbbf2c8d6",
+      "wormPerPhase": [
+        {
+          "phase": "baseline",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        },
+        {
+          "phase": "installed",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        },
+        {
+          "phase": "convert",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        },
+        {
+          "phase": "repeat",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        },
+        {
+          "phase": "reenter",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        },
+        {
+          "phase": "restore",
+          "firstContribution": 0.052122395833333335,
+          "restoredContribution": 0.052122395833333335,
+          "restoreDifference": 0.0
+        }
+      ]
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/grass-manager-final-6612/manager-compilation-matrix.json",
+    "sourceSha256": "b67c318cdbcfb514fd9c759782c62debb1008fc0a5ab6a9e7e296fcd4a2087bc",
+    "observed": [
+      {
+        "scenario": "bundled",
+        "packageSha256": "e5c30e398c47e222c016d1492854dc16cab57e411eb20cb5fa5a13a13a7f283d",
+        "unity": "6000.6.12f1",
+        "revision": "ab2f669eaf9f",
+        "sourceSha256": "f73057fae4555390db2fa65e9d6c9f84a63940567cb465531270602e0c1f0af9",
+        "CSharp": 0,
+        "domains": 0,
+        "warningCount": 2,
+        "passed": true
+      },
+      {
+        "scenario": "custom",
+        "packageSha256": "e5c30e398c47e222c016d1492854dc16cab57e411eb20cb5fa5a13a13a7f283d",
+        "unity": "6000.6.12f1",
+        "revision": "ab2f669eaf9f",
+        "sourceSha256": "f73057fae4555390db2fa65e9d6c9f84a63940567cb465531270602e0c1f0af9",
+        "CSharp": 1,
+        "domains": 1,
+        "warningCount": 4,
+        "passed": true
+      },
+      {
+        "scenario": "both",
+        "packageSha256": "e5c30e398c47e222c016d1492854dc16cab57e411eb20cb5fa5a13a13a7f283d",
+        "unity": "6000.6.12f1",
+        "revision": "ab2f669eaf9f",
+        "sourceSha256": "f73057fae4555390db2fa65e9d6c9f84a63940567cb465531270602e0c1f0af9",
+        "CSharp": 1,
+        "domains": 1,
+        "warningCount": 8,
+        "passed": true
+      }
+    ]
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/grass-manager-final-6612/grass-manager-final-render-6612-01/player/results/grass/grass-player-pair.json",
+    "sourceSha256": "3be558ad5d4e8c96934421321f26cf068ec9f229a1aa9b09f886e7cd96c342dc",
+    "observed": {
+      "outcome": "Passed",
+      "differentFractions": {
+        "on": 0.0005045572916666667,
+        "shadow-off": 0.0005002170138888889,
+        "grass-off": 5.4253472222222224e-06
+      },
+      "reason": "Grass Player images match",
+      "scene": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+      "channelThreshold": 16,
+      "maxDifferentFraction": 0.001
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668grassdisk01-hdd/player/results/grass/grass-player-pair.json",
+    "sourceSha256": "5ac605e716d7adb608a39283f81a361b5be1fa6cc547ea9f1fd7c26cafbde666",
+    "observed": {
+      "outcome": "Passed",
+      "differentFractions": {
+        "on": 0.0005034722222222222,
+        "shadow-off": 0.0004991319444444444,
+        "grass-off": 5.4253472222222224e-06
+      },
+      "reason": "Grass Player images match",
+      "scene": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+      "channelThreshold": 16,
+      "maxDifferentFraction": 0.001
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/668grassdisk01-ssd/player-direct/results/grass/grass-player-pair.json",
+    "sourceSha256": "3be558ad5d4e8c96934421321f26cf068ec9f229a1aa9b09f886e7cd96c342dc",
+    "observed": {
+      "outcome": "Passed",
+      "differentFractions": {
+        "on": 0.0005045572916666667,
+        "shadow-off": 0.0005002170138888889,
+        "grass-off": 5.4253472222222224e-06
+      },
+      "reason": "Grass Player images match",
+      "scene": "Assets/GrassInstancer/Scenes/SampleScene.unity",
+      "channelThreshold": 16,
+      "maxDifferentFraction": 0.001
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/representative-hdd-ssd-timings.json",
+    "sourceSha256": "156a87843c47c4a2f017473b2411cc1bb5e0034486a3b2ecba74532ecf1adb99",
+    "observed": {
+      "candidateSha256": "e1326d69acbc1f474fc3ce5b000b359e9cfcb117754e194d86de9f078f513232",
+      "sameFrozenAcceptanceIdentity": true,
+      "runs": {
+        "HDD": {
+          "runId": "20261204-668-migrated-corpus-representative",
+          "submissionToIsolatedStartSeconds": 202.001952,
+          "representativeSeconds": 463.9344,
+          "allSamples": "NotRun",
+          "player": "NotRun"
+        },
+        "SSD": {
+          "runId": "20261204-668-ssd-workdir-representative",
+          "submissionToIsolatedStartSeconds": 0.374636,
+          "representativeSeconds": 382.98624800000005,
+          "allSamples": "NotRun",
+          "player": "NotRun"
+        }
+      }
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/profile-generation/storage-benchmark-summary.json",
+    "sourceSha256": "1c4b361b9d9e0c636be4a394f75a1f35ca059db87b0bfdf8be8ec3a894daeef5",
+    "observed": {
+      "packageSha256": "ee3c614c50b464de6741038bb33e4874e23f6d2f129619081cc95e7c102c51cb",
+      "order": [
+        "ssd-1",
+        "hdd-1",
+        "hdd-2",
+        "ssd-2"
+      ],
+      "editorSeconds": {
+        "ssdMedian": 197.1338179,
+        "hddMedian": 254.3072565,
+        "secondsSaved": 57.1734386,
+        "percentSaved": 22.482031927390164
+      }
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/grass-editor-player-hdd-ssd-timings.json",
+    "sourceSha256": "89bfaa769283d43fdb1688aea6144596de9da9c0be60af1cf0488d54debb3ee7",
+    "observed": {
+      "sameInputs": true,
+      "sameIsolationForRadialBuild": false,
+      "seconds": {
+        "hdd": {
+          "grass-editor-lifecycle:grass": 548.468,
+          "build-standard:EditorProcess": 413.849293,
+          "build:EditorProcess": 843.98509
+        },
+        "ssd": {
+          "grass-editor-lifecycle:grass": 306.94,
+          "build-standard:EditorProcess": 341.180008,
+          "build:EditorProcess": 1931.736941
+        }
+      }
+    }
+  },
+  {
+    "source": "TestResults/UnityPatchAcceptance-20261204/five-version-representative-conversion-summary.json",
+    "sourceSha256": "c4db5712e5a05e6405e23750363427b7bdb3be7c43ef31c2794393dd1d657a02",
+    "observed": [
+      {
+        "unity": "6000.6.8f1",
+        "editorRevision": "237b6593792b",
+        "urp": "17.6.0",
+        "urpContentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8",
+        "converterMvid": "5849f09d6b964b2faf28b58f6e8c98c1",
+        "compileChecks": 148,
+        "materialBindings": 9,
+        "rewrittenShaderBindings": 9,
+        "reconversionMatches": true,
+        "restorationMatches": true,
+        "api": "Direct3D12",
+        "artifactSha256": "9dc973c308e8a0198aeb76d72aa0058f2cb825d20c04b6aa4cebc32c231b16ed"
+      },
+      {
+        "unity": "6000.6.9f1",
+        "editorRevision": "8c45277fb9c5",
+        "urp": "17.6.0",
+        "urpContentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46",
+        "converterMvid": "705c518d43ea4e799adea443d957b9d0",
+        "compileChecks": 148,
+        "materialBindings": 9,
+        "rewrittenShaderBindings": 9,
+        "reconversionMatches": true,
+        "restorationMatches": true,
+        "api": "Direct3D12",
+        "artifactSha256": "9dc973c308e8a0198aeb76d72aa0058f2cb825d20c04b6aa4cebc32c231b16ed"
+      },
+      {
+        "unity": "6000.6.10f1",
+        "editorRevision": "40e81493c67d",
+        "urp": "17.6.0",
+        "urpContentSha256": "468424d0f59dfbe2074dcb035244c3848d31c6924183933ef8669a1c1806c9a2",
+        "converterMvid": "f563f385b1ca413c80ca7dfdf9d27a3e",
+        "compileChecks": 148,
+        "materialBindings": 9,
+        "rewrittenShaderBindings": 9,
+        "reconversionMatches": true,
+        "restorationMatches": true,
+        "api": "Direct3D12",
+        "artifactSha256": "9dc973c308e8a0198aeb76d72aa0058f2cb825d20c04b6aa4cebc32c231b16ed"
+      },
+      {
+        "unity": "6000.6.11f1",
+        "editorRevision": "34837772f4f8",
+        "urp": "17.6.0",
+        "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88",
+        "converterMvid": "592b0f5ea2684472aa82d60563af77d2",
+        "compileChecks": 148,
+        "materialBindings": 9,
+        "rewrittenShaderBindings": 9,
+        "reconversionMatches": true,
+        "restorationMatches": true,
+        "api": "Direct3D12",
+        "artifactSha256": "9dc973c308e8a0198aeb76d72aa0058f2cb825d20c04b6aa4cebc32c231b16ed"
+      },
+      {
+        "unity": "6000.6.12f1",
+        "editorRevision": "ab2f669eaf9f",
+        "urp": "17.6.0",
+        "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88",
+        "converterMvid": "ab17692f7f89483d934002eb49107a88",
+        "compileChecks": 148,
+        "materialBindings": 9,
+        "rewrittenShaderBindings": 9,
+        "reconversionMatches": true,
+        "restorationMatches": true,
+        "api": "Direct3D12",
+        "artifactSha256": "9dc973c308e8a0198aeb76d72aa0058f2cb825d20c04b6aa4cebc32c231b16ed"
+      }
+    ]
+  }
+]
