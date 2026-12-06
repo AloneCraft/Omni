@@ -23,6 +23,21 @@
 ./Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config <ホストJSON> -RunId <ID> -Sha256 <SHA> -Full -PlanOnly
 ```
 
+`-PlanOnly` の `workPlan` は、元のシーン枠数、Editor の起動とシーン処理、Windows x64／Mono／D3D12 Player のビルド・起動・シーン処理の件数を出す。Grass の標準と Omni は別ビルドとして数える。既存の同一 Run で入力と合格証跡を照合できた工程には証跡の場所を付ける。同じシーンファイルが複数プロジェクトにあっても、確認済みの同等性がない段階では独立実行として計画する。計画に使う台帳は原本の静的な一覧で、実際のシーン範囲は Editor と Player の記録で照合する。
+
+中断した Run の再開を見積もる場合は、正式実行と同じユーザー環境・入力指定で `-Resume -PlanOnly` を使う。保存済みハーネスの指紋を照合し、再開時に実際に使う手順で合格証跡と残りの工程を確認する。
+保存済みハーネスが工程別のシーン・起動・ビルド件数を出さない場合は、照合済みの再利用判定と保存された原本一覧から `workPlan` を作る。
+
+新しい Run で実測に基づく順序を使う場合は `-PriorityInput <JSON>` を指定する。入力の `changes` に変更差分のファイルパス `path` と影響する経路 `features` の配列を記録し、必要に応じて変更を直接通る `samples` も記録する。`measurementRuns` には計測を読む Run フォルダーを、入力 JSON からの相対パスまたは絶対パスで指定する。`-PlanOnly` は同じ条件の見積もりを JSON に出し、`-PriorityTable <出力.md>` で順序、点数、実測の出典、再利用を表にする。再開で採用済みの表を読む場合は同じ Run ID を指定する。
+
+候補の変更ファイルを Git から取得するには `gitDiff` に `base` と、比較先を固定する場合は `target` のコミットを指定する。`target` を省略すると Git が追跡する作業ツリーと比較する。ファイルの対応表から経路を求め、`changes` に同じパスを指定した場合はその対応を使う。計画には解決したコミット、対象パス、各項目の点数を保存する。
+
+別の Run で新しく見つかった既知不具合は、`incidents` に工程名、サンプル名、`score`、`evidence` を記録して次の計画へ持ち込める。再試行で合格した場合も、確認済みの既知不具合の点数は維持する。
+
+点数は変更との近さ、過去の不具合、失敗時の影響、未確認の経路の順に 5、4、3、2 倍し、合計を追加所要時間（分）に1を足した値で割る。時間は同じ条件に近い中央値を優先する。対象 Unity の計測がなければ 6.6.8 を初期値にする。見積もれない項目の所要時間と優先度は未計測となる。署名、環境、代表シェーダー、代表描画、各サンプルの順に工程を進め、各 Player は Editor の受入を通過した後で実行する。順序付けは工程内のプロジェクト単位で行い、準備・変換・復元の内部順序を保つ。Run の `priority-plan.json` とそのハッシュを保存し、同じ Run ID ではその順序で再開する。`-FirstSamples` を指定した場合は、指定の先行ゲートを優先する。
+
+`progress.py <Runフォルダー> --work-plan <PlanOnlyのJSON> --broker-status Running` で、候補・環境・サンプル入力の一致を確認して工程別の実測と残り時間を集計できる。Editor プロセスの時間にはシーン処理も含むため、工程別の見込みには二重加算しない。Player のビルド本体、Player プロセス、シーンロード、撮影は記録がある工程ごとに表示する。BuildReport の時間は `playerBuild`、同じプロセスの Unity ログにある PlayerBuildInfo の時間は `playerBuildLog` に分けて記録する。異常終了とタイムアウトの経過時間は `nonpassingProcessMeasurements` に記録する。ビルドの Editor が失敗した項目には BuildPipeline の結果記録の有無を出し、ビルド本体まで到達した試行には BuildPipeline の結果も記録する。共有 GPU 待ちと不具合解消までの時間は実行時間に含めず、未計測の工程がある場合は、集計値を計測済み部分の小計として扱う。
+
 issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence` に登録する。工程は `reproduction, regression, product, package, ordinary, restoration, render, player`。再現時に不合格を期待する証拠だけ `expected: Failed` を指定できる。Failed と読むのは `failed` が1以上の結果 XML と、製品の判定（`outcome`／`status`／`passed`）が不合格の JSON だけである。0件・全件 Skip／Inconclusive の XML と、製品の判定が無く終了コードが0以外またはコンパイルエラーのある `*.process.json` は Unavailable とし、再現の証拠にしない。製品・package工程には対応する `productSha256`／`packageSha256` も記録する。これらは残作業を決める索引であり、正式受入は元の全工程を必要とする。異なるscopeや未完了区間の比較では10倍達成を判定しない。
 
 同一Runの `-Resume` は合格済みsamples/playerをサンプル単位で再利用する。`sample-progress.json`、証拠ディレクトリ、Playerへ渡すAssets/Packages/ProjectSettingsを照合する。証拠・入力変更時は停止し、失敗項目には新しいattemptを作る。旧形式Runは従来通り実行する。候補や環境、入力、ハーネスが異なる場合は新Runが必要。
@@ -160,7 +175,7 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
-開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）は判定と入力指紋から除外する（受入の動作に影響しない）。プロジェクトのローカル描画報告を再開するときだけ使用する照合キーも除外する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python の版と共に含める。
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）と、ローカル描画報告の再開に使う照合キーは、判定と入力指紋から除外する。正式 Run は切替 API を直接呼ぶため、Manager だけが読むプロジェクト別の変換器承認も除外する。Manager の実操作は採取した画面・入力・資産の証跡で別途照合する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python のバージョンと共に含める。
 
 ## 共有ブローカーなしの Windows 実行
 
@@ -211,6 +226,8 @@ R7 の記入例では、実測を確認した項目だけに `Passed` を設定�
 制御試験は `test_verdict.py`。CI（`.github/workflows/release.yml`）は Core を作らず、タグなどの検査だけを行う。Release は、判定が releasable になった後に手元で `Packaging/publish_accepted_release.py` が作る（手順は `Packaging/README.md` の「リリースの手順」）。
 
 実行中の Run の進み具合は `python -B Tools/SampleProjectAcceptance/progress.py <results>/<RunId>` で出す（BGO の照会はしない）。合格・失敗・判定不能・実行中・未実行の件数、画像判定の内訳、この Run のサンプル1件あたりの中央値から求めた残り時間を表示する。Player は、その Run で1件終わるまで未計測と表示する。
+
+環境照合・代表シェーダー・小規模描画が中断した場合、最後の BGO 試行の実行時刻と Editor の起動記録を照合し、該当工程を進捗上の `Interrupted` として表示する。`stageInterruption` に対象サンプル、ジョブ ID、終了理由、起動記録への参照を出す。正式判定は保存済みの `report.json` で確認する。
 ## 受理した描画報告の回帰登録
 
 開発者が内容と再配布の可否を確認した後、独立再現済みの報告を次のコマンドで登録できます。同じ ID の上書きはエラーになります。

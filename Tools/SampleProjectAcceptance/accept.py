@@ -23,6 +23,8 @@ import issue_cases
 import native_isolation
 import provenance
 import ui_compatibility
+import priority_plan
+import work_plan
 
 
 HERE = Path(__file__).resolve().parent
@@ -65,6 +67,8 @@ def worker_arguments(args):
         arguments += ["--with-player"]
     if getattr(args, "first_samples", None):
         arguments += ["--first-samples", *args.first_samples]
+    if getattr(args, "priority_input", None):
+        arguments += ["--priority-input", str(args.priority_input)]
     return arguments
 INPUT_DIRS = ("Assets", "Packages", "ProjectSettings")
 CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence",
@@ -72,7 +76,8 @@ CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence",
 BROKER_PATHS = ("bgo", "bgoState", "mailbox")
 HARNESS_FILES = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
                  "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
-                 "sample_visual.py", "visual-policy.json", "issue_cases.py", "ui_compatibility.py")
+                 "sample_visual.py", "visual-policy.json", "issue_cases.py", "ui_compatibility.py", "work_plan.py",
+                 "priority_plan.py", "run_measurements.py")
 
 
 def harness_files(direct):
@@ -108,12 +113,14 @@ NO_CAMERA_VARIABLE = "OMNI_ACCEPT_NO_CAMERA_SCENES"
 GRASS_PLAYER_VARIABLE = "OMNI_ACCEPT_GRASS_PLAYER"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
-# ウィンドウ配置と、ローカルの描画報告を再開するときだけ使う照合キー。
+# ウィンドウ配置、ローカルの描画報告を再開する照合キー、Manager のプロジェクト別承認。
+# 正式 Run は切替 API を直接呼び、外部で採取した Manager 操作は別途照合する。
 NON_BEHAVIOR_EDITOR_PREF = re.compile(
     r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+"
     r"|Omni\.Development\.MenuInventory\.OmniMenuInventoryWindow[xywhz]_h[0-9]+"
     r"|Omni\.Editor\.BatchRendering\.OmniLightProbeSpaceValidationWindow[xywhz]_h[0-9]+"
-    r"|Omni\.Issue\.[0-9a-f]{32}_h[0-9]+")
+    r"|Omni\.Issue\.[0-9a-f]{32}_h[0-9]+"
+    r"|Omni\.RenderingProfile\.Approved\.[0-9a-f]{64}_h[0-9]+")
 # GrassEnvironmentProfileCatalog's 10,000-item quota allows 1,428 flat v1 rows on Unity Mono.
 GRASS_CATALOG_MAX_PROFILES = 1428
 
@@ -1217,11 +1224,13 @@ class Execution:
         infrastructure_failure = None
         progress_path = run / "corpus-execution.json"
         first = getattr(getattr(self, "args", None), "first_samples", []) or []
-        for index, name in enumerate(self.names):
+        priority = getattr(self, "priority", None)
+        names = priority_plan.order(priority, stage, self.names) if priority is not None else self.names
+        for index, name in enumerate(names):
             if name not in first and any(key in first for key in (*failures, *unavailable_visual, *not_run_reasons)):
                 not_run.append(name)
                 continue
-            remaining = self.names[index + 1:]
+            remaining = names[index + 1:]
             # A broker cancellation may terminate this worker before the stage report is written.
             harness.write(progress_path, {"stage": stage, "activeSample": name,
                                           "notRun": not_run + remaining})
@@ -1353,7 +1362,7 @@ def load_sample_checkpoint(run, stage, name, temp):
     return entry
 
 
-def execution_plan(inputs, run, temp, names, requested):
+def execution_plan(inputs, run, temp, names, requested, sources=None):
     """Read-only preview. Identity is all-or-nothing across candidate changes."""
     report_path = run / "report.json"
     report = read(report_path) if report_path.is_file() else None
@@ -1369,12 +1378,18 @@ def execution_plan(inputs, run, temp, names, requested):
                 proof = inside(Path(entry["evidence"]).resolve(), run.resolve())
                 if not proof.is_dir() or digest_tree(proof) != entry["sha256"]:
                     raise RuntimeError("Passed evidence changed: " + stage)
-                row.update(action="Reuse", reason="Input identity and evidence fingerprint match")
+                row.update(action="Reuse", reason="Input identity and evidence fingerprint match", evidence=str(proof))
             if stage in ("samples", "player"):
-                row["samples"] = {name: "Reuse" if load_sample_checkpoint(run, stage, name, temp) else "Execute" for name in names}
+                checkpoints = {name: load_sample_checkpoint(run, stage, name, temp) for name in names}
+                row["samples"] = {name: "Reuse" if entry or row["action"] == "Reuse" else "Execute"
+                                  for name, entry in checkpoints.items()}
+                row["sampleEvidence"] = {name: entry["evidence"] for name, entry in checkpoints.items() if entry}
         rows.append(row)
     purpose = {"runPurpose": inputs["runPurpose"]} if "runPurpose" in inputs else {}
-    return {**purpose, "matchingIdentity": matching, "stages": rows, "unityStarted": False}
+    plan = {**purpose, "matchingIdentity": matching, "stages": rows, "unityStarted": False}
+    if sources is not None:
+        plan["workPlan"] = work_plan.build(inputs, {name: sources[name] for name in names}, rows)
+    return plan
 
 
 def maintenance_path(config):
@@ -1428,8 +1443,12 @@ def worker(config, profile, args, sources, names, run):
             # Recheck those inputs after the queue wait before accepting any saved evidence.
             inputs = identity(config, profile, args, sources, names, None if args.resume else trees)
         report_path = run / "report.json"
+        priority = None
         if args.resume:
             report = read(report_path)
+            if digest := report["inputs"].get("priorityPlanSha256"):
+                priority = priority_plan.load(run, digest)
+                inputs["priorityPlanSha256"] = digest
             if inputs != report["inputs"]:
                 raise RuntimeError("Inputs changed. Use a new Run ID.")
             for entry in report["stages"].values():
@@ -1438,6 +1457,10 @@ def worker(config, profile, args, sources, names, run):
                     if not proof.is_dir() or digest_tree(proof) != entry["sha256"]:
                         raise RuntimeError(f"Passed evidence changed: {proof}")
         else:
+            if getattr(args, "priority_input", None):
+                selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
+                priority = prepare_priority(args.priority_input, inputs, run, config, names, selected, sources)
+                inputs["priorityPlanSha256"] = priority_plan.freeze(run, priority)
             report = {"inputs": inputs, "stages": {stage: {"status": "NotRun"} for stage in STAGES}}
         harness.write(report_path, report)
         package = run / "Omni.tgz"
@@ -1446,6 +1469,7 @@ def worker(config, profile, args, sources, names, run):
         if harness.sha(package) != args.sha256:
             raise RuntimeError("Frozen Core archive changed")
         execution = Execution(config, profile, args, sources, names, run, package, inputs)
+        execution.priority = priority
         execution.lease = lease
         if args.resume:
             for stage in ("samples", "player"):
@@ -1456,7 +1480,32 @@ def worker(config, profile, args, sources, names, run):
                         representative_attempts(run, profile["representative"]))
 
 
-def main():
+def resolve_priority_policy(path):
+    policy = read(path)
+    if bounds := policy.pop("gitDiff", None):
+        diff = priority_plan.from_diff(harness.REPO, bounds)
+        specified = policy.get("changes", [])
+        explicit = {row["path"] for row in specified}
+        policy["changes"] = [*specified, *({"path": item, "features": priority_plan.change_features(item)}
+                                          for item in diff["paths"] if item not in explicit)]
+        policy["resolvedDiff"] = diff
+    policy["measurementRuns"] = [str((path.parent / entry).resolve()) for entry in policy.get("measurementRuns", [])]
+    return policy
+
+
+def prepare_priority(path, inputs, run, config, names, selected, sources, plan=None):
+    policy = resolve_priority_policy(path)
+    history_paths = [Path(entry) for entry in policy["measurementRuns"]]
+    if run in history_paths or len(set(history_paths)) != len(history_paths):
+        raise ValueError("Priority measurement Runs must be prior, unique Runs")
+    if plan is None:
+        plan = execution_plan(inputs, run, config["temp"] / ("omni-accept-" + run.name), names, selected, sources)
+    return priority_plan.build(plan["workPlan"], policy, priority_plan.history(history_paths),
+                               inputs["firstSamples"])
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=PROFILE_NAMES)
     parser.add_argument("--config", type=Path, required=True)
@@ -1470,13 +1519,23 @@ def main():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--plan-only", action="store_true")
+    parser.add_argument("--priority-input", type=Path)
+    parser.add_argument("--priority-table", type=Path, help="Write a Markdown priority table in plan-only mode")
     parser.add_argument("--stop-after", choices=STAGES)
     parser.add_argument("--with-player", action="store_true")
     parser.add_argument("--direct", action="store_true",
                         help="Use a locally owned Windows Job and private desktop without the shared broker")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(TREE_IDENTITY_ARGUMENT, nargs=2, help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.priority_input and args.resume:
+        parser.error("Resume uses the saved priority plan")
+    if args.priority_table and not args.plan_only:
+        parser.error("--priority-table requires --plan-only")
+    if args.plan_only and args.worker:
+        parser.error("Plan-only cannot run as a worker")
+    if args.priority_input:
+        args.priority_input = args.priority_input.resolve(strict=True)
     if args.tree_identity and not args.worker:
         parser.error("Tree identity is passed only to the worker")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,70}", args.run_id):
@@ -1491,18 +1550,40 @@ def main():
         parser.error(str(error))
     args.config = args.config.resolve()
     config = paths(args.config, args.direct)
+    run = inside((config["results"] / args.run_id).resolve(), config["results"])
+    if args.plan_only and args.resume and (run / "runtime-manifest.json").is_file():
+        frozen_entry = verify_runtime(run)
+        if frozen_entry != Path(__file__).resolve():
+            result = subprocess.run([sys.executable, "-B", str(frozen_entry), *argv],
+                                    env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+                                    stdout=subprocess.PIPE, encoding="utf-8")
+            if result.returncode:
+                sys.stdout.write(result.stdout)
+                return result.returncode
+            plan = json.loads(result.stdout)
+            work_plan.add_saved_run_inventory(plan, run)
+            print(json.dumps(plan, ensure_ascii=False, indent=2))
+            return 0
     try:
         profile = select_profile(read(HERE / "profiles.json"), args.profile, args.environment)
     except ValueError as error:
         parser.error(str(error))
     sources, names = preflight(config, profile, args)
-    run = inside((config["results"] / args.run_id).resolve(), config["results"])
     if args.plan_only:
-        if args.worker:
-            parser.error("Plan-only cannot run as a worker")
         inputs = identity(config, profile, args, sources, names)
-        plan = execution_plan(inputs, run, config["temp"] / ("omni-accept-" + args.run_id), names,
-                              selected_stages(args.full, bool(names), args.stop_after, args.with_player))
+        selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
+        existing = read(run / "report.json") if (run / "report.json").is_file() else {}
+        if digest := existing.get("inputs", {}).get("priorityPlanSha256"):
+            inputs["priorityPlanSha256"] = digest
+        plan = execution_plan(inputs, run, config["temp"] / ("omni-accept-" + args.run_id), names, selected, sources)
+        if digest:
+            plan["priorityPlan"] = priority_plan.load(run, digest)
+        elif args.priority_input:
+            plan["priorityPlan"] = prepare_priority(args.priority_input, inputs, run, config, names, selected, sources, plan)
+        if args.priority_table:
+            if "priorityPlan" not in plan:
+                parser.error("--priority-table requires a new or saved priority plan")
+            args.priority_table.write_text(priority_plan.markdown(plan["priorityPlan"]), encoding="utf-8")
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return 0
     if args.worker and args.direct:
@@ -1528,8 +1609,12 @@ def main():
         if not (run / "report.json").is_file():
             raise RuntimeError("No report exists for this Run ID")
     else:
+        policy = resolve_priority_policy(args.priority_input) if args.priority_input else None
         run.mkdir()
         freeze_runtime(run, config)
+        if policy is not None:
+            args.priority_input = run / "priority-input.json"
+            harness.write(args.priority_input, policy)
     worker_args = worker_arguments(args)
     if (run / "runtime-manifest.json").is_file():
         worker_args[1] = str(verify_runtime(run))

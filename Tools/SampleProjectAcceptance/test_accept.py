@@ -876,6 +876,13 @@ class EditorPrefsTests(unittest.TestCase):
                      "Omni.Issue.Enabled_h1", "Omni.Issue." + "a" * 32 + "_h1_extra"):
             self.assertTrue(accept.is_acceptance_editor_pref(name))
 
+    def test_project_local_manager_approval_is_excluded_from_the_direct_switch_gate(self):
+        approval = "Omni.RenderingProfile.Approved." + "a" * 64
+        self.assertFalse(accept.is_acceptance_editor_pref(approval + "_h123"))
+        for name in (approval + "_h123_extra", approval + ".Pending_h123",
+                     "Omni.RenderingProfile.Enabled_h123"):
+            self.assertTrue(accept.is_acceptance_editor_pref(name))
+
     def test_only_the_automatic_locale_is_default(self):
         accept.require_default_editor_prefs({})
         accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": ""})
@@ -1114,6 +1121,34 @@ class FingerprintTests(unittest.TestCase):
             self.assertEqual(accept.digest_tree(short), accept.digest_tree(long))
             (long / relative).write_bytes(b"changed")
             self.assertNotEqual(accept.digest_tree(short), accept.digest_tree(long))
+
+
+class ResumePlanTests(unittest.TestCase):
+    def test_resume_plan_uses_verified_frozen_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory).resolve()
+            run_id = "saved-run"
+            base = results / run_id
+            relative = "Tools/SampleProjectAcceptance/accept.py"
+            frozen = base / "runtime" / relative
+            frozen.parent.mkdir(parents=True)
+            frozen.write_text("# frozen runner\n", encoding="utf-8")
+            accept.harness.write(base / "runtime-manifest.json", {relative: accept.harness.sha(frozen)})
+            args = ["OmniRelease", "--config", str(results / "config.json"), "--run-id", run_id,
+                    "--sha256", "a" * 64, "--full", "--resume", "--plan-only"]
+            child = SimpleNamespace(returncode=0, stdout='{"matchingIdentity": false}')
+            with mock.patch.object(accept, "paths", return_value={"results": results}), \
+                    mock.patch.object(accept.subprocess, "run", return_value=child) as launched, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(accept.main(args), 0)
+                self.assertEqual(json.loads(output.getvalue()), {"matchingIdentity": False})
+                launched.assert_called_once_with([sys.executable, "-B", str(frozen), *args],
+                    env=mock.ANY, stdout=subprocess.PIPE, encoding="utf-8")
+                launched.reset_mock()
+                frozen.write_text("# altered runner\n", encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "Frozen runtime changed"):
+                    accept.main(args)
+                launched.assert_not_called()
 
 
 class TreeIdentityHandoverTests(unittest.TestCase):

@@ -1,27 +1,62 @@
 """Check the actual corpus-runner adaptations still preserve failure semantics."""
+import argparse
 import importlib.util
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
-repo = Path(__file__).resolve().parents[2]
-maintenance = Path(r'G:\Unity\6.3\SampleProjects\_maintenance')
-run_id = sys.argv[1] if len(sys.argv) > 1 else '20261106-frozen-harness-scope-01'
-if not run_id.startswith('20261106-frozen-harness-') or any(c in run_id for c in '/\\:'):
-    raise ValueError('Invalid isolated test run ID')
-out = repo / 'TestResults/SampleProjects' / run_id
-out.mkdir(parents=True, exist_ok=False)
-sys.path.insert(0, str(maintenance))
-spec = importlib.util.spec_from_file_location('omni_test_corpus_runner', maintenance / 'run_conversion.py')
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-module.OMNI = repo
-module.load_harness(out)
-text = (out / 'harness/SampleAcceptance.cs').read_text(encoding='utf-8')
-if 'bool onlyOutOfScope = false;' not in text:
-    raise RuntimeError('Frozen harness lost the unapproved-exclusion guard')
-if '&& !onlyOutOfScope && !record.noSwitchTargetsObserved' not in text:
-    raise RuntimeError('Expected corpus-runner failure decision not found')
-for old in ('"HDRPFeatureExampleScene"', '"sample explicitly targets another pipeline"'):
-    if old in text:
-        raise RuntimeError('Frozen harness still contains a name-only scene exclusion')
-print('Passed: current corpus-runner adaptations preserve strict conversion errors and include named scenes')
+
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_CORPUS = REPO.parent / "SampleProjects"
+
+
+def check(corpus, output):
+    maintenance = (corpus / "_maintenance").resolve()
+    runner = maintenance / "run_conversion.py"
+    if not runner.is_file():
+        raise FileNotFoundError(f"SampleProjects corpus runner is missing: {runner}")
+    sys.path.insert(0, str(maintenance))
+    try:
+        spec = importlib.util.spec_from_file_location("omni_test_corpus_runner", runner)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.OMNI = REPO
+        module.load_harness(output)
+    finally:
+        sys.path.pop(0)
+    text = (output / "harness/SampleAcceptance.cs").read_text(encoding="utf-8")
+    if text.count("static RenderPipelineAsset ResolveSceneQualityPipeline(") != 1:
+        raise AssertionError("Expected exactly one per-scene pipeline resolver")
+    if text.count("public string scenePipeline;") != 1:
+        raise AssertionError("Expected exactly one scene pipeline observation")
+    if "bool onlyOutOfScope = false;" not in text:
+        raise AssertionError("Frozen harness lost the unapproved-exclusion guard")
+    if "&& !onlyOutOfScope && !record.noSwitchTargetsObserved" not in text:
+        raise AssertionError("Expected corpus-runner failure decision not found")
+    for old in ('"HDRPFeatureExampleScene"', '"sample explicitly targets another pipeline"'):
+        if old in text:
+            raise AssertionError("Frozen harness still contains a name-only scene exclusion")
+
+
+class FrozenHarnessTests(unittest.TestCase):
+    def test_corpus_adapter_preserves_the_strict_conversion_boundary(self):
+        with tempfile.TemporaryDirectory(prefix="omni-frozen-harness-") as directory:
+            check(DEFAULT_CORPUS, Path(directory))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run_id", nargs="?", default="20261106-frozen-harness-scope-01")
+    parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
+    args = parser.parse_args()
+    if not args.run_id.startswith("20261106-frozen-harness-") or any(c in args.run_id for c in "/\\:"):
+        parser.error("Invalid isolated test run ID")
+    output = REPO / "TestResults/SampleProjects" / args.run_id
+    output.mkdir(parents=True, exist_ok=False)
+    check(args.corpus, output)
+    print("Passed: current corpus-runner adaptations preserve strict conversion errors and include named scenes")
+
+
+if __name__ == "__main__":
+    main()

@@ -52,6 +52,7 @@ public static class SampleAcceptance
     [Serializable] public class SceneRecord
     {
         public string path;
+        public string scenePipeline;
         public string exclusion;
         public EditorSceneTiming timing;
         public string exception;
@@ -397,9 +398,11 @@ public static class SampleAcceptance
             return;
         }
         int failed = 0;
+        RenderPipelineAsset previousQualityPipeline = QualitySettings.renderPipeline;
         try
         {
             EnsurePipeline();
+            previousQualityPipeline = QualitySettings.renderPipeline;
             var pipeline = QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline;
             report.pipeline = AssetDatabase.GetAssetPath(pipeline);
             var info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
@@ -422,6 +425,9 @@ public static class SampleAcceptance
                 int failuresBeforeScene = failed;
                 try
                 {
+                    var scenePipeline = ResolveSceneQualityPipeline(path, previousQualityPipeline);
+                    if (QualitySettings.renderPipeline != scenePipeline) QualitySettings.renderPipeline = scenePipeline;
+                    record.scenePipeline = AssetDatabase.GetAssetPath(scenePipeline ?? GraphicsSettings.defaultRenderPipeline);
                     Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
                     record.timing.openSeconds = operationClock.Elapsed.TotalSeconds;
                     if (mode != null)
@@ -482,10 +488,29 @@ public static class SampleAcceptance
             AssetDatabase.SaveAssets();
         }
         catch (Exception ex) { report.errors.Add(ex.ToString()); failed++; }
-        finally { Application.logMessageReceived -= callback; Save(report); }
+        finally
+        {
+            if (QualitySettings.renderPipeline != previousQualityPipeline) QualitySettings.renderPipeline = previousQualityPipeline;
+            Application.logMessageReceived -= callback;
+            Save(report);
+        }
         Debug.Log("[SAMPLE] DONE step=" + Step + " scenes=" + report.scenes.Count + " failures=" + failed);
         // Baseline defects remain data, not a reason to suppress subsequent Omni diagnosis.
         EditorApplication.Exit(failed == 0 ? 0 : 1);
+    }
+
+    static RenderPipelineAsset ResolveSceneQualityPipeline(string scenePath, RenderPipelineAsset fallback)
+    {
+        const string prefix = "Assets/Samples/Universal RP/";
+        const string packageSamples = "/URP Package Samples/";
+        if (!scenePath.StartsWith(prefix, StringComparison.Ordinal)) return fallback;
+        int rootEnd = scenePath.IndexOf(packageSamples, prefix.Length, StringComparison.Ordinal);
+        if (rootEnd < 0) return fallback;
+        string assetPath = scenePath.Substring(0, rootEnd + packageSamples.Length) +
+            "SharedAssets/Settings/PackageSamplesURPAsset.asset";
+        var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(assetPath);
+        if (asset == null) throw new InvalidOperationException("Missing the required URP sample pipeline: " + assetPath);
+        return asset;
     }
 
     static void Save(Report report)
@@ -581,6 +606,7 @@ public static class SampleAcceptance
             report.urp = urp?.version;
             report.urpPath = urp?.resolvedPath;
             report.pipeline = AssetDatabase.GetAssetPath(QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline);
+            record.scenePipeline = report.pipeline;
             operationClock.Restart();
             if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Grass Scene could not be saved.");
             AssetDatabase.SaveAssets();
@@ -883,16 +909,73 @@ public static class SampleAcceptance
             { record.captureNotes.Add("Overlay camera is captured by its base: " + camera.name); continue; }
             if (scene.path == "Assets/Scenes/Cockpit/CockpitScene.unity" || scene.path == "Assets/Scenes/Oasis/OasisScene.unity")
             {
-                // 標準と変換後で、時刻依存の描画を同じ二つの時点で比較する。
-                int capturedBefore = record.captures.Count;
-                CaptureCamera(camera, record, step, 1f);
-                CaptureCamera(camera, record, step, 2f);
-                if (record.captures.Count != capturedBefore + 2)
-                    throw new InvalidOperationException("Two fixed-time captures are required for " + scene.path);
+                CaptureAtFixedTimes(camera, record, step, 1f, 2f);
                 continue;
+            }
+            if (scene.path.StartsWith("Assets/Samples/Universal RP/", StringComparison.Ordinal))
+            {
+                if (scene.path.EndsWith("/RendererFeatures/GlitchEffect/GlitchEffect.unity", StringComparison.Ordinal))
+                {
+                    // 独立起動間で一致し、同じグリッチでも画面上で異なる二つの位相を使う。
+                    CaptureAtFixedTimes(camera, record, step, 0.13f, 0.41f);
+                    continue;
+                }
+                if (scene.path.EndsWith("/RendererFeatures/DistortTunnel/DistortTunnel.unity", StringComparison.Ordinal))
+                {
+                    CaptureDistortTunnel(scene, camera, record, step);
+                    continue;
+                }
             }
             CaptureCamera(camera, record, step);
         }
+    }
+
+    static void CaptureAtFixedTimes(Camera camera, SceneRecord record, string step, float first, float second)
+    {
+        int count = record.captures.Count;
+        CaptureCamera(camera, record, step, first);
+        CaptureCamera(camera, record, step, second);
+        if (record.captures.Count != count + 2)
+            throw new InvalidOperationException("Two fixed-time captures are required for " + record.path);
+    }
+
+    static void CaptureDistortTunnel(Scene scene, Camera camera, SceneRecord record, string step)
+    {
+        var particles = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<ParticleSystem>(true)).ToArray();
+        if (particles.Length == 0)
+            throw new InvalidOperationException("DistortTunnel particle systems are missing.");
+
+        var authoredSeeds = particles.Select(particle => (particle.useAutoRandomSeed, particle.randomSeed)).ToArray();
+        int count = record.captures.Count;
+        try
+        {
+            foreach (float time in new[] { 1f, 2f })
+            {
+                foreach (var particle in particles)
+                    particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                for (int index = 0; index < particles.Length; index++)
+                {
+                    var particle = particles[index];
+                    particle.useAutoRandomSeed = false;
+                    particle.randomSeed = 0x4f4d4e49u + (uint)index;
+                }
+                foreach (var particle in particles)
+                    particle.Simulate(time, false, true, true);
+                CaptureCamera(camera, record, step, time);
+            }
+        }
+        finally
+        {
+            for (int index = 0; index < particles.Length; index++)
+            {
+                var particle = particles[index];
+                particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                particle.randomSeed = authoredSeeds[index].randomSeed;
+                particle.useAutoRandomSeed = authoredSeeds[index].useAutoRandomSeed;
+            }
+        }
+        if (record.captures.Count != count + 2)
+            throw new InvalidOperationException("Two fixed-time captures are required for " + record.path);
     }
 
     static void CaptureShipSetup(Scene scene, SceneRecord record)
@@ -1025,11 +1108,12 @@ public static class SampleAcceptance
         File.WriteAllText(Path.Combine(Output, Step + ".json"), JsonUtility.ToJson(new BuildRecord
         { result = summary.result.ToString(), errors = summary.totalErrors, warnings = summary.totalWarnings,
           target = summary.platform.ToString(), unity = Application.unityVersion,
-          executable = executable, scenes = paths, radialPreparation = radial }, true));
+          executable = executable, scenes = paths, radialPreparation = radial,
+          buildPipelineSeconds = summary.totalTime.TotalSeconds }, true));
         EditorApplication.Exit(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 ? 0 : 1);
     }
     [Serializable] public class BuildRecord
-    { public string result, target, unity; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; }
+    { public string result, target, unity; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; public double buildPipelineSeconds; }
 }
 
 sealed class SampleCaptureClock : ScriptableRendererFeature, IDisposable

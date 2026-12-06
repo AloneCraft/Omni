@@ -8,6 +8,8 @@ param(
     [switch]$Preflight,
     [switch]$Direct,
     [switch]$PlanOnly,
+    [string]$PriorityInput,
+    [string]$PriorityTable,
     [switch]$Resume,
     [switch]$Full,
     [switch]$QualifyConverter,
@@ -46,6 +48,8 @@ if ($FirstSamples) { $arguments += @('--first-samples') + $FirstSamples }
 if ($Preflight) { $arguments += '--preflight' }
 if ($Direct) { $arguments += '--direct' }
 if ($PlanOnly) { $arguments += '--plan-only' }
+if ($PriorityInput) { $arguments += @('--priority-input', $PriorityInput) }
+if ($PriorityTable) { $arguments += @('--priority-table', $PriorityTable) }
 if ($Resume) { $arguments += '--resume' }
 if ($Full) { $arguments += '--full' }
 if ($QualifyConverter) { $arguments += '--qualify-converter' }
