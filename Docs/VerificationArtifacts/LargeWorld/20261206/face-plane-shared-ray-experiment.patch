@@ -1,0 +1,30 @@
+--- a/RadialFacePlane.hlsl
++++ b/RadialFacePlane.hlsl
+@@ -93,6 +93,7 @@
+ 
+ struct OmniFacePlaneHit
+ {
++    float3 viewRay;
+     // 交点が作れたか(視線が面と平行、または交点がカメラの後ろなら false)。
+     bool valid;
+     // Logical のカメラ相対位置(m)。
+@@ -198,6 +199,7 @@
+     if (objectSpace && !(min(min(1.0f - b1 - b2, b1), b2) >= -1.0e-3f))
+         return hit;
+     hit.barycentric = float3(1.0f - b1 - b2, b1, b2);
++    hit.viewRay = ray;
+     hit.relative = x;
+     hit.normal = normal;
+     hit.valid = true;
+@@ -215,6 +217,11 @@
+     }
+     float4 curve = OmniRadialCurveValue();
+     RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.x, curve.y, curve.z, curve.w);
++    if (curve.y >= -0.5f)
++    {
++        float mappedDistance = RadialMapLog2ScaledDistance(mapped.log2Distance + curve.w, curve.x, curve.y, curve.z);
++        mapped.mappedRelative = normalize(hit.viewRay) * mappedDistance;
++    }
+     precise float3 view = OmniRadialCameraRelativeToView(mapped.mappedRelative - OmniRadialEyeSample().mappedRelative);
+     clip(-view.z);
+     precise float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
