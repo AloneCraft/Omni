@@ -205,7 +205,7 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
 }
 
 // 交点の奥行き(SV_Depth に書く値)。近い面より手前・遠い面より奥は描きません。
-float OmniFacePlaneDepth(OmniFacePlaneHit hit)
+float OmniFacePlaneDepth(OmniFacePlaneHit hit, float4 linearDepthRange)
 {
     // Logical の近接面(奥行き対数補間の OmniRadialResolveFragmentDepth と同じく、写像の前の視線方向の深さで切る)。
     if (_RadialGlobal_LogicalNearClip > 0.0f)
@@ -221,8 +221,13 @@ float OmniFacePlaneDepth(OmniFacePlaneHit hit)
     precise float raw = OmniRadialProjectedRawDepth(projected);
     clip(raw);
     clip(1.0f - raw);
-    precise float depth = saturate(raw);
+    precise float depth = OmniRadialEncodeCameraDepth(-view.z, raw, linearDepthRange);
     return depth;
+}
+
+float OmniFacePlaneDepth(OmniFacePlaneHit hit)
+{
+    return OmniFacePlaneDepth(hit, _RadialGlobal_LinearDepthRange);
 }
 
 // 交点の物理 world 位置(照明・影に使う)。

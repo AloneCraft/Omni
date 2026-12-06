@@ -119,6 +119,7 @@ namespace Omni
         private static readonly int s_OmniMpbConflictId =
             Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SplitProjectionId = Shader.PropertyToID("_RadialGlobal_SplitProjection");
+        private static readonly int s_LinearDepthRangeId = Shader.PropertyToID("_RadialGlobal_LinearDepthRange");
         private static readonly int s_AuthoredClipRangeId = Shader.PropertyToID("_OmniRadialCamera_AuthoredClipRange");
         private static readonly int s_LogicalNearClipId = Shader.PropertyToID("_RadialGlobal_LogicalNearClip");
         private static readonly int s_FacePlaneEyeHighId = Shader.PropertyToID("_RadialGlobal_FacePlaneEyeObjectHigh");
@@ -188,6 +189,7 @@ namespace Omni
             internal readonly Vector4 ViewRow1;
             internal readonly Vector4 ViewRow2;
             internal readonly Vector4 SplitProjection;
+            internal readonly Vector4 LinearDepthRange;
             internal readonly Vector4 AuthoredClipRange;
             internal readonly float LogicalNearClip;
             internal readonly float LogicalFarClip;
@@ -254,9 +256,11 @@ namespace Omni
                 in WarpParameters parameters,
                 in Vector4 originRelative,
                 bool suppressRadialComparisonTargets,
-                Vector4 splitProjection = default)
+                Vector4 splitProjection = default,
+                Vector4 linearDepthRange = default)
             {
                 this.SplitProjection = enabled ? splitProjection : Vector4.zero;
+                this.LinearDepthRange = enabled ? linearDepthRange : Vector4.zero;
                 this.AuthoredClipRange = enabled ? parameters.AuthoredClipRange : Vector4.zero;
                 this.LogicalNearClip = enabled ? parameters.LogicalNearClip : 0f;
                 this.LogicalFarClip = enabled ? parameters.LogicalFarClip : 0f;
@@ -301,6 +305,7 @@ namespace Omni
                 this.ViewRow1 = current.ViewRow1;
                 this.ViewRow2 = current.ViewRow2;
                 this.SplitProjection = current.SplitProjection;
+                this.LinearDepthRange = current.LinearDepthRange;
                 this.AuthoredClipRange = current.AuthoredClipRange;
                 this.LogicalNearClip = current.LogicalNearClip;
                 this.LogicalFarClip = current.LogicalFarClip;
@@ -350,6 +355,7 @@ namespace Omni
                 this.ViewRow1.Equals(other.ViewRow1) &&
                 this.ViewRow2.Equals(other.ViewRow2) &&
                 this.SplitProjection.Equals(other.SplitProjection) &&
+                this.LinearDepthRange.Equals(other.LinearDepthRange) &&
                 this.AuthoredClipRange.Equals(other.AuthoredClipRange) &&
                 this.LogicalNearClip.Equals(other.LogicalNearClip) &&
                 this.LogicalFarClip.Equals(other.LogicalFarClip) &&
@@ -384,7 +390,7 @@ namespace Omni
                     this.SplitProjection,
                     this.LogicalNearClip,
                     this.PreviousSplitProjection,
-                    HashCode.Combine(this.LogicalFarClip, this.AuthoredClipRange)));
+                    HashCode.Combine(this.LogicalFarClip, this.AuthoredClipRange, this.LinearDepthRange)));
         }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
@@ -3877,7 +3883,7 @@ namespace Omni
                         using (OmniPerformanceMarkers.RadialCameraProjectionClipUpdate.Auto())
                         {
                             UpdateClipPlaneOverride(
-                                camera, driver, synchronizeCameraClipPlanes: true);
+                                camera, driver, synchronizeCameraClipPlanes: true, useLogicalFar: true);
                         }
                     }
                     else
@@ -3896,7 +3902,7 @@ namespace Omni
                 else if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
                     ResetStandardCullingMatrix(camera);
-                    UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false);
+                    UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false, useLogicalFar: true);
                 }
                 else if (source.ApplyConservativeObserverCulling)
                 {
@@ -3905,7 +3911,7 @@ namespace Omni
                     if (centersAligned)
                     {
                         ResetStandardCullingMatrix(camera);
-                        UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false);
+                        UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false, useLogicalFar: true);
                     }
                     else
                     {
@@ -4018,6 +4024,11 @@ namespace Omni
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
+            Vector4 linearDepthRange = Vector4.zero;
+            UnityEngine.Rendering.Universal.ScriptableRenderer linearDepthRenderer = null;
+            bool linearDepthPrepared = useOrderedCommandBuffer && !identity && hasCameraRelativeFrame &&
+                ownDriver != null && source.Driver == ownDriver && OmniCameraDepthSampling.TryPrepareCamera(
+                    camera, out linearDepthRenderer, out linearDepthRange);
             Vector4 splitProjection=Vector4.zero;
             if(!identity&&hasCameraRelativeFrame&&source.HasDriver&&
                 AreCullingCentersAligned(camera,source.Driver)&&
@@ -4035,10 +4046,12 @@ namespace Omni
                 TryCreateSharedCameraPacket(
                     camera, in source, in logicalContext, identity,
                     hasCameraRelativeFrame, rigidLabelsVisible, in parameters,
-                    out sharedPacket,splitProjection);
+                    out sharedPacket,splitProjection, linearDepthPrepared ? linearDepthRange : Vector4.zero);
                 WriteSharedCameraPacket(
                     context, useOrderedCommandBuffer, camera, in sharedPacket);
                 sharedPacketWriteCount = 1;
+                if (sharedPacket.LinearDepthRange.w > 0f)
+                    OmniCameraDepthSampling.ScheduleCameraCopies(linearDepthRenderer);
 
                 // 原点から遠い VFX（RadialVfxAnchorTable）の表を、このカメラの写像の中心で配ります。
                 // 下の早期 return より前に置き、写像の無いカメラでも前のカメラの表を残しません。
@@ -6404,7 +6417,8 @@ namespace Omni
             bool labelVisible,
             in WarpParameters parameters,
             out SharedCameraPacket packet,
-            Vector4 splitProjection = default)
+            Vector4 splitProjection = default,
+            Vector4 linearDepthRange = default)
         {
             Vector4 originRelative = Vector4.zero;
             Omni.Logical.Position3 logicalCenter = Omni.Logical.Position3.Zero;
@@ -6454,7 +6468,8 @@ namespace Omni
                 in parameters,
                 in originRelative,
                 logicalContext.SuppressRadialComparisonTargets,
-                splitProjection);
+                splitProjection,
+                linearDepthRange);
             EntityId cameraId = camera != null ? camera.GetEntityId() : EntityId.None;
             packet = cameraId != EntityId.None &&
                 s_SharedCameraPackets.TryGetValue(cameraId, out SharedCameraPacket previous)
@@ -6491,6 +6506,7 @@ namespace Omni
                 s_SharedPacketCommandBuffer.Clear();
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_LinearDepthRangeId, packet.LinearDepthRange);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_AuthoredClipRangeId, packet.AuthoredClipRange);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
@@ -6525,6 +6541,7 @@ namespace Omni
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
+                Shader.SetGlobalVector(s_LinearDepthRangeId, packet.LinearDepthRange);
                 Shader.SetGlobalVector(s_AuthoredClipRangeId, packet.AuthoredClipRange);
                 Shader.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 Shader.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
@@ -6559,6 +6576,7 @@ namespace Omni
         {
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
+            Shader.SetGlobalVector(s_LinearDepthRangeId, Vector4.zero);
             Shader.SetGlobalVector(s_AuthoredClipRangeId, Vector4.zero);
             Shader.SetGlobalFloat(s_LogicalNearClipId, 0f);
             Shader.SetGlobalFloat(s_LogicalFarClipId, 0f);
@@ -6870,7 +6888,7 @@ namespace Omni
         /// カメラの実GPU投影行列（<see cref="Camera.projectionMatrix"/>）だけを、near/far の両方向へ
         /// 必要な分だけ差し替えます。
         /// <para>
-        /// <b>far 側</b>: 実距離の非Radialコンテンツがワープ後の描画クリップ範囲外に落ちないよう拡張します。
+        /// <b>far 側</b>: 対数表示では論理 Far を写した距離を基準に、光源や補助描画の必要距離を含めます。
         /// </para>
         /// <para>
         /// <b>near 側</b>: 論理 Near 平面（<see cref="RadialCamera.nearClip"/>）より奥の点を、
@@ -6900,7 +6918,8 @@ namespace Omni
             RadialCamera driver,
             bool synchronizeCameraClipPlanes=false,
             bool includeRadialIdentityBounds=false,
-            bool includeSceneContentRequirements=true)
+            bool includeSceneContentRequirements=true,
+            bool useLogicalFar=false)
         {
             if (camera.orthographic)
             {
@@ -6914,23 +6933,23 @@ namespace Omni
             }
 
             float neededFar;
+            bool hasLogicalFar;
             using (OmniPerformanceMarkers.RadialCameraProjectionClipRequirements.Auto())
             {
                 neededFar=ResolveProjectionFarRequirement(
                     camera,
                     driver,
                     includeRadialIdentityBounds,
-                    includeSceneContentRequirements);
+                    includeSceneContentRequirements,
+                    out hasLogicalFar);
             }
 
             float far = camera.farClipPlane;
             float newFar = far;
             if (neededFar>0f&&!float.IsNaN(neededFar)&&!float.IsInfinity(neededFar))
             {
-                // 先にneededFarを上限でクランプしてから現在値とのMaxを取る。逆順（現在値とneededFarの
-                // Maxを先に取ってから上限でクランプ）だと、作者が意図的にMaxFarClipPlaneより大きい
-                // far clip plane値を設定していた場合にそれを誤って縮めてしまう。
-                newFar = Mathf.Max(far, Mathf.Min(neededFar, MaxFarClipPlane));
+                float requiredFar = Mathf.Min(neededFar, MaxFarClipPlane);
+                newFar = useLogicalFar && hasLogicalFar ? requiredFar : Mathf.Max(far, requiredFar);
             }
 
             float newNear;
@@ -6941,10 +6960,8 @@ namespace Omni
 
             // near/far比がfloat32のMatrix4x4.Perspectiveで退化しない範囲かの最終防波堤です。
             // driverが実際にこのカメラをワープしている（Radial有効）ときだけ適用します。
-            // 上のResolveProjectionFarRequirementはRadialワープ中はs_UnityBoundsを参照しなく
-            // なりましたが、camera.farClipPlaneに既存の大きな値が残っている場合
-            // （Mathf.Max(far,...)がそれを尊重するため）やAdditionalProjectionFarRequirementProvider
-            // 由来の値でも比は壊れ得ます。nearを正本として維持し、farだけを縮めます。壊れた投影
+            // 論理 Far や AdditionalProjectionFarRequirementProvider 由来の値でも比は壊れ得ます。
+            // nearを正本として維持し、farだけを縮めます。壊れた投影
             // 行列をUnity/BRGへ渡すと、その1フレームのカリングが両方とも崩れます
             // （near=0.01/far=1,000,000でFar平面法線がゼロベクトルへ丸まりNaN/Infinityになる実測済みの不具合）。
             // driverなしの恒等表示（driverless identity）は写像を挟まないため、この退化は起きません。
@@ -7013,7 +7030,8 @@ namespace Omni
             Camera camera,
             RadialCamera driver,
             bool includeRadialIdentityBounds,
-            bool includeSceneContentRequirements)
+            bool includeSceneContentRequirements,
+            out bool hasLogicalFar)
         {
             float neededFar=0.0f;
             // s_UnityBoundsはRadial非対応（未ワープ）コンテンツの実座標バウンドです。driverが
@@ -7041,7 +7059,8 @@ namespace Omni
                 neededFar=Mathf.Max(neededFar,identityNeededFar);
             }
 
-            if(TryGetRadialFarRequirement(driver,out float radialNeededFar))
+            hasLogicalFar = TryGetRadialFarRequirement(driver, out float radialNeededFar);
+            if (hasLogicalFar)
             {
                 neededFar=Mathf.Max(neededFar,radialNeededFar);
             }
@@ -7242,7 +7261,8 @@ namespace Omni
                     camera,
                     driver,
                     includeRadialIdentityBounds,
-                    includeSceneContentRequirements);
+                    includeSceneContentRequirements,
+                    out _);
             }
 
             float far=camera.farClipPlane;

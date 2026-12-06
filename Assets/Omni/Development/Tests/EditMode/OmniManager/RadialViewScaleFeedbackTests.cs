@@ -146,6 +146,38 @@ namespace Omni.Editor.Manager.Tests
             return camera;
         }
 
+        [Test]
+        public void AutomaticFar_TracksLogicalNearAndKeepsAdditionalRequirements()
+        {
+            Camera camera = CreateCamera("AutomaticFar", 0.1f, "0.3", out RadialCamera driver);
+            camera.farClipPlane = 100000f;
+            Matrix4x4 authoredProjection = camera.projectionMatrix;
+            driver.farClip = Omni.Logical.ScalarField.FromString("879847933950014400000000000");
+
+            Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float firstFar), Is.True);
+            Assert.That(firstFar, Is.EqualTo(92.32f).Within(0.02f));
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(firstFar));
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(100000f));
+            AssertMatrixEqual(camera.projectionMatrix, authoredProjection);
+
+            driver.nearClip = Omni.Logical.ScalarField.FromString("0.001");
+            Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float secondFar), Is.True);
+            Assert.That(secondFar, Is.EqualTo(100.96f).Within(0.02f));
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(secondFar));
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider = item => item == camera ? 150f : 0f;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(150f));
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            driver.enabled = false;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(100000f));
+        }
+
         private static ViewSnapshot ApplyAndAssert(Camera camera, RadialCamera driver, float authoredLog2Scale)
         {
             var expectedSettings = new RadialSettings(authoredLog2Scale, driver.EffectiveFarClip);

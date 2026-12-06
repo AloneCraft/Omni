@@ -26,8 +26,16 @@ namespace Omni
         internal static bool TryGetUniversalRenderer(
             Camera camera, out ScriptableRenderer renderer, out RenderingMode mode)
         {
+            bool found = TryGetUniversalRendererData(camera, out renderer, out UniversalRendererData data);
+            mode = found ? data.renderingMode : default;
+            return found;
+        }
+
+        internal static bool TryGetUniversalRendererData(
+            Camera camera, out ScriptableRenderer renderer, out UniversalRendererData data)
+        {
             renderer = null;
-            mode = default;
+            data = null;
             if (camera == null)
             {
                 return false;
@@ -65,7 +73,7 @@ namespace Omni
                 {
                     if (rendererDataList[index] is UniversalRendererData universal)
                     {
-                        mode = universal.renderingMode;
+                        data = universal;
                         return true;
                     }
 

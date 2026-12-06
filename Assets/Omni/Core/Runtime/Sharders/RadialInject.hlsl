@@ -1284,11 +1284,19 @@ float4 OmniRadialRasterClip(float4 originalClip, float optIn)
 // SV_POSITION.zへ比率を掛けず、現在のGPU投影からraw depthを直接符号化します。
 // 投影範囲の判定と最終深度は同じ値を共有し、論理nearの経路だけは元の面でnearを判定する。
 float OmniRadialResolveFragmentDepth(
-    float4 depthPositionOS, float rasterDepth, float optIn, bool logicalNear)
+    float4 depthPositionOS, float rasterDepth, float optIn, bool logicalNear, float4 linearDepthRange)
 {
-    if (!OmniRadialUsesLogicalTransform() ||
-        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE))
+    if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE))
         return rasterDepth;
+    if (!OmniRadialUsesLogicalTransform())
+    {
+        if (!(linearDepthRange.w > 0.0f))
+            return rasterDepth;
+
+        // 変換済みパスで位置の写像を無効にした物も、カメラの深度比較では同じ符号化を使います。
+        float eyeDepth = OmniRadialDecodePerspectiveEyeDepth(rasterDepth, UNITY_MATRIX_P[2]);
+        return OmniRadialEncodeLinearEyeDepth(eyeDepth, linearDepthRange);
+    }
     bool conservative = OmniRadialConservativeDepthActive(optIn) &&
         (!logicalNear || _RadialGlobal_LogicalNearClip > 0.0f);
     if (conservative && (!(depthPositionOS.w > 0.0f) || !all(isfinite(depthPositionOS))))
@@ -1320,8 +1328,15 @@ float OmniRadialResolveFragmentDepth(
         clip(projected.w - projected.z);
 #endif
     }
-    precise float depth = OmniRadialEncodeProjectedDepth(projected);
+    precise float raw = OmniRadialProjectedRawDepth(projected);
+    precise float depth = OmniRadialEncodeCameraDepth(-view.z, raw, linearDepthRange);
     return depth;
+}
+
+float OmniRadialResolveFragmentDepth(
+    float4 depthPositionOS, float rasterDepth, float optIn, bool logicalNear)
+{
+    return OmniRadialResolveFragmentDepth(depthPositionOS, rasterDepth, optIn, logicalNear, _RadialGlobal_LinearDepthRange);
 }
 
 float OmniRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth, float optIn)

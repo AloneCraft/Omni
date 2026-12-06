@@ -2,6 +2,8 @@
 #ifndef OMNI_RADIAL_DEPTH_ENCODING_INCLUDED
 #define OMNI_RADIAL_DEPTH_ENCODING_INCLUDED
 
+float4 _RadialGlobal_LinearDepthRange;
+
 float OmniRadialProjectedRawDepth(float4 projected)
 {
     precise float raw = projected.z / projected.w;
@@ -14,6 +16,47 @@ float OmniRadialProjectedRawDepth(float4 projected)
 float OmniRadialEncodeProjectedDepth(float4 projected)
 {
     return saturate(OmniRadialProjectedRawDepth(projected));
+}
+
+// x: near, y: far, z: far - near, w: reciprocal range (0 for perspective depth).
+float OmniRadialEncodeLinearEyeDepth(float eyeDepth, float4 range)
+{
+#if defined(UNITY_REVERSED_Z)
+    return saturate((range.y - eyeDepth) * range.w);
+#else
+    return saturate((eyeDepth - range.x) * range.w);
+#endif
+}
+
+float OmniRadialDecodeLinearEyeDepth(float rawDepth, float4 range)
+{
+#if defined(UNITY_REVERSED_Z)
+    return range.x + (1.0f - rawDepth) * range.z;
+#else
+    return range.x + rawDepth * range.z;
+#endif
+}
+
+// Convert a sample for consumers using the camera's conventional perspective projection.
+// Retain the clear value exactly so sky/background checks still work.
+float OmniRadialLinearToPerspectiveDepth(float rawDepth, float4 range, float4 projectionDepthRow)
+{
+#if defined(UNITY_REVERSED_Z)
+    if (rawDepth == 0.0f) return rawDepth;
+#else
+    if (rawDepth == 1.0f) return rawDepth;
+#endif
+    float eyeDepth = OmniRadialDecodeLinearEyeDepth(rawDepth, range);
+    float clipZ = projectionDepthRow.w - projectionDepthRow.z * eyeDepth;
+    return OmniRadialEncodeProjectedDepth(float4(0.0f, 0.0f, clipZ, eyeDepth));
+}
+
+float OmniRadialEncodeCameraDepth(float eyeDepth, float rawProjectedDepth, float4 linearRange)
+{
+    if (linearRange.w > 0.0f)
+        return OmniRadialEncodeLinearEyeDepth(eyeDepth, linearRange);
+
+    return saturate(rawProjectedDepth);
 }
 
 // Self-centered perspective with w = -viewZ. Decode the depth that was
@@ -71,5 +114,20 @@ float3 OmniRadialResolveMappedView(
 
     float4 view = mul(inversePhysicalProjection, clipPosition);
     return view.xyz / view.w;
+}
+
+// Use this only for an attachment that participates in the camera's depth tests.
+// A perspective sampling copy continues to use OmniRadialResolveMappedView.
+float3 OmniRadialResolveMappedViewFromAttachment(
+    float4x4 inverseProjection, float4 clipPosition,
+    float rawDepth, float4 mappedDepthRow, bool splitProjection)
+{
+    if (_RadialGlobal_LinearDepthRange.w > 0.0f)
+    {
+        float eyeDepth = OmniRadialDecodeLinearEyeDepth(rawDepth, _RadialGlobal_LinearDepthRange);
+        return OmniRadialReconstructPerspectiveView(inverseProjection, clipPosition, eyeDepth);
+    }
+
+    return OmniRadialResolveMappedView(inverseProjection, clipPosition, rawDepth, mappedDepthRow, splitProjection);
 }
 #endif

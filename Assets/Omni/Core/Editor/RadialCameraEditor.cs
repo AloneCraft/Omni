@@ -21,6 +21,8 @@ namespace Omni.Editor
     {
         private SerializedProperty m_NearClip;
         private SerializedProperty m_FarClip;
+        private static readonly Omni.Logical.Scalar ObservableUniverseDiameter =
+            Omni.Logical.ScalarField.FromString("879847933950014400000000000");
 
         // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
         // プロパティにする（固定キャッシュすると言語切替に追随しない）。
@@ -104,6 +106,11 @@ namespace Omni.Editor
         {
             DrawClippingPlaneRow(k_ClippingPlanes, k_NearClip, m_NearClip);
             DrawClippingPlaneRow(GUIContent.none, k_FarClip, m_FarClip);
+            if (GUILayout.Button(OmniL10n.Tr("Set Logical Far to 93 Billion Light-years")))
+            {
+                var limbs = m_FarClip.FindPropertyRelative("m_Limbs");
+                Omni.Logical.ScalarFieldDrawer.WriteValue(limbs, ObservableUniverseDiameter);
+            }
 
             WarnIfNotPositiveDistance(m_NearClip, k_NearClip.text);
             WarnIfNotPositiveDistance(m_FarClip, k_FarClip.text);
@@ -208,17 +215,25 @@ namespace Omni.Editor
 
                 DrawNearClipDiagnostics(driver, camera, in settings);
 
-                if (Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
+                if (camera != null && !camera.orthographic &&
+                    Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
                         driver, out float requiredRenderFar))
                 {
                     EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Render Far Required for Far"), FormatMeters(requiredRenderFar));
+                        OmniL10n.Tr("Automatic Render Far (Base)"), FormatMeters(requiredRenderFar));
                 }
                 else
                 {
                     EditorGUILayout.LabelField(
-                        OmniL10n.Tr("Render Far Required for Far"),
+                        OmniL10n.Tr("Automatic Render Far (Base)"),
                         OmniL10n.Tr("- (cannot be mapped with this configuration)"));
+                }
+                if (driver.enabled && camera != null && !camera.orthographic &&
+                    Omni.Logical.OmniCullingDebug.TryGetLastFrameProjectionClip(camera, out var projectionClip) &&
+                    projectionClip.Overridden)
+                {
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Applied Render Far (Last Frame)"), FormatMeters(projectionClip.AppliedFar));
                 }
 
                 // 圧縮が始まる論理距離（約 S / M）。

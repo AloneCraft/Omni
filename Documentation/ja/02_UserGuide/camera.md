@@ -40,6 +40,8 @@ RadialCamera radial = RadialCamera.GetOrAdd(camera);
 2. Inspector の「Clipping Planes」で、「Near」と「Far」に、メートルで入力します。
 
 Near と Far には、数値のほかに、式も入力できます(例: `0.3`、`1e3`、`2 * pi`)。
+「論理 Far を 930 億光年に設定」を押すと、現在のカメラの論理 Far にその距離を設定できます。
+対応する透視カメラの対数描画では、Omni が論理 Far と View Scale から描画用の Far を決めます。点光源や補助描画がさらに遠い範囲を必要とする場合は、その範囲も含めます。
 
 ### 標準と対数を見比べる(RadialCameraToggle)
 
@@ -106,7 +108,8 @@ RadialCamera の Inspector の「診断情報」は、読み取り専用です�
 | クリップ方式 | 「Hardware平面が論理値と一致」(平行投影)、または「保守的」(透視投影) |
 | Frustum Corner cos | 視錐台の角の、視線との角度の余弦 |
 | 中心の under-clip | 画面の中央で、Near より手前の形が、わずかに残る割合 |
-| Far に必要な描画 Far | 論理 Far を描くのに要る、描画の Far |
+| 自動描画 Far（基準値） | 論理 Far を写像した距離に余裕を加えた値。光源などの追加要件と投影の上限は描画時に適用される |
+| 適用された描画 Far（直前のフレーム） | Omni が直前の描画で投影を上書きした場合に、その Far を表示する |
 | 圧縮が始まる論理距離(S / M) | 圧縮が始まる距離 |
 | 使用中の Camera | 対象の Camera |
 

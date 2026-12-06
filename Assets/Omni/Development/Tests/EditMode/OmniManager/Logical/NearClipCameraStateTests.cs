@@ -144,9 +144,10 @@ namespace Omni.Logical
             Matrix4x4 originalProjection = camera.projectionMatrix;
 
             RadialGlobalRenderSystem.ApplyForCamera(camera);
-            // 自動投影は投影分離で、near は作者の値のまま、far は要る奥行きまで広げる。
+            // 自動投影は投影分離で、near は作者の値のまま、far は描画に必要な奥行きへ合わせる。
             Assert.That(camera.nearClipPlane, Is.EqualTo(originalNear));
-            Assert.That(camera.farClipPlane, Is.GreaterThanOrEqualTo(originalFar));
+            Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float requiredFar), Is.True);
+            Assert.That(camera.farClipPlane, Is.EqualTo(requiredFar));
             Assert.That(camera.TryGetCullingParameters(false, out _), Is.True);
 
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
@@ -299,7 +300,8 @@ namespace Omni.Logical
                 Is.EqualTo(applied.RenderNear),
                 "描画中はmapped nearとCameraプロパティを一致させます");
             Assert.That(camera.nearClipPlane, Is.Not.EqualTo(standardNear));
-            Assert.That(camera.farClipPlane, Is.GreaterThanOrEqualTo(standardFar));
+            Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float requiredFar), Is.True);
+            Assert.That(camera.farClipPlane, Is.EqualTo(requiredFar));
             Matrix4x4 synchronizedProjection = Matrix4x4.Perspective(
                 camera.fieldOfView,
                 camera.aspect,

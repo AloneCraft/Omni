@@ -8,6 +8,7 @@ using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.ShaderLab;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -15,6 +16,41 @@ namespace Omni.Editor.Manager.Tests
 {
     public sealed class RadialDepthTargetTests
     {
+        [TestCase(GraphicsFormat.D24_UNorm, true)]
+        [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D32_SFloat, false)]
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, false)]
+        [TestCase(GraphicsFormat.D16_UNorm, false)]
+        [TestCase(GraphicsFormat.R32_SFloat, false)]
+        public void CameraLinearDepth_RequiresD24Attachment(GraphicsFormat format, bool linear)
+        {
+            Assert.That(OmniCameraDepthSampling.IsLinearAttachmentFormat(format), Is.EqualTo(linear));
+        }
+
+        [TestCase(1f, 0f, 0.01f, 1.01f)]
+        [TestCase(0f, 1f, -1.01f, -1.01f)]
+        [TestCase(-1f, 1f, -1.02f, -2.02f)]
+        public void CameraLinearRange_UsesEffectivePerspectiveEndpoints(
+            float nearNdc, float farNdc, float projectionZ, float projectionW)
+        {
+            // Near 1 m、Far 101 m の透視投影を 3 種類の GPU 深度規約で表します。
+            var row = new Vector4(0f, 0f, projectionZ, projectionW);
+            Assert.That(OmniCameraDepthSampling.TryGetLinearRange(row, nearNdc, farNdc, out Vector4 range), Is.True);
+            Assert.That(range.x, Is.EqualTo(1f).Within(1e-5f));
+            Assert.That(range.y, Is.EqualTo(101f).Within(2e-4f));
+            Assert.That(range.z * range.w, Is.EqualTo(1f).Within(1e-6f));
+            Assert.That((51f - range.x) * range.w, Is.EqualTo(0.5f).Within(2e-6f));
+        }
+
+        [Test]
+        public void CameraLinearRange_RejectsObliqueOrInfiniteFarProjection()
+        {
+            Assert.That(OmniCameraDepthSampling.TryGetLinearRange(
+                new Vector4(0.2f, 0f, 0.01f, 1.01f), 1f, 0f, out _), Is.False);
+            Assert.That(OmniCameraDepthSampling.TryGetLinearRange(
+                new Vector4(0f, 0f, 0f, 1f), 1f, 0f, out _), Is.False);
+        }
+
         [Test]
         public void Scanner_TargetsIgnoreCommentsAndRetainConditionalVersions()
         {

@@ -106,7 +106,8 @@ namespace Omni.Rendering
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
             {
                 var resources = frameData.Get<UniversalResourceData>();
-                if (resources.isActiveTargetBackBuffer || !resources.motionVectorColor.IsValid() || !resources.cameraDepthTexture.IsValid()) { return; }
+                TextureHandle depth = OmniCameraDepthSampling.GetPerspectiveDepth(frameData, resources);
+                if (resources.isActiveTargetBackBuffer || !resources.motionVectorColor.IsValid() || !depth.IsValid()) { return; }
                 TextureHandle color = resources.activeColorTexture;
                 var sourceDescriptor = graph.GetTextureDesc(color);
                 sourceDescriptor.name = "_OmniMotionBlurSource"; sourceDescriptor.clearBuffer = false; sourceDescriptor.msaaSamples = MSAASamples.None; sourceDescriptor.depthBufferBits = DepthBits.None;
@@ -116,7 +117,7 @@ namespace Omni.Rendering
                 using (var builder = graph.AddRasterRenderPass<PassData>("Omni Motion Blur", out var data))
                 {
                     data.Material = this.material; data.Pass = this.drawPass; data.Settings = this.settings;
-                    data.Source = source; data.Motion = resources.motionVectorColor; data.Depth = resources.cameraDepthTexture;
+                    data.Source = source; data.Motion = resources.motionVectorColor; data.Depth = depth;
                     builder.UseTexture(data.Source, AccessFlags.Read);
                     builder.UseTexture(data.Motion, AccessFlags.Read);
                     builder.UseTexture(data.Depth, AccessFlags.Read);

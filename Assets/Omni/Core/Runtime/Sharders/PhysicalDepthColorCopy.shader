@@ -36,7 +36,7 @@ Shader "Hidden/Omni/PhysicalDepthColorCopy"
                 if (raw >= 1.0)
                     return raw;
             #endif
-                float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+                float3 mappedView = OmniRadialResolveMappedViewFromAttachment(UNITY_MATRIX_I_P,
                     ComputeClipSpacePosition(uv, OmniRadialNdcFromRawDepth(raw)),
                     raw, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
                 float3 mappedRelative = _OmniRadialCamera_ViewRow0.xyz * mappedView.x +

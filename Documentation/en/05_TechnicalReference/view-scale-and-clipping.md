@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: 8422b88fe4cd5418
+translationOf: b6acfb3bb12d13d7
 ---
 # View Scale, near and far
 
@@ -113,8 +113,10 @@ The logical far $L$ takes effect on two paths.
 2. **Hardware far (GPU)**: The far is chosen so that the mapped distance $F(L)$ falls inside the projection range.
 
 $$
-f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right), \qquad f_{hw} = \max\!\left(f_c,\; f_{\text{need}}\right)
+f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right)
 $$
+
+For supported perspective cameras in Logarithmic Rendering, Omni uses $f_{\text{need}}$ as the base render far and includes requirements from lights or auxiliary rendering. The authored Camera Far $f_c$ is restored after rendering.
 
 $$
 \frac{f_{hw}}{n_{hw}} > 2^{20} \;\Rightarrow\; f_{hw} = n_{hw}\cdot 2^{20}

@@ -720,8 +720,14 @@ msgstr "Camera Near Clip の論理距離"
 msgid "Logical Distance of Camera Far Clip"
 msgstr "Camera Far Clip の論理距離"
 
-msgid "Render Far Required for Far"
-msgstr "Far に必要な描画 Far"
+msgid "Automatic Render Far (Base)"
+msgstr "自動描画 Far（基準値）"
+
+msgid "Applied Render Far (Last Frame)"
+msgstr "適用された描画 Far（直前のフレーム）"
+
+msgid "Set Logical Far to 93 Billion Light-years"
+msgstr "論理 Far を 930 億光年に設定"
 
 msgid "- (cannot be mapped with this configuration)"
 msgstr "-（この設定では写像できません）"

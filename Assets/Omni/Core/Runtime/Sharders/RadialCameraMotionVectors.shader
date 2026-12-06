@@ -186,12 +186,11 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 if (OmniRadialCameraStateValue().x > 0.5f)
                 {
                     float3 currentMappedCameraRelative;
-                    if (OmniRadialSplitProjectionEnabled())
+                    if (OmniRadialSplitProjectionEnabled() || _RadialGlobal_LinearDepthRange.w > 0.0f)
                     {
-                        float eyeDepth = OmniRadialDecodePerspectiveEyeDepth(
-                            outDepth, OmniRadialMappedProjectionDepthRow());
-                        float3 mappedView = OmniRadialReconstructPerspectiveView(
-                            UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, depth), eyeDepth);
+                        float3 mappedView = OmniRadialResolveMappedViewFromAttachment(
+                            UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, depth),
+                            outDepth, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
                         currentMappedCameraRelative = mul((float3x3)UNITY_MATRIX_I_V, mappedView);
                     }
                     else

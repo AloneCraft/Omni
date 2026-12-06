@@ -662,6 +662,8 @@ void RadialFullscreenDepth_float(float4 ScreenPosition, float Depth, float Mode,
         min(dot(OmniRadialCameraViewRow2Value().xyz, mappedCameraRelative), -1.0e-4f));
     float4 mappedClip = mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(mappedView, 1.0f));
     float rawDepth = OmniRadialProjectedRawDepth(mappedClip);
+    if (_RadialGlobal_LinearDepthRange.w > 0.0f)
+        rawDepth = OmniRadialEncodeLinearEyeDepth(-mappedView.z, _RadialGlobal_LinearDepthRange);
     // FullscreenCommon.hlsl encodes Eye and Linear01 using the Graph's physical ZBufferParams.
     // Supply the value that round-trips to the raster depth already used by scene geometry.
     float4 graphZBufferParams = OmniRadialGraphZBufferParams();

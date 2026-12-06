@@ -112,8 +112,10 @@ $N\,M = n_c$ なので、$F(N/\cos\theta_c) = \log_2(1 + n_c/\cos\theta_c)$ で�
 2. **ハードウェアの Far(GPU)**: 写像後の距離 $F(L)$ が投影の範囲に入るよう、Far を決めます。
 
 $$
-f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right), \qquad f_{hw} = \max\!\left(f_c,\; f_{\text{need}}\right)
+f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right)
 $$
+
+対応する透視カメラの対数描画では $f_{\text{need}}$ を描画 Far の基準にし、光源や補助描画の追加要件も含めます。保存された Camera Far $f_c$ は描画後に復元します。
 
 $$
 \frac{f_{hw}}{n_{hw}} > 2^{20} \;\Rightarrow\; f_{hw} = n_{hw}\cdot 2^{20}

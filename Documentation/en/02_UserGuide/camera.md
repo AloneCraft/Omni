@@ -2,7 +2,7 @@
 id: guide.camera
 status: draft
 description: RadialCamera's logical near, logical far and View Scale, how to read the Inspector diagnostics, switching between Standard and Logarithmic with RadialCameraToggle, cameras to exclude from the switch, and how multiple cameras are handled.
-translationOf: 3a80e9f36cf02eaa
+translationOf: a6a72be1c00671a5
 ---
 # Managing cameras
 
@@ -41,6 +41,8 @@ RadialCamera radial = RadialCamera.GetOrAdd(camera);
 2. In "Clipping Planes" in the Inspector, enter "Near" and "Far" in meters.
 
 For Near and Far you can enter expressions as well as numbers (for example `0.3`, `1e3`, `2 * pi`).
+Select **Set Logical Far to 93 Billion Light-years** to use that distance for the camera's logical far.
+For supported perspective cameras in Logarithmic Rendering, Omni derives the render far from the logical far and View Scale, and includes any greater distance required by lights or auxiliary rendering.
 
 ### Compare Standard and Logarithmic (RadialCameraToggle)
 
@@ -107,7 +109,8 @@ The "Diagnostics" of the RadialCamera Inspector is read-only. It shows the value
 | Clip Method | "Hardware plane matches Logical" (orthographic projection), or "conservative" (perspective projection) |
 | Frustum Corner cos | The cosine of the angle between a corner of the view frustum and the line of sight |
 | Center Under-clip | The proportion by which the shape in front of the near plane remains slightly at the center of the screen |
-| Render Far Required for Far | The render far needed to draw the logical far |
+| Automatic Render Far (Base) | The mapped logical far with a margin. Additional rendering requirements and projection limits are applied at render time |
+| Applied Render Far (Last Frame) | The far used when Omni overrode the projection in the last rendered frame |
 | Logical Distance Where Compression Starts (S / M) | The distance where compression starts |
 | Active Camera | The target Camera |
 

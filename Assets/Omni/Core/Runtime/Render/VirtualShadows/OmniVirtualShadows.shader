@@ -52,7 +52,7 @@ Shader "Hidden/Omni/VirtualShadows"
                 positionVS.xyz /= positionVS.w;
                 return mul((float3x3)UNITY_MATRIX_I_V, positionVS.xyz);
             }
-            float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+            float3 mappedView = OmniRadialResolveMappedViewFromAttachment(UNITY_MATRIX_I_P,
                 ComputeClipSpacePosition(uv, deviceDepth),
                 OmniRadialRawDepthFromNdc(deviceDepth), OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
             float3 mappedCameraRelative =
