@@ -14,5 +14,6 @@
     <Compile Include="ReleaseCheck.cs" />
     <Compile Include="ReleaseNotes.cs" />
     <Compile Include="ManagerEvidence.cs" />
+    <Compile Include="DepthFixture.cs" />
   </ItemGroup>
 </Project>
