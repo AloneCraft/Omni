@@ -1114,15 +1114,20 @@ namespace Omni.Editor.Manager
             string fullRoot=Path.Combine(projectRoot,relativeRoot);
             // AssetDatabaseの管理外なので、manifestとファイル実体を直接検査します。
             _=PackageContentDigest.Compute(fullRoot);
-            var candidates=new UrpProfileStore(fullRoot).ReadCandidates().ToArray();
+            var store=new UrpProfileStore(fullRoot);
+            var candidates=store.ReadCandidates().ToArray();
             if(candidates.Length==0)
                 throw new InvalidDataException("The package has no URP profile: "+relativeRoot);
+            foreach(var candidate in candidates)
+                if(candidate.IntegrityError!=null)
+                    throw new InvalidDataException(candidate.IntegrityError);
+            store.ValidateDistributionInventory(candidates.Select(candidate=>candidate.Profile.profileId));
             string injection=PackageContentDigest.Compute(Path.Combine(projectRoot,DevelopmentSourceRoot,"Runtime/Sharders"));
             foreach(var candidate in candidates)
             {
-                if(candidate.IntegrityError!=null)
-                    throw new InvalidDataException(candidate.IntegrityError);
                 var profile=candidate.Profile;
+                store.ValidateDistributionLayer(profile.converterManifest,"converter",profile.profileId);
+                store.ValidateDistributionLayer(profile.shadersManifest,"shaders",profile.profileId);
                 if(!UrpProfileManifestResolver.HashesMatch(candidate.ResolvedConverterHash,profile.converterResolvedHash)||
                    !UrpProfileManifestResolver.HashesMatch(candidate.ResolvedShadersHash,profile.shadersResolvedHash)||
                    !UrpProfileManifestResolver.HashesMatch(injection,profile.injectionSha256))

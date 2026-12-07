@@ -20,6 +20,7 @@ from contextlib import closing
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
@@ -28,6 +29,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omni_pkg as op  # noqa: E402
+import urp_profile_layers
 
 
 def core_target(asset, cfg):
@@ -129,6 +131,12 @@ def common_files(root, out_dir_files):
 
 
 def build_core(root, config, version, out_dir, epoch):
+    profile_root = os.path.join(root, config['core']['sourceRoot'], 'VersionedUrp~')
+    try:
+        urp_profile_layers.validate(urp_profile_layers.read_tree(Path(profile_root)),
+                                    require_profiles=Path(profile_root).is_dir())
+    except (OSError, ValueError, KeyError) as error:
+        raise op.PackagingError(str(error)) from error
     cfg = config['core']
     _, unity, release = op.minimum_unity_version(config)
     versions = op.manifest_versions(root)
@@ -177,7 +185,6 @@ def build_core(root, config, version, out_dir, epoch):
         for entry in sorted(entries, key=lambda e: e.target):
             write_entry(writer, 'package/', entry, config, demo_root, False, cfg['name'])
         # This directory contains pre-hashed payloads, including .meta data used on activation.
-        profile_root = os.path.join(root, cfg['sourceRoot'], 'VersionedUrp~')
         if 'Runtime' in cfg['roots'] and os.path.isdir(profile_root):
             for directory, dirs, files in os.walk(profile_root):
                 dirs.sort()

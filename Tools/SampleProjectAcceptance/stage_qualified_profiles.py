@@ -40,15 +40,24 @@ def stage(core, staging, destination, runs, definitions):
     if destination.exists() or destination.is_relative_to(staging):
         raise ValueError("The destination must be a new folder outside the original staging tree")
     profiles = [definitions["OmniRelease"], *definitions["UnityUpgradeEnvironments"].values()]
-    required = {profile["converterProfile"] for profile in profiles}
-    if len(required) != len(profiles) or any(not item or any(separator in item for separator in "/\\:") for item in required):
+    configured = {profile["converterProfile"] for profile in profiles}
+    if len(configured) != len(profiles) or any(not item or any(separator in item for separator in "/\\:") for item in configured):
         raise ValueError("Configured converter identities must be distinct file names")
-    if len(runs) != len(required) or len({run.resolve() for run in runs}) != len(required):
-        raise ValueError("Supply one distinct qualification Run per configured converter profile")
     candidate = accept.harness.sha(core)
     payload = payload_from_core(core)
     if payload_from_tree(staging) != payload:
         raise ValueError("Staging does not match the qualification Core profile payload byte for byte")
+    groups = {}
+    for path in (staging / "Compatibility").glob("*.json"):
+        identity = accept.read(path)["profileId"]
+        if path.stem != identity or any(separator in identity for separator in "/\\:"):
+            raise ValueError(f"Unexpected compatibility identity: {path}")
+        groups.setdefault(identity.split("@", 1)[0], set()).add(identity)
+    required = set()
+    for primary, retained in groups.items():
+        required.update(retained & configured or ({primary} if primary in retained else retained))
+    if not required or len(runs) != len(required) or len({run.resolve() for run in runs}) != len(required):
+        raise ValueError("Supply one distinct qualification Run per required retained converter profile")
     records = {}
     for run in runs:
         result = qualify_record.draft(run)

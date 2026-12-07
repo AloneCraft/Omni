@@ -27,6 +27,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omni_pkg as op  # noqa: E402
+import urp_profile_layers
 
 # Unity が提供する assembly(asmdef の参照を解決できなくても許す接頭辞)。
 UNITY_ASSEMBLY_PREFIXES = ('Unity.', 'UnityEngine', 'UnityEditor', 'System', 'mscorlib', 'nunit.')
@@ -311,6 +312,15 @@ def validate(directory, tag, out_report=None):
         if 'package/LICENSE.md' not in core_files:
             report.error('core: package/LICENSE.md is missing (packages.json declares a license)')
     check_injection_fingerprint(core_files, report)
+    profile_prefix = 'package/VersionedUrp~/'
+    try:
+        urp_profile_layers.validate({name[len(profile_prefix):]: data
+                                     for name, (_, data) in core_files.items()
+                                     if name.startswith(profile_prefix)},
+                                    require_profiles=any(name.startswith("VersionedUrp~/")
+                                                         for name in core_cfg['requiredFiles']))
+    except (ValueError, KeyError) as error:
+        report.error(str(error))
     core_asm = asmdef_check(core_files, 'package/', report, 'core')
     check_development_menus(core_files, report, 'core')
     if not core_asm:

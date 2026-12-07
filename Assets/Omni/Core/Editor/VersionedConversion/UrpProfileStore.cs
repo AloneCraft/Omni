@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace Omni.VersionedConversion
@@ -56,6 +57,114 @@ namespace Omni.VersionedConversion
                 (_, profileId) => ReadJson<UrpProfileManifest>(prefix + profileId + suffix),
                 (_, profileId, path) => File.ReadAllBytes(GetPath(prefix + profileId + "/" + path)));
         }
+
+        /// <summary>Checks the physical distribution layer against its manifest and the shared baseline.</summary>
+        internal void ValidateDistributionLayer(string reference, string kind, string profileId)
+        {
+            string id = profileId.Split('@')[0];
+            string baseline = GetDistributionBaseline(id);
+            string folder = Prefix(kind) + id + "/";
+            if (reference != folder + "manifest.json")
+                throw new InvalidDataException("Unexpected URP distribution manifest: " + reference);
+
+            var manifest = ReadJson<UrpProfileManifest>(reference);
+            bool isBaseline = id == baseline;
+            if (manifest.mode != (isBaseline ? "full" : "delta") ||
+                !string.Equals(manifest.parent ?? "", isBaseline ? "" : baseline, StringComparison.Ordinal))
+                throw new InvalidDataException("Invalid URP distribution ancestry: " + reference);
+
+            string rootPath = GetPath(folder.TrimEnd('/'));
+            var files = Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories)
+                .Select(path => path.Substring(rootPath.Length + 1).Replace('\\', '/'))
+                .Where(path => path != "manifest.json")
+                .ToHashSet(StringComparer.Ordinal);
+            var markers = files.Where(path => path.EndsWith(".delete", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var ordinary = files.Except(markers, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+            if (!ordinary.SetEquals(manifest.overrides.Select(entry => entry.path)))
+                throw new InvalidDataException("URP distribution files differ from manifest: " + reference);
+            if (isBaseline)
+            {
+                if (markers.Length != 0)
+                    throw new InvalidDataException("URP baseline contains deletion markers: " + reference);
+                return;
+            }
+
+            var parent = Resolve(Prefix(kind) + baseline + "/manifest.json", kind);
+            var parentPaths = parent.Paths.ToHashSet(StringComparer.Ordinal);
+            foreach (var entry in manifest.overrides)
+            {
+                if (parentPaths.Contains(entry.path) &&
+                    UrpProfileManifestResolver.HashesMatch(entry.hash,
+                        UrpProfileManifestResolver.FileHash(parent.ReadFile(entry.path))))
+                    throw new InvalidDataException("Redundant URP distribution override: " + entry.path);
+            }
+            var deletions = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string marker in markers)
+            {
+                string target = marker.Substring(0, marker.Length - ".delete".Length);
+                if (target.Length == 0 || target.EndsWith("/", StringComparison.Ordinal) ||
+                    !marker.EndsWith(".delete", StringComparison.Ordinal) ||
+                    new FileInfo(GetPath(folder + marker)).Length != 0)
+                    throw new InvalidDataException("Invalid URP deletion marker: " + marker);
+                var matched = parentPaths.Where(path => IsAtOrBelow(path, target)).ToArray();
+                if (matched.Length == 0)
+                    throw new InvalidDataException("URP deletion marker has no parent target: " + marker);
+                var removed = matched.Concat(matched.Select(path => path + ".meta"))
+                    .Append(target + ".meta").Where(parentPaths.Contains).ToHashSet(StringComparer.Ordinal);
+                if (deletions.Overlaps(removed) ||
+                    files.Any(path => path != marker && (removed.Contains(path) || IsAtOrBelow(path, target))))
+                    throw new InvalidDataException("Conflicting URP deletion: " + marker);
+                deletions.UnionWith(removed);
+            }
+            if (!deletions.SetEquals(manifest.deletes))
+                throw new InvalidDataException("URP deletion markers differ from manifest: " + reference);
+        }
+
+        internal void ValidateDistributionInventory(IEnumerable<string> profileIds)
+        {
+            var recorded = profileIds.Select(profile => profile.Split('@')[0]).ToHashSet(StringComparer.Ordinal);
+            var converters = DistributionFolders("converter").ToHashSet(StringComparer.Ordinal);
+            var shaders = DistributionFolders("shaders").ToHashSet(StringComparer.Ordinal);
+            if (recorded.Count == 0 || !recorded.SetEquals(converters) || !recorded.SetEquals(shaders))
+                throw new InvalidDataException("URP converter, shader and compatibility profiles must be paired.");
+        }
+
+        private IEnumerable<string> DistributionFolders(string kind)
+        {
+            string directory = GetPath(Prefix(kind).TrimEnd('/'));
+            if (Directory.EnumerateFiles(directory).Any())
+                throw new InvalidDataException("URP layers must be organized in profile folders: " + kind);
+            foreach (string folder in Directory.EnumerateDirectories(directory))
+            {
+                RejectReparsePoint(folder);
+                string profile = Path.GetFileName(folder);
+                if (profile.Contains("@") || !UrpProfileVersion.TryParseId(profile, out _, out _))
+                    throw new InvalidDataException("Invalid URP distribution folder: " + profile);
+                yield return profile;
+            }
+        }
+
+        private string GetDistributionBaseline(string profile)
+        {
+            if (!UrpProfileVersion.TryParseId(profile, out var version, out _))
+                throw new InvalidDataException("Invalid URP distribution profile: " + profile);
+            string urp = profile.Substring(profile.IndexOf("-URP", StringComparison.Ordinal));
+            string oldest = profile;
+            foreach (string candidate in DistributionFolders("converter"))
+            {
+                UrpProfileVersion.TryParseId(candidate, out var other, out _);
+                if (version.SameSeries(other) && candidate.Substring(candidate.IndexOf("-URP", StringComparison.Ordinal)) == urp &&
+                    version.IsNewer(other))
+                {
+                    oldest = candidate;
+                    version = other;
+                }
+            }
+            return oldest;
+        }
+
+        private static bool IsAtOrBelow(string path, string target) =>
+            path == target || path.StartsWith(target + "/", StringComparison.Ordinal);
 
         private T ReadJson<T>(string path) where T : class
         {

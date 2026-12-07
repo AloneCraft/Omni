@@ -22,6 +22,15 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 public static class RepresentativeAcceptance
 {
     private const string PreparationKey = "Omni.Acceptance.PendingRepresentativeConverter";
+    private static bool LocalProfile => Environment.GetCommandLineArgs().Contains("-acceptanceLocalProfile");
+
+    // 開発配置の生成器を隔離コピー内で呼び出す。配布候補の検証入口とは別にする。
+    public static void ManufactureLocalProfile() => Run("manufacture", _ =>
+    {
+        Require(LocalProfile, "A local qualification invocation is required.");
+        Type.GetType("Omni.Development.ShaderManufacturing.OmniUrpProfileCandidateBuilder, Omni.ShaderManufacturing", true)
+            .GetMethod("Run").Invoke(null, null);
+    }, checkConverter: false);
 
     // This prepares disposable test inputs. The Manager's confirmation and negative cases have their own UI proof.
     public static void PrepareConverter()
@@ -267,7 +276,9 @@ public static class RepresentativeAcceptance
         report.converterDefineConstraints = definition?.defineConstraints ?? Array.Empty<string>();
         report.compiledConverterDefines = compiled?.defines ?? Array.Empty<string>();
         report.isolatedConverter = compiled != null && loaded && definition?.name == assemblyName
-            && IsVersionConstrained(definition, report.compiledConverterDefines, report.unity, report.urp);
+            && (LocalProfile
+                ? definition.includePlatforms?.SequenceEqual(new[] { "Editor" }) == true
+                : IsVersionConstrained(definition, report.compiledConverterDefines, report.unity, report.urp));
         var state = ReadConverterDeployment();
         if (state == null) return;
         report.activeConverterProfile = state.activeProfile;
@@ -755,7 +766,8 @@ public static class RepresentativeAcceptance
             urpPath = urp?.resolvedPath, urpSource = urp?.source.ToString(), packageRoot = core?.resolvedPath,
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(), gpu = SystemInfo.graphicsDeviceName,
             resolvedRenderDependencies = PackageInfo.GetAllRegisteredPackages()
-                .Where(package => package.name == "com.unity.render-pipelines.core" ||
+                .Where(package => LocalProfile ? package.name != "com.unity.render-pipelines.universal" :
+                    package.name == "com.unity.render-pipelines.core" ||
                     package.name == "com.unity.render-pipelines.universal-config" ||
                     package.name == "com.unity.shadergraph")
                 .Select(package => new ResolvedPackage
@@ -770,7 +782,8 @@ public static class RepresentativeAcceptance
         try
         {
             SampleAcceptance.AssertAcceptanceIsolation();
-            Require(urp != null && core != null, "Resolved URP or Core package is missing");
+            Require(urp != null && (LocalProfile ? core == null && !OmniProductPaths.IsPackage : core != null),
+                "Resolved URP or expected Omni installation layout is missing");
             string[] args = Environment.GetCommandLineArgs();
             int profile = Array.IndexOf(args, "-acceptanceConverterProfile");
             if (checkConverter && (stage == "environment" || profile >= 0)) ObserveConverterDeployment(report);

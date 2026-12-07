@@ -28,12 +28,15 @@ namespace Omni.Development.ShaderManufacturing
             var args = Environment.GetCommandLineArgs();
             int option = Array.IndexOf(args, "-omniUrpCandidateOutput");
             if (option < 0 || option == args.Length - 1) throw new ArgumentException("Supply -omniUrpCandidateOutput.");
-            Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0);
+            int metadata = Array.IndexOf(args, "-omniUrpPublishedShaderMetadata");
+            if (metadata == args.Length - 1) throw new ArgumentException("Supply -omniUrpPublishedShaderMetadata.");
+            Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0,
+                metadata < 0 ? null : args[metadata + 1]);
         }
 
         public static void Build(string outputPath) => Build(outputPath, forDistribution: false);
 
-        private static void Build(string outputPath, bool forDistribution)
+        private static void Build(string outputPath, bool forDistribution, string metadataRoot = null)
         {
             string output = Path.GetFullPath(outputPath);
             if (Directory.Exists(output) || File.Exists(output))
@@ -52,7 +55,8 @@ namespace Omni.Development.ShaderManufacturing
             var converter = CaptureConverter(unity, urp, forDistribution);
             var shaders = CaptureShaders(forDistribution);
             if (forDistribution)
-                PreservePublishedShaderGuids(shaders, ReadPublishedShaderMetadata());
+                PreservePublishedShaderGuids(shaders, metadataRoot == null
+                    ? ReadPublishedShaderMetadata() : ReadShaderMetadataSnapshot(metadataRoot));
             string converterManifest = "Converter/" + id + "/manifest.json";
             string shadersManifest = "Shaders/URP/" + id + "/manifest.json";
             string converterHash = WriteLayer(output, converterManifest, id, "converter", converter);
@@ -158,6 +162,18 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
                     throw new InvalidDataException("Published shader manifest differs from its profile: " + candidate.Profile.profileId);
                 foreach (string path in files.Paths.Where(path => path.EndsWith(".meta", StringComparison.Ordinal)))
                     yield return new KeyValuePair<string, byte[]>(path, files.ReadFile(path));
+            }
+        }
+
+        private static IEnumerable<KeyValuePair<string, byte[]>> ReadShaderMetadataSnapshot(string source)
+        {
+            string root = PackageContentDigest.ToLongPath(Path.GetFullPath(source)).TrimEnd(Path.DirectorySeparatorChar);
+            _ = PackageContentDigest.Compute(root);
+            foreach (string path in Directory.EnumerateFiles(root, "*.meta", SearchOption.AllDirectories))
+            {
+                string relative = path.Substring(root.Length + 1).Replace('\\', '/');
+                UrpProfileManifestResolver.ValidatePath(relative);
+                yield return new KeyValuePair<string, byte[]>(relative, File.ReadAllBytes(path));
             }
         }
 

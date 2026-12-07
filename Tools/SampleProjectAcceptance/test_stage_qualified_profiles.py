@@ -20,7 +20,7 @@ class QualifiedProfilesTests(unittest.TestCase):
         self.definitions = {"OmniRelease": {"converterProfile": "eight"},
                             "UnityUpgradeEnvironments": {"6.6.9": {"converterProfile": "nine"}}}
         self.runs = [self.root / "run-eight", self.root / "run-nine"]
-        for profile in ("stock", "eight", "nine"):
+        for profile in ("eight@stock", "eight", "nine"):
             (self.input / "Compatibility" / (profile + ".json")).write_text(
                 json.dumps({"profileId": profile, "verification": []}), encoding="utf-8")
         (self.input / "payload.hlsl").write_bytes(b"shader body\r\n")
@@ -56,6 +56,17 @@ class QualifiedProfilesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "byte for byte"):
             self.run_stage()
         self.assertFalse(self.output.exists())
+
+    def test_removed_release_environment_is_not_required(self):
+        (self.input / "Compatibility/eight.json").unlink()
+        (self.input / "Compatibility/eight@stock.json").unlink()
+        with tarfile.open(self.candidate, "w:gz") as archive:
+            archive.add(self.input, arcname="package/VersionedUrp~")
+        self.runs = self.runs[1:]
+        self.records = self.records[1:]
+        self.records[0]["qualificationPackageSha256"] = staging.accept.harness.sha(self.candidate)
+        receipt = self.run_stage()
+        self.assertEqual(set(receipt["profiles"]), {"nine"})
 
 
 if __name__ == "__main__":
