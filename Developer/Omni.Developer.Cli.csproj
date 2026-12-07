@@ -7,6 +7,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="9.0.5" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="RecordingValidation.cs" />
     <Compile Include="UrpDistribution.cs" />
@@ -16,5 +19,6 @@
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
+    <Compile Include="VerificationToolInventory.cs" />
   </ItemGroup>
 </Project>

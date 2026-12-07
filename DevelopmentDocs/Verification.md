@@ -411,7 +411,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 - 再利用したテストが一式合格した場合は、その要求に固有の一時応答を `TestResults/VerificationTooling/Quarantine` に移し、受け取った内容の SHA-256 を記録します。7日間は `-Action Restore -Name <隔離ファイル名>` で戻せます。`-Action Sweep` はドライランで、`-Apply` を指定すると、隔離から7日が過ぎて受領時の SHA-256 が一致する応答を回収します。記録のない旧応答や隔離後に変わった内容も手動で復元できます。通常実行後の確認は最大1日1回です。結果 XML、ログ、手書きツール、他の実行が作った未分類ファイルは保持します。
 - `TestResults/VerificationTooling/runs.jsonl` に起動数と経過時間、経路選択、回収数・容量を保存します。計測中の `EditorRoundTripMilliseconds` は要求送信と Editor 処理と応答待ちの合計です。
 
-既存の補助ツールは `python -B Tools/Audit-OmniVerificationTools.py --scope Tools --scope TestResults/<調査先>` で棚卸しできます。対象を追加するには `--scope` を繰り返します。出力は `TestResults/VerificationTooling/Inventory` に保存され、Git の登録状態、同一内容、パス参照、ファイル名だけの参照、読めなかった箇所を確認できます。同じ対象で再実行すると、変更のないハッシュと参照結果を再利用します。実行中プロセスからの参照と外部利用は確認範囲外です。棚卸しによるファイルの移動や削除はありません。
+既存の補助ツールは `dotnet run --project Developer/Omni.Developer.Cli.csproj -- tools inventory --scope Tools --scope TestResults/<調査先>` で棚卸しできます。対象を追加するには `--scope` を繰り返します。出力は `TestResults/VerificationTooling/Inventory` に保存され、Git の登録状態、同一内容、パス参照、ファイル名だけの参照、読めなかった箇所を確認できます。同じ対象で再実行すると、変更のないハッシュと参照結果を再利用します。Windows の実行中プロセスも調べる場合は `--observe-processes` を追加します。記録する項目は PID、対象ファイル、一致の種類です。外部利用の判断やファイルの移動・削除は別途行います。
 
 [検証ツールの設計](refactoring-designs/20261118-verification-tool-lifecycle.md)
 

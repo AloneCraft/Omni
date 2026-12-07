@@ -19,6 +19,7 @@ internal static class Program
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
         depth-fixture prepare <新規プロジェクトフォルダー> [--revision <Git のリビジョン>]
+        tools inventory --scope <リポジトリからの相対フォルダー> [--scope <dir>] [--observe-processes]
         各コマンドに --log <path> を指定すると実行ログを保存します。
         """;
 
@@ -56,6 +57,7 @@ internal static class Program
                         ["manager-evidence", "assemble", var observations, var output] =>
                             ManagerEvidence.Assemble(project, observations, output),
                         ["depth-fixture", "prepare", ..] => DepthFixture.Prepare(project, arguments.Skip(2).ToArray(), receipt),
+                        ["tools", "inventory", ..] => VerificationToolInventory.Run(project, arguments.Skip(2).ToArray(), receipt),
                         _ => null
                     };
                     if (nativeResult.HasValue)
