@@ -14,6 +14,8 @@ internal static class Program
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
+        manager-evidence snapshot <isolated-project> <snapshot.json>
+        manager-evidence assemble <observations.json> <manager-ui.json>
         各コマンドに --log <path> を指定すると実行ログを保存します。
         """;
 
@@ -40,11 +42,14 @@ internal static class Program
                     result = RecordingValidation.Run(standard, radial, receipt);
                 else
                 {
-                    string project = FindProject(requireUnity: arguments[0] != "release");
+                    string project = FindProject(requireUnity: arguments.FirstOrDefault() != "release");
                     int? nativeResult = arguments switch
                     {
                         ["urp", "plan" or "apply", ..] => UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt),
                         ["release", "check", ..] => ReleaseCheck.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
+                        ["manager-evidence", "assemble", var observations, var output] =>
+                            ManagerEvidence.Assemble(project, observations, output),
                         _ => null
                     };
                     if (nativeResult.HasValue)
@@ -99,8 +104,6 @@ internal static class Program
                 throw new ArgumentException("受入は隔離ハーネスを通してください。");
             return ("accept.py", args.Skip(1).ToArray());
         }
-        if (args.Count >= 2 && args[0] == "manager-evidence" && args[1] is "snapshot" or "assemble")
-            return ("ui_compatibility.py", args[1] == "snapshot" ? args.Skip(2).ToArray() : args.Skip(1).ToArray());
         throw new ArgumentException(Usage);
     }
 

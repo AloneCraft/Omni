@@ -84,7 +84,7 @@ Omni Developer の「256灯の基本構成で検証する」、または `-Stand
 候補がゼロ、複数、または未対応の各隔離プロジェクトを、対象と同じ Editor revision で開き、OS 入力から対数レンダリングへの切り替えを試みる。未対応のケースでは、対象 Editor で適合外の依存パッケージ構成を解決した検証用コピーを使う。実際の画面に表示された理由を記録し、入力記録、画面、Editor ログを保存する。各操作の直前と直後に次のコマンドで別々のファイルへスナップショットを採取する。
 
 ```powershell
-C:/Python314/python.exe -B Tools/SampleProjectAcceptance/ui_compatibility.py <隔離プロジェクト> <プロジェクト外のスナップショット.json>
+dotnet run --project Developer/Omni.Developer.Cli.csproj --no-launch-profile -- manager-evidence snapshot <隔離プロジェクト> <プロジェクト外のスナップショット.json>
 ```
 
 JSON の最上位には `schemaVersion: 1`、同じ署名済み Core の `packageSha256`、対象版の `editor`（`version` と `revision`）、`inputRoute: "OS"`、代表サンプル原本の `representativeSourceSha256` と `cases` を記録する。`cases` のキーは `zero`、`multiple`、`unsupported` とし、それぞれ `matchCount` は `0`、`2`（2件以上）、`0`、`reason` は `no-match`、`multiple-matches`、`unsupported-environment` とする。各ケースには `action: "switch-to-logarithmic"`、実際に停止したときの `outcome: "BlockedBeforeAssetWrite"`、画面に表示された `displayedReason`、`artifacts` を記録する。`artifacts` の `nativeInput`、`screen`、`editorLog`、`assetSnapshotBefore`、`assetSnapshotAfter` はそれぞれ、この JSON と同じフォルダー内の相対 `path` と `sha256` で指定する。別々に採取した前後のスナップショットが一致することを確認する。

@@ -170,8 +170,16 @@ internal static partial class RecordingValidation
         foreach (string part in absolute[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
         {
             string next = Path.Combine(resolved, part);
-            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
-            resolved = info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? next;
+            resolved = next;
+            try
+            {
+                FileAttributes attributes = File.GetAttributes(next);
+                if ((attributes & FileAttributes.ReparsePoint) == 0) continue;
+                FileSystemInfo info = (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(next) : new FileInfo(next);
+                resolved = info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? next;
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
         return Path.TrimEndingDirectorySeparator(resolved);
     }

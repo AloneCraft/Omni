@@ -1,0 +1,70 @@
+param([string]$Configuration = 'Debug')
+
+$ErrorActionPreference = 'Stop'
+$project = Join-Path $PSScriptRoot '../Omni.Developer.Cli.csproj'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$work = (New-Item -ItemType Directory -Path (Join-Path $root ('TestResults/DeveloperCli/ManagerEvidence/' + [Guid]::NewGuid().ToString('N'))) -Force).FullName
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+dotnet build $project --configuration $Configuration --nologo
+if ($LASTEXITCODE -ne 0) { throw 'Developer CLI build failed' }
+$cli = (Resolve-Path (Join-Path $PSScriptRoot "../bin/$Configuration/net10.0/Omni.Developer.Cli.dll")).Path
+$profile = (Get-Content -LiteralPath (Join-Path $root 'Tools/SampleProjectAcceptance/profiles.json') -Raw | ConvertFrom-Json).UnityUpgrade
+
+function New-Project([string]$path) {
+    New-Item -ItemType Directory -Force (Join-Path $path 'Assets'), (Join-Path $path 'Packages'), (Join-Path $path 'ProjectSettings') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $path 'Assets/対象.asset'), 'fixture')
+    [IO.File]::WriteAllText((Join-Path $path 'ProjectSettings/ProjectVersion.txt'), "m_EditorVersion: $($profile.unity)`n")
+}
+
+function Invoke-Evidence($arguments, $expected) {
+    $result = & dotnet $cli manager-evidence @arguments 2>&1
+    if ($LASTEXITCODE -ne $expected) { throw "Unexpected exit $LASTEXITCODE. $($result -join ' ')" }
+    return ($result -join "`n")
+}
+
+Push-Location $root
+try {
+    $corpus = Join-Path $work 'corpus'
+    $sample = Join-Path $corpus "source/$($profile.environment)/$($profile.representative)"
+    New-Project $sample
+    [IO.File]::WriteAllText((Join-Path $sample 'Packages/manifest.json'),
+        '{"dependencies":{"com.unity.render-pipelines.universal":"' + $profile.urp + '"}}')
+    $package = Join-Path $work 'candidate.tgz'
+    [IO.File]::WriteAllText($package, 'fixture')
+    $observations = @{ environment=$profile.environment; package=$package; corpus=$corpus; cases=@{};
+        packageSha256=(Get-FileHash -LiteralPath $package).Hash.ToLowerInvariant() }
+    foreach ($case in @{zero=0; multiple=2; unsupported=0}.GetEnumerator()) {
+        $name = $case.Key
+        $isolated = Join-Path $work "日本語-$name"
+        New-Project $isolated
+        $before = Join-Path $work "$name-before.json"
+        $after = Join-Path $work "$name-after.json"
+        Invoke-Evidence @('snapshot',$isolated,$before) 0 | Out-Null
+        Invoke-Evidence @('snapshot',$isolated,$after) 0 | Out-Null
+        Invoke-Evidence @('snapshot',$isolated,$after) 2 | Out-Null
+        $log = Join-Path $work "$name-editor.log"
+        [IO.File]::WriteAllText($log, "Initialize engine version: $($profile.unity) ($($profile.revision))`n")
+        $inputPath = Join-Path $work "$name-input.txt"
+        $screen = Join-Path $work "$name-screen.png"
+        [IO.File]::WriteAllText($inputPath, 'synthetic test input')
+        [IO.File]::WriteAllText($screen, 'synthetic test image')
+        $observations.cases[$name] = @{matchCount=$case.Value; displayedReason='試験用の理由'; nativeInput=$inputPath;
+            screen=$screen; editorLog=$log; assetSnapshotBefore=$before; assetSnapshotAfter=$after}
+    }
+    $draft = Join-Path $work 'observations.json'
+    $output = Join-Path $work 'manager-ui.json'
+    [IO.File]::WriteAllText($draft, ($observations | ConvertTo-Json -Depth 10))
+    Invoke-Evidence @('assemble',$draft,$output) 0 | Out-Null
+    $good = Get-FileHash -LiteralPath $output
+    $result = Get-Content -Raw -LiteralPath $output | ConvertFrom-Json
+    if ($result.schemaVersion -ne 1 -or $result.inputRoute -ne 'OS' -or $result.cases.multiple.matchCount -ne 2) {
+        throw 'C# evidence manifest failed validation'
+    }
+    [IO.File]::WriteAllText($observations.cases.zero.assetSnapshotAfter, 'changed')
+    $errorText = Invoke-Evidence @('assemble',$draft,$output) 2
+    if (!$errorText.Contains('identical asset state') -or (Get-FileHash -LiteralPath $output).Hash -ne $good.Hash) {
+        throw 'The previous manifest changed after invalid evidence was rejected'
+    }
+    'PASS isolated project snapshots, no overwrites, 3-case evidence, failure preserves previous manifest'
+}
+finally { Pop-Location }
