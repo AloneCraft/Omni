@@ -4033,10 +4033,10 @@ namespace Omni
             if(!identity&&hasCameraRelativeFrame&&source.HasDriver&&
                 AreCullingCentersAligned(camera,source.Driver)&&
                 UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is
-                    UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)
+                    UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urpAsset)
             {
                 RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
-                    camera,out splitProjection);
+                    camera,out splitProjection,urpAsset.supportsMainLightShadows ? urpAsset.shadowDistance : 0f);
             }
 
             SharedCameraPacket sharedPacket;

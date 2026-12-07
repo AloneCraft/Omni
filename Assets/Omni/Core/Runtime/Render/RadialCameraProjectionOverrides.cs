@@ -11,6 +11,7 @@ namespace Omni
     internal static class RadialCameraProjectionOverrides
     {
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
+        private static readonly HashSet<Camera> s_ShadowCullingOverridden = new();
         private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
 
         /// <summary>
@@ -197,7 +198,8 @@ namespace Omni
         /// A containing physical frustum preserves every existing bounds producer.
         /// Other projection shapes keep the established mapped-camera path.
         /// </summary>
-        internal static bool TryUsePhysicalShadowProjection(Camera camera,out Vector4 splitProjection)
+        internal static bool TryUsePhysicalShadowProjection(Camera camera,out Vector4 splitProjection,
+            float mainShadowDistance=0f)
         {
             splitProjection=Vector4.zero;
             if(camera==null||camera.orthographic||camera.stereoEnabled)
@@ -242,6 +244,7 @@ namespace Omni
                     s_ProjectionStates.Add(camera,state);
                 }
                 s_ProjectionOverridden.Add(camera);
+                PreserveAuthoredShadowFar(camera,in state,mainShadowDistance,mappedIsAutomatic);
                 accepted=true;
                 return true;
             }
@@ -264,6 +267,33 @@ namespace Omni
             }
         }
 
+        private static void PreserveAuthoredShadowFar(Camera camera,in CameraProjectionState state,
+            float mainShadowDistance,bool mappedIsAutomatic)
+        {
+            // Only the far plane is different when the main shadow distance already ends at the
+            // authored far. A light with a longer reach still needs the expanded Forward+ range.
+            if(camera.cameraType!=CameraType.Game||state.UsePhysicalProperties||!mappedIsAutomatic||
+                camera.farClipPlane<=state.FarClipPlane||
+                Mathf.Min(mainShadowDistance,camera.farClipPlane)!=state.FarClipPlane)
+            {
+                return;
+            }
+
+            Matrix4x4 culling=camera.cullingMatrix;
+            if(!culling.Equals(camera.projectionMatrix*camera.worldToCameraMatrix)||
+                (RadialGlobalRenderSystem.TryGetPositionalLightFarRequirement(camera,out float lightFar)&&
+                    lightFar>state.FarClipPlane))
+            {
+                return;
+            }
+
+            // Keep the native visibility matrix and the existing mapped GPU depth row. The
+            // automatic camera projection used to fit directional shadows gets the authored far.
+            camera.farClipPlane=state.FarClipPlane;
+            camera.cullingMatrix=culling;
+            s_ShadowCullingOverridden.Add(camera);
+        }
+
         /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>
         internal static void Restore(Camera camera)
         {
@@ -274,6 +304,10 @@ namespace Omni
 
             if (camera != null)
             {
+                if(s_ShadowCullingOverridden.Remove(camera))
+                {
+                    camera.ResetCullingMatrix();
+                }
                 if (s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state))
                 {
                     s_ProjectionStates.Remove(camera);
@@ -296,6 +330,7 @@ namespace Omni
             }
             else
             {
+                s_ShadowCullingOverridden.Remove(camera);
                 s_ProjectionStates.Remove(camera);
             }
         }
