@@ -39,6 +39,14 @@ description: "自分で書いたシェーダー(手書きの ShaderLab / HLSL)�
 
 Omni の変換は、URP が頂点位置を作る関数の呼び出しに、対数の写像を差し込む方式です。その関数経由で頂点を作っていれば、自動で変換できます。
 
+## 頂点が見えるのに、変換漏れに気づけるか
+
+Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替えてください。次に「単純な対数化」で写像の入口を逃した頂点を見ます。近くでは区別しにくかった理由が分かったら、下の Pass 一覧で、自分の Pass が呼ぶ関数と include を照合します。Lit を選ぶと、同じ位置でも照明には別の値を渡す理由を試せます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Unlit" title="頂点が見えるのに、変換漏れに気づけるか" loading="lazy" height="830"></iframe>
+
+[頂点の実験を単独で開く](../../Shared/Interactive/shader-conversion/index.html?shader=Unlit)
+
 ### 必ず守る
 
 1. シェーダー名を `Hidden/` で始めない。内部の道具として扱われ、変換の対象外になります(代わりのシェーダーにも使えません)。`Omni/Radial/` で始まる名前や、Omni に同梱のシェーダーと同じ名前も避けます。
@@ -131,7 +139,7 @@ Omni の変換は、URP が頂点位置を作る関数の呼び出しに、対�
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
 | 変換が足すもの、規則、静的・描画の確認 | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「手書きShaderの書き方」「対数に対応したと判断する方法」 |
-| 変換の経路、固定機能の変換、代わりのシェーダー | `Docs/RadialGenerator.md` | 「変換経路」「固定機能」 |
+| 変換の経路、固定機能の変換、代わりのシェーダー | `DevelopmentDocs/RadialGenerator.md` | 「変換経路」「固定機能」 |
 | 代わりのシェーダーの検査 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`、`Select`、`TryMatchProperties` |
 | 頂点の関数の差し替え | `Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl` | `GetVertexPositionInputs`、`TransformObjectToHClip` の `#define` |
 

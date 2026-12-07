@@ -5,7 +5,7 @@ namespace Omni.Rendering.Radial
 {
     /// <summary>
     /// 交点方式(面と視線の交点)が面までの距離を物体座標で測るための、「描画の中心を物体座標で表した値」を作ります。
-    /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
     /// </summary>
     /// <remarks>
     /// GPU で「Camera に最も近い頂点の相対位置」から面までの距離を測ると、x・y・z が共有する指数が長さ方向で決まり、

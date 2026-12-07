@@ -47,7 +47,7 @@ Omni をこの組み合わせで開発し、検証しています。
 | Unity | Universal RP | URP Config | Shader Graph | 変換の対象 | 代表描画 |
 | --- | --- | --- | --- | --- | --- |
 | `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
-| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
 | `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
 | `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |

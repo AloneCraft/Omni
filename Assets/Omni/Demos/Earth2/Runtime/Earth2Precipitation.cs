@@ -5,7 +5,7 @@ using L=Omni.Logical;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// 降水(雨)の VFX を、カメラの足元に追従させ、降水の強さ・風・経過時間を渡す(Docs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
+    /// 降水(雨)の VFX を、カメラの足元に追従させ、降水の強さ・風・経過時間を渡す(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
     /// 位置は Logical が正本: ホストの Logical の位置・姿勢を、カメラと同じ「緯度・経度・高度」から倍精度で作る(Unity の Transform は表示用)。
     /// 向きは、足元の鉛直が VFX の +Y(上)になる姿勢。雨粒の箱は、カメラの目の高さの中心に置く。
     /// 毎フレームの確保は無い(プロパティ名は番号に直して持つ)。降水の強さが 0、または雲の上(地面から <see cref="MaximumAltitudeMeters"/> より高い)なら止める。

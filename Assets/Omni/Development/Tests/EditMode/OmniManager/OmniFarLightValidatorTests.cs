@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests{
     /// <summary>
     /// 原点から遠い Point／Spot の診断(<see cref="OmniValidator.AppendFarPositionalLightIssues"/>)を確かめます。
-    /// 設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md(段階 3)。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md(段階 3)。
     /// </summary>
     public sealed class OmniFarLightValidatorTests{
         private readonly List<GameObject> m_Owners=new();

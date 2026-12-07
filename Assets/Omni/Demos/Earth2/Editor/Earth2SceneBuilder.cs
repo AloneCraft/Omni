@@ -11,7 +11,7 @@ using L=Omni.Logical;
 
 namespace Omni.Earth2.Editor{
     /// <summary>
-    /// Earth2 の場面(<see cref="ScenePath"/>)と材質を作る(生成物の正本。Docs/Plans/0.2.0/Earth2Design.md)。
+    /// Earth2 の場面(<see cref="ScenePath"/>)と材質を作る(生成物の正本。DevelopmentDocs/Plans/0.2.0/Earth2Design.md)。
     /// 場面の構成: Earth(Logical の Transform、地表 <see cref="Earth2Surface"/>、大気と雲 <see cref="Omni.Earth.EarthSkyRenderer"/>)、Sun(太陽の向き)、
     /// Main Camera(今の Earth の EarthOrbitCamera と、決まった飛行 <see cref="Earth2Flight"/>・自由飛行 <see cref="Earth2FreeFlight"/>)。
     /// 天体は原点で回転なし。地球の画像・雲・星空は今の Earth と同じ資産(Demos/Shared/Earth)を使う。今の Earth の資産は変えない。

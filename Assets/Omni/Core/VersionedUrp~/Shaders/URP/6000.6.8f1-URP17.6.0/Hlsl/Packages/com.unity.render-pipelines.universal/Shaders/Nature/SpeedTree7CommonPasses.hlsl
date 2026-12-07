@@ -1,12 +1,13 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 #ifndef UNIVERSAL_SPEEDTREE7COMMON_PASSES_INCLUDED
 #define UNIVERSAL_SPEEDTREE7COMMON_PASSES_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTreeUtility.hlsl"
+// #include "SpeedTreeUtility.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTreeUtility.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif
@@ -31,11 +32,11 @@ struct SpeedTreeVertexOutput
         half4 color                 : COLOR;
     #endif
 
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED)
-    float3 uvHueVariation           : TEXCOORD0;
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    float3 uvHueVariation           : TEXCOORD0; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half3 uvHueVariation            : TEXCOORD0;
-#endif
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 
     #ifdef GEOM_TYPE_BRANCH_DETAIL
         half3 detail                : TEXCOORD1;
@@ -58,7 +59,7 @@ struct SpeedTreeVertexOutput
 
     float3 positionWS               : TEXCOORD7;
     DECLARE_LIGHTMAP_OR_SH(lightmapUV, vertexSH, 8);
-    float4 omniDepthPositionOS      : TEXCOORD13;
+    float4 omniDepthPositionOS      : TEXCOORD13; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     float4 clipPos                  : SV_POSITION;
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -66,13 +67,13 @@ struct SpeedTreeVertexOutput
 
 struct SpeedTreeVertexDepthOutput
 {
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED)
-    float3 uvHueVariation           : TEXCOORD0;
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    float3 uvHueVariation           : TEXCOORD0; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half3 uvHueVariation            : TEXCOORD0;
-#endif
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half3 viewDirWS                 : TEXCOORD1;
-    float4 omniDepthPositionOS      : TEXCOORD13;
+    float4 omniDepthPositionOS      : TEXCOORD13; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     float4 clipPos                  : SV_POSITION;
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -80,12 +81,12 @@ struct SpeedTreeVertexDepthOutput
 
 struct SpeedTreeVertexDepthNormalOutput
 {
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED)
-    float3 uvHueVariation           : TEXCOORD0;
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    float3 uvHueVariation           : TEXCOORD0; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half3 uvHueVariation            : TEXCOORD0;
-#endif
-    float4 omniDepthPositionOS      : TEXCOORD13;
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    float4 omniDepthPositionOS      : TEXCOORD13; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     float4 clipPos                  : SV_POSITION;
 
     #ifdef GEOM_TYPE_BRANCH_DETAIL
@@ -109,9 +110,10 @@ void InitializeInputData(SpeedTreeVertexOutput input, half3 normalTS, out InputD
 {
     inputData = (InputData)0;
 
-    float3 omniFragmentPositionWSTrue =
-        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);
-    inputData.positionWS = omniFragmentPositionWSTrue;
+    // inputData.positionWS = input.positionWS.xyz; // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    float3 omniFragmentPositionWSTrue = // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    inputData.positionWS = omniFragmentPositionWSTrue; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     inputData.positionCS = input.clipPos;
 
     #ifdef EFFECT_BUMP
@@ -126,16 +128,19 @@ void InitializeInputData(SpeedTreeVertexOutput input, half3 normalTS, out InputD
     inputData.viewDirectionWS = SafeNormalize(inputData.viewDirectionWS);
 
     #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(
-            omniFragmentPositionWSTrue, input.clipPos);
+        // inputData.shadowCoord = input.shadowCoord; // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue( // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+            omniFragmentPositionWSTrue, input.clipPos); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(
-            omniFragmentPositionWSTrue, input.clipPos);
+        // inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS); // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue( // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+            omniFragmentPositionWSTrue, input.clipPos); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     #else
         inputData.shadowCoord = float4(0, 0, 0, 0);
     #endif
 
-    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x);
+    // inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactorAndVertexLight.x); // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     inputData.vertexLighting = input.fogFactorAndVertexLight.yzw;
     // Billboards cannot use lightmaps.
 #if !defined(LIGHTMAP_ON) && (defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2))
@@ -163,21 +168,23 @@ void InitializeInputData(SpeedTreeVertexOutput input, half3 normalTS, out InputD
 }
 
 #ifdef GBUFFER
-GBufferFragOutput SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Depth)
+// GBufferFragOutput SpeedTree7Frag(SpeedTreeVertexOutput input) // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+GBufferFragOutput SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Depth) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 #else
-half4 SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Depth) : SV_Target
+// half4 SpeedTree7Frag(SpeedTreeVertexOutput input) : SV_Target // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+half4 SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Depth) : SV_Target // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 #endif
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-    outputDepth = OmniRadialResolveFragmentDepth(
-        input.omniDepthPositionOS, input.clipPos.z);
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER)
-    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f);
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half2 uv = input.uvHueVariation.xy;
-#endif
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
     diffuse.a *= _Color.a;
 
@@ -219,7 +226,8 @@ half4 SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Dep
 
     InputData inputData;
     InitializeInputData(input, normalTs, inputData);
-    SETUP_DEBUG_TEXTURE_DATA(inputData, uv);
+    // SETUP_DEBUG_TEXTURE_DATA(inputData, input.uvHueVariation.xy); // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    SETUP_DEBUG_TEXTURE_DATA(inputData, uv); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 
     #ifdef VERTEX_COLOR
         diffuseColor.rgb *= input.color.rgb;
@@ -252,22 +260,23 @@ half4 SpeedTree7Frag(SpeedTreeVertexOutput input, out float outputDepth : SV_Dep
     #endif
 }
 
-half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input, out float outputDepth : SV_Depth) : SV_Target
+// half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input) : SV_Target // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input, out float outputDepth : SV_Depth) : SV_Target // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-#if defined(SHADOW_CASTER)
-    outputDepth = input.clipPos.z;
-#else
-    outputDepth = OmniRadialResolveFragmentDepth(
-        input.omniDepthPositionOS, input.clipPos.z);
-#endif
+#if defined(SHADOW_CASTER) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    outputDepth = input.clipPos.z; // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER)
-    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f);
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half2 uv = input.uvHueVariation.xy;
-#endif
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
     diffuse.a *= _Color.a;
 
@@ -287,18 +296,19 @@ half4 SpeedTree7FragDepth(SpeedTreeVertexDepthOutput input, out float outputDept
     #endif
 }
 
-half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input, out float outputDepth : SV_Depth) : SV_Target
+// half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input) : SV_Target // Removed in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+half4 SpeedTree7FragDepthNormal(SpeedTreeVertexDepthNormalOutput input, out float outputDepth : SV_Depth) : SV_Target // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 {
     UNITY_SETUP_INSTANCE_ID(input);
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-    outputDepth = OmniRadialResolveFragmentDepth(
-        input.omniDepthPositionOS, input.clipPos.z);
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
 
-#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER)
-    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f);
-#else
+#if defined(UNIVERSAL_SPEEDTREE7BILLBOARD_PASSES_INCLUDED) && !defined(SHADOW_CASTER) // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+    half2 uv = input.uvHueVariation.xy / max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
+#else // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half2 uv = input.uvHueVariation.xy;
-#endif
+#endif // Added in Omni 0.1.0: Keep SpeedTree lighting in physical space after vertex deformation.
     half4 diffuse = SampleAlbedoAlpha(uv, TEXTURE2D_ARGS(_MainTex, sampler_MainTex));
     diffuse.a *= _Color.a;
 

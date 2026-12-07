@@ -13,6 +13,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Mode = Omni.Editor.Manager.RadialRenderingSwitch.RenderingMode;
 
 namespace Omni.Editor.Manager
 {
@@ -29,6 +30,7 @@ namespace Omni.Editor.Manager
         private IOmniManagerTab[] m_Tabs;
         private int m_SelectedTabIndex;
         private RadialSwitchStateCache m_RadialSwitchStateCache;
+        private int m_RenderingDestination;
 
         /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
         private bool m_SwitchPending;
@@ -72,12 +74,12 @@ namespace Omni.Editor.Manager
             OmniManagerOverlayBridge.RegisterGuideHandler(OpenAndHighlight);
         }
 
-        /// <summary>案内（<see cref="OpenAndHighlight"/>）が示す、対数レンダリングのラジオです。</summary>
+        /// <summary>案内（<see cref="OpenAndHighlight"/>）が示す、切り替え先の選択欄です。</summary>
         public const string GuideLogarithmicRendering =
             OmniManagerOverlayBridge.GuideLogarithmicRendering;
 
         /// <summary>
-        /// 案内が示す、「プロジェクト全体」の対象範囲と「対数レンダリング」のラジオです。
+        /// 案内が示す、対象範囲と切り替え先の選択欄です。
         /// 対象範囲はプロジェクト全体に切り替わりますが、描画方式の切替は利用者が選ぶまで実行しません。
         /// </summary>
         public const string GuideProjectLogarithmicRendering =
@@ -350,17 +352,8 @@ namespace Omni.Editor.Manager
             }
         }
 
-        /// <summary>
-        /// ラジオボタンの実測幅です。固定pxだと言語によって文字幅が大きく変わり、
-        /// 日本語基準の値では英語表示（"Logarithmic Rendering"等）で切れます。
-        /// </summary>
-        private static float RadioButtonWidth(string label)
-        {
-            return EditorStyles.radioButton.CalcSize(new GUIContent(label)).x + 4f;
-        }
-
         /// <summary>左ヘッダの行数です。通知で増減させないため、条件付きの行は持ちません。</summary>
-        private const int HeaderRows = 8;
+        private const int HeaderRows = 9;
         private const float HeaderRowHeight = 20f;
         private const float HeaderLabelWidth = 130f;
         private const float HeaderPadding = 28f;
@@ -457,18 +450,29 @@ namespace Omni.Editor.Manager
         /// <summary>左ヘッダが必要とする幅です。通知パネルを右に置けるかの判断に使います。</summary>
         private float MeasureHeaderWidth()
         {
-            float scopeRow = HeaderLabelWidth +
-                RadioButtonWidth(OmniL10n.Tr("Open Scenes")) +
-                RadioButtonWidth(OmniL10n.Tr("Project-wide (writable Assets)"));
             float modeRow = HeaderLabelWidth + 300f;
-            float buttonRow = SwitchButtonWidth(OmniL10n.Tr("Switch to Logarithmic Rendering")) +
-                SwitchButtonWidth(OmniL10n.Tr("Restore Standard Rendering"));
             // 「今できること」の行は、原因の文と二つのボタンが並ぶので、実際の文で測ります。
             float availableRow = HeaderLabelWidth +
                 EditorStyles.miniLabel.CalcSize(new GUIContent(ProfileConclusionText(shortForm: true))).x +
                 MiniButtonWidth(OmniL10n.Tr("Check again")) +
-                (m_ProfileNotice != null ? MiniButtonWidth(OmniL10n.Tr("Reasons and fixes")) : 0f);
-            return Mathf.Max(Mathf.Max(scopeRow, modeRow), Mathf.Max(buttonRow, availableRow)) + HeaderPadding;
+                (m_ProfileNotice != null ? MiniButtonWidth(OmniL10n.Tr("Reasons and fixes")) : 0f) +
+                (CanRunLocalQualification ? MiniButtonWidth(OmniL10n.Tr("Run rendering verification")) : 0f);
+            return Mathf.Max(modeRow, availableRow) + HeaderPadding;
+        }
+
+        internal const string LocalQualificationMenu = "Window/Omni Development/対数レンダリングの描画確認";
+
+        private bool CanRunLocalQualification
+        {
+            get
+            {
+#if UNITY_EDITOR_WIN && OMNI_DEVELOPMENT
+                return !OmniProductPaths.IsPackage && m_ProfileStatus?.Environment != null &&
+                    m_ProfileStatus.MatchCount == 0;
+#else
+                return false;
+#endif
+            }
         }
 
         private static float MiniButtonWidth(string label) =>
@@ -520,12 +524,26 @@ namespace Omni.Editor.Manager
                     if (GUILayout.Button(OmniL10n.Tr("Check again"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                         ScheduleDelayCall(RefreshRenderingProfileFresh);
                 }
+                if (CanRunLocalQualification)
+                {
+                    using (new EditorGUI.DisabledScope(EditorApplication.isCompiling || EditorApplication.isUpdating ||
+                        EditorApplication.isPlayingOrWillChangePlaymode || m_SwitchPending))
+                    {
+                        if (GUILayout.Button(OmniL10n.Tr("Run rendering verification"), EditorStyles.miniButton,
+                            GUILayout.ExpandWidth(false)))
+                            ScheduleDelayCall(() => EditorApplication.ExecuteMenuItem(LocalQualificationMenu));
+                    }
+                }
             }
 
-            // すでに変わったもの: 対象の範囲の状態と、プロジェクト全体の記録を別の行に出します。
-            string scopeName = scope == MaterialScanScope.ProjectAssets
-                ? OmniL10n.Tr("Project-wide (writable Assets)") : OmniL10n.Tr("Open Scenes");
-            EditorGUILayout.LabelField(scopeName, CurrentRenderingLabel(materials, in state));
+            // Material の走査が不確定でも、同時に数えた Camera の設定は表示できます。
+            string cameraLabel = m_RadialSwitchStateCache?.HasUnreliableWarning == true
+                ? CameraRenderingLabel(m_RadialSwitchStateCache.UnreliableState)
+                : m_RadialSwitchStateCache?.HasReliableState == true
+                    ? CameraRenderingLabel(in state)
+                    : OmniL10n.Tr("Scanning...");
+            EditorGUILayout.LabelField(OmniL10n.Tr("Open Scene cameras"), cameraLabel,
+                GUILayout.Height(HeaderRowHeight));
             using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
                 EditorGUILayout.LabelField(OmniL10n.Tr("Assets changed by Omni"), GUILayout.Width(HeaderLabelWidth));
@@ -547,60 +565,48 @@ namespace Omni.Editor.Manager
             {
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Target scope:"),GUILayout.Width(HeaderLabelWidth));
-                string sceneLabel=OmniL10n.Tr("Open Scenes");
-                bool sceneSelected=GUILayout.Toggle(
-                    scope==MaterialScanScope.LoadedScenes,
-                    sceneLabel,EditorStyles.radioButton,
-                    GUILayout.Width(RadioButtonWidth(sceneLabel)));
-                string projectLabel=OmniL10n.Tr("Project-wide (writable Assets)");
-                bool projectSelected=GUILayout.Toggle(
-                    scope==MaterialScanScope.ProjectAssets,
-                    projectLabel,EditorStyles.radioButton,
-                    GUILayout.Width(RadioButtonWidth(projectLabel)));
-                DrawGuideHighlight(GuideProjectLogarithmicRendering,GUILayoutUtility.GetLastRect());
-                if(sceneSelected&&scope!=MaterialScanScope.LoadedScenes)
+                int currentScope = scope == MaterialScanScope.ProjectAssets ? 1 : 0;
+                int selectedScope = EditorGUILayout.Popup(currentScope, new[] {
+                    OmniL10n.Tr("Open Scenes"), OmniL10n.Tr("Project-wide (writable Assets)") });
+                DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
+                if (selectedScope != currentScope)
                 {
+                    m_RenderingDestination = 0;
                     ClearSwitchFailure();
-                    SetGrassAwareScanScope(materials, MaterialScanScope.LoadedScenes);
+                    SetGrassAwareScanScope(materials,
+                        selectedScope == 0 ? MaterialScanScope.LoadedScenes : MaterialScanScope.ProjectAssets);
                 }
-                else if(projectSelected&&scope!=MaterialScanScope.ProjectAssets)
-                {
-                    ClearSwitchFailure();
-                    SetGrassAwareScanScope(materials, MaterialScanScope.ProjectAssets);
-                }
-                GUILayout.FlexibleSpace();
             }
 
-            // 描画方式を変える: どちらのボタンも、押すと確認画面を開くだけです。押せない理由は次の行に出します。
+            string materialLabel = materials == null || materials.ScopeRefreshPending || materials.SceneRefreshPending
+                ? OmniL10n.Tr("Scanning...")
+                : MaterialRenderingLabel(materials.RenderingCompositionSnapshot);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Target Materials"), materialLabel,
+                GUILayout.Height(HeaderRowHeight));
+
             SwitchAvailability availability = ReadSwitchAvailability(in state, scope, materials);
-            using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
+            string reasons;
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
-                string toLogarithmic = OmniL10n.Tr("Switch to Logarithmic Rendering");
-                using (new EditorGUI.DisabledScope(availability.LogarithmicReason != null))
-                {
-                    if (GUILayout.Button(new GUIContent(toLogarithmic, availability.LogarithmicReason),
-                            GUILayout.Width(SwitchButtonWidth(toLogarithmic))))
-                    {
-                        ClearGuideForSwitch();
-                        OpenSwitchReview(RadialRenderingSwitch.RenderingMode.Logarithmic, materials);
-                    }
-                }
+                EditorGUILayout.LabelField(OmniL10n.Tr("Switch to"), GUILayout.Width(HeaderLabelWidth));
+                m_RenderingDestination = EditorGUILayout.Popup(m_RenderingDestination, new[] {
+                    OmniL10n.Tr("Select rendering mode"), ModeLabel(Mode.Standard), ModeLabel(Mode.Logarithmic) });
                 DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
                 DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
 
-                string toStandard = OmniL10n.Tr("Restore Standard Rendering");
-                using (new EditorGUI.DisabledScope(availability.StandardReason != null))
+                Mode destination = m_RenderingDestination == 2 ? Mode.Logarithmic : Mode.Standard;
+                string reason = destination == Mode.Logarithmic ? availability.LogarithmicReason : availability.StandardReason;
+                reasons = m_RenderingDestination == 0 ? availability.Describe() : reason;
+                using (new EditorGUI.DisabledScope(m_RenderingDestination == 0 || reason != null))
                 {
-                    if (GUILayout.Button(new GUIContent(toStandard, availability.StandardReason),
-                            GUILayout.Width(SwitchButtonWidth(toStandard))))
+                    if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Apply"), reason), GUILayout.ExpandWidth(false)))
                     {
+                        m_RenderingDestination = 0;
                         ClearGuideForSwitch();
-                        OpenSwitchReview(RadialRenderingSwitch.RenderingMode.Standard, materials);
+                        OpenSwitchReview(destination, materials);
                     }
                 }
-                GUILayout.FlexibleSpace();
             }
-            string reasons = availability.Describe();
             EditorGUILayout.LabelField(new GUIContent(reasons, reasons), EditorStyles.miniLabel,
                 GUILayout.Height(HeaderRowHeight));
 

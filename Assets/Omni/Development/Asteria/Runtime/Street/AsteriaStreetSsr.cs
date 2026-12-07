@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 夜の通りの床の画面空間の反射（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）。既定は無効（street:ssr:on で有効）。
+    /// 夜の通りの床の画面空間の反射（実験 E2。DevelopmentDocs/Plans/AsteriaNightStreet.md「E2 の結果」）。既定は無効（street:ssr:on で有効）。
     /// 共有の URP Renderer 資産は変えず、通りが置かれているとき、Game のカメラの描画の開始時にそのカメラの Renderer へだけパスを足す（AsteriaAtmosphere と同じ）。
     /// 不透明描画と大気の合成の後に、色を全解像度で複製し、床の画素へだけ反射（Fresnel × 反射の光線が当たった画素の色。当たらなければ線光源の鏡面）を足す
     /// （Shaders/AsteriaStreetSsr.shader）。URP 標準の SSR は使わない（Radial の写像後の深度・法線を線形の透視として読むため）。

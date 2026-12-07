@@ -26,7 +26,7 @@ namespace VirtualGeometry.World{
         bool TryGetBounds(in PlanetCellKey key,out Vector3 offset,out float radius);
     }
 
-    /// <summary>Cell の細かさを決める誤差の定義(Docs/Plans/VirtualGeometryNaniteMigration.md の E1 / E2)。</summary>
+    /// <summary>Cell の細かさを決める誤差の定義(DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md の E1 / E2)。</summary>
     public enum PlanetErrorMetric{
         /// <summary>画面上の quad の一辺(px)。従来。視線と地面の角度は見ない。</summary>
         QuadSize=0,

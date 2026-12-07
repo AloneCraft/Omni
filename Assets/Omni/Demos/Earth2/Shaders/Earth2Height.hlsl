@@ -1,4 +1,4 @@
-// Earth2 の区画の形(Docs/Plans/0.2.0/Earth2Design.md)。区画の一覧 _Earth2Tiles(C# の Earth2Quadtree.WriteInstance と同じ並び)から、
+// Earth2 の区画の形(DevelopmentDocs/Plans/0.2.0/Earth2Design.md)。区画の一覧 _Earth2Tiles(C# の Earth2Quadtree.WriteInstance と同じ並び)から、
 // 格子の頂点の番号を、目が原点・天体の局所の軸の位置へ写す。区画は「基準の球」(海面の半径 + 目の真下の地面の高さ)の上で選び、
 // 頂点は地面の高さ(Earth2Gebco + 細部のノイズ。C# の Earth2HeightModel と同じ式)と基準の高さの差だけ外向きに動かす。
 // 精度: 区画の中心の目からの差は CPU が倍精度で引いて渡す。区画の中の点は「中心からの小さな差」で球面の位置を作る式で求める(桁落ちしない)。

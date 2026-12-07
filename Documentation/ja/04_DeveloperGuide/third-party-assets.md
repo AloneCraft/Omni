@@ -93,7 +93,7 @@ public sealed class MyMaterialSource : Omni.Converter.IOmniExternalMaterialSourc
 | 外部 Material の供給元 | `Assets/Omni/Core/Converter/OmniExternalMaterialSources.cs` | `IOmniExternalMaterialSource`、`OmniExternalMaterialSources.Register`、`Enumerate` |
 | 代わりのシェーダー | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
 | 対応の範囲、TMP の扱い | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「このガイドの前提」 |
-| 保証表、SpeedTree の Graph、TMP | `Docs/RadialGenerator.md` | 「変換保証」 |
+| 保証表、SpeedTree の Graph、TMP | `DevelopmentDocs/RadialGenerator.md` | 「変換保証」 |
 | SpeedTree の Scene BRG の扱い | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | 「SpeedTree が一括描画（Scene BRG）に載らない」 |
 
 ## 関連

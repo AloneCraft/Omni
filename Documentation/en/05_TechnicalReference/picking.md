@@ -2,13 +2,21 @@
 id: technical.picking
 status: draft
 description: How selecting objects by clicking in the Scene View (GPU ID picking) uses the same projection and depth contract as the display, and how results are split into Hit, Miss and Unavailable and applied to the selection.
-translationOf: d088b986b15fb802
+translationOf: 80f1adf88dce87c0
 ---
 # Picking and selection
 
 Omni's Scene View **draws a per-object ID on the GPU with the same projection and depth as the screen, and selects the object whose ID is at the clicked pixel**. The result is split into three: `Hit` (something was hit), `Miss` (it was checked and nothing is there) and `Unavailable` (it could not be checked). `Unavailable` is never treated as a click on empty space.
 
 For the operations, see [Working in the Scene View](../02_UserGuide/scene-view.md) (User Guide).
+
+## Compare an empty click with an unavailable result
+
+Start with A selected. Try a background click, an unreadable ID and an overlay click. Only a confirmed miss without a modifier clears the selection.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pick" title="Compare an empty click with an unavailable result" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=pick)
 
 ## Key points
 
@@ -100,8 +108,8 @@ Because the display and the selection use the same formulas, an object that is v
 | Kinds of GPU results, reasons for leaving out candidates, handling of 0 candidates | `Assets/Omni/Core/Editor/Overlay/OmniSelfCenteredRadialGpuPicker.cs` | `PickStatus`, `CandidateRejection`, `ResolveNoCandidateResult` |
 | How `Hit`, `Miss` and `Unavailable` are decided and applied to the selection | `Assets/Omni/Core/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs` | `ResolveSelfCenteredRadialClick`, `ApplySelfCenteredClickResolution` |
 | The vertex limit for outlines | `Assets/Omni/Core/Editor/Viewport/OmniSelectionOutline.cs` | `HighDensityVertexLimit` (20000) |
-| Hover, middle-button drag, outline conditions | `Docs/SceneViewNavigation.md` | "Picking and selection", "Operations" |
-| Rules for clearing the selection and UI covering | `Docs/OmniUniversalInvariants.md` | "Picking and input" |
+| Hover, middle-button drag, outline conditions | `DevelopmentDocs/SceneViewNavigation.md` | "Picking and selection", "Operations" |
+| Rules for clearing the selection and UI covering | `DevelopmentDocs/OmniUniversalInvariants.md` | "Picking and input" |
 
 ## Related
 

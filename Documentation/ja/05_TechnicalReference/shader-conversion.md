@@ -9,6 +9,15 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 
 操作の手順は [シェーダーの変換(ユーザーガイド)](../02_UserGuide/shader-conversion.md) を、自作シェーダーの書き方は [自作シェーダー](../04_DeveloperGuide/custom-shaders.md) を読んでください。
 
+## 使っているシェーダーの変換を見る
+
+まず **Lit → 照明** で、カメラだけを後退させてください。球とライトの間隔は固定です。「単純な対数化」で球が暗くなったら、「照明に渡す位置」を押して生成コードを開きます。Omni に切り替えると、同じ点の光源距離が元に戻ります。自分の材質を調べるにはシェーダー名を入力し、下の「この項目の入力と生成結果」で Pass を選んでください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="使っているシェーダーの変換を見る" loading="lazy" height="830"></iframe>
+
+[シェーダー索引を単独で開く](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
+
+「Unity の固定条件で見比べる」で **実際の点光源配置を図に適用** を押すと、図の球・カメラ・点光源が撮影時の相対配置に戻ります。実画面で球と床の陰影を見てからカメラを動かし、図の減衰値を確かめてください。交差する面をカメラからも見たいときは[大きな三角形の実験](../../Shared/Interactive/long-triangle/index.html)、光源そのものを動かしたいときは[照明空間の実験](../../Shared/Interactive/lighting-space/index.html)を開けます。
 ## 要点
 
 - 変換は、対数レンダリングへ切り替えるときと、対数を使う Player Build の前に行います。インポートのときや Editor の起動のときには先に作りません。
@@ -151,7 +160,7 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
-| 変換の流れ、対象、深度と照明の書き換え、生成物の置き場所 | `Docs/RadialGenerator.md` | 「変換経路」「Shader Graph の変換できる範囲」「描画・深度・照明」 |
+| 変換の流れ、対象、深度と照明の書き換え、生成物の置き場所 | `DevelopmentDocs/RadialGenerator.md` | 「変換経路」「Shader Graph の変換できる範囲」「描画・深度・照明」 |
 | 判定の種類と理由 | `Assets/Omni/Core/Converter/Guarantees/OmniConversionTypes.cs` | `OmniConversionVerdictKind`、`OmniVerdictReason` |
 | 規約の id と範囲 | `Assets/Omni/Core/Converter/Guarantees/OmniConversionRules.cs` | `UrpRuleId`、`GraphRuleId`、`VfxRuleId`、`TmpRuleId` |
 | 保証の意味の文 | `Assets/Omni/Core/Converter/Guarantees/OmniConversionReport.cs` | `GuaranteeMeaningText` |
@@ -161,7 +170,7 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 | Pass ごとの変換の結果 | `Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs` | `ShaderPassOutcome` |
 | GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
-| 同梱を廃止した理由と保証の考え方 | `Docs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
+| 同梱を廃止した理由と保証の考え方 | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
 | 画面の言葉 | `Assets/Omni/Core/Localization~/ja.po` | 「開発者向け：Omni の変換器を手動で選ぶ」「選択したプロファイルを有効化」など |
 
 ## 関連

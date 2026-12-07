@@ -8,7 +8,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace Omni.ContentDelivery{
     /// <summary>
-    /// コンテンツ配信の入口（デモ共通。Docs/Plans/AsteriaContentDelivery.md）。
+    /// コンテンツ配信の入口（デモ共通。DevelopmentDocs/Plans/AsteriaContentDelivery.md）。
     /// バンドルの場所は、ビルドではトークン（<see cref="DemoToken"/>・<see cref="SharedToken"/>）で焼き、実行時に <see cref="ContentDeliverySettings"/> の基底へ
     /// <c>Addressables.InternalIdTransformFunc</c> で置き換える。Remote（A）と Local（B）の違いは基底だけで、バンドルとカタログは同じもの。
     /// 使い方: <c>yield return ContentService.Initialize();</c> のあと <see cref="Ready"/> が true なら <see cref="LoadAll{T}"/> などで読む。

@@ -56,7 +56,7 @@ namespace Omni.PcgWfc.Dots{
         /// <summary>
         /// Radial のカメラで、Omni の外部描画経路(自前の描画の段)を使うか。false なら、Radial のカメラでも <see cref="Graphics.RenderMeshIndirect"/> で描く(標準の変換)。
         /// 静的チャンクが Radial の描画(写像後の深度)で描かれているときだけ true にする。チャンクが標準の URP Lit のままだと、
-        /// 深度の体系が違い、手前の地形に隠れるはずのブロックが見える(2026-11-22 の実測。<c>Docs/refactoring-designs/20261122-1330-pcgwfc-radial.md</c>)。
+        /// 深度の体系が違い、手前の地形に隠れるはずのブロックが見える(2026-11-22 の実測。<c>DevelopmentDocs/refactoring-designs/20261122-1330-pcgwfc-radial.md</c>)。
         /// </summary>
         public bool UseRadialPass{get;set;}
 

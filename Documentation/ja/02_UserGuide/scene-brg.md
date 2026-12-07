@@ -7,6 +7,12 @@ description: "Scene BRG(一括描画)が何をまとめて描くか、載る Ren
 
 Scene BRG は、読み込んだ Scene の Mesh Renderer を、Unity の BatchRendererGroup(BRG)でまとめて GPU へ渡す、Omni の描画の経路です。標準レンダリングでも対数レンダリングでも働きます。
 
+## 物が一括描画に載っているかを調べる
+
+一括描画タブで現在の backend を確かめてから、対象 Renderer の Material の準備状態を読みます。backend が動いていても、個々の Renderer がその経路に載るには、このページの対象条件を満たす必要があります。
+
+![物が一括描画に載っているかを調べる](../../Shared/Images/scene-brg-tab.png)
+
 ## 目的
 
 数の多い Mesh Renderer を、対数レンダリングの規則(写像、深度、照明)を守ったまま、速く描くことです。

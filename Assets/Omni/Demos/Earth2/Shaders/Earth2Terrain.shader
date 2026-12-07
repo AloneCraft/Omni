@@ -1,4 +1,4 @@
-// Earth2 の地表(Docs/Plans/0.2.0/Earth2Design.md)。Earth2Surface が、選んだ区画を 1 つの格子のインスタンス描画 1 回で描く(DrawMeshInstancedProcedural)。
+// Earth2 の地表(DevelopmentDocs/Plans/0.2.0/Earth2Design.md)。Earth2Surface が、選んだ区画を 1 つの格子のインスタンス描画 1 回で描く(DrawMeshInstancedProcedural)。
 // 頂点の位置は格子の番号だけで、球の上の位置は区画の一覧 _Earth2Tiles から Earth2Height.hlsl が作る。物体空間は「目が原点・天体の局所の軸」。
 // Radial の値は描画ごとに MaterialPropertyBlock で受け取る(目の位置に天体の基底で置いた姿勢)。奥行きは今の Omni のシェーダーと同じ関数で書く。
 // 段は Earth2Surface が名前で選んで描くだけで、URP が自分で描く Renderer には使わない(LightMode も URP が拾わない名前にしてある)。

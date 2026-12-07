@@ -5,7 +5,7 @@ namespace VirtualGeometry.World{
     /// <summary>
     /// 階層の境目で細かさが跳ばないよう、Cell の頂点を親(1 つ粗い階層)の面へ連続的に寄せる(geomorph)ための、CPU 側の純関数。
     /// 頂点 shader(<c>Shaders/PlanetMorph.hlsl</c>)が同じ規則で、4 隅の寄せる割合 m(0 = 自分の形、1 = 親の面)を格子で双線形に補間し、位置と法線を寄せる。
-    /// 設計: <c>Docs/Plans/VirtualGeometryNaniteMigration.md</c> §2.3.4。
+    /// 設計: <c>DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md</c> §2.3.4。
     /// </summary>
     public static class PlanetCellMorph{
         /// <summary>寄せる割合が 0 になる、親の画面誤差 ÷ TargetPixels。親の quad が目標の 2 倍に見えるなら、子は目標どおりなので、そのまま使う。</summary>

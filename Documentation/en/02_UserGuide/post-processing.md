@@ -2,11 +2,19 @@
 id: guide.post-processing
 status: draft
 description: How Motion Vectors (objects and camera), the depth-reading Motion Blur (OmniMotionBlur) and SSAO work with logarithmic rendering. What is installed automatically by the switch, what you set by hand, and the range that has not been checked.
-translationOf: 8ec45475780bc95b
+translationOf: 45ac2b503c220377
 ---
 # Post-processing and motion vectors
 
 Post-processing is the effects applied to the drawn screen afterwards. Among them, the effects that read **depth** (the distance to a pixel) and **Motion Vectors** (how far a pixel moved on the screen in one frame) are replaced by Omni under logarithmic rendering (Radial), so that they read the same values as standard URP. This page explains what is installed automatically, what you set yourself, and what has not been checked.
+
+## Inspect the depth input to a fullscreen effect
+
+An effect driven by distance needs physical depth at the sampled pixel. Compare that requirement with an effect that only reads and writes colour.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen" title="Inspect the depth input to a fullscreen effect" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen)
 
 ## Purpose
 

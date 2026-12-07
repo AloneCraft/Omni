@@ -5,7 +5,7 @@ using Omni.VirtualObject;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 夜の通りの段（画素による選択・ヒステリシス）と層（参照の数・支え）の契約（計画書 Docs/Plans/AsteriaNightStreet.md「E4 の設計」の 1・2・8）。
+    /// 夜の通りの段（画素による選択・ヒステリシス）と層（参照の数・支え）の契約（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「E4 の設計」の 1・2・8）。
     /// 層の登録先は偽物（BRG を使わない）で、層のメッシュは空（項目なし）にして段の切り替えだけを確かめる。
     /// </summary>
     public sealed class AsteriaStreetTierTests{

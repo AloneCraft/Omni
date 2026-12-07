@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// Radial へ変換した Shader Graph の視線（文書: Docs/RadialGenerator.md「Shader Graph の変換できる範囲」の View Direction）。
+    /// Radial へ変換した Shader Graph の視線（文書: DevelopmentDocs/RadialGenerator.md「Shader Graph の変換できる範囲」の View Direction）。
     /// 変換器は写しの中で、View Direction（Object・View・World）を論理視線の Custom Function に差し替え、視線の入力が未接続の
     /// Fresnel Effect・Reflection Probe・Sample Reflected Cubemap へ論理視線をつなぎます。直せない使い方（Tangent、View Vector、
     /// Parallax、Sub Graph の中）は警告し、利用者は「確認済み」の表で警告を止められます（Graph を変えると戻る）。

@@ -12,7 +12,7 @@ namespace Omni
     /// 自動で切り替わるので目では分かりにくく、理由を Console(1 回だけ)と検証 Scene の画面に出します。
     /// 視点の近くの被覆の欠け(D06)は、どの環境でも <see cref="OmniNearPatch"/>(CPU)が補います。
     /// 2026-11-14 までは Geometry Shader も使っていたが、OmniNearPatch に置き換えて外した
-    /// (Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md)。
+    /// (DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md)。
     /// </para>
     /// </summary>
     public static class OmniFacePlaneCapability

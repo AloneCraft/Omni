@@ -2,13 +2,21 @@
 id: overview.use-cases
 status: draft
 description: This page explains, using the demos included with Omni as examples, the kinds of projects Omni suits (space and astronomy, descent to a planet, scale education, huge structures) and the kinds it does not suit.
-translationOf: 41455f9cfafc5ff0
+translationOf: e974cca7929871c9
 ---
 # Use cases
 
 Omni is best for **works that show the difference in size itself**. It is not suitable for every use. Check both sides before you buy.
 
 This page does not list customer case studies. The only examples are the demos included with Omni.
+
+## Cross scales with one camera
+
+Compare the camera image with the outside view while near and distant objects remain visible. Try this when deciding whether a shot in your project needs both scales at once.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="Cross scales with one camera" loading="lazy" height="820"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/radial-world-explorer/index.html)
 
 ## Good fits
 

@@ -2,7 +2,7 @@
 id: developer.hlsl-functions
 status: draft
 description: The load order of Omni's public HLSL includes, and how to use the mapping, inverse-mapping, and screen-space functions. For each function, it shows whether its inputs and outputs are in unmapped (logical) space or mapped (render) space.
-translationOf: a7e83a0d7da9f679
+translationOf: 38a26a5033b28f0d
 ---
 # Using the HLSL functions
 
@@ -12,6 +12,14 @@ Omni keeps the HLSL used for logarithmic rendering as include files in `Assets/O
 - **Mapped (render space)**: values after passing through the mapping $F(d) = \log_2(1 + d\,M)$. They are in Unity distance units and fit within a finite size. For the mapping, see [The radial logarithmic mapping](../05_TechnicalReference/radial-mapping.md).
 
 Normally you do not need to call these functions yourself. For hand-written shaders the converter takes care of the mapping, and for Shader Graph the nodes that the converter inserts do ([Make your own shaders work](custom-shaders.md), [Working with Shader Graph](shader-graph.md)). This page is for when you read the converter's output, when you write screen-space processing ([Integrate with an existing rendering setup](renderer-features.md)), and when you reproduce the mapping calculation in your own code.
+
+## Feed rasterisation and lighting from the same vertex
+
+Open Raster position and Lighting position in turn and compare the excerpts. Use the same approach below: identify the input space and the consumer before choosing a function.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="Feed rasterisation and lighting from the same vertex" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
 
 ## Public includes and load order
 

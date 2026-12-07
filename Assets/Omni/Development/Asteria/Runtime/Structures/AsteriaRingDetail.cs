@@ -96,7 +96,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 軌道リングの詳細の試験（Virtual Object 層の最初の適用。Docs/Plans/AsteriaVirtualObject.md「リングの詳細」）。
+    /// 軌道リングの詳細の試験（Virtual Object 層の最初の適用。DevelopmentDocs/Plans/AsteriaVirtualObject.md「リングの詳細」）。
     /// リング A の 1° 区間のうち、中心の隣り合う 3 区画だけを実物化する。区画ごとに <see cref="VirtualObjectController"/> を持ち、
     /// 区画の長さ（節の間隔）が画面で <see cref="EnterPixels"/> 画素以上になったら詳細へ上がる（VG の ScreenError と同じ尺度）。
     /// 基材（1° 区間の中実の角柱）はそのまま描き続け、詳細はその表面に足す（上がる・下がるで基材は変わらない）。
@@ -118,7 +118,7 @@ namespace Omni.Asteria{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material[] m_RingMaterials=Array.Empty<Material>();
         [SerializeField]private L.Transform m_Viewer;
-        // キットの区画（Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
+        // キットの区画（DevelopmentDocs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
         [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private sealed class Tile{

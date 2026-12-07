@@ -135,7 +135,7 @@ Near と Far に同じ係数を掛けても比は変わらないので、比を�
 | 長い三角形の切り出し | `Assets/Omni/Core/Runtime/Render/OmniNearPatch.cs` | `LongEdge`、`Reach`、`MaxTriangles` |
 | 遠い VFX の表 | `Assets/Omni/Core/Runtime/Render/RadialVfxAnchorTable.cs` | `Capacity` |
 | 大きな面、とても長い物、巨大な球 | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | 項目 4、5 |
-| 奥行き対数補間で長い区間が崩れた観測、遠い光の誤差 | `Docs/CurrentWork.md` | RADIAL-LONG-TRIANGLE-DEPTH-001、LIGHT-FAR-001 |
+| 奥行き対数補間で長い区間が崩れた観測、遠い光の誤差 | `DevelopmentDocs/CurrentWork.md` | RADIAL-LONG-TRIANGLE-DEPTH-001、LIGHT-FAR-001 |
 | variant の上限 | `Assets/Omni/Core/Editor/Build/OmniShaderBuildPolicy.cs` | `PerStageLimit`、`TotalLimit` |
 
 ## 関連

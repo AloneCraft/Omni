@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 容量ティア（Docs/Plans/AsteriaBlenderKit.md「容量ティア」）。WebGPU 版の出力の合計の上限と、キット（Blender 製の基礎メッシュと基準テクスチャ）の採用範囲を決める。
+    /// 容量ティア（DevelopmentDocs/Plans/AsteriaBlenderKit.md「容量ティア」）。WebGPU 版の出力の合計の上限と、キット（Blender 製の基礎メッシュと基準テクスチャ）の採用範囲を決める。
     /// マスターは 1 つだけで、ティアの違いは「取り込み設定とキットの採用範囲」だけで作る（Blender を再実行しない）:
     /// テクスチャの最大サイズ、LOD の採用範囲、建物の型ごとの変種数、トリムシートの枚数。
     /// ティアは建物の配置（AsteriaCityGrammar の出力）に入力されない。ティアが変えるのは「どの変種のメッシュで描くか」の写像だけ（<see cref="SlotFor"/>）。

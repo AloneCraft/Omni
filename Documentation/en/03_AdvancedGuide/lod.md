@@ -2,7 +2,7 @@
 id: advanced.lod
 status: draft
 description: Explains, to the extent learned by reading the implementation, at what distance Unity's LODGroup switches in logarithmic rendering. Anything not confirmed on a real device is marked unverified. The experimental VirtualObject is introduced separately.
-translationOf: 2d008afe1452f28b
+translationOf: c3251fb653cf8610
 ---
 # Work with LOD
 
@@ -18,6 +18,14 @@ The conclusion first.
 | A LODGroup at huge coordinates (outside the safe zone) is given the correct relative distance and size | The implementation exists and there is a unit test. The test was not run in writing this page |
 | LODGroup of objects drawn by Scene BRG | **Unverified** (no LOD-specific processing could be found in the Scene BRG implementation) |
 | A real-device measurement of the distance at which it switches | **Unverified** (not measured) |
+
+## Distinguish two distances before measuring a transition
+
+Locate one object in both views. The diagram explains the two distances. Measure the actual LODGroup transition with the colour-coded procedure below.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="Distinguish two distances before measuring a transition" loading="lazy" height="820"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/radial-world-explorer/index.html)
 
 ## What the implementation shows
 

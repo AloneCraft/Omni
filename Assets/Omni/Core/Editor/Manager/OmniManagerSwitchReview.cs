@@ -121,6 +121,31 @@ namespace Omni.Editor.Manager
             ? OmniL10n.Tr("Logarithmic Rendering")
             : OmniL10n.Tr("Standard Rendering");
 
+        internal static string CameraRenderingLabel(in RadialRenderingSwitch.State cameras)
+        {
+            if (cameras.CamerasTotal == 0)
+                return OmniL10n.Tr("No cameras");
+
+            int logarithmic = cameras.CamerasWithRadialEnabled;
+            int standard = cameras.CamerasTotal - logarithmic;
+            string mode = logarithmic == 0 ? ModeLabel(Mode.Standard)
+                : standard == 0 ? ModeLabel(Mode.Logarithmic)
+                : OmniL10n.Tr("Mixed rendering");
+            return OmniL10n.Tr("{0} (standard {1} / logarithmic {2})", mode, standard, logarithmic);
+        }
+
+        internal static string MaterialRenderingLabel(MaterialRenderingComposition composition)
+        {
+            string counts = OmniL10n.Tr("Standard {0} / Logarithmic {1}",
+                composition.StandardMaterials, composition.RadialMaterials);
+            if (composition.StandardMaterials > 0 && composition.RadialMaterials > 0)
+                counts = OmniL10n.Tr("Mixed ({0})", counts);
+            if (composition.DiagnosticMaterials > 0 || composition.UnresolvedMaterials > 0)
+                return OmniL10n.Tr("{0} / Diagnostic {1} / Unresolved {2}", counts,
+                    composition.DiagnosticMaterials, composition.UnresolvedMaterials);
+            return counts;
+        }
+
         private string CurrentRenderingLabel(MaterialsTab materials, in RadialRenderingSwitch.State cameras)
         {
             if (m_SwitchPending) return OmniL10n.Tr("Processing...");

@@ -7,6 +7,12 @@ description: "Omni の変換器が解釈する指示(変換を拒否する文、
 
 シェーダーの変換・注入に関わる、利用者が触れる仕様の一覧です。使い方は[シェーダーの変換・注入の仕組みを使う](../../04_DeveloperGuide/shader-injection.md)を、規則は[独自のシェーダーを対応させる](../../04_DeveloperGuide/custom-shaders.md)を見てください。
 
+## 元の資産と生成物を対応付ける
+
+登録資産のフィールドを調べる前に、どちらが再生成される側かを確認します。作者が編集するのは元の Shader や Graph です。
+
+![元の資産と生成物を対応付ける](../../../Shared/Diagrams/shader-conversion-before-after.svg)
+
 ## 登録用の資産
 
 Create メニューから作る資産です。型の詳しい項目は、生成された API リファレンスにあります。
@@ -129,7 +135,7 @@ Create メニューから作る資産です。型の詳しい項目は、生成�
 | 確認済みの記録 | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs` | `DefaultAssetPath` |
 | 視線の警告の記録 | `Assets/Omni/Core/Converter/OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
 | 拒否文と診断 | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「変換を拒否する文」「Pass単位の診断」「静かに残る場合」 |
-| 変換の経路と生成物 | `Docs/RadialGenerator.md` | 「生成物の管理」「変換経路」 |
+| 変換の経路と生成物 | `DevelopmentDocs/RadialGenerator.md` | 「生成物の管理」「変換経路」 |
 | define | `Assets/Omni/Core/Runtime/Sharders/RadialVertexInject.hlsl`、`RadialWarpNode.hlsl`、`RadialWarp.hlsl` | `OMNI_RADIAL_HOOKS_DISABLED`、`OMNI_RADIAL_EXPECT_ACTIVE`、`OMNI_RADIAL_MODE_*` |
 
 ## 関連

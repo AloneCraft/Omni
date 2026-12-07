@@ -7,6 +7,14 @@ description: "正しく描けると確かめられない経路では、もっと
 
 Omni は、**正しく描けると確かめられない経路では、もっともらしい絵を出さずに止まります**。これを Fail Closed と呼びます。止まるときは理由を出し、元の状態を残します。このページは、止まる条件を段階ごとに一覧にします。
 
+## 選択を変えてよいのはいつか
+
+物体を選択した状態で、空クリックが確定した場合と、判定材料が足りない場合を切り替えます。どちらも画面上に新しいヒットはありませんが、現在の選択を解除できる条件が違います。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pick" title="選択を変えてよいのはいつか" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=pick)
+
 ## 要点
 
 - 見た目が正しそうでも、深度、照明、カリング、Picking のどれかが空間の約束を破っていることがあります。Omni は、そうした状態を成功として見せません。
@@ -136,7 +144,7 @@ Scene View の Picking は、結果を `Hit`、`Miss`、`Unavailable` の 3 つ�
 | 切替の前の検査、診断表示での完了 | `Assets/Omni/Core/Editor/Manager/RadialRenderingSwitch.cs` | `TrySwitchToRadial`、`SwitchOutcome.CompletedWithConversionErrors`、`DescribeUnconvertibleDecalMaterials` |
 | Scene BRG のカリングと故障 | `Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs` | `ShouldFailOpenCullingView`、`EnterFatalFault` |
 | 論理の殻の比べ方 | `Assets/Omni/Core/Runtime/Render/RadialShellPolicy.cs` | `RadialShellRelation` |
-| Light Probe・APV、Screen Space Shadows、Motion Vectors、遠い光の約束 | `Docs/OmniUniversalInvariants.md` | 「描画と照明」「BRG とキャッシュ」 |
+| Light Probe・APV、Screen Space Shadows、Motion Vectors、遠い光の約束 | `DevelopmentDocs/OmniUniversalInvariants.md` | 「描画と照明」「BRG とキャッシュ」 |
 | 利用者から見える症状と対処 | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | 項目 1、2、6、7、14〜16 |
 
 ## 関連

@@ -154,15 +154,44 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
     const string GrassControllerType = "Acetix.Grass.GrassInstancerController";
     const BindingFlags GrassFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
-    IEnumerator CaptureGrassControls(int index, string scene, Camera camera, RenderPipeline.StandardRequest request, bool standard)
+    static bool TrySetGrassNearView(Camera camera)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
+        if (forward == Vector3.zero) return false;
+        Vector3 eye = camera.transform.position + forward * 3f;
+        Vector3 subject = eye + forward * 3f;
+        foreach (Terrain terrain in Terrain.activeTerrains)
+        {
+            if (terrain.gameObject.scene != camera.gameObject.scene || terrain.terrainData == null) continue;
+            Vector3 origin = terrain.GetPosition();
+            Vector3 size = terrain.terrainData.size;
+            float eyeX = (eye.x - origin.x) / size.x;
+            float eyeZ = (eye.z - origin.z) / size.z;
+            float subjectX = (subject.x - origin.x) / size.x;
+            float subjectZ = (subject.z - origin.z) / size.z;
+            if (eyeX < 0f || eyeX > 1f || eyeZ < 0f || eyeZ > 1f ||
+                subjectX < 0f || subjectX > 1f || subjectZ < 0f || subjectZ > 1f) continue;
+            eye.y = origin.y + terrain.terrainData.GetInterpolatedHeight(eyeX, eyeZ) + 0.8f;
+            subject.y = origin.y + terrain.terrainData.GetInterpolatedHeight(subjectX, subjectZ) + 0.15f;
+            camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(subject - eye));
+            return true;
+        }
+        return false;
+    }
+
+    IEnumerator CaptureGrassControls(int index, string scene, Camera camera, RenderPipeline.StandardRequest request,
+                                     bool standard, bool nearView = false)
     {
         var controllers = SceneManager.GetActiveScene().GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<MonoBehaviour>())
             .Where(item => item != null && item.GetType().FullName == GrassControllerType && item.isActiveAndEnabled)
             .ToArray();
         if (controllers.Length == 0) yield break;
-        string prefix = Path.Combine(output, "scene-" + index + ".grass-");
+        string prefix = Path.Combine(output, "scene-" + index + (nearView ? ".grass-near-" : ".grass-"));
         var receipt = new GrassControlReceipt { scene = scene, camera = camera.name, reason = "Grass controls did not complete." };
+        Vector3 originalPosition = camera.transform.position;
+        Quaternion originalRotation = camera.transform.rotation;
+        bool movedCamera = false;
         float timeScale = Time.timeScale;
         object settings = null;
         FieldInfo shadowField = null, windField = null;
@@ -198,6 +227,11 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             if (receipt.radialCamera == standard)
             {
                 receipt.reason = "Selected Grass camera does not match the expected rendering mode.";
+                yield break;
+            }
+            if (nearView && !(movedCamera = TrySetGrassNearView(camera)))
+            {
+                receipt.reason = "Could not locate the authored terrain below the close camera and its target.";
                 yield break;
             }
             var drawType = AppDomain.CurrentDomain.GetAssemblies()
@@ -264,6 +298,7 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
         }
         finally
         {
+            if (movedCamera) camera.transform.SetPositionAndRotation(originalPosition, originalRotation);
             shadowField?.SetValue(settings, true);
             foreach (var controller in controllers) controller.enabled = true;
             windField?.SetValue(settings, windSetting);
@@ -271,7 +306,8 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             Time.timeScale = timeScale;
             receipt.restored = controllers.All(controller => controller.enabled) &&
                 (shadowField == null || shadowField.GetValue(settings) is true) && Time.timeScale == timeScale &&
-                (windField == null || Equals(windField.GetValue(settings), windSetting)) && Shader.GetGlobalFloat(windId) == globalWind;
+                (windField == null || Equals(windField.GetValue(settings), windSetting)) && Shader.GetGlobalFloat(windId) == globalWind &&
+                (!movedCamera || (camera.transform.position == originalPosition && camera.transform.rotation == originalRotation));
             File.WriteAllText(prefix + "controls.json", JsonUtility.ToJson(receipt, true));
         }
     }
@@ -407,6 +443,8 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             {
                 operationClock.Restart();
                 yield return CaptureGrassControls(i, path, camera, request, grassMode == "standard");
+                if (Environment.GetEnvironmentVariable("OMNI_ACCEPT_GRASS_NEAR_VIEW") == "1")
+                    yield return CaptureGrassControls(i, path, camera, request, grassMode == "standard", nearView: true);
                 timing.grassSeconds = operationClock.Elapsed.TotalSeconds;
             }
             operationClock.Restart();

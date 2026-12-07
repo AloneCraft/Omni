@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Omni · Rendering examples</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#183541;font:15px/1.6 system-ui,sans-serif;background:#f4f7f6}main{max-width:900px;margin:auto;padding:clamp(12px,3vw,24px)}header{display:flex;align-items:start;justify-content:space-between;gap:12px}h1{font-size:clamp(20px,4vw,28px);line-height:1.3;margin:0}p{margin:.5em 0}button,select{font:inherit;color:inherit;border:1px solid #899d9e;border-radius:5px;background:white;padding:4px 9px}label{display:block;margin-top:10px}input[type=range]{width:100%;accent-color:#12635b}svg{width:100%;height:auto;display:block;background:#122d39;border-radius:8px}svg text{font:16px system-ui,sans-serif;fill:white}.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}.controls select{width:100%}output{display:block;font-weight:650;color:#115955;font-variant-numeric:tabular-nums}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d57b1b}small{color:#4d646c}@media(max-width:540px){.controls{grid-template-columns:1fr}svg text{font-size:19px}}
+</style></head><body><main><header><h1 id="title"></h1><button id="lang" type="button"></button></header><p id="task"></p><svg id="plot" viewBox="0 0 620 216" role="img"></svg><div class="controls" id="controls"></div><output id="result" aria-live="polite"></output><p id="why"></p><small id="source"></small></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+let language=navigator.language;
+try{if(parent!==window)language=parent.document.documentElement.lang;else if(document.referrer)language=new URL(document.referrer).pathname.match(/\/(ja|en)\//)?.[1]||language;}catch{}
+let ja=(q.get('lang')||language).startsWith('ja');
+const t=(j,e)=>ja?j:e;
+const svgNS='http://www.w3.org/2000/svg';
+const blue='#76d8d2',gold='#ffd071',dim='#91a7af';
+function shape(tag,props,text){const el=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(props))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;$('plot').append(el);}
+function circle(x,y,r,fill,stroke='none'){shape('circle',{cx:x,cy:y,r,fill,stroke,'stroke-width':2});}
+function label(x,y,txt){shape('text',{x,y},txt);}
+function line(x,y,a,b,c,w=2){shape('line',{x1:x,y1:y,x2:a,y2:b,stroke:c,'stroke-width':w});}
+function box(x,y,width,height,fill){shape('rect',{x,y,width,height,rx:3,fill});}
+const values={offset:65,ratio:100,gap:30,eye:10,time:50,target:0,modifier:0,star:1,base:0};
+function control(key,title,min,max,format){const l=document.createElement('label');const s=document.createElement('span');const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=values[key];const update=()=>s.textContent=title+'　'+format(values[key]);update();input.oninput=()=>{values[key]=Number(input.value);update();paint();};l.append(s,input);$('controls').append(l);}
+function select(key,title,opts){const l=document.createElement('label');l.append(title);const sel=document.createElement('select');opts.forEach((s,i)=>sel.add(new Option(s,i)));sel.value=values[key];sel.onchange=()=>{values[key]=Number(sel.value);paint();};l.append(sel);$('controls').append(l);}
+function visible(r,d){if(d>=1+r)return 1;if(d<=Math.abs(1-r))return 1-Math.min(1,r*r);const a=(d*d+1-r*r)/(2*d),b=(d*d+r*r-1)/(2*d*r);const lens=Math.acos(a)+r*r*Math.acos(b)-.5*Math.sqrt(Math.max(0,(-d+1+r)*(d+1-r)*(d-1+r)*(d+1+r)));return 1-lens/Math.PI;}
+const cases={
+ eclipse:{
+  title:()=>t('太陽の光は何割届く？','How much sunlight reaches this point?'),
+  task:()=>t('観測点から見た月を横に動かします。次に中心を重ね、月を少し小さくしてください。','Slide the Moon across the Sun. Then align their centres and shrink the Moon slightly.'),
+  controls(){control('offset',t('中心のずれ','Centre separation'),0,240,n=>(n/100).toFixed(2)+' R☉');control('ratio',t('月の見かけの半径','Apparent lunar radius'),40,130,n=>n+'%');},
+  draw(){const r=values.ratio/100,d=values.offset/100,fraction=visible(r,d);circle(232,108,65,gold);circle(232+d*65,108,r*65,'#304759',dim);label(14,28,t('観測点から見た円板','Discs seen from the receiver'));return t('太陽の可視率 ','Visible solar disc ')+(100*fraction).toFixed(1)+'%';},
+  why:()=>t('中心が合っても、月の見かけの半径が小さければ光の輪が残ります。中心をずらすと太陽の一部だけが隠れます。','A smaller Moon leaves a ring even with aligned centres. An offset Moon can cover only part of the Sun.'),
+  source:()=>t('太陽半径を 1 とした角半径の模式図。可視率は SolarDiscVisibleFraction の円板の重なり式。日時や軌道は計算しません。','Angular radii in units of the apparent solar radius. Visibility follows SolarDiscVisibleFraction. This diagram does not calculate orbits or dates.')
+ },
+ fade:{
+  title:()=>t('粒子と床を一緒に遠ざける','Move the particle and the floor together'),
+  task:()=>t('床との間隔を 0.30 m に保ち、カメラから遠ざけます。右の2本の棒は、それぞれの距離差で求めた不透明度です。','Keep the gap at 0.30 m and move both surfaces away. The bars show opacity calculated from the two distance differences.'),
+  controls(){control('gap',t('粒子と床の間隔','Particle–floor gap'),0,100,n=>(n/100).toFixed(2)+' m');control('eye',t('カメラから粒子まで','Camera to particle'),1,100,n=>n+' m');},
+  draw(){const g=values.gap/100,d=values.eye,raw=Math.log2(1+d+g)-Math.log2(1+d);const a=Math.min(1,g/.5),b=Math.min(1,raw/.5);
+   label(22,30,t('交差部分の拡大','Intersection detail'));circle(120,119,34,'#accfda');line(154+68*g,64,154+68*g,168,gold,6);line(154,150,154+68*g,150,blue);
+   label(310,44,t('物理の差','Physical gap'));box(310,57,250,19,'#36515c');box(310,57,250*a,19,blue);label(310,125,t('写像後の差をそのまま使用','Using mapped gap directly'));box(310,140,250,19,'#36515c');box(310,140,250*b,19,gold);
+   return t('物理距離で ','Physical ')+(100*a).toFixed(1)+'%　 /　'+t('写像後の差で ','Mapped ')+(100*b).toFixed(1)+'%';},
+  why:()=>t('薄める距離は 0.50 m。0.30 ÷ 0.50 = 60%。粒子と床を一緒に動かしてもこの比率は一定です。','Fade distance is 0.50 m. A 0.30 m gap yields 60%. Moving both surfaces together preserves that ratio.'),
+  source:()=>t('中心視線、M=1、線形フェードの説明例。Vfx_10_SoftParticle の間隔とフェード距離を初期値に使用。','Central ray, M=1 and linear fade. Initial gap and fade distance come from Vfx_10_SoftParticle.')
+ },
+ pose:{
+  title:()=>t('記録した2点の間を再生する','Play between two recorded samples'),
+  task:()=>t('時刻を進めます。同じ時刻でも、位置とクリップ距離では値の増え方が違います。','Scrub the time. At the same instant, position and clip distance follow different curves.'),
+  controls(){control('time',t('再生時刻','Playback time'),-25,125,n=>(n/100).toFixed(2)+' s');},
+  draw(){const u=Math.max(0,Math.min(1,values.time/100)),clip=100**u;label(20,40,t('位置　0 → 100 m','Position　0 → 100 m'));line(55,72,555,72,dim);circle(55+500*u,72,9,blue);label(20,135,t('クリップ距離　1 → 100 m','Clip distance　1 → 100 m'));line(55,165,555,165,dim);circle(55+500*(clip-1)/99,165,9,gold);return (u*100).toFixed(1)+' m　 /　'+clip.toFixed(2)+' m';},
+  why:()=>t('0.5 秒では位置は 50 m、クリップ距離は 10 m。範囲外の時刻では端のサンプルを使います。','At 0.5 s the position is 50 m and clip distance is 10 m. Outside the interval the endpoint is held.'),
+  source:()=>t('PoseBakeSampler の位置とクリップ距離の補間を、説明用の2サンプルで示しています。','Two illustrative samples following PoseBakeSampler position and clip-distance interpolation.')
+ },
+ pick:{
+  title:()=>t('クリックのあと、何が選ばれる？','What stays selected after a click?'),
+  task:()=>t('青い A が選択済みです。次のクリックと修飾キーを変え、選択結果を比べます。','Blue object A starts selected. Change the next click and modifier to compare the resulting selection.'),
+  controls(){select('target',t('クリックした場所・状態','Click location / state'),[t('手前の B','Front object B'),t('背景','Background'),t('ID を読み取れない','ID unavailable'),t('Overlay の上','Over the overlay')]);select('modifier',t('修飾キー','Modifier'),[t('なし','None'),'Shift','Ctrl / ⌘']);},
+  draw(){const k=values.target,m=values.modifier;const a=k===0?m>0:k===1?m>0:true,b=k===0;
+   circle(204,111,66,'#346977',a?gold:'none');circle(283,112,46,'#5d8891',b?gold:'none');label(184,117,'A');label(280,117,'B');box(460,14,135,37,'#42616a');label(490,39,'Overlay');const [x,y]=[[282,127],[405,140],[283,127],[551,36]][k];line(x-8,y,x+8,y,'white');line(x,y-8,x,y+8,'white');
+   return ['Hit','Miss','Unavailable','Overlay'][k]+'　→　'+t('選択 ','Selection ')+(a&&b?'A + B':a?'A':b?'B':t('なし','none'));},
+  why:()=>t('背景だと確かめられたときだけ Miss です。ID を取得できなかった場合は今の選択を保ちます。Overlay の入力は Scene に届きません。','Miss requires a confirmed background click. When the ID cannot be read, keep the selection. An overlay consumes its own input.'),
+  source:()=>t('Scene View の選択規則を示す説明図。各ケースは A だけを選んだ同じ初期状態から始まります。','Scene View selection model. Each case starts with only A selected.')
+ },
+ stars:{
+  title:()=>t('同じ縮尺で星を並べる','Put two stars on one linear scale'),
+  task:()=>t('左と右に置く星を選びます。大きい方が画面に収まるよう、両方に同じ倍率を使います。','Choose a star on each side. Both use the same scale, fitted to the larger star.'),
+  controls(){select('base',t('左の星','Left star'),starNames());select('star',t('右の星','Right star'),starNames());},
+  draw(){const a=radii[values.base],b=radii[values.star],s=76/Math.max(a,b);circle(150,108,a*s,gold);circle(466,108,b*s,blue);line(38,188,265,188,dim);line(353,188,581,188,dim);return starNames()[values.base]+'　1 : '+(b/a).toLocaleString(ja?'ja':'en',{maximumSignificantDigits:4})+'　'+starNames()[values.star];},
+  why:()=>t('小さい方が点ほどになっても、円の半径比は同じです。1つずつ画面いっぱいに撮ると、この差は見えません。','The radius ratio is preserved even when the smaller disc is subpixel. Framing each star separately would hide the difference.'),
+  source:()=>t('CosmicScale デモの採用値（太陽半径単位）。恒星半径の推定値には幅があります。','Radii used by the CosmicScale demo, in solar units. Stellar radius estimates have uncertainty.')
+ }
+};
+const radii=[1,8.8,44.13,203,764,2150];
+function starNames(){return ja?['太陽','ポルックス','アルデバラン','デネブ','ベテルギウス','Stephenson 2-18']:['Sun','Pollux','Aldebaran','Deneb','Betelgeuse','Stephenson 2-18'];}
+const lesson=Object.hasOwn(cases,q.get('case'))?cases[q.get('case')]:cases.fade;
+function paint(){$('plot').replaceChildren();const result=lesson.draw();$('result').textContent=result;$('plot').setAttribute('aria-label',lesson.title()+' · '+result);}
+function render(){document.documentElement.lang=ja?'ja':'en';document.title=$('title').textContent=lesson.title();$('task').textContent=lesson.task();$('why').textContent=lesson.why();$('source').textContent=lesson.source();$('lang').textContent=ja?'English':'日本語';$('controls').replaceChildren();lesson.controls();paint();}
+$('lang').onclick=()=>{ja=!ja;render();};
+new ResizeObserver(()=>{try{if(frameElement)frameElement.style.height=Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)+'px';}catch{}}).observe(document.querySelector('main'));
+render();
+</script></body></html>

@@ -1,4 +1,4 @@
-// 仮想シャドウマップ(主光源)の画面空間のパス。OmniVirtualShadowsFeature が使う(Docs/Plans/VirtualShadowMaps.md)。
+// 仮想シャドウマップ(主光源)の画面空間のパス。OmniVirtualShadowsFeature が使う(DevelopmentDocs/Plans/VirtualShadowMaps.md)。
 // 0 Request: 画素ごとに段とページを選び、要るページのビットを立てる(読み戻して CPU が割り当てる)。
 // 1 Resolve: 画素ごとに段とページを引き、物理ページの深度と比べて、URP の画面空間の影(_ScreenSpaceShadowmapTexture)へ書く。
 //            ページが無ければ粗い段を引き、どの段にも無ければ URP のカスケード影を使う。

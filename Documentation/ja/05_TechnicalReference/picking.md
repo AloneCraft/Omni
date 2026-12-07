@@ -9,6 +9,14 @@ Omni の Scene View は、**画面に描いたのと同じ投影と深度で、�
 
 操作の説明は [Scene View(ユーザーガイド)](../02_UserGuide/scene-view.md) にあります。
 
+## 空クリックと判定不能を試す
+
+A を選択済みとして、背景、ID を読めない場合、Overlay の上を順に試してください。見た目が同じ空振りでも、元の選択を外す条件は限られます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pick" title="空クリックと判定不能を試す" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=pick)
+
 ## 要点
 
 - Unity の標準の Picking は、Unity の Transform の位置で当たりを判定します。写像後の物は Transform と違う位置に見えるので、標準の判定では選べません。Omni は、表示と同じシェーダーの処理で ID を描いて判定します。
@@ -99,8 +107,8 @@ Omni の Scene View は、**画面に描いたのと同じ投影と深度で、�
 | GPU の結果の種類、候補から外す理由、候補 0 件の扱い | `Assets/Omni/Core/Editor/Overlay/OmniSelfCenteredRadialGpuPicker.cs` | `PickStatus`、`CandidateRejection`、`ResolveNoCandidateResult` |
 | `Hit`・`Miss`・`Unavailable` の決め方と選択への反映 | `Assets/Omni/Core/Editor/Overlay/Logical/LinearReferenceMeshRenderer.cs` | `ResolveSelfCenteredRadialClick`、`ApplySelfCenteredClickResolution` |
 | 輪郭の頂点の上限 | `Assets/Omni/Core/Editor/Viewport/OmniSelectionOutline.cs` | `HighDensityVertexLimit`(20000) |
-| ホバー、中ボタンのドラッグ、輪郭の条件 | `Docs/SceneViewNavigation.md` | 「Pickingと選択」「操作」 |
-| 選択の解除と UI の覆いの規則 | `Docs/OmniUniversalInvariants.md` | 「Picking と入力」 |
+| ホバー、中ボタンのドラッグ、輪郭の条件 | `DevelopmentDocs/SceneViewNavigation.md` | 「Pickingと選択」「操作」 |
+| 選択の解除と UI の覆いの規則 | `DevelopmentDocs/OmniUniversalInvariants.md` | 「Picking と入力」 |
 
 ## 関連
 

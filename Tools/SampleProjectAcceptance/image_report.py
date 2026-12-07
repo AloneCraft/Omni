@@ -3,7 +3,10 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import struct
+import zlib
 
+import sample_visual
 import workflow
 
 
@@ -86,11 +89,128 @@ def generate(manifest, base, output):
     return summary
 
 
+def bisect_differences(points, bounds, *, probe_size=32):
+    """Split the longer image axis and keep every half containing changed pixels."""
+    if not points:
+        return None
+    x, y, width, height = bounds
+    branch = {"bounds": list(bounds), "differentPixels": len(points)}
+    if max(width, height) <= probe_size:
+        return branch
+    axis = 0 if width >= height else 1
+    half = bounds[axis + 2] // 2
+    pivot = bounds[axis] + half
+    lower = list(bounds)
+    upper = list(bounds)
+    lower[axis + 2] = half
+    upper[axis] = pivot
+    upper[axis + 2] -= half
+    left = [point for point in points if point[axis] < pivot]
+    right = [point for point in points if point[axis] >= pivot]
+    children = [node for node in (bisect_differences(left, lower, probe_size=probe_size),
+                                   bisect_differences(right, upper, probe_size=probe_size)) if node]
+    branch["splitAxis"] = "x" if axis == 0 else "y"
+    branch["splitPixel"] = pivot
+    branch["children"] = children
+    return branch
+
+
+def write_formal_comparison(first, second, threshold, output):
+    width, height, reference = first
+    if second[:2] != (width, height):
+        raise ValueError("Resolution mismatch")
+    actual = second[2]
+    divider = b"\xef\xef\xef" * 4
+    rows = bytearray()
+    changed_points = []
+    stride = width * 3
+    for start in range(0, len(reference), stride):
+        left, middle = reference[start:start + stride], actual[start:start + stride]
+        mask = bytearray()
+        for offset in range(0, stride, 3):
+            pixel = left[offset:offset + 3]
+            changed = any(abs(a - b) > threshold for a, b in zip(pixel, middle[offset:offset + 3]))
+            if changed:
+                changed_points.append((offset // 3, start // stride))
+            mask.extend((255, 63, 148) if changed else (value // 2 for value in pixel))
+        rows.extend(b"\0" + divider.join((left, middle, mask)))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", width * 3 + 8, height, 8, 2, 0, 0, 0)
+    with output.open("xb") as stream:
+        stream.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                     + chunk(b"IDAT", zlib.compress(rows, 3)) + chunk(b"IEND", b""))
+    return len(changed_points), width * height, bisect_differences(changed_points, (0, 0, width, height))
+
+
+def generate_formal_review(receipt, policy, output):
+    """Present failed comparisons from a frozen decision without changing its outcome."""
+    recorded = workflow.read(receipt)
+    if recorded.get("policySha256") != policy["sha256"]:
+        raise ValueError("The visual receipt refers to a different policy fingerprint")
+    output.mkdir(parents=True, exist_ok=False)
+    captured = {step: (sample_visual.step_captures(receipt.parent, step) or ({}, []))[0]
+                for step in ("installed", *sample_visual.COMPARED_STEPS)}
+    pairs = []
+    for row in recorded["rows"]:
+        if row["outcome"] != "Failed":
+            continue
+        key, scene = row["key"], row["scene"]
+        failure_steps = {step: item for step, item in row.get("steps", {}).items() if item["outcome"] == "Failed"}
+        if not failure_steps:
+            failure_steps = {row.get("step"): row}
+        for step, recorded_pair in failure_steps.items():
+            entry = {"scene": scene, "capture": key, "referenceStep": "installed", "step": step,
+                     "image": None, "reason": recorded_pair.get("reason")}
+            pairs.append(entry)
+            if not recorded_pair.get("sha256") or not row.get("standardSha256"):
+                entry["reason"] = entry["reason"] or "A verifiable image pair was not recorded"
+                continue
+            try:
+                reference_scene, standard = captured["installed"][key]
+                actual_scene, actual = captured[step][key]
+                if reference_scene != scene or actual_scene != scene:
+                    raise ValueError("The capture receipts do not match the recorded scene")
+                if sample_visual.sha(standard) != row["standardSha256"] or sample_visual.sha(actual) != recorded_pair["sha256"]:
+                    raise ValueError("A capture fingerprint differs from the formal receipt")
+                name = f"comparison-{len(pairs):04d}.png"
+                threshold = recorded_pair.get("channelThreshold", policy["channelThreshold"])
+                raw, total, regions = write_formal_comparison(
+                    sample_visual.decode_png(standard), sample_visual.decode_png(actual),
+                    threshold, output / name)
+                entry.update(image=name, rawDifferentPixels=raw, totalPixels=total, channelThreshold=threshold,
+                             differenceRegions=regions,
+                             scoredDifferentFraction=recorded_pair.get("scoredDifferent", recorded_pair["different"]),
+                             thinPlateOrderOnlyPixels=recorded_pair.get("thinPlateOrderOnlyPixels", 0),
+                             referenceSha256=row["standardSha256"], actualSha256=recorded_pair["sha256"])
+            except (OSError, ValueError, TypeError, KeyError, struct.error, zlib.error) as error:
+                entry["reason"] = str(error)
+    summary = {"visualReceipt": str(receipt), "visualReceiptSha256": sample_visual.sha(receipt),
+               "policySha256": policy["sha256"], "outcome": recorded["outcome"],
+               "channelThreshold": policy["channelThreshold"], "highlightedPixels": "raw", "pairs": pairs}
+    (output / "report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--manifest", type=Path)
+    mode.add_argument("--formal-visual", type=Path)
+    parser.add_argument("--policy", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.formal_visual:
+        if not args.policy:
+            parser.error("--formal-visual requires the Run's frozen --policy")
+        summary = generate_formal_review(args.formal_visual.resolve(), sample_visual.load_policy(args.policy), args.output)
+        print(json.dumps({"outcome": summary["outcome"], "failedComparisons": len(summary["pairs"]),
+                          "images": sum(pair["image"] is not None for pair in summary["pairs"])}))
+        return 0 if all(pair["image"] for pair in summary["pairs"]) else 2
+    if args.policy:
+        parser.error("--policy requires --formal-visual")
     try:
         report = generate(workflow.read(args.manifest), args.manifest.resolve().parent, args.output)
     except ModuleNotFoundError as error:

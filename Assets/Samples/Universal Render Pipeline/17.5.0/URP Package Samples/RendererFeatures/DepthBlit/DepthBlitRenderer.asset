@@ -42,6 +42,7 @@ MonoBehaviour:
       restoreCamera: 1
       offset: {x: 0, y: 0, z: 0, w: 0}
       cameraFieldOfView: 60
+    depthInputAttachment: 0
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -69,7 +70,7 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 187929596585605016}
   - {fileID: -6717586186003957424}
-  m_RendererFeatureMap: 987744eff8a89b0250b92983f456c6a2
+  m_RendererFeatureMap: 987744eff8a89b0250b92983f456c6a2l
   xrSystemData: {fileID: 11400000, guid: 60e1133243b97e347b653163a8c01b64, type: 2}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3

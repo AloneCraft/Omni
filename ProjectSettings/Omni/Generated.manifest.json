@@ -1169,6 +1169,20 @@
             "sourceGuid": "96c9bcc553a8422bb0fd8c88d05a2684",
             "sourceLocalId": 2100000,
             "sourceName": "TMP_SDF_URP_Lit_LiberationSans"
+        },
+        {
+            "path": "Assets/Radial/Project/__RadialMaterialPreparationServiceTests/LeftoverRadialProperty.mat",
+            "guid": "8130283d4314ca44a8995ca131f8d6c7",
+            "sourceGuid": "738442c01ea8b4e4fb7106b648dc0cf3",
+            "sourceLocalId": 2100000,
+            "sourceName": "LeftoverRadialProperty"
+        },
+        {
+            "path": "Assets/Radial/Project/__RadialMaterialPreparationServiceTests/UrpDecal.mat",
+            "guid": "a5269f60d0a773848bd185c9b80fc4ce",
+            "sourceGuid": "f5eb5d2acd792fe4ebae64a225075721",
+            "sourceLocalId": 2100000,
+            "sourceName": "UrpDecal"
         }
     ]
 }

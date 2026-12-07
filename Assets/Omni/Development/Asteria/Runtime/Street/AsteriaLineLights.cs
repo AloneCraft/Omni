@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Omni.Asteria{
     /// <summary>
     /// 線光源 1 つ（円筒の発光）。位置は惑星の中心からの天体座標（倍精度、m）。見える発光のメッシュと同じ値から作る
-    /// （Docs/Plans/AsteriaNightStreet.md「光」、Shaders/Common/AsteriaLineLights.hlsl）。
+    /// （DevelopmentDocs/Plans/AsteriaNightStreet.md「光」、Shaders/Common/AsteriaLineLights.hlsl）。
     /// </summary>
     public readonly struct AsteriaLineLight{
         public readonly double AX,AY,AZ,BX,BY,BZ;
@@ -28,7 +28,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 線光源の種類（Docs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。届く距離の設計値（<see cref="AsteriaLineLightRanges.Design"/>）が種類ごとに違う。
+    /// 線光源の種類（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。届く距離の設計値（<see cref="AsteriaLineLightRanges.Design"/>）が種類ごとに違う。
     /// </summary>
     public enum AsteriaLineLightKind{
         /// <summary>種類なし（試験・旧来の光源。届く距離は呼び出し側が決める）。</summary>
@@ -81,7 +81,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 線光源を Shader へ渡す（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）。
+    /// 線光源を Shader へ渡す（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）。
     /// 光源は通りの局所座標の区画の一覧（<see cref="AsteriaLineLightSectorTable"/>）にして StructuredBuffer で 1 回だけ渡し（光源・設定が変わったときだけ作り直す）、
     /// 毎カメラは通りの原点のカメラ相対の位置（倍精度の差を float にしたもの）と軸だけを渡す。画素は自分の位置を通りの局所座標にして、その区画の一覧だけを回す。
     /// Fail Closed（光を足さない = count 0、理由は <see cref="FailReason"/>）: 光源が無い、カメラの位置が取れない、fragment が StructuredBuffer を読めない（WebGPU などで

@@ -217,8 +217,8 @@ namespace Omni.Editor.Tests
             string experimental=Path.GetFullPath("Assets/Omni/Experimental");
             Assert.That(Directory.GetDirectories(experimental)
                 .Select(Path.GetFileName),Is.EquivalentTo(new[] { "DotsRadial", "Exploration", "Nature", "VirtualGeometry", "VirtualObject" }),
-                "Exploration は Omni.Exploration.Core（共通探索ID/カタログ/履歴、Docs/Plans/SolarSystemScalableExploration.md）。"+
-                "VirtualGeometry（Streaming を含む）・VirtualObject・Nature は試験段階の部品として Core から分けた（2026-11-17、Docs/Architecture.md）。");
+                "Exploration は Omni.Exploration.Core（共通探索ID/カタログ/履歴、DevelopmentDocs/Plans/SolarSystemScalableExploration.md）。"+
+                "VirtualGeometry（Streaming を含む）・VirtualObject・Nature は試験段階の部品として Core から分けた（2026-11-17、DevelopmentDocs/Architecture.md）。");
             // VG と Streaming は本体（UPM com.omni.rendering）に入らない。試験段階の部品として選んで取り込む。
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/VirtualGeometry")),Is.False);
             Assert.That(Directory.Exists(Path.GetFullPath("Assets/Omni/Core/Streaming")),Is.False);

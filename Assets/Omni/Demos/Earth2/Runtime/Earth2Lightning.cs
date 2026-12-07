@@ -5,7 +5,7 @@ using L=Omni.Logical;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// 稲妻(Docs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。カメラの足元に追従する局所の枠(Earth2Precipitation.PlaceHost と同じ)の中に、
+    /// 稲妻(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。カメラの足元に追従する局所の枠(Earth2Precipitation.PlaceHost と同じ)の中に、
     /// 雲の底から地面へ落ちる 1 本(と枝分かれ)を、始点・終点・乱数の種だけ VFX に渡して GPU に描かせる(折れ線は GPU が種から決める。毎フレームの確保なし)。
     /// 発生は決定的: 種から作る乱数で、間隔(平均 60/頻度 秒)・距離(1〜15 km、対数で一様)・方位を決める。
     /// 局所の枠は float だが、カメラから 15 km 以内なので精度は mm 単位(地球の中心からの座標は Logical の倍精度で持つ)。地球の丸みの落ち込み(距離²/2R)を終点へ足す。

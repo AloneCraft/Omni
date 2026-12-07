@@ -10,7 +10,7 @@
     "editor": true,
     "player": true,
     "features": ["Terrain", "SpeedTree", "Grass", "Shader", "Particle", "ShaderGraph", "SSAO", "Fog", "Shadow", "Depth"],
-    "scopeEvidence": "Docs/Plans/OmniUrp668ReleaseAcceptance.md"
+    "scopeEvidence": "DevelopmentDocs/Plans/OmniUrp668ReleaseAcceptance.md"
   },
   "runs": [],
   "cycles": [],

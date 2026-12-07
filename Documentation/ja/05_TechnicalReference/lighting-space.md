@@ -145,7 +145,7 @@ Lightmap の UV は、写像後の clip の $w$ ではなく、写像前の clip
 | APV の空間 | `Assets/Omni/Core/Runtime/Lighting/OmniAdaptiveProbeVolumeSpace.cs`、`OmniAdaptiveProbeVolumeSpaceContract.cs` | `TryEvaluate`、`TryRefreshNow`、`DedicatedVolumePriority`、`BasisTolerance` |
 | ベイクの空間と Logical の対応 | `Assets/Omni/Core/Runtime/Lighting/OmniLightingSpace.cs` | `TryToLightingPosition`、`TryToLogicalPosition` |
 | 光源の置き直し、Far の広げ方 | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `ResolveProjectionFarRequirement`、`TryGetPositionalLightFarRequirement`、`ResolveIncludeUnwarpedCullingVolume` |
-| 照明の約束、Fail Closed、Forward の扱い | `Docs/OmniUniversalInvariants.md` | 「描画と照明」 |
+| 照明の約束、Fail Closed、Forward の扱い | `DevelopmentDocs/OmniUniversalInvariants.md` | 「描画と照明」 |
 | 点光源の距離の減衰(URP) | URP の `ShaderLibrary/RealtimeLights.hlsl` | `DistanceAttenuation` |
 
 ## 関連

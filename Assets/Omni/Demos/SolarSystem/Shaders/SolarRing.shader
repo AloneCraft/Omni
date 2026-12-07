@@ -118,7 +118,7 @@ Shader "Omni/SolarSystem/SolarRing"
                 // 上の層は+Y(北)向き、下の層は−Y向きの法線を持つ。
                 output.layerSign = input.normalOS.y >= 0.0 ? 1.0 : -1.0;
                 output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
-                // uvは写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。
+                // uvは写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。DevelopmentDocs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap) * output.positionOS.w;
                 return output;
             }

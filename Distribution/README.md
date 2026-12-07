@@ -11,7 +11,7 @@ Distribution/<version>/
   receipt.json                              provenance.py の受取証（コミット、元ファイルが clean か）
 ```
 
-置いたファイルは書き換えません。作り直した場合は別の候補として受入をやり直します。手順は [Docs/CoreAcceptance.md](../Docs/CoreAcceptance.md) の「候補の受取証とリリース判定」を参照してください。
+置いたファイルは書き換えません。作り直した場合は別の候補として受入をやり直します。手順は [DevelopmentDocs/CoreAcceptance.md](../DevelopmentDocs/CoreAcceptance.md) の「候補の受取証とリリース判定」を参照してください。
 
 Asset Store 向けには、同ストアの配布条件を満たす本体とサンプルを収録します。非商用素材を含むデモは本体に同梱せず、別ダウンロードのサンプルとして扱います。`Samples~` に置くだけでは、そのファイルがパッケージから分離されたことにはならないため、配布物自体を分けます。別配布の可否も各素材のライセンスと利用形態を確認し、出典・条件・変更点を添えます。
 

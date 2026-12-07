@@ -19,7 +19,7 @@ namespace Omni.Verification.Editor
 {
     /// <summary>
     /// Omni の基礎を、標準の Unity と並べて見せる Scene(Fixtures/Basics/B01〜B05)を作ります。
-    /// 設計: Docs/refactoring-designs/20261114-0100-omni-basics-comparison-scenes.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0100-omni-basics-comparison-scenes.md
     /// <para>
     /// 画面を 3 つに分けます。左は標準の Unity(Logical を持たない普通の Transform と、RadialCamera の無い普通の Camera。Layer 30)、
     /// 中は Omni(Logical と RadialCamera。Layer 31)、右は正解の見本(中と同じ視点から CPU の double で描いた絵。<see cref="OmniReferenceColumn"/>)。

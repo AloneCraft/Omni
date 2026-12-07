@@ -31,7 +31,7 @@ namespace Omni.Verification.Editor
         private const string PackageDecalGraphPath = "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
         private static readonly string MarkerMaterialPath = RenderingRegressionSceneBuilder.Generated + "/Materials/DecalMarker_Source.mat";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
 #if OMNI_DEVELOPMENT
         private static void BuildMenu() => Debug.Log(Build());
 #endif

@@ -22,7 +22,7 @@ static const float AsteriaStreetTrimGlow = 4.0;
 // 段 0 の箱（Tag = −2）の色。頂点の UV2.xy が壁の帯・屋根の帯（建物の外装の様式。AsteriaStreetSurface.TrimAverageOf）なら、その帯のシート 1 周ぶんの平均に下の倍率を掛ける
 // （壁は壁の帯、通りの上向きの面は屋根の帯。段 1 の外装の壁・屋根が遠景で平均する帯と同じ）。倍率は、高さ 2,290〜150 m・通りの真上から斜めまでの 16 視点の float の画像
 // （大気 off・post off・夜）で、通りの画素の平均の輝度の比（段 1 / 段 0）が 1.0 ± 0.25 に収まるよう較正した値（壁は 1.0 のまま、屋根は 1.6。屋根の倍率が 1 でないのは、
-// 屋根の見える遠景で段 1 の方が明るく写るため。原因は未特定で、段 1 の追加の層〔アーチ・配管・橋〕が屋根の間の通りの画素へ足す分を含む。Docs/Plans/AsteriaNightStreet.md「段の明るさの跳び」）。
+// 屋根の見える遠景で段 1 の方が明るく写るため。原因は未特定で、段 1 の追加の層〔アーチ・配管・橋〕が屋根の間の通りの画素へ足す分を含む。DevelopmentDocs/Plans/AsteriaNightStreet.md「段の明るさの跳び」）。
 static const float AsteriaStreetBoxWallGain = 1.0;
 static const float AsteriaStreetBoxRoofGain = 1.6;
 // 様式が分からない箱（頂点の UV2.xy が負）の代わり: シート全体の平均への倍率（旧方式。1 視点で較正した値）。
@@ -286,7 +286,7 @@ void AsteriaStructureFragment(AsteriaStructureVaryings input, out half4 outputCo
     }
     else if (street)
     {
-        // 夜の地上の通り（Kind 3・y = 6。Docs/Plans/AsteriaNightStreet.md）。_AsteriaStructure.z = 粗さ、w = 発光の強さ。レーザー（y = 5、下の y > 4.5 の分岐）に取られないよう、この分岐は先に置く。
+        // 夜の地上の通り（Kind 3・y = 6。DevelopmentDocs/Plans/AsteriaNightStreet.md）。_AsteriaStructure.z = 粗さ、w = 発光の強さ。レーザー（y = 5、下の y > 4.5 の分岐）に取られないよう、この分岐は先に置く。
         // 頂点（AsteriaStreetSurface）: Tag（UV1.y）= 1 は発光の線（色は UV2 の rgb）、−1 はキットのトリムシートの外装（UV0 がシート上）、−2 はシートの平均（段 0 の箱）、0 は面
         // （UV2.a ≥ 1 なら塗り: UV2.rgb = 反射率、UV2.a − 1 = 粗さ。UV2.a = 0 なら材質の色と粗さ）。物体の局所座標は通りの局所座標（床の上面が y = 0）。
         // 面の照明は下の isSurface（地表の構造物と同じ）と、線光源（AsteriaLineLights）。

@@ -117,9 +117,9 @@ Omni の開発では、次の測定を予定しています。結果が出たら
 | --- | --- | --- |
 | Profiler の目印の名前 | `Assets/Omni/Core/Runtime/Diagnostics/OmniPerformanceMarkers.cs` | `RadialCameraPreparation`、`RadialCameraContextResolve`、`RadialCameraProjection`、`RadialCameraRelativeFrame`、`RadialViewPublish`、`TransformWorld`、`RenderPose` ほか |
 | 目印を置いている処理 | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `PrepareCamera`、`OnBeginCameraRenderingCore` |
-| 費用の候補(`SV_Depth`、画素ごとの再計算)、Radial を keyword にしない理由、シェーダーの本数の増え方 | `Docs/ShaderVariantPolicy.md` | 「Radial の描画」「増え方の構造」「計測計画」 |
+| 費用の候補(`SV_Depth`、画素ごとの再計算)、Radial を keyword にしない理由、シェーダーの本数の増え方 | `DevelopmentDocs/ShaderVariantPolicy.md` | 「Radial の描画」「増え方の構造」「計測計画」 |
 | 品質の設定と variant の関係 | 同上 | 「品質・能力・内容の分担」 |
-| 過去の性能値を合格の閾値にしないこと、記録の残し方 | `Docs/Verification.md` | 「証拠の原則」「実行記録」 |
+| 過去の性能値を合格の閾値にしないこと、記録の残し方 | `DevelopmentDocs/Verification.md` | 「証拠の原則」「実行記録」 |
 | Forward のカメラでは Scene BRG を使わないこと | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | 項目 1 |
 
 ## 関連

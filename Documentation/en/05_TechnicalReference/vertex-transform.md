@@ -2,7 +2,7 @@
 id: technical.vertex-transform
 status: draft
 description: The properties of mapping at the vertices (silhouettes match standard rendering, depth inside a face is off), the error that appears on large triangles, and how it is handled (the face-plane method, logarithmic depth interpolation, near-patch extraction).
-translationOf: 5faf2b2726fdfb4f
+translationOf: 2ae5a1ec02240b30
 ---
 # Vertex transform and large triangles
 
@@ -143,7 +143,7 @@ If the tool does not appear, [open it on its own](../../Shared/Interactive/long-
 | Face-plane method | `Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl` | The header comment, `OmniFacePlaneIntersect`, `OmniFacePlaneViewRay`, `OmniFacePlaneDirectionToObject`, `OmniFacePlaneDepth`, `OmniFacePlaneRasterClip` |
 | Environments that can use the face-plane method, how a SubShader is selected | `Assets/Omni/Core/Runtime/Render/OmniFacePlaneCapability.cs` | `IsSupported`, `FacePlaneTagName`, `LogActiveSubShaderOnce` |
 | Near-patch extraction | `Assets/Omni/Core/Runtime/Render/OmniNearPatch.cs` | `Reach`, `LongEdge`, `MaxTriangles`, `Bake` |
-| A case where depth broke down on long triangles, and the investigation of the cause | `Docs/CurrentWork.md` | "Depth breaks down on long triangles" |
+| A case where depth broke down on long triangles, and the investigation of the cause | `DevelopmentDocs/CurrentWork.md` | "Depth breaks down on long triangles" |
 
 ## Related
 

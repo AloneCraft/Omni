@@ -2,7 +2,7 @@
 id: advanced.procedural-generation
 status: draft
 description: Using the experimental PcgWfc and the VoidMegastructure demo as teaching material, this page explains how to build a layout that gives the same result every time from a version and a seed. It includes advancing little by little within a per-frame time budget, and a setup that shows each cell with a VirtualObject.
-translationOf: 606bd95b9e14d48c
+translationOf: b45b35328ea7152b
 ---
 # Work with procedural generation
 
@@ -14,7 +14,11 @@ PcgWfc is a foundation for procedural generation that places things from rules. 
 
 A giant nested box structure floats in the void. From far away it is a 10 km mass, as you approach it splits into fine shapes, and closer still you can see chips 0.5 m across. With the same version and seed, the same structure appears every time you come back.
 
-(The screenshot is in preparation.)
+These captures of Void Megastructure show faint clusters at a distance and individual faces and gaps up close. It is this arrangement that should repeat when you return with the same version and seed.
+
+![Clusters of structures at 10 km](../../Shared/Images/procedural-far.webp)
+
+![Structure faces and gaps at 50 m](../../Shared/Images/procedural-near.webp)
 
 ## Prerequisites
 

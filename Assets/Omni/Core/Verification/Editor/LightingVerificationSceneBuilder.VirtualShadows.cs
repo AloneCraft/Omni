@@ -10,7 +10,7 @@ using Omni.BatchRendering;
 namespace Omni.Verification.Editor
 {
     /// <summary>
-    /// 仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)の検証 Scene の配置。100 km 四方の地面に、手前 2 m から 10 km 先まで、距離に比例した大きさの壁を置く。
+    /// 仮想シャドウマップ(DevelopmentDocs/Plans/VirtualShadowMaps.md)の検証 Scene の配置。100 km 四方の地面に、手前 2 m から 10 km 先まで、距離に比例した大きさの壁を置く。
     /// 壁ごとに視点(距離に比例した高さと離れ)を持ち、壁の上辺が地面に落とす影の縁(直線)の階段を測る。
     /// </summary>
     public static class VirtualShadowVerificationLayout

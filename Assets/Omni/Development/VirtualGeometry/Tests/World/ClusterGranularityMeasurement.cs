@@ -10,7 +10,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 
 namespace VirtualGeometry.World.Tests{
     /// <summary>
-    /// 測定専用(Docs/Plans/VirtualGeometryNaniteMigration.md の段階 1a)。実際の <see cref="PlanetCellSelector"/> を、Cell の格子の大きさ N(64/16/8 quad)を変えて回し、
+    /// 測定専用(DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md の段階 1a)。実際の <see cref="PlanetCellSelector"/> を、Cell の格子の大きさ N(64/16/8 quad)を変えて回し、
     /// 選んだ node の数・三角形・最も深い階層・選択の CPU 時間を測る。環境変数 OMNI_VG_GRANULARITY=1 のときだけ動く(通常の回帰には入れない)。
     /// 結果は TestResults/VirtualGeometry/ClusterGranularity.txt。bounds は <see cref="PlanetCellSelectorCoverageTests"/> と同じ(Cell を囲む小さな球)。
     /// </summary>

@@ -142,7 +142,7 @@ $w'_i = s_{t,i}\,w_i^{\text{clip}}$ は写像後の clip の $w$、$w_i^{\text{c
 | 交点方式 | `Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl` | 冒頭の注記、`OmniFacePlaneIntersect`、`OmniFacePlaneViewRay`、`OmniFacePlaneDirectionToObject`、`OmniFacePlaneDepth`、`OmniFacePlaneRasterClip` |
 | 交点方式を使える環境、SubShader の選ばれ方 | `Assets/Omni/Core/Runtime/Render/OmniFacePlaneCapability.cs` | `IsSupported`、`FacePlaneTagName`、`LogActiveSubShaderOnce` |
 | 近傍切り出し | `Assets/Omni/Core/Runtime/Render/OmniNearPatch.cs` | `Reach`、`LongEdge`、`MaxTriangles`、`Bake` |
-| 長い三角形で奥行きが崩れた事例と原因の調べ | `Docs/CurrentWork.md` | 「長い三角形で奥行きが崩れる」 |
+| 長い三角形で奥行きが崩れた事例と原因の調べ | `DevelopmentDocs/CurrentWork.md` | 「長い三角形で奥行きが崩れる」 |
 
 ## 関連
 

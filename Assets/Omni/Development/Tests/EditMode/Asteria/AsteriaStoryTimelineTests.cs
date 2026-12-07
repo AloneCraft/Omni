@@ -136,7 +136,7 @@ namespace Omni.Asteria.Tests{
         }
 
         /// <summary>
-        /// D2「夜の街へ」（Docs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）: D1 の終わり（594 秒）から 45 秒。夜の通りの局所座標で、発着台の上の目の高さ（900 + 1.7 m）から
+        /// D2「夜の街へ」（DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）: D1 の終わり（594 秒）から 45 秒。夜の通りの局所座標で、発着台の上の目の高さ（900 + 1.7 m）から
         /// 床の目の高さ（1.7 m）へ、3〜41 秒に smoothstep で降りる（最大の速さ 約 35.5 m/s）。視線は最初の 6 秒で D1 の終わりの空から通りの先の目の高さへ振る
         /// （着いたときは水平）。新しい台詞は無い（声の台詞はすべて D2 より前に終わる）。視線の先は計画書の案の北端 260 m から 150 m へ変えた（AsteriaStoryTimeline.DescentLookNorth）。
         /// </summary>

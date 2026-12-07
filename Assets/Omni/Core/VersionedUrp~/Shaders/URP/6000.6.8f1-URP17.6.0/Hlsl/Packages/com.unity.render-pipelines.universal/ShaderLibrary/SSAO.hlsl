@@ -41,14 +41,14 @@ float4 _CameraViewXExtent[2];
 float4 _CameraViewYExtent[2];
 float4 _CameraViewZExtent[2];
 
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl"
-float OmniExperimentSsaoEyeDepth(float rawDepth)
-{
-    if (OmniRadialSplitProjectionEnabled())
-        return OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow());
-    return GetLinearEyeDepth(rawDepth);
-}
-float3 ReconstructViewPos(float2 uv, float linearDepth);
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl" // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+float OmniExperimentSsaoEyeDepth(float rawDepth) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+{ // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    if (OmniRadialSplitProjectionEnabled()) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        return OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow()); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    return GetLinearEyeDepth(rawDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+} // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+float3 ReconstructViewPos(float2 uv, float linearDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 
 // Textures
 TEXTURE2D_X_HALF(_ScreenSpaceOcclusionTexture);
@@ -174,16 +174,17 @@ half3 PickSamplePoint(float2 uv, int sampleIndex, half sampleIndexHalf, half rcp
 float SampleAndGetLinearEyeDepth(float2 uv)
 {
     const float rawDepth = SampleDepth(uv, DOWNSAMPLE);
-    float standardLinearDepth = OmniExperimentSsaoEyeDepth(rawDepth);
-    return OmniRadialScreenPhysicalLinearEyeDepth(
-        ReconstructViewPos(uv, standardLinearDepth),
-        standardLinearDepth);
+    // return GetLinearEyeDepth(rawDepth); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float standardLinearDepth = OmniExperimentSsaoEyeDepth(rawDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    return OmniRadialScreenPhysicalLinearEyeDepth( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        ReconstructViewPos(uv, standardLinearDepth), // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        standardLinearDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 }
 
 // This returns a vector in world unit (not a position), from camera to the given point described by uv screen coordinate and depth (in absolute world unit).
 float3 ReconstructViewPos(float2 uv, float linearDepth)
 {
-    float2 omniRasterUV = uv;
+    float2 omniRasterUV = uv; // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     #if defined(SUPPORTS_FOVEATED_RENDERING_NON_UNIFORM_RASTER)
     UNITY_BRANCH if (_FOVEATED_RENDERING_NON_UNIFORM_RASTER)
     {
@@ -191,8 +192,8 @@ float3 ReconstructViewPos(float2 uv, float linearDepth)
     }
     #endif
 
-    if (OmniRadialScreenEnabled())
-        linearDepth = OmniExperimentSsaoEyeDepth(SampleDepth(omniRasterUV, DOWNSAMPLE));
+    if (OmniRadialScreenEnabled()) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        linearDepth = OmniExperimentSsaoEyeDepth(SampleDepth(omniRasterUV, DOWNSAMPLE)); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 
     // Screen is y-inverted.
     uv.y = 1.0 - uv.y;
@@ -213,7 +214,8 @@ float3 ReconstructViewPos(float2 uv, float linearDepth)
     viewPos *= zScale;
 #endif
 
-    return OmniRadialScreenToPhysicalCameraRelative(viewPos);
+    // return viewPos; // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    return OmniRadialScreenToPhysicalCameraRelative(viewPos); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 }
 
 // Try reconstructing normal accurately from depth buffer.
@@ -300,10 +302,11 @@ half4 FragSSAO(Varyings input)
     float2 uv = input.texcoord;
 
     float centerRawDepth = SampleDepth(uv, DOWNSAMPLE);
-    float centerStandardLinearDepth = OmniExperimentSsaoEyeDepth(centerRawDepth);
-    float centerLinearDepth = OmniRadialScreenPhysicalLinearEyeDepth(
-        ReconstructViewPos(uv, centerStandardLinearDepth),
-        centerStandardLinearDepth);
+    // float centerLinearDepth = GetLinearEyeDepth(centerRawDepth); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float centerStandardLinearDepth = OmniExperimentSsaoEyeDepth(centerRawDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float centerLinearDepth = OmniRadialScreenPhysicalLinearEyeDepth( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        ReconstructViewPos(uv, centerStandardLinearDepth), // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        centerStandardLinearDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     half centerHalfLinearDepth = half(centerLinearDepth);
     if (ShouldSkipAO(centerRawDepth, centerHalfLinearDepth, FALLOFF))
         return PackAOAndNormal(HALF_ZERO, HALF_ZERO);
@@ -341,11 +344,13 @@ half4 FragSSAO(Varyings input)
         // Sample point
         half3 v_s1 = PickSamplePoint(uv, s, sHalf, rcpSampleCount, centerNormal, pixelDensity);
         half3 vpos_s1 = half3(centerViewPos + v_s1);
-        half3 omniMappedVpos_s1 = half3(
-            OmniRadialScreenToMappedCameraRelative(vpos_s1));
+        half3 omniMappedVpos_s1 = half3( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            OmniRadialScreenToMappedCameraRelative(vpos_s1)); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
         half2 spos_s1 = half2(
-            camTransform000102.x * omniMappedVpos_s1.x + camTransform000102.y * omniMappedVpos_s1.y + camTransform000102.z * omniMappedVpos_s1.z,
-            camTransform101112.x * omniMappedVpos_s1.x + camTransform101112.y * omniMappedVpos_s1.y + camTransform101112.z * omniMappedVpos_s1.z
+            // camTransform000102.x * vpos_s1.x + camTransform000102.y * vpos_s1.y + camTransform000102.z * vpos_s1.z, // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            // camTransform101112.x * vpos_s1.x + camTransform101112.y * vpos_s1.y + camTransform101112.z * vpos_s1.z // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            camTransform000102.x * omniMappedVpos_s1.x + camTransform000102.y * omniMappedVpos_s1.y + camTransform000102.z * omniMappedVpos_s1.z, // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            camTransform101112.x * omniMappedVpos_s1.x + camTransform101112.y * omniMappedVpos_s1.y + camTransform101112.z * omniMappedVpos_s1.z // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
         );
 
         half zDist;
@@ -355,10 +360,11 @@ half4 FragSSAO(Varyings input)
             uv_s1_01 = saturate((spos_s1 + HALF_ONE) * HALF_HALF);
         #else
             zDist = half(-dot(UNITY_MATRIX_V[2].xyz, vpos_s1));
-            half omniMappedZDist = half(-dot(
-                UNITY_MATRIX_V[2].xyz, omniMappedVpos_s1));
-            uv_s1_01 = saturate(half2(
-                spos_s1 * rcp(omniMappedZDist) + HALF_ONE) * HALF_HALF);
+            // uv_s1_01 = saturate(half2(spos_s1 * rcp(zDist) + HALF_ONE) * HALF_HALF); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            half omniMappedZDist = half(-dot( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+                UNITY_MATRIX_V[2].xyz, omniMappedVpos_s1)); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            uv_s1_01 = saturate(half2( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+                spos_s1 * rcp(omniMappedZDist) + HALF_ONE) * HALF_HALF); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
         #endif
 
         #if defined(SUPPORTS_FOVEATED_RENDERING_NON_UNIFORM_RASTER)
@@ -370,10 +376,11 @@ half4 FragSSAO(Varyings input)
 
         // Relative depth of the sample point
         float rawDepth_s = SampleDepth(uv_s1_01, DOWNSAMPLE);
-        float standardLinearDepth_s = OmniExperimentSsaoEyeDepth(rawDepth_s);
-        float linearDepth_s = OmniRadialScreenPhysicalLinearEyeDepth(
-            ReconstructViewPos(uv_s1_01, standardLinearDepth_s),
-            standardLinearDepth_s);
+        // float linearDepth_s = GetLinearEyeDepth(rawDepth_s); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        float standardLinearDepth_s = OmniExperimentSsaoEyeDepth(rawDepth_s); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        float linearDepth_s = OmniRadialScreenPhysicalLinearEyeDepth( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            ReconstructViewPos(uv_s1_01, standardLinearDepth_s), // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+            standardLinearDepth_s); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 
         // We need to make sure we not use the AO value if the sample point it's outside the radius or if it's the sky...
         half halfLinearDepth_s = half(linearDepth_s);
@@ -417,10 +424,11 @@ half4 FragGTAO(Varyings input)
     GTAOConfig config = CreateGTAOConfig(_SSAOParams, _SSAOParams2, _AODepthToViewParams, BlueNoiseScale, BlueNoiseOffset, TemporalRotation, TemporalOffset);
 
     float centerRawDepth = SampleDepth(uv, config.downsample);
-    float centerStandardLinearDepth = OmniExperimentSsaoEyeDepth(centerRawDepth);
-    float centerLinearDepth = OmniRadialScreenPhysicalLinearEyeDepth(
-        ReconstructViewPos(uv, centerStandardLinearDepth),
-        centerStandardLinearDepth);
+    // float centerLinearDepth = GetLinearEyeDepth(centerRawDepth); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float centerStandardLinearDepth = OmniExperimentSsaoEyeDepth(centerRawDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float centerLinearDepth = OmniRadialScreenPhysicalLinearEyeDepth( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        ReconstructViewPos(uv, centerStandardLinearDepth), // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        centerStandardLinearDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     half centerHalfLinearDepth = half(centerLinearDepth);
 
     float2 pixelDensity;
@@ -440,11 +448,12 @@ half4 FragGTAO(Varyings input)
         return PackAOAndNormal(HALF_ZERO, centerNormal);
 
     float2 positionSS = GetScreenSpacePosition(uv, config.downsample);
-    float3 standardPositionVS = GetPositionVS(
-        positionSS, centerRawDepth, config.depthToViewParams);
-    float3 positionVS = OmniRadialScreenPositionVS(
-        standardPositionVS,
-        ReconstructViewPos(uv, centerStandardLinearDepth));
+    // float3 positionVS = GetPositionVS(positionSS, centerRawDepth, config.depthToViewParams); // Removed in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float3 standardPositionVS = GetPositionVS( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        positionSS, centerRawDepth, config.depthToViewParams); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    float3 positionVS = OmniRadialScreenPositionVS( // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        standardPositionVS, // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        ReconstructViewPos(uv, centerStandardLinearDepth)); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     half3 V = GetViewVectorVS(positionVS);
 
     return EvaluateGTAO(config, uv, positionSS, positionVS, V, centerNormal, centerLinearDepth);

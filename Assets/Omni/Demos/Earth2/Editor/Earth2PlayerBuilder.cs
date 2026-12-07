@@ -11,7 +11,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Earth2.Editor{
     /// <summary>
-    /// Earth2.unity だけの Windows の Player を作る(速さの測定用。Docs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
+    /// Earth2.unity だけの Windows の Player を作る(速さの測定用。DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
     /// 今の EarthToMoon の Player の作り(EarthToMoonPlayerBuilder)と同じく、ビルドの間だけ描画 API を D3D12 だけ・フレームの時間の統計を有効・
     /// 品質を PC High だけにし、Forward+ だけの組合せとシェーダーの絞り込み(OmniBuildShaderScope)を使う。スクリプトは Mono(この Editor に IL2CPP が無いため)。終わったら設定を戻す。
     /// 測り方: 出力の exe を <c>-screen-width 2560 -screen-height 1440 -screen-fullscreen 0 -earth2Measure &lt;出力の名前&gt;</c> で起動すると、

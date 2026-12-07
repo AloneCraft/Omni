@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// 画像のガイドが無い環境（配布物）の、形の模型がある星雲の星を手続きで作ります（Docs/Plans/CosmicNebula3D.md の段階 4）。
+    /// 画像のガイドが無い環境（配布物）の、形の模型がある星雲の星を手続きで作ります（DevelopmentDocs/Plans/CosmicNebula3D.md の段階 4）。
     /// 開発用の星の一覧（画像から拾った星、CosmicGuideLibrary）と同じ形式で、星雲の星のテクスチャの画素の並び
     /// （<see cref="CosmicVolumeAtlas.WriteStars"/> と同じ。1 つ目の画素 = (px, py, z, 一様乱数)、2 つ目 = (r, g, b, 0)）へ書きます。
     /// 画像の面の座標 p ∈ [−1, 1]²（画像の半幅 = 1）に、星団（プラマー型の分布）と散らばった星を置き、主な星（惑星状星雲の中心星、

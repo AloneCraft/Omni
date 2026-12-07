@@ -627,8 +627,17 @@ public static class RepresentativeAcceptance
                 Require(logical.CaptureFromTransform(item), "Initial logical pose could not be set");
                 return logical;
             }).ToArray();
+        // 試験の一時 Material と Camera を使い、Manager が切替時に呼ぶ Renderer 資源の準備をそろえる。
+        var prepareResources = typeof(RadialRenderingSwitch).GetMethod(
+            "EnsureRadialRendererResources", BindingFlags.Static | BindingFlags.NonPublic);
+        Require(prepareResources != null, "The renderer resource preparation used by the Manager is unavailable");
+        prepareResources.Invoke(null, null);
+        Require(string.IsNullOrEmpty(RadialRenderingSwitch.LastRendererResourceWarning),
+            "The representative render could not configure renderer resources: " +
+            RadialRenderingSwitch.LastRendererResourceWarning);
         var radial = RadialCamera.GetOrAdd(camera);
         Require(radial != null && radial.enabled, "Radial Camera did not activate");
+        report.checks.Add("Renderer resources configured through the same preparation as the Manager switch");
         var near = Pair("02-omni-near", camera, target, report);
         RequireEffect("02-omni-near-shadow-off", camera, near,
             () => light.shadows = LightShadows.None, () => light.shadows = LightShadows.Soft, report);

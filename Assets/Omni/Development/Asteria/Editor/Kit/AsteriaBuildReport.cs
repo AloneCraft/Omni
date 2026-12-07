@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// WebGPU ビルドの容量の分類と build-report.json の内容（Docs/Plans/AsteriaBlenderKit.md「予算内訳」）。
+    /// WebGPU ビルドの容量の分類と build-report.json の内容（DevelopmentDocs/Plans/AsteriaBlenderKit.md「予算内訳」）。
     /// Unity に依存しない純関数にして、ビルドしなくても EditMode テストで検証できるようにする。
     /// categories は packedAssets（圧縮前の包んだ大きさ）の型による分類、outputFiles は出力フォルダの実ファイルの拡張子ごとの合計（圧縮後。予算の判定に使う値）。
     /// </summary>

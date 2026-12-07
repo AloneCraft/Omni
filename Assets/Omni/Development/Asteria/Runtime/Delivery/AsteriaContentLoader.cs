@@ -23,7 +23,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 声（AudioClip）を Addressables のバンドルから読み、AsteriaNarration に渡す（Docs/Plans/AsteriaContentDelivery.md）。
+    /// 声（AudioClip）を Addressables のバンドルから読み、AsteriaNarration に渡す（DevelopmentDocs/Plans/AsteriaContentDelivery.md）。
     /// 取得元（Remote=A・Local=B）は <see cref="ContentDelivery"/> が起動引数／URL／ビルドの既定から決める。Embedded（従来のビルド・Editor の Play）では何もしない。
     /// Scene は変えず、Scene を読んだ直後に自分で立つ。声のラベルは <see cref="VoiceLabel"/>。
     /// </summary>

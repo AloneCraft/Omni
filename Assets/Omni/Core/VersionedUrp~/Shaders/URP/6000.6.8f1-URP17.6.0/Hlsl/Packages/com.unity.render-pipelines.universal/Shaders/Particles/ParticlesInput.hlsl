@@ -25,7 +25,7 @@ struct AttributesParticle
 struct VaryingsParticle
 {
     float4 clipPos                  : SV_POSITION;
-    float4 omniDepthPositionOS      : TEXCOORD13;
+    float4 omniDepthPositionOS      : TEXCOORD13; // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     float2 texcoord                 : TEXCOORD0;
     half4 color                     : COLOR;
 
@@ -119,7 +119,7 @@ struct AttributesDepthOnlyParticle
 struct VaryingsDepthOnlyParticle
 {
     float4 clipPos                      : SV_POSITION;
-    float4 omniDepthPositionOS          : TEXCOORD13;
+    float4 omniDepthPositionOS          : TEXCOORD13; // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 
     #if defined(_ALPHATEST_ON)
         float2 texcoord                 : TEXCOORD0;
@@ -161,7 +161,7 @@ struct AttributesDepthNormalsParticle
 struct VaryingsDepthNormalsParticle
 {
     float4 clipPos                      : SV_POSITION;
-    float4 omniDepthPositionOS          : TEXCOORD13;
+    float4 omniDepthPositionOS          : TEXCOORD13; // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 
     #if defined(_ALPHATEST_ON)
         half4 color                     : COLOR;

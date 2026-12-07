@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.VirtualObject{
     /// <summary>
-    /// Virtual Object の表現の選択（Docs/Plans/AsteriaVirtualObject.md の不変条件 1・2）。画面上の大きさ（画素）だけで表現の段（0 が最も粗い）を選ぶ。
+    /// Virtual Object の表現の選択（DevelopmentDocs/Plans/AsteriaVirtualObject.md の不変条件 1・2）。画面上の大きさ（画素）だけで表現の段（0 が最も粗い）を選ぶ。
     /// 段 i + 1 へ上がる画素の大きさ enter[i] は、対象ごとではなく段ごとの共通の値にできる（距離の m ではなく画素で決めるので、視野角や解像度が変わっても矛盾しない）。
     /// ヒステリシス: 上がるには enter × hysteresis 以上、下がるには enter ÷ hysteresis 未満が要る（境で行き来しない）。
     /// 準備待ち: 上の段は準備ができている（ready）ときだけ選ぶ。できていなければ今の段のまま描き続ける（VG の「子が揃うまで親を描く」と同じ）。

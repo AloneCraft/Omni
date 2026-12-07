@@ -2,11 +2,17 @@
 id: support.troubleshooting-operation
 status: draft
 description: The causes and fixes for when the Scene returns to standard after saving, the first Play after switching stops, keys do not work without Play, or the Verification Hub shows many Unsupported results.
-translationOf: 3b8a53a4b9da3b4f
+translationOf: 9f7c2a9c533580c4
 ---
 # Operation and state symptoms
 
 This page covers symptoms where the state after an operation is not what you expected.
+
+## Distinguish selecting a mode from applying it
+
+Check the active scene and rendering mode before choosing a symptom below. Compare temporary Play mode experiments separately from saved Editor settings.
+
+![Distinguish selecting a mode from applying it](../../../Shared/Images/omni-manager-first-open.png)
 
 ## I selected logarithmic rendering, but after saving it returns to standard / the Camera settings disappear
 
@@ -35,7 +41,7 @@ This page covers symptoms where the state after an operation is not what you exp
 ## The Verification Hub shows many "Unsupported" results
 
 - **Symptom**: When you open the Verification Hub, more "Unsupported" items are listed than "Passed".
-- **Cause**: "Unsupported" means the selected Renderer or execution path cannot be checked in the current environment. It is not a bug. The count increases when optional dependencies are not installed, such as Entities, VFX Graph and Cinemachine.
+- **Cause**: "Unsupported" means the selected Renderer or execution path cannot be checked in the current environment. It is not a bug. The count increases when optional dependencies are not installed, such as Entities and Cinemachine.
 - **How to check**: For each Case, the reason it cannot be checked is shown.
 - **Fix**: Install only the dependencies of the features you use. You can ignore the Unsupported results for features you do not use.
 - **In standard Unity**: The Verification Hub is a verification tool of Omni. It does not exist in standard Unity.

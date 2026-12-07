@@ -8,7 +8,7 @@ using Omni.Earth.Demo;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// Player で決まった飛行の 1 フレームの時間を記録する(Docs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
+    /// Player で決まった飛行の 1 フレームの時間を記録する(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
     /// 起動の引数に <c>-earth2Measure &lt;出力の名前(拡張子なし)&gt;</c> があるときだけ、<see cref="Earth2Flight"/> が自分に足す。
     /// 最初の 60 フレームは待ち(シェーダーの用意など)、最初から飛び直して、飛び終わるまでのフレームごとの値を書き、Player を終える。
     /// 区間の分け方と書く値は、Editor の測定(Earth2FlightMeasurement)と同じ。

@@ -7,7 +7,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// Asteria.unity の City（惑星の中心の Logical Transform、回転なし）に付き、中央都市区の都市（設計書 Docs/Plans/AsteriaCityGeneration.md）の
+    /// Asteria.unity の City（惑星の中心の Logical Transform、回転なし）に付き、中央都市区の都市（設計書 DevelopmentDocs/Plans/AsteriaCityGeneration.md）の
     /// 建物・公園・広場・回廊・運河を、カメラの近くの区画だけ実行時に作ります（Scene には保存しない）。
     /// 計画は起動時に実証都市の窓（寸法表 city.plan.demo、中心と 1 辺 + 余白）で作ります。
     /// 遠景は、同じ計画から焼いたラスタ（AsteriaCityRaster）を地表シェーダーが窓の中で塗ります（SCALE-1）。
@@ -62,7 +62,7 @@ namespace Omni.Asteria{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
         [SerializeField]private L.Transform m_Viewer;
-        // キットの外装（Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
+        // キットの外装（DevelopmentDocs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果（AsteriaKitCatalog.Current）が優先される。
         [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private Camera m_ViewerCamera;

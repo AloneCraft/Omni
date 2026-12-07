@@ -131,7 +131,7 @@ namespace Omni.CosmicScale{
 
         /// <summary>
         /// 画像のガイドの星雲の形の模型の番号（CosmicNebulaModels.hlsl の COSMIC_NEBULA_MODEL_*）。0 は模型なし（1 枚の面で描く）。
-        /// 模型は Docs/Plans/CosmicNebula3D.md の段階に沿って足します。
+        /// 模型は DevelopmentDocs/Plans/CosmicNebula3D.md の段階に沿って足します。
         /// </summary>
         public static int ModelOf(string id)=>id switch{"Ring"=>1,"Helix"=>2,"CatsEye"=>3,"Crab"=>4,"Orion"=>5,"Eagle"=>6,"Tarantula"=>7,_=>0};
         private static int s_GuidedMask;

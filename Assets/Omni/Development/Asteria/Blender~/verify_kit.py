@@ -6,7 +6,7 @@
 
 都市キット（既定）: 各 FBX が <Type>_V<n> の根と LOD0〜2 の子を持つ、各 LOD の三角形数と境界が kit.json と同じ（許容 1 mm）、UV が 0〜1（v）に収まる、
 法線と UV が読み込める、材質名が AsteriaKitTrim。
-通りのキット（--kit street。契約 Docs/Plans/AsteriaStreetKit.md「9.1」）: SHA-256、根と子（光源・カメラ・骨格なし、子は単位の変換）、三角形・頂点・境界・最長辺、
+通りのキット（--kit street。契約 DevelopmentDocs/Plans/AsteriaStreetKit.md「9.1」）: SHA-256、根と子（光源・カメラ・骨格なし、子は単位の変換）、三角形・頂点・境界・最長辺、
 UV 層（UVMap と Finish）と finish の表、材質 AsteriaStreetKit の 1 つ、退化した三角形なし・法線は単位長で外向き、caps と区画あたりの予算、帯、動く部分の軸、
 歩行の箱、組み立て、AxisProbe の 3 本の角柱。1 つでも食い違えば終了コード 1。
 """

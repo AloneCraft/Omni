@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
-    /// <summary>Omni Shader Variant Policy（Docs/ShaderVariantPolicy.md）の R09・R15・R01 を検査します。</summary>
+    /// <summary>Omni Shader Variant Policy（DevelopmentDocs/ShaderVariantPolicy.md）の R09・R15・R01 を検査します。</summary>
     public sealed class OmniShaderKeywordInventoryTests
     {
         [Test]

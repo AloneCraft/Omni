@@ -7,6 +7,7 @@ import unittest
 import zlib
 
 import accept
+import image_report
 import sample_visual as visual
 
 W, H = 40, 25  # 1000 pixels: 0.1% is exactly one pixel
@@ -86,6 +87,119 @@ class ParityTests(unittest.TestCase):
             images[step] = value
         self.sample.write(images, **kwargs)
         return visual.inspect(self.sample.root, "s", policy)
+
+    def test_distort_tunnel_requires_visible_trails_and_zero_restore_difference(self):
+        scene = visual.DISTORT_TUNNEL_SCENE
+        key = "DistortTunnel-0"
+        normal = scene_image()
+        hidden = scene_image(uniform=True)
+        self.sample.write({step: {key: normal} for step in STEPS}, scenes=(scene,))
+        self.assertEqual(visual.inspect(self.sample.root, "urp", POLICY)["outcome"], "Unavailable")
+
+        for step in STEPS:
+            encode(self.sample.root / "captures" / (step + "-trails-off") / (key + ".png"), hidden)
+        self.assertEqual(visual.inspect(self.sample.root, "urp", POLICY)["outcome"], "Passed")
+
+        self.sample.write({"restore": {key: scene_image(changed=1)}}, scenes=(scene,))
+        row = visual.inspect(self.sample.root, "urp", POLICY)["rows"][0]
+        self.assertEqual(row["steps"]["restore"]["outcome"], "Failed")
+        self.assertEqual(row["steps"]["restore"]["different"], 0.001)
+
+    def test_formal_image_review_uses_failed_pairs_and_checks_capture_hash(self):
+        report = self.judge({"convert": {"A-0": scene_image(changed=2)}})
+        receipt = self.sample.root / "visual-parity.json"
+        receipt.write_text(json.dumps(report), encoding="utf-8")
+        target = self.sample.root / "review"
+        result = image_report.generate_formal_review(receipt, POLICY, target)
+        self.assertEqual(len(result["pairs"]), 1)
+        entry = result["pairs"][0]
+        self.assertEqual((entry["step"], entry["rawDifferentPixels"]), ("convert", 2))
+        self.assertEqual(visual.decode_png(target / entry["image"])[:2], (W * 3 + 8, H))
+        self.assertEqual(entry["differenceRegions"]["children"], [{"bounds": [0, 0, 20, 25], "differentPixels": 2}])
+
+        encode(self.sample.root / "captures/convert/A-0.png", scene_image(changed=3))
+        target = self.sample.root / "tampered"
+        result = image_report.generate_formal_review(receipt, POLICY, target)
+        self.assertIsNone(result["pairs"][0]["image"])
+        self.assertIn("fingerprint", result["pairs"][0]["reason"])
+
+    def test_difference_search_keeps_nonempty_regions_on_both_sides(self):
+        result = image_report.bisect_differences([(0, 0), (39, 24)], (0, 0, W, H))
+        self.assertEqual(result["splitPixel"], 20)
+        self.assertEqual(result["children"], [{"bounds": [0, 0, 20, 25], "differentPixels": 1},
+                                              {"bounds": [20, 0, 20, 25], "differentPixels": 1}])
+
+    def test_large_world_excludes_only_verified_thin_plate_flips_from_omni_steps(self):
+        fixture = "a" * 64
+        policy = dict(POLICY, largeWorldThinPlateSceneSha256=fixture)
+        key = "LargeWorld-0"
+        red = scene_image()
+        blue = scene_image(colour=(40, 40, 200))
+        images = {step: {key: red} for step in STEPS}
+        images["convert"][key] = blue
+        self.sample.write(images, scenes=(visual.LARGE_WORLD_SCENE,))
+        path = self.sample.root
+        baseline_path = path / "baseline.json"
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        baseline["scenes"][0]["largeWorldSceneSha256"] = fixture
+        baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
+        for name, image in (("red", red), ("blue", blue), ("hidden", scene_image(uniform=True))):
+            encode(path / "captures" / ("convert-large-world-" + name) / (key + ".png"), image)
+
+        result = visual.inspect(path, "convsss", policy)
+        conversion = result["rows"][0]["steps"]["convert"]
+        self.assertEqual(result["outcome"], "Passed")
+        self.assertEqual(conversion["differentPixels"], 300)
+        self.assertEqual(conversion["thinPlateOrderOnlyPixels"], 300)
+        self.assertEqual(conversion["scoredDifferentPixels"], 0)
+        self.assertEqual(conversion["scoredDifferent"], 0.0)
+        self.assertEqual(set(conversion["thinPlateControlSha256"]), {"red", "blue", "hidden"})
+        self.assertEqual(result["rows"][0]["steps"]["repeat"]["thinPlateControls"], "Missing")
+        self.assertEqual(visual.inspect(path, "convsss", POLICY)["outcome"], "Failed")
+
+        off_colour = bytearray(blue)
+        for x in (10, 11):
+            green = (5 * W + x) * 3 + 1
+            off_colour[green] = 180
+        encode(path / "captures/convert" / (key + ".png"), off_colour)
+        comparison = visual.inspect(path, "convsss", policy)["rows"][0]["steps"]["convert"]
+        self.assertEqual(comparison["outcome"], "Failed")
+        self.assertEqual(comparison["thinPlateOrderOnlyPixels"], 298)
+        self.assertEqual(comparison["scoredDifferentPixels"], 2)
+
+        encode(path / "captures/convert" / (key + ".png"), red)
+        comparison = visual.inspect(path, "convsss", policy)["rows"][0]["steps"]["convert"]
+        self.assertEqual(comparison["thinPlateControls"], "Verified")
+        self.assertEqual(comparison["differentPixels"], 0)
+
+        encode(path / "captures/convert" / (key + ".png"), scene_image(changed=2, colour=(40, 40, 200)))
+        self.assertEqual(visual.inspect(path, "convsss", policy)["outcome"], "Failed")
+        encode(path / "captures/convert" / (key + ".png"), blue)
+        encode(path / "captures/restore" / (key + ".png"), blue)
+        restoration = visual.inspect(path, "convsss", policy)["rows"][0]["steps"]["restore"]
+        self.assertEqual(restoration["outcome"], "Failed")
+        self.assertEqual(restoration["thinPlateControls"], "NotApplicable")
+        self.assertEqual(restoration["scoredDifferentPixels"], 300)
+
+        encode(path / "captures/baseline" / (key + ".png"), scene_image(changed=2))
+        standard = visual.inspect(path, "convsss", policy)["rows"][0]
+        self.assertEqual(standard["outcome"], "Unavailable")
+        self.assertEqual(standard["standardControl"]["differentPixels"], 2)
+
+    def test_large_world_allows_tint_only_where_both_plates_have_distinct_controls(self):
+        red, blue = (120, 8, 4), (20, 8, 57)
+        tinted_background = (105, 56, 32)
+        close_red, close_blue = (120, 8, 4), (90, 8, 4)
+        def pixels(*colours):
+            return len(colours), 1, bytes(component for colour in colours for component in colour)
+
+        standard = pixels(red, red, tinted_background, red, (106, 8, 4))
+        converted = pixels(blue, blue, blue, (20, 42, 57), close_blue)
+        red_only = pixels(red, tinted_background, red, red, close_red)
+        blue_only = pixels(blue, blue, blue, blue, close_blue)
+        hidden = pixels(*([tinted_background] * 5))
+        # Only the first pixel has two distinct, visible controls and a unique flip.
+        self.assertEqual(visual.large_world_order_only_pixels(standard, converted, red_only, blue_only, hidden, 16), 1)
 
     def test_water_evidence_requires_a_visible_surface_in_all_phases(self):
         key = "WaterEffectBuffers-0"
@@ -214,6 +328,38 @@ class DecoderTests(unittest.TestCase):
 
 
 class CombineTests(unittest.TestCase):
+    def test_effect_requires_visible_pixels_and_retains_standard_coverage(self):
+        shown = (W, H, bytes((100, 120, 140)) * (W * H))
+        off = (W, H, b"\0" * (W * H * 3))
+        weaker = (W, H, shown[2][:6] + off[2][6:])
+        self.assertTrue(visual.effect_contribution(shown, off, 16, 0.001)["passed"])
+        self.assertFalse(visual.effect_contribution(off, off, 16, 0.001)["passed"])
+        self.assertTrue(visual.effect_contribution(weaker, off, 16, 0.001)["passed"])
+        self.assertFalse(visual.effect_contribution(weaker, off, 16, 0.001, 1.0)["passed"])
+
+    def test_outline_detects_interior_leak_and_missing_outer_outline(self):
+        pixels = bytearray(640 * 360 * 3)
+
+        def paint(x, y, colour):
+            offset = (y * 640 + x) * 3
+            pixels[offset:offset + 3] = bytes(colour)
+
+        paint(320, 210, (125, 119, 117))
+        paint(460, 92, (141, 134, 131))
+        paint(459, 92, (140, 134, 132))
+        paint(320, 305, (29, 200, 197))
+        paint(550, 170, (190, 203, 205))
+        paint(435, 198, (72, 197, 193))
+        standard = (640, 360, bytes(pixels))
+        self.assertTrue(visual.outline_points(standard, 16)["passed"])
+        paint(320, 210, (20, 210, 207))
+        paint(320, 305, (125, 119, 117))
+        changed = (640, 360, bytes(pixels))
+        failed = visual.outline_points(changed, 16, standard)
+        self.assertFalse(failed["passed"])
+        self.assertEqual([p["role"] for p in failed["points"] if not p["passed"]],
+                         ["sphereInterior", "outerOutline"])
+
     def test_fixture_and_parity_must_both_pass(self):
         ok, bad, unknown = ({"outcome": state, "reason": state} for state in ("Passed", "Failed", "Unavailable"))
         self.assertEqual(accept.combine_visual(None, ok)["outcome"], "Passed")

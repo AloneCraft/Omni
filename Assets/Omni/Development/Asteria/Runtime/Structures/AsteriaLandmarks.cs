@@ -16,7 +16,7 @@ namespace Omni.Asteria{
     public sealed class AsteriaLandmarks:MonoBehaviour,IRadialBatchMaterialDependencyProvider{
         [SerializeField]private AsteriaShading m_Shading;
         [SerializeField]private Material m_Material;
-        // キットの副塔（Blender 製の副塔を実物の大きさへ拡大。Docs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果が優先される。
+        // キットの副塔（Blender 製の副塔を実物の大きさへ拡大。DevelopmentDocs/Plans/AsteriaBlenderKit.md「統合」）。ビルドでは preloaded のティアの採用結果が優先される。
         [SerializeField]private AsteriaKitCatalog m_KitCatalog;
 
         private readonly List<GameObject> m_Objects=new();

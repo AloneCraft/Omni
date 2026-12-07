@@ -2,7 +2,7 @@
 id: advanced.planet-scale-terrain
 status: draft
 description: Steps for building terrain for a planet with a radius of millions of meters, using the experimental VirtualGeometry. The component that returns heights, how to place the terrain, the settings, capacity limits, and how to investigate when nothing is drawn.
-translationOf: edaf88283346f977
+translationOf: b7b5cb244bd957d7
 ---
 # Build planet-scale terrain
 
@@ -14,7 +14,9 @@ VirtualGeometry (VG) is a mechanism in which the GPU chooses, for each small chu
 
 A sphere with a radius of 1,737,400 m is displayed as terrain with relief. When the camera approaches, only the parts you can see become finer.
 
-(The screenshot is in preparation.)
+The Moon demo shows a distant horizon and local relief at different levels of detail. The height provider below receives both the direction on the sphere and the required sample spacing.
+
+![Relief and horizon near the lunar surface](../../Shared/Images/moon-ground.webp)
 
 ## Prerequisites
 

@@ -1643,7 +1643,7 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            // Earth2(Docs/Plans/0.2.0/Earth2Design.md)の場面を作る・試験を回す・撮る。
+            // Earth2(DevelopmentDocs/Plans/0.2.0/Earth2Design.md)の場面を作る・試験を回す・撮る。
             if (command == "build-earth2-scene")
             {
                 // Earth2.unity と材質を作り直す(Earth2SceneBuilder.Build)。保存していない Scene があれば始めない。作り終えたら前の Scene を開き直す。
@@ -2847,6 +2847,10 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.ShaderPatcherCorpusTests",
                         "Omni.Editor.Manager.Tests.OmniDecalFragmentPortTests",
                         "Omni.Editor.Manager.Tests.RadialVfxShaderPatcherTests",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ShaderAnnotations_KeepOriginalReplacementAndAreIdempotent",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "ShaderAnnotations_KeepMacroContinuationAndIgnoreStrings",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "MaterializeRadialLighting_RewritesLitForwardPassWithPhysicalInputs",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +

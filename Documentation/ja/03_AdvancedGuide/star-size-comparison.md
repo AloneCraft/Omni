@@ -11,11 +11,15 @@ description: "CosmicScale デモを教材に、実寸の恒星を小さい順に
 
 太陽、ポルックス、アルデバラン、デネブ、ベテルギウス、Stephenson 2-18 が、実際の大きさの比のまま、横に一列に並びます。カメラは、1 つの星が画面いっぱいに見える所から、ほぼ真後ろへ下がり、次の大きな星へ移ります。星どうしの大きさの違い(太陽から Stephenson 2-18 まで、半径で約 2,000 倍)が、そのまま見えます。
 
-(画面の画像は準備中です。)
+まず太陽とポルックス、次に右側をベテルギウスに変えます。数値はこのデモが採用した半径の比です。左の円が小さくなったときは表示倍率も一緒に変わっています。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=stars" title="2つの恒星を同じ縮尺で比べる" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=stars)
 
 ## デモは何をしているか
 
-CosmicScale デモ(`Assets/Omni/Demos/CosmicScale/CosmicScale.unity`)は、陽子から観測可能な宇宙までの天体を、見た目の直径の小さい順に並べ、カメラが後退し続けます。恒星の部分は次のとおりです。
+CosmicScale デモ(`Assets/Samples/Omni/<version>/Demos/CosmicScale/CosmicScale.unity`)は、陽子から観測可能な宇宙までの天体を、見た目の直径の小さい順に並べ、カメラが後退し続けます。恒星の部分は次のとおりです。
 
 | 項目 | デモの組み方 |
 | --- | --- |
@@ -33,7 +37,7 @@ CosmicScale デモ(`Assets/Omni/Demos/CosmicScale/CosmicScale.unity`)は、陽�
 ## 前提
 
 - Omni 本体が入っています。
-- デモを開くなら、別の配布物 `Omni.Demo-<版>.zip`(Unity プロジェクト)を使います。デモは標準レンダリングの状態で配布しています。Scene を開いたら、Omni Manager で対数レンダリングへ切り替えます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
+- 既存のプロジェクトには [大型デモの導入手順](../01_QuickStart/install.md)に従って `Omni-Demos-<version>.unitypackage` を取り込みます。プロジェクト一式を開く場合は `Omni.Demo-<version>.zip` を使えます。Scene を開き、[対数レンダリングへ切り替えます](../01_QuickStart/switch-to-radial.md)。
 - このページの手順は、球と本体の機能だけで組みます。デモの恒星のシェーダー(縁の輝き、対流、フレア)は含みません。
 
 ## 手順

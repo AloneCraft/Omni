@@ -78,7 +78,7 @@ namespace Omni.Earth.Editor{
             var data=cameraObject.AddComponent<UniversalAdditionalCameraData>();
             data.SetRenderer(0);data.renderPostProcessing=true;data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // Stop NaNs(NaN/Inf の画素を黒にする後処理)は切っておく。オンにすると、NaN を出す式が入っても黒い 1 画素になるだけで気づけない。
-            // 切っておけば、ブルームが白い円盤に広げるので、すぐ目に入る(山の輪郭の光点は EarthTerrain.shader で直した。2026-11-21、Docs/Plans/EarthDesign.md)。
+            // 切っておけば、ブルームが白い円盤に広げるので、すぐ目に入る(山の輪郭の光点は EarthTerrain.shader で直した。2026-11-21、DevelopmentDocs/Plans/EarthDesign.md)。
             // 切り分けでオンにするときは Temp/EarthPlayFlags.txt の stopnan=on。
             data.stopNaN=false;
             cameraObject.AddComponent<L.Transform>();

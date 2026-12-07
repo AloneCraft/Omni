@@ -1,4 +1,5 @@
-Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8"
+// Shader "Universal Render Pipeline/Nature/SpeedTree8" // Removed in Omni 0.1.0: Give the converted copy a shader name distinct from the original.
+Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8" // Added in Omni 0.1.0: Give the converted copy a shader name distinct from the original.
 {
     Properties
     {
@@ -26,26 +27,26 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
         [Enum(No,2,Yes,0)] _TwoSided ("Two Sided", Int) = 2 // enum matches cull mode
         [KeywordEnum(None,Fastest,Fast,Better,Best,Palm)] _WindQuality ("Wind Quality", Range(0,5)) = 0
     
-        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
-        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
-        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
-        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
-        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
-        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
     }
 
     SubShader
@@ -58,7 +59,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             "DisableBatching"="LODFading"
             "RenderPipeline" = "UniversalPipeline"
             "UniversalMaterialType" = "Lit"
-         "OmniRadial" = "True" }
+        // } // Removed in Omni 0.1.0: Select the render pipeline and tags of the converted SubShader.
+         "OmniRadial" = "True" } // Added in Omni 0.1.0: Select the render pipeline and tags of the converted SubShader.
         LOD 400
         Cull [_TwoSided]
 
@@ -112,10 +114,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #define SKIP_SHADOWS_LIGHT_INDEX_CHECK 1
             #endif
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
             ENDHLSL
         }
@@ -142,10 +146,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #define DEPTH_ONLY
             #define SCENESELECTIONPASS
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
             ENDHLSL
         }
@@ -153,7 +159,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
         Pass
         {
             Name "GBuffer"
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"}
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -194,10 +201,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #define EFFECT_BACKSIDE_NORMALS
             #define GBUFFER
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
         }
@@ -232,9 +241,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // This is used during shadow map generation to differentiate between directional and punctual light shadows, as they use different formulas to apply Normal Bias
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowCasterHooks.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowCasterHooks.hlsl" // Added in Omni Unreleased: Keep shadow-caster coordinates consistent with radial rendering.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             ENDHLSL
         }
 
@@ -262,10 +273,12 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #define ENABLE_WIND
             #define DEPTH_ONLY
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
             ENDHLSL
         }
@@ -297,35 +310,37 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #define ENABLE_WIND
             #define EFFECT_BACKSIDE_NORMALS
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl"
+            // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             ENDHLSL
         }
 
-        Pass
-        {
-            Name "ScenePickingPass"
-            Tags { "LightMode" = "Picking" }
-            ZWrite On
-            ZTest LEqual
-            Cull Off
+        Pass // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+        { // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            Name "ScenePickingPass" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            Tags { "LightMode" = "Picking" } // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            ZWrite On // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            ZTest LEqual // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            Cull Off // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
 
-            HLSLPROGRAM
-            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP
-                #pragma target 3.5
-            #else
-                #pragma target 4.5
-            #endif
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-            #pragma vertex OmniPickingVert
-            #pragma fragment OmniPickingPickFrag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl"
-            ENDHLSL
-        }
+            HLSLPROGRAM // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+                #pragma target 3.5 // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #else // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+                #pragma target 4.5 // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #endif // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #pragma fragment OmniPickingPickFrag // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            ENDHLSL // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+        } // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
     }
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"

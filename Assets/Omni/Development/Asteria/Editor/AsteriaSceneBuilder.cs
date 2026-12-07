@@ -132,7 +132,7 @@ namespace Omni.Asteria.Editor{
             Material bulkhead=StructureMaterial(BulkheadMaterialPath,"AsteriaRingBulkhead",new Vector4(1,1000,0,0.5f),new Color(0.58f,0.58f,0.60f));
             var rings=ringsPose.GetComponent<AsteriaRings>();if(rings==null){rings=ringsPose.gameObject.AddComponent<AsteriaRings>();}
             rings.Configure(shading,ringMaterials,city,bulkhead);EditorUtility.SetDirty(rings);
-            // リングの詳細の試験（Virtual Object の R2。リング A の 3 区画の部材。基材と同じ材質で描く。Docs/Plans/AsteriaVirtualObject.md「リングの詳細」）
+            // リングの詳細の試験（Virtual Object の R2。リング A の 3 区画の部材。基材と同じ材質で描く。DevelopmentDocs/Plans/AsteriaVirtualObject.md「リングの詳細」）
             L.Transform ringDetailPose=Child(worldObject.transform,"RingDetail",L.Vector3.Zero,L.Quaternion.Identity);
             var ringDetail=ringDetailPose.GetComponent<AsteriaRingDetail>();if(ringDetail==null){ringDetail=ringDetailPose.gameObject.AddComponent<AsteriaRingDetail>();}
             ringDetail.Configure(shading,ringMaterials,cameraPose,kitCatalog);EditorUtility.SetDirty(ringDetail);
@@ -197,7 +197,7 @@ namespace Omni.Asteria.Editor{
             L.Transform relayPose=Child(worldObject.transform,"Relay",L.Vector3.Zero,L.Quaternion.Identity);
             var relay=relayPose.GetComponent<AsteriaRelay>();if(relay==null){relay=relayPose.gameObject.AddComponent<AsteriaRelay>();}
             relay.Configure(shading,collectorMaterial,cameraPose);EditorUtility.SetDirty(relay);
-            // 夜の通り（Docs/Plans/AsteriaNightStreet.md）。既定では何も置かない（street:on・物語の D2 で置く）。材質は AsteriaStructure の Kind 3・y = 6（z = 粗さ）。
+            // 夜の通り（DevelopmentDocs/Plans/AsteriaNightStreet.md）。既定では何も置かない（street:on・物語の D2 で置く）。材質は AsteriaStructure の Kind 3・y = 6（z = 粗さ）。
             L.Transform streetPose=Child(worldObject.transform,"Street",L.Vector3.Zero,L.Quaternion.Identity);
             var street=streetPose.GetComponent<AsteriaStreet>();if(street==null){street=streetPose.gameObject.AddComponent<AsteriaStreet>();}
             Material streetFloor=StructureMaterial(Folder+"/Materials/AsteriaStreetFloor.mat","AsteriaStreetFloor",new Vector4(3,6,0.05f,1),new Color(0.03f,0.03f,0.035f));

@@ -7,6 +7,12 @@ description: "切り替えの後、マテリアルのタブで各 Material の�
 
 対数レンダリングへ切り替えた後に、すべての Material が対数版になったかを確かめます。変換できなかった Material は、似た Shader へ推測で置き換えられません。代わりに、黄色と黒の斜線に赤い X の診断表示になります。
 
+## Material ごとに変換結果を確かめる場所
+
+Material を一つ選び、元の Shader 名と現在の状態を読みます。行が「変換エラー」のときは、件数だけで判断せずその行の詳細を開いてください。
+
+![Material ごとに変換結果を確かめる場所](../../Shared/Images/materials-tab.png)
+
 ## 手順
 
 1. Omni Manager の `マテリアル` タブを開きます。

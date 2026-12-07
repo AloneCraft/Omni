@@ -2,11 +2,19 @@
 id: guide.soft-particles
 status: draft
 description: The conditions and limits under which Soft Particles (fading a particle's edge at the line where it meets the surface behind it) work with physical distances under logarithmic rendering. It separates the range checked with VFX Graph from the unverified range.
-translationOf: edfda4deb4099c6a
+translationOf: 8661dda06d05f3ef
 ---
 # Soft particles
 
 A Soft Particle fades the edge of a particle where it meets the surface behind it. It keeps smoke and fog from making a hard line where they meet a floor or a wall. With logarithmic rendering (Radial), this effect converts the depth it reads back to a **physical (unmapped) distance** before using it.
+
+## Test whether only the smoke–floor gap controls the fade
+
+Leave the gap at 0.30 m and pull the camera back. With the fixture’s 0.50 m fade width, opacity calculated in metres stays at 60%.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=fade" title="Test whether only the smoke–floor gap controls the fade" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=fade)
 
 ## Purpose
 

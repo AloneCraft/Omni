@@ -11,7 +11,7 @@ using UnityEngine.Networking;
 
 namespace Omni.StreamingSpike{
     /// <summary>
-    /// ネットワークストリーミング基盤の前提を WebGL(WebGPU) 上で測るスパイク（製品コードではない）。Docs/Plans/StreamingSpike.md に結果。
+    /// ネットワークストリーミング基盤の前提を WebGL(WebGPU) 上で測るスパイク（製品コードではない）。DevelopmentDocs/Plans/StreamingSpike.md に結果。
     /// ページ URL のクエリで動かす: ?run=a1,a2,...&amp;x=http://127.0.0.1:8082&amp;pages=https://pages.github.com/images/dashboard@2x.png
     /// 結果は window.__spike（JSON の配列）と console の "[SPIKE] " 行へ出る。サーバーは Tools/Serve-StreamingSpike.py。
     /// </summary>

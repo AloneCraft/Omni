@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>
     /// 画素シェーダーが三角形の 3 頂点それぞれの値を読めるか(GetAttributeAtVertex)と、重心座標(SV_Barycentrics)を
     /// 受け取れるかを、実際に描いて確かめます。Radial の奥行きを「面の平面と視線の交点」から作る設計の前提です
-    /// (Docs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
+    /// (DevelopmentDocs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
     /// </summary>
     public sealed class PerVertexAttributeProbeTests
     {

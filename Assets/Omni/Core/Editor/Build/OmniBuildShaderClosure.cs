@@ -520,7 +520,7 @@ namespace Omni.Editor.Build
                 paths.Add(AssetDatabase.GetAssetPath(asset));
                 foreach (ScriptableRendererData data in asset.rendererDataList)
                 {
-                    // 2D Renderer は製品では Fail Closed（Docs/OmniUniversalInvariants.md）。Scene が参照していれば Scene の理由で残る。
+                    // 2D Renderer は製品では Fail Closed（DevelopmentDocs/OmniUniversalInvariants.md）。Scene が参照していれば Scene の理由で残る。
                     if (data != null && !OmniRenderer2DDetection.IsRenderer2DData(data))
                     {
                         paths.Add(AssetDatabase.GetAssetPath(data));

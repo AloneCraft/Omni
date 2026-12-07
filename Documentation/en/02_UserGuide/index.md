@@ -2,7 +2,7 @@
 id: guide.index
 status: draft
 description: How the User Guide is organized (eight sections), the items every feature page contains, and the list of pages.
-translationOf: 0a96a6e63abf9ec0
+translationOf: 62efc53be4c92f33
 ---
 # How to use this guide
 
@@ -32,8 +32,6 @@ Each feature page has the following items, in the same order.
 The names, types and default values of settings are not duplicated on these pages. [Inspector settings](inspector-reference.md) points you to the settings reference in the API Reference.
 
 ## List of pages
-
-Pages marked as in preparation may not have any text yet.
 
 ### Basics
 

@@ -1,0 +1,20 @@
+{
+  "scenes": [
+    "Assets/ConversionTests/Scenes/Decals.unity",
+    "Assets/ConversionTests/Scenes/SSAO.unity"
+  ],
+  "assetRoot": "Assets/Samples/Universal RP/{urp}/URP Package Samples",
+  "missingAssetReferences": {
+    "ecee61e47a05b47ca91f89049a9cb014": ["0bb4596125b68476b9ce0035f4d8b8cf"],
+    "bda1c60f6e59e4ece956587656ddb2e6": ["ecfc880814a8145eaa0d67e4320ba3ca"]
+  },
+  "assets": {
+    "e79ed9157b4994e41a8ded6cddc85b4d": "SharedAssets/Materials/Floor.mat",
+    "edc6106c915984de2b613a68e4945671": "SharedAssets/Materials/Blue.mat",
+    "0889dee21b18543c087760abd0df15ec": "SharedAssets/Materials/LightGray.mat",
+    "ecee61e47a05b47ca91f89049a9cb014": "Decals/BlobShadow/BlobShadow_Mat.mat",
+    "0bb4596125b68476b9ce0035f4d8b8cf": "Decals/BlobShadow/BlobShadow_Graph.shadergraph",
+    "bda1c60f6e59e4ece956587656ddb2e6": "Decals/BlobShadow/Animation/Capsule.controller",
+    "ecfc880814a8145eaa0d67e4320ba3ca": "Decals/BlobShadow/Animation/BlobShadowAnimation.anim"
+  }
+}

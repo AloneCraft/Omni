@@ -1,4 +1,4 @@
-// CosmicScale の画像のガイドの星雲の星（CosmicNebulaStars、Docs/Plans/CosmicNebula3D.md の段階 3）。公式画像からガイドを作るときに
+// CosmicScale の画像のガイドの星雲の星（CosmicNebulaStars、DevelopmentDocs/Plans/CosmicNebula3D.md の段階 3）。公式画像からガイドを作るときに
 // 除いた星（make_guides.py の星の一覧）を、1 つずつ画面上で一定の画素の大きさの光る点で描きます。
 // 位置: 星のガイドの面の座標 p を通る主役のカメラの視線の上で、形の模型の下地の体積の密度（CosmicNebulaVolumeDensity）に比例した奥行きを、
 //   星ごとの乱数で選びます（奥行きが決まっている星は、その奥行き z。密度の無い視線は、単位球の中で一様に）。主役のカメラから見ると、

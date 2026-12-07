@@ -9,11 +9,7 @@ Omni には、購入の前に試せる**デモ**が付いています。公開�
 
 ## 入れ方と、最初にすること
 
-デモは、容量が大きいので、Omni 本体とは別の Unity プロジェクト `Omni.Demo-<version>.zip` で配ります。
-
-1. zip を展開し、Unity Hub でプロジェクトとして開きます。Unity の版は、[対応環境](requirements.md) の開発と検証の版です。
-2. Omni 本体は、プロジェクトに同梱されています。Package Manager で入れる必要はありません。
-3. デモの Scene は `Assets/Samples/Omni/<version>/Demos` にあります。
+既存の Unity プロジェクトで見る場合は、[大型デモの導入手順](../01_QuickStart/install.md)で必要なパッケージをそろえ、`Omni-Demos-<version>.unitypackage` を取り込みます。完成したプロジェクトを開く場合は `Omni.Demo-<version>.zip` を展開し、[対応する Unity](requirements.md) で開いてください。Scene の入口は `Assets/Samples/Omni/<version>/Demos` です。
 
 デモは、**標準レンダリングの状態**で配ります。標準から対数へ切り替える手順を、デモで試せるようにするためです。Scene を開くと、Scene View に案内が出ます。
 
@@ -34,7 +30,7 @@ Play してから操作してください。Play しないと、キー入力が�
 
 巨大な座標、天体の間の移動、月面の細部を、まとめて確かめられるデモです。
 
-- 場所: `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`(デモのプロジェクトでは、取り込み先の `Demos` の下)。
+- 場所: `Assets/Samples/Omni/<version>/Demos/EarthToMoon/EarthToMoon.unity`。
 
 ### SolarSystem
 
@@ -85,9 +81,9 @@ VoidDebris と DOTS のデモは、Entities などの Unity パッケージが�
 
 | デモ | 配布物 |
 | --- | --- |
-| EarthToMoon、SolarSystem、CosmicScale、CosmicHierarchy、CosmicEvents | Omni Demo(zip) |
+| EarthToMoon、SolarSystem、CosmicScale、CosmicHierarchy、CosmicEvents | Omni-Demos (.unitypackage) / Omni.Demo (.zip) |
 | VoidMegastructure、VoidDebris、DOTS Radial | Omni Experimental(Package Manager の Samples タブ) |
-| Quick Start(小さな見本) | Omni Samples |
+| Quick Start(小さな見本) | Core Samples / Omni Samples |
 
 デモのプロジェクトには、Moon の Scene も入っています。公開しているデモには数えていません。
 

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 線光源の区画の一覧（AsteriaLineLightSectors、Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）の契約。
+    /// 線光源の区画の一覧（AsteriaLineLightSectors、DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）の契約。
     /// 区画は「その区画の画素に届きうる光源」をすべて持ち（区画の境・端も）、上限を超えない限り、区画の一覧だけを回した光は全光源を回した光と一致する。
     /// 上限を超えた区画は寄与の目安の大きい順に残して捨てた数を記録し、端点は惑星の大きさの座標でも倍精度で局所にしてから float にする。
     /// 描画と同じ HLSL を GPU で評価し、区画の一覧と全光源（検証の参照）が同じ値になることも確かめる。

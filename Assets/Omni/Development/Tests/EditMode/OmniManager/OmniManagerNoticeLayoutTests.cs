@@ -107,6 +107,37 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RenderingStatus_ReportsCameraAndMaterialCompositionIndependently()
+        {
+            var cameras = new RadialRenderingSwitch.State
+            {
+                CamerasTotal = 2,
+                CamerasWithoutRadial = 1,
+                CamerasWithRadialDisabled = 1,
+            };
+            var materials = new MaterialRenderingComposition(51, 1, 0, 0, 0, reliable: true);
+            string standard = Omni.Localization.OmniL10n.Tr("Standard Rendering");
+            string logarithmic = Omni.Localization.OmniL10n.Tr("Logarithmic Rendering");
+            string mixed = Omni.Localization.OmniL10n.Tr("Mixed rendering");
+            Assert.That(OmniManagerWindow.CameraRenderingLabel(in cameras),
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("{0} (standard {1} / logarithmic {2})", standard, 2, 0)));
+            Assert.That(OmniManagerWindow.MaterialRenderingLabel(materials),
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("Mixed ({0})",
+                    Omni.Localization.OmniL10n.Tr("Standard {0} / Logarithmic {1}", 51, 1))));
+
+            cameras.CamerasWithRadialDisabled = 0;
+            cameras.CamerasWithRadialEnabled = 1;
+            Assert.That(OmniManagerWindow.CameraRenderingLabel(in cameras),
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("{0} (standard {1} / logarithmic {2})", mixed, 1, 1)));
+            cameras.CamerasWithoutRadial = 0;
+            cameras.CamerasWithRadialEnabled = 2;
+            Assert.That(OmniManagerWindow.CameraRenderingLabel(in cameras),
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("{0} (standard {1} / logarithmic {2})", logarithmic, 0, 2)));
+            Assert.That(OmniManagerWindow.CameraRenderingLabel(default),
+                Is.EqualTo(Omni.Localization.OmniL10n.Tr("No cameras")));
+        }
+
+        [Test]
         public void RenderingEffectSummary_SeparatesAutomaticSetupFromUserAttention()
         {
             const RadialRenderingSwitch.RenderingMode mode = RadialRenderingSwitch.RenderingMode.Logarithmic;

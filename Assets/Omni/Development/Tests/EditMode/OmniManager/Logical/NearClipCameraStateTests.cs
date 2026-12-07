@@ -97,7 +97,7 @@ namespace Omni.Logical
                 Assert.That(record.Resolved, Is.True);
                 Assert.That(record.HardwarePlaneMatches, Is.False);
                 Assert.That(record.RenderNear, Is.GreaterThan(originalNear));
-                // 自動投影の透視 Camera は投影分離(Docs/Plans/RadialPhysicalShadowProjection.md)で、描画中も Camera の near は
+                // 自動投影の透視 Camera は投影分離(DevelopmentDocs/Plans/RadialPhysicalShadowProjection.md)で、描画中も Camera の near は
                 // 作者の値のまま(Unity の影の生成が標準と同じ投影を使う)。写像の near は RenderNear と GPU の深度行で渡す。
                 Assert.That(
                     camera.nearClipPlane,
@@ -712,7 +712,7 @@ namespace Omni.Logical
 
         /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
         /// <summary>
-        /// 自動投影の透視 Camera は投影分離(Docs/Plans/RadialPhysicalShadowProjection.md)の対象で、描画中も near と投影は作者の値のまま。
+        /// 自動投影の透視 Camera は投影分離(DevelopmentDocs/Plans/RadialPhysicalShadowProjection.md)の対象で、描画中も near と投影は作者の値のまま。
         /// 写像した near・投影を Camera へ書いて描画後に戻す経路(独自投影など、投影分離の対象外)を確かめる試験は、これで独自投影にする。
         /// 自動投影とビット単位で一致しないよう、わずかに偏心させる(写像の投影は偏心を使わない)。
         /// </summary>

@@ -11,6 +11,14 @@ Omni 0.1.0 で、まだ直っていない不具合と、動作を確かめてい
 - 「不具合かもしれない」と感じやすい**仕様どおりの挙動**(黄色と黒の斜線の表示、デモを開いたのに何も映らない、など)は、ここではなく、[トラブルシューティング](../Troubleshooting/index.md)にあります。
 - 直った項目は、ここから消して、変更履歴(`CHANGELOG.md`)に書きます。
 
+## 大きな面で前後が逆転する例
+
+床と壁が交わる画素で、正解の面と描かれた面を比べます。違いが出る場所を見つけてから、使っている方式と下の回避策を照合してください。
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/long-triangle/index.html" title="大きな面で前後が逆転する例" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/long-triangle/index.html)
+
 ## 状態の呼び方
 
 | 状態 | 意味 |

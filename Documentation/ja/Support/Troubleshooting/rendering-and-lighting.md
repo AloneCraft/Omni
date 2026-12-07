@@ -7,6 +7,14 @@ description: "光が当たらない、ビルドが止まる、Light Probe の明
 
 描画と照明で「不具合かもしれない」と感じやすい 5 つの症状を、原因と直し方つきで並べます。標準の Unity でも同じ挙動のものは、Omni 側では直しません。そのため、回避の方法を書いています。
 
+## 見た目の暗さを距離の取り違えと切り分ける
+
+同じ形を左右に描き、光源までの距離を比べます。この図で再現する暗さと、以下の Renderer 設定や光源の上限による症状を分けて調べます。
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/lighting-space/index.html" title="見た目の暗さを距離の取り違えと切り分ける" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/lighting-space/index.html)
+
 ## Forward のとき、点光源・スポットライトとその影が当たらない
 
 - **症状**: URP の Renderer を Forward にすると、点光源とスポットライト、およびその影が、一括描画(Scene BRG)の物体に当たりません。メインの平行光(とその影)だけ当たります。

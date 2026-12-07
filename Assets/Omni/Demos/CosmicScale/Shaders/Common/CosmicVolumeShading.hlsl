@@ -668,7 +668,7 @@ float4 CosmicGuidedCards(CosmicRay ray, uint slab)
     return float4(color, dust);
 }
 
-// ── 画像のガイドの星雲を、形の模型の下地の体積と細部の曲面で描く（Docs/Plans/CosmicNebula3D.md） ──
+// ── 画像のガイドの星雲を、形の模型の下地の体積と細部の曲面で描く（DevelopmentDocs/Plans/CosmicNebula3D.md） ──
 // 画像の光を 2 つに分けます（2026-10-05 のユーザーの判断「粗い光は体積、細部だけ曲面」）。
 // ・下地 = min(画像, COSMIC_NEBULA_BASE_FRACTION × ぼかした画像)。縁へなだらかに薄れる体積（CosmicNebulaVolumeDensity）に置き、
 //   主役の視線ごとの密度の積分（_CosmicGuideColumn の B）で割ります。輪郭が出ず、光が滑らかなので斜めから見ても筋が目立ちません。

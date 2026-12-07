@@ -7,6 +7,14 @@ description: "独自の Renderer Feature や全画面の Pass が Scene の深�
 
 独自の Renderer Feature や全画面の Pass(ポスト処理、SSAO のような画面空間の効果)が Scene の深度を読むとき、Radial では**標準と違う値**が入っています。このページは、その規則と、物理(論理)の位置へ戻す方法を書きます。
 
+## Fullscreen の深度を物理距離で使う
+
+8 m の境界をまたぐ画素を動かし、元の面までの距離を見ます。画面を覆う頂点の位置と、効果が読む深度の扱いを分けて考えてください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen" title="Fullscreen の深度を物理距離で使う" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen)
+
 ## 要点
 
 - Radial のカメラでは、深度バッファに **写像後(描画空間)の深度**が入っています。論理空間(写像前)の物理の深度ではありません。
@@ -103,7 +111,7 @@ Shader Graph の Fullscreen では、Scene Depth を**物理の基準**の深度
 | 実際の使用例 | `Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadows.shader` | `VsmCameraRelative` |
 | SSAO の書き換え | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslSsaoFamilyRewrite.cs` | `OmniRadialScreen*` の呼び出し |
 | Fullscreen の Scene Depth の置き換え | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `OmniRadialGraphPhysicalSceneDepth` |
-| 変換の規則 | `Docs/RadialGenerator.md` | 「Fullscreen」 |
+| 変換の規則 | `DevelopmentDocs/RadialGenerator.md` | 「Fullscreen」 |
 
 ## 関連
 

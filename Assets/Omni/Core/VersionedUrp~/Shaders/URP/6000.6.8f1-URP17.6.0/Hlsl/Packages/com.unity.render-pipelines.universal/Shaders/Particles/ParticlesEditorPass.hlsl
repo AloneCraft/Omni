@@ -1,7 +1,8 @@
 #ifndef UNIVERSAL_PARTICLES_EDITOR_PASS_INCLUDED
 #define UNIVERSAL_PARTICLES_EDITOR_PASS_INCLUDED
 
-#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl"
+// #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Particles.hlsl"
 
 float _ObjectId;
@@ -22,7 +23,8 @@ VaryingsParticle vertParticleEditor(AttributesParticle input)
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
+    // VertexPositionInputs vertexInput = GetParticleVertexPositionInputs(input.positionOS.xyz); // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 
     output.clipPos = vertexInput.positionCS;
     output.color = GetParticleColor(input.color);
@@ -66,7 +68,8 @@ half4 fragParticleSceneHighlight(VaryingsParticle input) : SV_Target
 half4 fragParticleScenePicking(VaryingsParticle input) : SV_Target
 {
     fragParticleSceneClip(input);
-    return unity_SelectionID;
+    // return _SelectionID; // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    return unity_SelectionID; // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 }
 
 #endif // UNIVERSAL_PARTICLES_EDITOR_PASS_INCLUDED

@@ -9,7 +9,7 @@ namespace Omni.Editor.Manager.Hlsl
 {
     /// <summary>
     /// Radial の奥行き・照明の位置・模様を、補間した位置ではなく「面と視線の交点」から作る写し(交点方式)を作ります。
-    /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md(段階 2)。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md(段階 2)。
     /// <para>
     /// 奥行き対数補間は頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻して奥行き(SV_Depth)を書きます。式は正しいが、
     /// 三角形が長い(例: 500 km のケーブルの途中、横 12 m から見る)と補間の桁が足りず、奥行きが崩れて手前の物の上に描かれます。
@@ -64,6 +64,11 @@ namespace Omni.Editor.Manager.Hlsl
         /// <summary>補間なしで 3 頂点の値を渡し、交点の重心座標で作り直す値(宣言があるものだけ)。</summary>
         private static readonly string[] s_Members = { "uv", "normalWS", "tangentWS" };
 
+        // 交点方式の SubShader では、選択と表示に同じ深度を使います。
+        internal static string WithFacePlanePicking(string subShader) =>
+            Regex.Replace(subShader, @"#include\s+""[^""]*RadialPickingPass\.hlsl""",
+                match => "#define OMNI_FACE_PLANE_PICKING 1\n            " + ProgramPragmas + match.Value);
+
         internal static bool IsTarget(string logicalPath)
         {
             string normalized = (logicalPath ?? string.Empty).Replace('\\', '/');
@@ -73,7 +78,7 @@ namespace Omni.Editor.Manager.Hlsl
         internal static string DestinationPathFor(string logicalPath) =>
             HlslSidecarMaterializer.DestinationPathFor(logicalPath, FacePlaneRoot);
 
-        private static string IncludeLine =>
+        internal static string IncludeLine =>
             "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialFacePlane.hlsl") + "\"";
 
         private static readonly Regex s_DepthMember = new Regex(
@@ -264,8 +269,7 @@ namespace Omni.Editor.Manager.Hlsl
                 }
                 if (!changed) continue;
                 // 選択(Picking・SceneSelection)も、見えている描画と同じ交点から奥行きを作る(表示と選択は同じ空間の約束を満たす)。
-                copy = Regex.Replace(copy, @"#include\s+""(?<path>[^""]*RadialPickingPass\.hlsl)""",
-                    match => "#define OMNI_FACE_PLANE_PICKING 1\n            " + ProgramPragmas + match.Value);
+                copy = WithFacePlanePicking(copy);
                 copy = copy.Replace("#pragma target 2.0", "#pragma target 4.5");
                 // 目印のタグ。GPU ピッカーは、これを見て同じ方式のピッカー(Hidden/Omni/RadialGpuPickerFacePlane)を選ぶ。
                 copy = s_SubShaderTags.Replace(copy, match => match.Value + "\n        \"" + FacePlaneTagName + "\" = \"" + FacePlaneTagValue + "\"", 1);

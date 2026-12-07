@@ -40,7 +40,7 @@ Omni の対数レンダリングを使っても、**近くの見え方は変わ�
 
 Quick Start の Scene を使うと、同じ Scene を標準と対数で見比べられます。
 
-1. Package Manager で、Omni Samples の Quick Start を取り込み、`QuickStart.unity` を開きます。
+1. Package Manager で、`In Project > Omni > Samples` から Quick Start を取り込み、`QuickStart.unity` を開きます。
 2. Scene View の案内にある「Omni Overlay の場所を示す」を押し、枠で示された Omni Manager を開きます。
 3. 上部の「対数レンダリングへ切り替える」を押し、確認の画面から適用します。
 4. 近くの物体と、遠くの天体を見比べます。比べ終えたら「標準レンダリング」を選び、同じ手順で戻します。

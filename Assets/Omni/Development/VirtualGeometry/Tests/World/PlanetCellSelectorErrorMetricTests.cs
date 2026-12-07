@@ -5,7 +5,7 @@ using LogicalScalar=Omni.Logical.Scalar;
 using LogicalVector3=Omni.Logical.Vector3;
 
 namespace VirtualGeometry.World.Tests{
-    /// <summary>誤差の定義 E1(QuadSize)と E2(ProjectedArea)の約束(Docs/Plans/VirtualGeometryNaniteMigration.md §3.2)。</summary>
+    /// <summary>誤差の定義 E1(QuadSize)と E2(ProjectedArea)の約束(DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md §3.2)。</summary>
     public sealed class PlanetCellSelectorErrorMetricTests{
         private const float Radius=1737400f;
         private const float Height=11000f;

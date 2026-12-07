@@ -1,4 +1,4 @@
-// 夜の通りの床の画面空間の反射（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）。不透明描画と大気の合成の後に全画面で 1 回描きます（AsteriaStreetSsr）。
+// 夜の通りの床の画面空間の反射（実験 E2。DevelopmentDocs/Plans/AsteriaNightStreet.md「E2 の結果」）。不透明描画と大気の合成の後に全画面で 1 回描きます（AsteriaStreetSsr）。
 // URP 標準の SSR は使いません（URP_SCREEN_SPACE_REFLECTION が未定義で、Radial の写像後の深度・法線を線形の透視として読むため）。
 //
 // 方式（Radial の契約: 自己中心の Radial は視線の向きを保つので、物理空間のまっすぐな光線は画面上でも透視投影の直線になる）:

@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 規則 6（Docs/Plans/ShaderConversionGuarantee.md）の検査です。
+    /// 規則 6（DevelopmentDocs/Plans/ShaderConversionGuarantee.md）の検査です。
     /// 追跡される資産の <c>m_Shader</c> / <c>m_Data</c> が git 管理外の <c>Assets/Radial/</c>（Radial の生成物）を指してよいのは、
     /// その GUID が追跡された GUID 台帳（<c>ProjectSettings/Omni/Generated.manifest.json</c>）に載っているときだけです。
     /// 台帳にあれば、別の clone でも再生成で同じ GUID が与えられ、参照は切れません。

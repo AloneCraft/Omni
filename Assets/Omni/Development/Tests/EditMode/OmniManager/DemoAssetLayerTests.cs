@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// デモを 1 つだけ取り込んでも絵とデータが欠けないように、デモの資産とコードが、自分のデモとデモ共通の場所（Demos/Shared）だけを参照することを確かめます
-    /// （Docs/Architecture.md の「層と組み合わせ」）。asmdef の参照の向き（<see cref="OmniEditorPolicyTests"/>）では見えない、Scene・材質・Prefab の GUID の参照と、
+    /// （DevelopmentDocs/Architecture.md の「層と組み合わせ」）。asmdef の参照の向き（<see cref="OmniEditorPolicyTests"/>）では見えない、Scene・材質・Prefab の GUID の参照と、
     /// コードやシェーダーに直書きした場所を調べます。Demos/Shared は、どのデモも参照しません。
     /// </summary>
     public sealed class DemoAssetLayerTests

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// Blender 製の都市キットの採用結果（Docs/Plans/AsteriaBlenderKit.md）。建物の型ごとに、採用した変種と、その外装の様式（建物）またはメッシュ（リング・スパイア）、共通の材質を持つ。
+    /// Blender 製の都市キットの採用結果（DevelopmentDocs/Plans/AsteriaBlenderKit.md）。建物の型ごとに、採用した変種と、その外装の様式（建物）またはメッシュ（リング・スパイア）、共通の材質を持つ。
     /// 資産 AsteriaKitCatalog.asset はマスター（全変種）を持ち、City が参照する。ビルドでは容量ティアに合わせた採用結果の複製（AsteriaKitTierScope）が preloaded assets に入り、
     /// 読み込まれると <see cref="Current"/> になる（マスターより優先）。採用しなかった変種のメッシュはどこからも参照されないのでビルドに入らない。
     /// </summary>

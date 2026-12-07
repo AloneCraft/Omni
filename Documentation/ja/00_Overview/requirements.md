@@ -23,7 +23,7 @@ Omni 0.1 が対象にする環境の要点です。詳しい表は、[対応表]
 | Unity(開発と検証に使っている版) | 6000.6.8f1 |
 | Universal RP | 17.6.0 |
 | Shader Graph、Visual Effect Graph | 17.6.0 |
-| Input System | 1.20.1(依存は 1.20.0 以上) |
+| Input System | 1.20.1 |
 | Timeline、Cinemachine | 6.6.0 |
 
 URP、Input System、Visual Effect Graph、uGUI などは本体の依存です。Timeline、Cinemachine と Entities は各連携を使用するときに導入します。
@@ -34,7 +34,7 @@ URP、Input System、Visual Effect Graph、uGUI などは本体の依存です�
 
 Omni は、URP のシェーダーのソースを書き換えて、対数版を作ります。確かめた版より新しい Unity や URP では、書き換えの位置が合わず、変換が止まることがあります。
 
-対応範囲の外の版に Omni を入れると、Editor の起動時と、対数への切り替えの直前に、警告が出ます。警告は、変換を止めません。
+対応範囲の外の版では、Editor の起動時と対数へ切り替える直前に警告が出ます。変換には、実際に使っている Editor と URP に適合する変換器が一つ必要です。最低版を満たしているプロジェクトでも、変換器が一致しない場合は、その環境では変換を開始できません。
 
 ## ビルド対象と Graphics API
 

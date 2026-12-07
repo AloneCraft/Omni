@@ -116,6 +116,7 @@ f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right)
 $$
 
 対応する透視カメラの対数描画では $f_{\text{need}}$ を描画 Far の基準にし、光源や補助描画の追加要件も含めます。保存された Camera Far $f_c$ は描画後に復元します。
+URP の影が有効なカメラでは、URP Asset の Shadow Distance と保存された Camera Far のうち短い方の距離も、描画 Far の決定に含めます。
 
 $$
 \frac{f_{hw}}{n_{hw}} > 2^{20} \;\Rightarrow\; f_{hw} = n_{hw}\cdot 2^{20}
@@ -186,7 +187,7 @@ Camera の Near、論理 Near、視野、論理 Far を動かして、$M$、$n_{
 | 画素ごとの論理 Near の判定 | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | `OmniRadialLogicalNearRasterClip`、`OmniRadialResolveFragmentDepth` |
 | 交点方式での判定 | `Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl` | `OmniFacePlaneRasterClip`、`OmniFacePlaneDepth` |
 | 変換した URP のシェーダーへの書き込み | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRadialDepthRewrite.cs` | `FragmentDepthAssignment` |
-| 値の責務の分け方 | `Docs/LogicalNearClip仕様.md` | 「独立した値と責務」「Camera と復元」 |
+| 値の責務の分け方 | `DevelopmentDocs/LogicalNearClip仕様.md` | 「独立した値と責務」「Camera と復元」 |
 
 ## 関連
 

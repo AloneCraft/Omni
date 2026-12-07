@@ -2,11 +2,19 @@
 id: developer.sequencer-api
 status: draft
 description: How to create, read, and validate a Pose Bake (baked poses of cameras and lights) from code, and how to use Logical paths (ILogicalPath, LogicalPathPlayer), shown with code examples.
-translationOf: 1e781b496709a91b
+translationOf: 9ab381e2ffe5083f
 ---
 # Using the Sequencer from code
 
 Omni's Sequencer handles the poses of the cameras and lights in a performance in Logical form. This page shows, with code examples, how to create, read, and validate a **Pose Bake** (data in which poses are baked at evenly spaced times) from code, and how to use **Logical paths** (`ILogicalPath`, `LogicalPathPlayer`). For the operations and the ideas behind them, see [Sequencer and Pose Bake](../02_UserGuide/sequencer.md).
+
+## Change the PoseBakeSampler time
+
+Set time to the midpoint. Position and clip distances use different interpolation rules. Then inspect the time range in the code example to predict the returned endpoints.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pose" title="Change the PoseBakeSampler time" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=pose)
 
 ## Key points
 

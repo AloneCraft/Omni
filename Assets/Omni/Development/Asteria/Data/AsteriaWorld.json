@@ -35,7 +35,7 @@
   },
   "blackHole": {
     "provenance": "sf",
-    "note": "合併で飛ばされてアンドロメダの外縁を放浪する巨大ブラックホール。主星はその周りを回る（Docs/Plans/AsteriaBlackHole.md）",
+    "note": "合併で飛ばされてアンドロメダの外縁を放浪する巨大ブラックホール。主星はその周りを回る（DevelopmentDocs/Plans/AsteriaBlackHole.md）",
     "massSolar": 9e9,
     "eddingtonFraction": { "value": 4.5e-7, "provenance": "sf", "note": "円盤の色（ピーク約 1,640 K）を決める。文明の給餌が保つ" },
     "irradianceAtPlanet": { "value": 937.0, "provenance": "sf", "note": "W/m2。暴走温室の余裕を地球と同じにする値" },
@@ -59,7 +59,7 @@
       "topAltitude": { "value": 100000, "provenance": "estimated" }
     },
     "orbit": {
-      "semiMajorAxisAU": { "value": 1.48, "provenance": "sf", "note": "主星の見かけが太陽の 1/2（0.27°）になる距離。文明が 0.57 AU から移した（Docs/Plans/AsteriaOrbitalMining.md）" },
+      "semiMajorAxisAU": { "value": 1.48, "provenance": "sf", "note": "主星の見かけが太陽の 1/2（0.27°）になる距離。文明が 0.57 AU から移した（DevelopmentDocs/Plans/AsteriaOrbitalMining.md）" },
       "eccentricity": { "value": 0.02, "provenance": "estimated" },
       "periodDays": { "value": 744.62, "provenance": "computed" },
       "retrograde": { "value": 1, "provenance": "sf", "note": "主星がブラックホールを回る向きに対して逆行（主星のヒル圏の中で安定の余裕が大きい）" },
@@ -209,7 +209,7 @@
     "continentPlateauHeight": { "min": 200, "max": 2000 },
     "plan": {
       "provenance": "sf",
-      "note": "中央都市区の都市の生成体系（Docs/Plans/AsteriaCityGeneration.md）。平面座標はスパイアの東・北を軸にした心射図法（m、大円が直線）。方位は北から時計回りの度。基準実装は 仕様/Asteria/city/。",
+      "note": "中央都市区の都市の生成体系（DevelopmentDocs/Plans/AsteriaCityGeneration.md）。平面座標はスパイアの東・北を軸にした心射図法（m、大円が直線）。方位は北から時計回りの度。基準実装は 仕様/Asteria/city/。",
       "regionRadius": 150000,
       "demo": { "center": [76400, 29400], "size": 20000, "margin": 3000 },
       "skeleton": {

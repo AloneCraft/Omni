@@ -1,5 +1,5 @@
 // 計測専用の試作(R6・R7)。scripting define OMNI_VG_PROTOTYPES があるときだけ組み込む(製品の描画には使わない)。
-// compute は Development の Resources(VirtualGeometryPrototypes)にあり、配布物には入らない。結果と判断は Docs/Plans/VirtualGeometryRemainingWork.md。
+// compute は Development の Resources(VirtualGeometryPrototypes)にあり、配布物には入らない。結果と判断は DevelopmentDocs/Plans/VirtualGeometryRemainingWork.md。
 #if OMNI_VG_PROTOTYPES
 using System.Collections.Generic;
 using UnityEngine;

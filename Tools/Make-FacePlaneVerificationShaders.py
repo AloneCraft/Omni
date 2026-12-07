@@ -1,5 +1,5 @@
 # 検証用(段階 1)の新方式シェーダーを作り直します: 奥行き・照明の位置・模様を「面と視線の交点」から作る。
-# 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
+# 設計: DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
 # 元: Assets/Radial の生成済み HLSL と Radial 用 Lit(生成物が変わったら、このスクリプトを流し直す)。
 # 使い方: python -B Tools/Make-FacePlaneVerificationShaders.py
 import os

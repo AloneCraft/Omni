@@ -1,4 +1,4 @@
-// 夜の通りの床の画面空間の反射（AsteriaStreetSsr.shader。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）の、画面や深度に依らない式。
+// 夜の通りの床の画面空間の反射（AsteriaStreetSsr.shader。DevelopmentDocs/Plans/AsteriaNightStreet.md「E2 の結果」）の、画面や深度に依らない式。
 // 描画の Shader と、GPU で式を確かめる試験（Tests/EditMode/Asteria/AsteriaStreetSsrContract.compute）が同じ関数を呼ぶ（Shader の式を C# へ写した値ではなく、実際に描画が使う式を検証するため）。
 #ifndef ASTERIA_STREET_SSR_MATH_INCLUDED
 #define ASTERIA_STREET_SSR_MATH_INCLUDED

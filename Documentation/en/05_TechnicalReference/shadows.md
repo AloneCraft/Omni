@@ -2,11 +2,19 @@
 id: technical.shadows
 status: draft
 description: That the side that casts shadows (ShadowCaster) and the side that receives them are computed at the same physical position, the replacement of Screen Space Shadows, shadow culling, and the scope and status of Virtual Shadow Maps.
-translationOf: 89a4f0a10416b44a
+translationOf: ae1e3a28ba4473db
 ---
 # How shadows are handled
 
 In Omni's logarithmic rendering, shadows are built at the unmapped physical position and looked up at the physical position. This page defines the spaces of the shadow-casting side and the receiving side, the handling of Screen Space Shadows, shadow culling, and the scope of Virtual Shadow Maps.
+
+## Separate the viewing camera from the shadow caster
+
+Fix the light and blocker and move only the camera. Compare the floor coordinate of the physical shadow with the result of mixing in display positions.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit&amp;topic=shadow" title="Separate the viewing camera from the shadow caster" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Lit&topic=shadow)
 
 ## Key points
 
@@ -131,10 +139,10 @@ Virtual Shadow Maps has been checked, at the development stage, in the developme
 | Physical position | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | `OmniRadialShadowPhysicalPosition`, `OmniRadialObjectToLogicalCameraRelative` |
 | How Screen Space Shadows recovers the position | `Assets/Omni/Core/Runtime/Sharders/RadialScreenSpaceShadows.hlsl` | `OmniRadialScreenShadowsWorldPosition`, `OmniRadialScreenShadowsReconstructWorldPosition` |
 | The ShadowCaster of Shader Graph | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `OmniRadialShadowVertexPositionInputs` |
-| Shadow culling, Fail Closed for Screen Space Shadows | `Docs/OmniUniversalInvariants.md` | "Coordinates and conversion to finite values", "Rendering and lighting" |
+| Shadow culling, Fail Closed for Screen Space Shadows | `DevelopmentDocs/OmniUniversalInvariants.md` | "Coordinates and conversion to finite values", "Rendering and lighting" |
 | Including the physical range in the culling bounds | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `ResolveIncludeUnwarpedCullingVolume`, `EncapsulateShadowedAdditionalLights` |
 | Settings and scope of Virtual Shadow Maps | `Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowsFeature.cs`, `OmniVirtualShadowClipmap.cs`, `OmniVirtualShadowsSceneSwitch.cs` | `Settings`, `OmniVirtualShadowSettings.Default`, `m_EnabledByDefault`, `TrySplitLattice` |
-| Design and status of Virtual Shadow Maps | `Docs/Plans/0.1.0/VirtualShadowMaps.md` | "Coordinates", "Built-in status", "Known anomalies and what has not been checked yet" |
+| Design and status of Virtual Shadow Maps | `DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md` | "Coordinates", "Built-in status", "Known anomalies and what has not been checked yet" |
 
 ## Related
 

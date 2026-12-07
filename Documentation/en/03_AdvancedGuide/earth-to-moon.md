@@ -2,7 +2,7 @@
 id: advanced.earth-to-moon
 status: draft
 description: Using the EarthToMoon demo as teaching material, this page explains how to connect the roughly 380,000 km from the Earth to the Moon in one Scene (the Logical Transform hierarchy, the camera's near and far, choosing the speed, and Timeline), while building a small version with the core package only.
-translationOf: d10d2af256a6c696
+translationOf: d4bab741a3e23c8e
 ---
 # Travel from the Earth to the Moon
 
@@ -14,11 +14,13 @@ For the ground of the Earth and the Moon, the demo uses VirtualGeometry and Stre
 
 You take off from the surface of the Earth, the Earth shrinks as you gain height, and you approach the Moon until it fills the sky. The distance is about 384 million m (384,000 km), and it stays unbroken in one Scene with one camera.
 
-(The screenshot is in preparation.)
+In the captured demo the station wall and the receding Earth share the frame. The walkthrough below isolates the flight using spheres and a camera.
+
+![Earth during the climb to orbit](../../Shared/Images/demo-earth-to-moon.png)
 
 ## What the demo does
 
-The demo's Scene (`Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`) is put together as follows.
+The demo's Scene (`Assets/Samples/Omni/<version>/Demos/EarthToMoon/EarthToMoon.unity`) is put together as follows.
 
 | Part | How the demo builds it |
 | --- | --- |
@@ -35,7 +37,7 @@ The main sequence is 360 seconds long and is divided into 11 chapters.
 
 - Omni core is installed ([Install](../01_QuickStart/install.md)).
 - You can switch the rendering mode to Logarithmic Rendering ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
-- The demo used as teaching material is in a separate download, `Omni.Demo-<version>.zip` (a Unity project). When you open the Scene, rendering is still Standard, so switch to Logarithmic Rendering in the Omni Manager before you watch it.
+- For an existing project, follow [the demo installation steps](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project instead, use `Omni.Demo-<version>.zip`. Open the Scene and [switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
 
 ## Steps
 

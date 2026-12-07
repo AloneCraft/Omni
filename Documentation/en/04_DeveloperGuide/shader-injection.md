@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: 9b63bfbaef631575
+translationOf: 4e73cca72a208c12
 ---
 # Using the shader conversion and injection system
 
@@ -18,6 +18,12 @@ There are four entry points you can touch.
 | The messages that reject a conversion, and the per-Pass diagnostics | Find out why a conversion does not go through |
 
 The list of specifications is in the [Shader Injection API](../APIReference/ShaderInjection/index.md).
+
+## Locate where a conversion stops
+
+Trace a failed shader from input analysis through pass processing to generated-output checks. Locate the diagnostic before deciding to register a substitute.
+
+![Locate where a conversion stops](../../Shared/Diagrams/shader-conversion-pipeline.svg)
 
 ## How originals and generated files relate
 
@@ -106,7 +112,7 @@ Aliases for old names are not added.
 
 | Content | File | Functions and constants |
 | --- | --- | --- |
-| The conversion path, managing generated files, substitute shaders | `Docs/RadialGenerator.md` | "Managing generated files", "Conversion path" |
+| The conversion path, managing generated files, substitute shaders | `DevelopmentDocs/RadialGenerator.md` | "Managing generated files", "Conversion path" |
 | Registering substitute shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`, `Select`, `TryMatchProperties` |
 | The confirmation record | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs` | `Confirm`, `Evaluate`, `ApproveSilentHit`, `DefaultAssetPath` |
 | The view-direction warning record | `Assets/Omni/Core/Converter/OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |

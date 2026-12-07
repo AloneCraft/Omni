@@ -7,6 +7,14 @@ description: "リアルタイムの影がどの距離まで出るか、遠くの
 
 対数描画(Radial)でも、影は URP の影の設定で出ます。遠くの影まで細かく出したいときは、Omni の Virtual Shadows(仮想シャドウマップ)を足せます。このページでは、影がどの空間で決まるか、Virtual Shadows の使い方と制限を説明します。
 
+## 光源から影の落ちる位置をたどる
+
+カメラを後退させ、床の同じ場所に影が残るか見てください。ShadowCaster と受け側が同じ物理空間を使う理由が分かります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit&amp;topic=shadow" title="光源から影の落ちる位置をたどる" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Lit&topic=shadow)
+
 ## 目的
 
 - 影を、標準の URP と同じ設定(影の距離、Cascade など)で出す。

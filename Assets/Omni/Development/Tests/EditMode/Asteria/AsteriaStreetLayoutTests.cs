@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 夜の通りの配置（AsteriaStreetLayout）と層のメッシュの作成（AsteriaStreetLayerBuild）の契約（計画書 Docs/Plans/AsteriaNightStreet.md「E4 の設計」の 8 と 6）。
+    /// 夜の通りの配置（AsteriaStreetLayout）と層のメッシュの作成（AsteriaStreetLayerBuild）の契約（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「E4 の設計」の 8 と 6）。
     /// 純粋な配置（Unity のオブジェクトを作らない）と、実行時のメッシュ（DontSave）の頂点・辺・三角形の数。
     /// </summary>
     public sealed class AsteriaStreetLayoutTests{

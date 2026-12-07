@@ -2,13 +2,19 @@
 id: developer.procedural-terrain
 status: draft
 description: How to use the entry point (IPlanetHeightProvider) that passes your own height function to the experimental VirtualGeometry feature. It is an experimental API, is not officially supported, and may change.
-translationOf: 1daab378f1000aa6
+translationOf: 7c3a74c7a95fcc23
 ---
 # Connect procedural terrain generation
 
 > **This is an experimental API. It is not officially supported.** Type names, namespaces, locations, and behavior may change without notice. Bug fixes and compatibility across versions are also not promised. This page is a clue for understanding what happens in the experimental-feature demos and for trying it in your own project. It is not a guaranteed specification. For how experimental features are positioned, see [Experimental features](../02_UserGuide/experimental-features.md).
 
 The experimental VirtualGeometry (VG) feature draws a planet's surface only as finely as the screen needs. The **height** of the surface is returned by the function `IPlanetHeightProvider` that you pass in. With this entry point, you can connect your own procedural generation (noise, measured data, rules) to VG terrain.
+
+## Why neighbouring terrain cells must agree on height
+
+Imagine two terrain cells meeting at the lunar horizon. A query at their common boundary must return the same height from either cell, including after the camera returns and just one cell is rebuilt.
+
+![Relief and horizon near the lunar surface](../../Shared/Images/moon-ground.webp)
 
 ## Prerequisites
 
@@ -123,7 +129,7 @@ The reasons do not appear in the Console. You read them yourself.
 | The contract for heights | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetHeightProvider.cs` | `IPlanetHeightProvider`, `IThreadSafePlanetHeightProvider`, `IPlanetShadingHeightProvider`, `PlanetAmplifiedHeightProvider` |
 | The spherical terrain | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetHeightTerrainSource.cs` | `Configure` |
 | Placement | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Omni/OmniPlanetPlacement.cs` | `OmniPlanetPlacement` |
-| Usage and limits | `Docs/VirtualGeometryUsage.md` | "Terrain created at run time" |
+| Usage and limits | `DevelopmentDocs/VirtualGeometryUsage.md` | "Terrain created at run time" |
 | How experimental features are positioned | `Assets/Omni/Core/Documentation/ExperimentalFeatures.md` | "VirtualGeometry" |
 
 ## Related

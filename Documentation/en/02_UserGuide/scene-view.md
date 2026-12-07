@@ -2,11 +2,17 @@
 id: guide.scene-view
 status: draft
 description: "The Omni Overlay in the Scene View: moving and focusing (the F key), selection and Picking, and comparison display of Standard and Logarithmic (objective and subjective, before and after the warp)."
-translationOf: fcea59d19c33e5ec
+translationOf: c0b0478555de3a52
 ---
 # Working in the Scene View
 
 Omni adds to the Scene View a viewpoint that moves in Logical coordinates, and a comparison display of Standard and Logarithmic. Each Scene View keeps its own state separately.
+
+## The Omni overlay in Scene View
+
+Look in the overlay for camera and coordinate fields. To pick a scene object, move the pointer off the overlay before clicking.
+
+![The Omni overlay in Scene View](../../Shared/Images/scene-view-omni-overlay.png)
 
 ## Purpose
 

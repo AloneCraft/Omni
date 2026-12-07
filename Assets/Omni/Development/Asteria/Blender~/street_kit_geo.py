@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Asteria 夜の通りのキット（Docs/Plans/AsteriaStreetKit.md）の幾何・仕上げ（finish）・部品の入れ物。bpy に依存しない（Blender の外でも数え方を試せる）。
+Asteria 夜の通りのキット（DevelopmentDocs/Plans/AsteriaStreetKit.md）の幾何・仕上げ（finish）・部品の入れ物。bpy に依存しない（Blender の外でも数え方を試せる）。
 
 契約座標 = Blender の座標 (x, y, z)、z が上。壁の部品は frame 'wall'（x = 壁の外装の面から通りへの距離 d、y = 北への距離 s、z = 床からの高さ）。
 面の入れ物は build_kit.MB を継ぎ、面ごとに finish の番号と頂点の法線を足す。頂点は面ごとに別（UV0 は面ごとの平面投影のため）で、

@@ -18,6 +18,12 @@ Omni は、対数描画へ切り替えるときに、シェーダーと Shader G
 
 仕様の一覧は [Shader Injection API](../APIReference/ShaderInjection/index.md) にあります。
 
+## 検査と生成のどこで変換が止まるか
+
+失敗した Shader を取り上げ、入力の解析、Pass の処理、生成後の検査を順にたどります。代替シェーダーを登録する前に、どの段階の診断かを確かめます。
+
+![検査と生成のどこで変換が止まるか](../../Shared/Diagrams/shader-conversion-pipeline.svg)
+
 ## 元と生成物の関係
 
 - 元のシェーダー、Shader Graph、Material、Scene の参照が、**正本**です。
@@ -105,7 +111,7 @@ Omni の公開の識別子は、次の形に統一されています。自作の
 
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
-| 変換の経路、生成物の管理、代わりのシェーダー | `Docs/RadialGenerator.md` | 「生成物の管理」「変換経路」 |
+| 変換の経路、生成物の管理、代わりのシェーダー | `DevelopmentDocs/RadialGenerator.md` | 「生成物の管理」「変換経路」 |
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`、`Select`、`TryMatchProperties` |
 | 確認済みの記録 | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs` | `Confirm`、`Evaluate`、`ApproveSilentHit`、`DefaultAssetPath` |
 | 視線の警告の記録 | `Assets/Omni/Core/Converter/OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |

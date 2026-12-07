@@ -1,5 +1,5 @@
 // アステリアの空に見える超大質量ブラックホール（Schwarzschild: 影・光子リング・重力レンズ・降着円盤・ドップラー効果・フレア・コロナ）。
-// AsteriaSky.hlsl が AsteriaBlackHoleSky を呼びます。設計は Docs/Plans/AsteriaBlackHole.md（§13 と §17 の実装メモ）。
+// AsteriaSky.hlsl が AsteriaBlackHoleSky を呼びます。設計は DevelopmentDocs/Plans/AsteriaBlackHole.md（§13 と §17 の実装メモ）。
 //
 // ── 方式 ──
 // 単位は Rs = 2GM/c^2 = 1。観測者（アステリア）は距離 r_o（78.322 Rs。惑星での全放射 937 W/m^2 と f = 4.5e-7 から決まる。円盤 3〜20 Rs の見かけは平坦な幾何で 28.65°、影の直径 3.78°）の静止観測者。

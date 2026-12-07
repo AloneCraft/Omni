@@ -13,7 +13,9 @@ description: "SolarSystem デモの土星を教材に、遠くでは 1 枚の輪
 
 土星を遠くから見ると、環は 1 枚の薄い輪です。近づくと、輪が粒の集まりに変わり、環の面のすぐ近くでは、氷の岩が次々と通り過ぎます。表現が切り替わる所に、継ぎ目は見えません。
 
-(画面の画像は準備中です。)
+周回中の実画面です。接近したときに何を探すかは、下表の「1粒が画面上で何画素を占めるか」で判断します。遠くで一体に見える環も、近づくほど個々の粒の形が必要になります。
+
+![SolarSystem デモの土星周回画面](../../Shared/Images/saturn-orbit.webp)
 
 ## デモは何をしているか
 
@@ -37,14 +39,14 @@ description: "SolarSystem デモの土星を教材に、遠くでは 1 枚の輪
 ## 前提
 
 - Omni 本体が入っています。
-- SolarSystem デモを開くには、別の配布物 `Omni.Demo-<版>.zip`(Unity プロジェクト)を使います。デモは標準レンダリングの状態で配布しているので、Scene を開いたら、Omni Manager で対数レンダリングへ切り替えます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
+- 既存のプロジェクトには [大型デモの導入手順](../01_QuickStart/install.md)に従って `Omni-Demos-<version>.unitypackage` を取り込みます。プロジェクト一式を開く場合は `Omni.Demo-<version>.zip` を使えます。Scene を開き、[対数レンダリングへ切り替えます](../01_QuickStart/switch-to-radial.md)。
 - 環の近景を描くには、実験的機能の VirtualGeometry が要ります。デモには入っています。
 
 ## 手順
 
 ### 1. デモで切り替えを見る
 
-1. `Assets/Omni/Demos/SolarSystem/SolarSystem.unity` を開きます。
+1. `Assets/Samples/Omni/<version>/Demos/SolarSystem/SolarSystem.unity` を開きます。
 2. Omni Manager で対数レンダリングへ切り替えて、Play します。
 3. 土星を選び、環へ近づきます。操作は画面下の説明にあります。
 4. **F4** を押します。実際に寄与している表現が、色で見えます(通常表示が既定です)。起動引数 `-saturn-debug=1` でも同じです。

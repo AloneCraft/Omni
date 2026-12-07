@@ -1,8 +1,9 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
 #ifndef UNIVERSAL_FORWARD_LIT_DEPTH_NORMALS_PASS_INCLUDED
 #define UNIVERSAL_FORWARD_LIT_DEPTH_NORMALS_PASS_INCLUDED
 
-#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
+// #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
 // DepthNormal pass
 struct AttributesDepthNormal
@@ -29,7 +30,7 @@ struct VaryingsDepthNormal
         half3 normal                   : TEXCOORD3;
     #endif
 
-    float4 omniDepthPositionOS      : TEXCOORD13;
+    float4 omniDepthPositionOS      : TEXCOORD13; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     float4 clipPos                  : SV_POSITION;
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -66,21 +67,21 @@ VaryingsDepthNormal DepthNormalOnlyVertex(AttributesDepthNormal v)
     #endif
 
     o.clipPos = attributes.positionCS;
-    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);
+    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     return o;
 }
 
 void DepthNormalOnlyFragment(
     VaryingsDepthNormal IN
-    , out float outputDepth : SV_Depth
+    , out float outputDepth : SV_Depth // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     , out half4 outNormalWS : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
 #endif
     )
 {
-    outputDepth = OmniRadialResolveFragmentDepth(
-        IN.omniDepthPositionOS, IN.clipPos.z);
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        IN.omniDepthPositionOS, IN.clipPos.z); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     #ifdef _ALPHATEST_ON
         ClipHoles(IN.uvMainAndLM.xy);
     #endif

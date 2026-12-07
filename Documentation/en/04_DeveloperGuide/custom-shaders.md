@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: b440814ea9b46bf5
+translationOf: 460bf021316b9c83
 ---
 # Make your own shaders work
 
@@ -39,6 +39,14 @@ This is a guide to drawing your own shaders correctly with logarithmic rendering
 ## How to write a hand-written shader
 
 Omni's conversion inserts the logarithmic mapping into the calls to the functions with which URP builds vertex positions. If you build vertices through those functions, the shader can be converted automatically.
+
+## Can you spot a missed vertex hook?
+
+Move the Unlit vertex beyond the far plane and toggle Standard and Omni. Try naive mapping to see the vertex that missed the hook. Once you see why a nearby object can hide the mistake, inspect the pass list and compare its calls and includes with your own pass. Select Lit to find out why lighting needs a different position.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Unlit" title="Can you spot a missed vertex hook?" loading="lazy" height="830"></iframe>
+
+[Open the vertex experiment on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Unlit)
 
 ### Always follow these
 
@@ -132,7 +140,7 @@ A conversion-guarantee verdict is not given to your own shaders, so you confirm 
 | Content | File | Functions and constants |
 | --- | --- | --- |
 | What the conversion adds, the rules, static and drawing checks | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | "How to write a hand-written shader", "How to decide it works with logarithmic rendering" |
-| The conversion path, fixed-function conversion, substitute shaders | `Docs/RadialGenerator.md` | "Conversion path", "Fixed-function" |
+| The conversion path, fixed-function conversion, substitute shaders | `DevelopmentDocs/RadialGenerator.md` | "Conversion path", "Fixed-function" |
 | Checking substitute shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`, `Select`, `TryMatchProperties` |
 | Replacing the vertex functions | `Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl` | The `#define` of `GetVertexPositionInputs` and `TransformObjectToHClip` |
 

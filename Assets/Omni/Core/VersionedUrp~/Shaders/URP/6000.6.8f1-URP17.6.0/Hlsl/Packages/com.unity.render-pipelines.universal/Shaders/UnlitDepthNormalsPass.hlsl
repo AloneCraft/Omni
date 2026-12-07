@@ -1,4 +1,4 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_UNLIT_DEPTH_NORMALS_PASS_INCLUDED
 #define UNIVERSAL_UNLIT_DEPTH_NORMALS_PASS_INCLUDED
 
@@ -18,8 +18,9 @@ struct Attributes
 
 struct Varyings
 {
-    float4 positionCS : SV_POSITION;
-    float4 omniDepthPositionOS : TEXCOORD13;
+    // float4 positionCS   : SV_POSITION; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     #if defined(_ALPHATEST_ON)
         float2 uv       : TEXCOORD0;
     #endif
@@ -44,16 +45,17 @@ Varyings DepthNormalsVertex(Attributes input)
     VertexNormalInputs normalInput = GetVertexNormalInputs(input.normal, input.tangentOS);
     output.normalWS = NormalizeNormalPerVertex(normalInput.normalWS);
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     // Omni physical normal interpolation: pack
-    output.normalWS.xyz *= output.omniDepthPositionOS.w;
+    output.normalWS.xyz *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Compute surface normals from the physical surface.
 
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
 void DepthNormalsFragment(
-    Varyings input, out float outputDepth : SV_Depth
+    // Varyings input // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    Varyings input, out float outputDepth : SV_Depth // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     , out half4 outNormalWS : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -61,9 +63,9 @@ void DepthNormalsFragment(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     // Omni physical normal interpolation: unpack
-    input.normalWS.xyz /= max(input.omniDepthPositionOS.w, 1.0e-30f);
+    input.normalWS.xyz /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Compute surface normals from the physical surface.
 
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 

@@ -3,7 +3,7 @@
 #
 # Usage (from anywhere):
 #   powershell -File Invoke-BuildKit.ps1 [-Kit city|street] [-Out <dir>] [-Res 4096] [-Verify] [-Reimport] [-Install] [-Preview <dir>] [-Samples 64]
-#     -Kit      city (default): build_kit.py, output <here>\out.  street: build_street_kit.py (Docs/Plans/AsteriaStreetKit.md), output <here>\out\street_kit
+#     -Kit      city (default): build_kit.py, output <here>\out.  street: build_street_kit.py (DevelopmentDocs/Plans/AsteriaStreetKit.md), output <here>\out\street_kit
 #     -Verify   build twice into <Out>\a and <Out>\b and compare every file byte for byte (fails on any difference)
 #     -Reimport re-read every FBX in Blender and compare triangles / bounds / UV / materials (city: kit.json, street: street_kit.json incl. bands, finishes, axes) (verify_kit.py)
 #     -Install  copy the (first) build into Assets/Omni/Development/Asteria/Kit (city: Textures, Models, kit.json) or Asteria/Street/Kit (street: Models, street_kit.json)

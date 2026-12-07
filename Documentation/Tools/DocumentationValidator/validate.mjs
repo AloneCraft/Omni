@@ -3,7 +3,7 @@
 //   node Documentation/Tools/docs.mjs validate --release   公開前の検証(準備中のページが残っていても失敗にする)
 //   node Documentation/Tools/docs.mjs status               ページの状態を集計する
 //
-// 検証する項目(番号は Docs/Plans/0.1.0/UserDocumentation.md の「検証」の表と対応する):
+// 検証する項目(番号は DevelopmentDocs/Plans/0.1.0/UserDocumentation.md の「検証」の表と対応する):
 //   V01 一覧(manifest)の形: id の重複、題、担当の区分、教材の参照
 //   V02 根拠のファイル(sources)が存在する
 //   V03 ページのファイルがある・余分なファイルが無い・id が一致する・id が重複しない

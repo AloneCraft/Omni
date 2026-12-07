@@ -22,7 +22,7 @@ Omni を使う作業を、順番に迷わず進められるようにします。
 ## 操作
 
 1. **Scene を作る。** 通常の URP の Scene を作ります。物を置く親には、Logical Transform を付けます([Logical Transform](logical-transform.md))。カメラは通常の Unity の Camera のままです。
-2. **対数レンダリングへ切り替える。** Scene View の Omni Overlay から Omni Manager を開きます。「対象」を選び、「対数レンダリングへ切り替える」を押します。確認の画面で内容を見て、「対数レンダリングを適用」を押します([Omni Manager の全体](omni-manager.md))。
+2. **対数レンダリングへ切り替える。** Scene View の Omni Overlay から Omni Manager を開きます。「対象」を選び、「切り替え先」で「対数レンダリング」を選んで「適用」を押します。確認の画面で内容を見て、「対数レンダリングを適用」を押します([Omni Manager の全体](omni-manager.md))。
 3. **物を置く。** Logical Transform の「位置」へ、置きたい場所を入力します。遠い場所へ置くときも、Unity の Transform は Omni が合わせます。
 4. **確かめる。** Scene View では、Overlay で標準と対数の見え方を比べます([Scene View の操作](scene-view.md))。Play 中は `RadialCameraToggle` で、同じ視点のまま標準と対数を切り替えられます([カメラの管理](camera.md))。導入先の環境で描画が合っているかは、[Verification Hub](verification-hub.md) で確かめます。
 5. **ビルドする。** Build Settings からビルドします。対数が要るビルドでは、Omni がビルドの前に対数版の Shader を作り直します。ビルドの対象は [対応環境](platforms.md) を見てください。
@@ -36,7 +36,7 @@ Omni を使う作業を、順番に迷わず進められるようにします。
 | 項目 | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |
 | 対象 | 切り替える範囲 | 開いているシーン | 開いているシーン、プロジェクト全体(書換可能な Assets) |
-| 対数レンダリングへ切り替える／標準レンダリングへ戻す | 切り替え先の描画方式。押すと確認の画面が開く | 今の状態と同じ方式のボタンは押せない。押せない理由は、ボタンの下の行に出る | — |
+| 切り替え先 | 描画方式を選び、「適用」で確認の画面を開く。適用できない理由は下の行に出る | 描画方式を選択 | 標準レンダリング、対数レンダリング |
 | RadialCameraを自動で付ける(開いたScene・Play・Build) | 対数レンダリングの間、Camera へ RadialCamera を自動で付けるか | 切り替えが完了すると自動でオン | オン、オフ |
 
 ## 設定を変えたときの結果

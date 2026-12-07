@@ -55,7 +55,7 @@ namespace Omni.Verification.Editor
             "粒子は製品の精密な位置の表で写像後の位置に描かれ、影の後ろの粒子は深度で隠れ、円盤の裏の光は影の上下に回り込みます。" +
             "Radial を切ると、安全域の外の VFX は描かれません（Fail Closed）。";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
 #if OMNI_DEVELOPMENT
         private static void BuildMenu() => Debug.Log(Build());
 #endif

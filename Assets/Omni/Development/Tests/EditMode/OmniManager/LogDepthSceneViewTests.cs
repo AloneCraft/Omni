@@ -1476,7 +1476,7 @@ namespace Omni.Editor.Manager.Tests
 
         // LookAtDirectはUnityの視点だけを置き、Omniの論理Eyeは動かしません（前のテストや操作が残した位置のまま）。
         // 比較表示（客観）のRadial側は、基準カメラCの近傍へ畳んだ世界を視点Eから線形に見る契約なので
-        // （Docs/RadialComparisonDisplay.md）、EがCから数百m以上離れると対象は視野外か1画素未満になり、
+        // （DevelopmentDocs/RadialComparisonDisplay.md）、EがCから数百m以上離れると対象は視野外か1画素未満になり、
         // 背景だけの画像になります（UB-052。実測: |E-C|=50mで約4千、300mで約150、2885mで0画素）。
         // 論理Eyeを原点・正面へ明示してから撮ります（兄弟のSelectsStandardAndRadialと同じ配置）。
         private static void PlaceLogicalEyeAtOrigin(SceneView view)

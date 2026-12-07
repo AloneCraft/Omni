@@ -7,6 +7,14 @@ description: "対数描画で、Motion Vectors(物体とカメラ)、深度を�
 
 ポストプロセスは、描いた画面に後から掛ける効果です。このうち、**深度**(画素までの距離)と、**Motion Vectors**(画素が 1 フレームで画面上をどれだけ動いたか)を読む効果は、対数描画(Radial)で、標準の URP と同じ値を読めるように、Omni が差し替えます。このページは、何が自動で入り、何を自分で設定し、何を確かめていないかを説明します。
 
+## 全画面効果の深度入力を試す
+
+距離で色を変える効果は、同じ画素の物理深度を読める必要があります。色だけを読み書きする効果との違いに注目してください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen" title="全画面効果の深度入力を試す" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Fullscreen)
+
 ## 目的
 
 - 深度や Motion Vectors を読む効果が、対数描画でも正しく働くようにする。

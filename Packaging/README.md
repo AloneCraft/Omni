@@ -12,7 +12,7 @@ Omni の配布物（GitHub Releases 用）を作り、検査するスクリプ�
 | `Omni.Experimental-<ver>.tgz` | 任意の実験的機能。 |
 | `Omni.Samples-<ver>.tgz`、`Omni.Demo-<ver>.zip` | 従来のサンプル取得方法。比較シーンは Core からも取り込める。 |
 
-Unity Editor と Python の各書き出し物の対象を照合する。利用者向けの手順は [インストール](../Documentation/ja/01_QuickStart/install.md)、対応系列と受入は [Core の受入](../Docs/CoreAcceptance.md)を参照。
+Unity Editor と Python の各書き出し物の対象を照合する。利用者向けの手順は [インストール](../Documentation/ja/01_QuickStart/install.md)、対応系列と受入は [Core の受入](../DevelopmentDocs/CoreAcceptance.md)を参照。
 
 ## 設計の元
 
@@ -67,7 +67,7 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
 
 CI では Core を作らない。配る Core は、受入に合格した署名済みの tgz そのものである（作り直すと受入の証拠と別のファイルになる）。
 
-1. 署名済みの tgz、書き出しの記録、受取証を `Distribution/<ver>/` に置き、正式受入とリリース判定まで済ませる（[Docs/CoreAcceptance.md](../Docs/CoreAcceptance.md)）。
+1. 署名済みの tgz、書き出しの記録、受取証を `Distribution/<ver>/` に置き、正式受入とリリース判定まで済ませる（[DevelopmentDocs/CoreAcceptance.md](../DevelopmentDocs/CoreAcceptance.md)）。
 2. 受取証のコミットから Core の元ファイル（`Assets/Omni/Core`、`Packaging/packages.json`）を変えていないコミットにタグを付けて push する。CI（`.github/workflows/release.yml`）がタグ・Unity の版・CHANGELOG・Packaging の単体テストを検査する。
 3. 手元で `python -B Packaging/publish_accepted_release.py --tag v<ver> --scope <scope.json> --results <results> --catalog <コーパスの samples.json>` を実行する（何もアップロードしない試運転）。
    - リリース判定（`verdict.py`）が releasable でなければ止まる。

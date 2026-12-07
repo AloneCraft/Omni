@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 線光源（夜の通りの導線の発光。Docs/Plans/AsteriaNightStreet.md「光」、Shaders/Common/AsteriaLineLights.hlsl）の契約。
+    /// 線光源（夜の通りの導線の発光。DevelopmentDocs/Plans/AsteriaNightStreet.md「光」、Shaders/Common/AsteriaLineLights.hlsl）の契約。
     /// 拡散の閉じた式が細かい点の和の参照に近いこと（線に近い 0.1〜0.5 m を含む）、線分の継ぎ目で拡散・鏡面の和が変わらないこと（ビーズが出ない）、
     /// 範囲・向きの打ち切り、鏡面の筋の位置と粗さでの薄まり、カメラ相対への変換（惑星の大きさの座標でも mm の精度）、上限を超えたときの記録。
     /// 描画が使う HLSL の関数そのものを GPU で評価し、C# の式（AsteriaLineLightMath）と一致することも確かめる。

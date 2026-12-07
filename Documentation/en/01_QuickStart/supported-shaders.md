@@ -2,11 +2,17 @@
 id: quickstart.supported-shaders
 status: draft
 description: After switching, check each Material's state on the Materials tab. Materials that could not be converted show a diagonal-stripe diagnostic display, and how to tell them apart.
-translationOf: af4be1362bca4cab
+translationOf: 7a09a72a612711ae
 ---
 # Check that your shaders are supported
 
 After you switch to logarithmic rendering, check that every Material has become a logarithmic version. Omni does not guess a similar Shader to replace a Material that cannot be converted. Instead, that Material is drawn with a diagnostic display: yellow and black stripes with a red X.
+
+## Where to inspect each material’s conversion
+
+Select one material and read its original shader and current state. For a conversion error, open that row’s details to identify the affected material.
+
+![Where to inspect each material’s conversion](../../Shared/Images/materials-tab.png)
 
 ## Steps
 

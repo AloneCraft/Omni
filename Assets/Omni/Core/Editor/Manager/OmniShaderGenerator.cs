@@ -162,7 +162,7 @@ namespace Omni.Editor.Manager
                 HlslSidecarMaterializer.MaterializeResult sidecar =
                     HlslSidecarMaterializer.MaterializeRadialSsao(
                         HlslSsaoFamilyRewrite.SourcePath,
-                        new UnityShaderFileSystem());
+                        new UnityShaderFileSystem(), annotate: true);
                 if (sidecar.Failed)
                 {
                     Debug.LogError("[OmniShaderGen] " + sidecar.FailureReason);
@@ -187,13 +187,15 @@ namespace Omni.Editor.Manager
 
                 EnsureDir(SsaoHlslOutputPath);
                 EnsureDir(SsaoShaderOutputPath);
-                if (WriteGeneratedText(SsaoHlslOutputPath, sidecar.Text))
+                var annotations = new ShaderConversionAnnotations(source);
+                annotations.Track(shaderText, "0.1.0", "Use the converted ambient occlusion shader and its physical reconstruction include.");
+                if (WriteGeneratedText(SsaoHlslOutputPath, sidecar.Output))
                 {
                     AssetDatabase.ImportAsset(
                         SsaoHlslOutputPath,
                         ImportAssetOptions.ForceUpdate);
                 }
-                if (WriteGeneratedText(SsaoShaderOutputPath, shaderText))
+                if (WriteGeneratedText(SsaoShaderOutputPath, annotations.Render()))
                 {
                     AssetDatabase.ImportAsset(
                         SsaoShaderOutputPath,
@@ -290,7 +292,10 @@ namespace Omni.Editor.Manager
                 }
 
                 EnsureDir(ScreenSpaceShadowsShaderOutputPath);
-                if (WriteGeneratedText(ScreenSpaceShadowsShaderOutputPath, shaderText))
+                var annotations = new ShaderConversionAnnotations(source);
+                annotations.Track(shaderText, ShaderConversionAnnotations.Unreleased,
+                    "Reconstruct the physical position used to sample screen-space shadows.");
+                if (WriteGeneratedText(ScreenSpaceShadowsShaderOutputPath, annotations.Render()))
                 {
                     AssetDatabase.ImportAsset(
                         ScreenSpaceShadowsShaderOutputPath,
@@ -748,7 +753,7 @@ namespace Omni.Editor.Manager
         {
             error = null;
             if (!visited.Add(pair.Key)) return true;
-            var materialized = HlslSidecarMaterializer.MaterializeRadialLighting(pair.Key, fileSystem, profile);
+            var materialized = HlslSidecarMaterializer.MaterializeRadialLighting(pair.Key, fileSystem, profile, annotate: true);
             if (materialized.Failed)
             {
                 error = OmniL10n.Tr("Radial pass sidecar generation failed for {0}: {1}", pair.Key, materialized.FailureReason);
@@ -761,7 +766,7 @@ namespace Omni.Editor.Manager
                 if (references.Contains(dependency.Value) &&
                     !CollectRequiredPassFileSidecar(dependency, profile, fileSystem, visited, results, out error))
                     return false;
-            results.Add(new KeyValuePair<string, string>(pair.Value, materialized.Text));
+            results.Add(new KeyValuePair<string, string>(pair.Value, materialized.Output));
             // 交点方式(面と視線の交点)の写しも、奥行き対数補間の写しから作る(HlslRadialFacePlaneRewrite)。
             if (HlslRadialFacePlaneRewrite.IsTarget(pair.Key))
             {
@@ -771,9 +776,19 @@ namespace Omni.Editor.Manager
                     error = OmniL10n.Tr("Radial face plane sidecar generation failed for {0}: {1}", pair.Key, face.FailureReason);
                     return false;
                 }
-                results.Add(new KeyValuePair<string, string>(HlslRadialFacePlaneRewrite.DestinationPathFor(pair.Key), face.Text));
+                results.Add(new KeyValuePair<string, string>(HlslRadialFacePlaneRewrite.DestinationPathFor(pair.Key),
+                    AnnotateFacePlane(materialized, face.Text)));
             }
             return true;
+        }
+
+        private static string AnnotateFacePlane(HlslSidecarMaterializer.MaterializeResult source, string face)
+        {
+            var annotations = source.Annotations;
+            if (annotations == null) return face;
+            annotations.Track(face, ShaderConversionAnnotations.Unreleased,
+                "Reconstruct physical fragment data at the intersection with the face plane.");
+            return annotations.Render();
         }
 
         private static bool IsPassFileSidecarStale(
@@ -806,7 +821,7 @@ namespace Omni.Editor.Manager
 
             HlslSidecarMaterializer.MaterializeResult materialized =
                     HlslSidecarMaterializer.MaterializeRadialLighting(
-                        pair.Key, new UnityShaderFileSystem(), profile);
+                        pair.Key, new UnityShaderFileSystem(), profile, annotate: true);
             if (materialized.Failed)
             {
                 reason = OmniL10n.Tr(
@@ -816,7 +831,7 @@ namespace Omni.Editor.Manager
             }
 
             string fullPath = Path.GetFullPath(pair.Value);
-            if (!IsGeneratedTextUpToDate(fullPath, materialized.Text))
+            if (!IsGeneratedTextUpToDate(fullPath, materialized.Output))
             {
                 reason = OmniL10n.Tr(
                     "Radial Lit sidecar is missing or stale: {0}", pair.Value);
@@ -826,7 +841,8 @@ namespace Omni.Editor.Manager
             {
                 HlslSidecarMaterializer.MaterializeResult face = HlslRadialFacePlaneRewrite.Apply(materialized.Text, pair.Key);
                 string facePath = HlslRadialFacePlaneRewrite.DestinationPathFor(pair.Key);
-                if (face.Failed || !IsGeneratedTextUpToDate(Path.GetFullPath(facePath), face.Text))
+                if (face.Failed || !IsGeneratedTextUpToDate(
+                        Path.GetFullPath(facePath), AnnotateFacePlane(materialized, face.Text)))
                 {
                     reason = OmniL10n.Tr("Radial face plane sidecar is missing or stale: {0}", facePath);
                     return true;

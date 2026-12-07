@@ -2,7 +2,7 @@ using System;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 地面の微起伏（Virtual Object の R3、Docs/Plans/AsteriaVirtualObject.md）。波長 16 m から 0.5 m までのオクターブの値ノイズを足します。
+    /// 地面の微起伏（Virtual Object の R3、DevelopmentDocs/Plans/AsteriaVirtualObject.md）。波長 16 m から 0.5 m までのオクターブの値ノイズを足します。
     /// 高さの間隔（spacingMeters）で帯域制限するので、頂点間隔が波長の 1/4 より粗いオクターブは入りません（折り返さず、遠景の費用はゼロ）。
     /// 単位方向だけから決まる純粋な関数で状態を持たないため、VG の頂点を作る複数のワーカースレッドから呼べます。
     /// </summary>

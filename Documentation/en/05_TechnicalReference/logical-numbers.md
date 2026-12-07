@@ -2,7 +2,7 @@
 id: technical.logical-numbers
 status: draft
 description: The range and step of Scalar (Q95.96, 192 bit) for positions and lengths and RotationScalar (Q1.126, 128 bit) for rotations, the policy of never silently rounding an overflow (APIs that start with Try), and a comparison with float32 and float64.
-translationOf: 17e61d34b41214a1
+translationOf: 0534aa94d6019076
 ---
 # Logical numbers and precision
 
@@ -136,8 +136,8 @@ If the tool does not appear, [open it on its own](../../Shared/Interactive/float
 | The fixed form and constants | `Assets/Omni/Core/Runtime/Logical/Precision.cs` | `TotalBits` (192), `FractionalBits` (96), `IntegerBits` (95), `RotationFractionalBits` (126), `LimbCount` (3), `WideBits` (384), `CurrentResolution` |
 | Definition of the position value and the rules for operations | `Assets/Omni/Core/Runtime/Logical/Scalar.cs` | The type's comments, `MaxValue`, `MinValue`, `TryAdd`, `TryMultiply`, `TryDivide`, `TryScaleByPowerOfTwo`, `TryLerp`, `TryFromFloat`, `TryToFloat`, `TryToDouble` |
 | Definition and precision of the rotation value | `Assets/Omni/Core/Runtime/Logical/RotationScalar.cs` | The type's comments |
-| The form of saved values, the policy for checks | `Docs/OmniUniversalInvariants.md` | "Coordinates and conversion to finite values" |
-| Remaining work for the move to 192 bit (speed measurements) | `Docs/Plans/0.1.0/Logical192.md` | "Remaining steps" |
+| The form of saved values, the policy for checks | `DevelopmentDocs/OmniUniversalInvariants.md` | "Coordinates and conversion to finite values" |
+| Remaining work for the move to 192 bit (speed measurements) | `DevelopmentDocs/Plans/0.1.0/Logical192.md` | "Remaining steps" |
 
 ## Related
 

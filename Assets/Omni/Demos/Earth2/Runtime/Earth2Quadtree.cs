@@ -44,8 +44,8 @@ namespace Omni.Earth2{
     }
 
     /// <summary>
-    /// 立方体 6 面の 4 分木で、描く区画を選ぶ(Docs/Plans/0.2.0/Earth2Design.md の「区画の選び方」)。
-    /// 値だけを受け取り、呼び出す側が渡した配列へ詰める静的な関数(Docs/Plans/0.2.0/BurstReadyCores.md の決まり)。
+    /// 立方体 6 面の 4 分木で、描く区画を選ぶ(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「区画の選び方」)。
+    /// 値だけを受け取り、呼び出す側が渡した配列へ詰める静的な関数(DevelopmentDocs/Plans/0.2.0/BurstReadyCores.md の決まり)。
     /// 区画は全部同じ格子(<see cref="GridCells"/>×<see cref="GridCells"/> マス)。分けるかは「目から囲む球までの距離 &lt; 倍率 × 区画の目安の大きさ」だけで決める。
     /// 細かさの境目は、頂点シェーダーが距離から粗い側の位置へ寄せる(CDLOD の寄せ方)。寄せ始め・寄せ終わりの距離は <see cref="MorphRange"/>。
     /// この決まりで、隣どうしの段の差は 1 までになり、細かい側は境目で寄せ終わり、粗い側は境目でまだ寄せ始めていない(試験で確かめる)。

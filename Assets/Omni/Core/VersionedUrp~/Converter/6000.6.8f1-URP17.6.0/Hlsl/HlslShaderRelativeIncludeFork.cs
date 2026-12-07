@@ -33,7 +33,8 @@ namespace Omni.Editor.Manager.Hlsl
         /// </summary>
         /// <param name="patchedText">変換後（相対includeを論理パスへ書き換え済み）の本文。</param>
         /// <param name="sourcePath">元シェーダーの論理パス。基準フォルダになります。</param>
-        internal static Result Apply(string patchedText, string sourcePath, IShaderFileSystem fs)
+        internal static Result Apply(string patchedText, string sourcePath, IShaderFileSystem fs,
+            ShaderConversionAnnotations annotations = null)
         {
             var result = new Result { Text = patchedText };
             string shaderDir = HlslIncludeResolver.DirectoryOf(sourcePath);
@@ -50,7 +51,7 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 string target = ResolveAbsolute(include.RawPath);
                 if (target == null || !IsInside(target, root) || !fs.Exists(target)) continue;
-                string forked = Fork(target, shaderDir, root, fs, memo, active, result);
+                string forked = Fork(target, shaderDir, root, fs, memo, active, result, annotations != null);
                 if (result.FailureReason != null)
                 {
                     result.Text = null;
@@ -62,14 +63,16 @@ namespace Omni.Editor.Manager.Hlsl
             }
 
             result.Text = ApplyEdits(patchedText, edits);
-            ApplyUnityToonDxc(result, sourcePath, fs);
+            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, ShaderConversionAnnotations.RelativeIncludes);
+            ApplyUnityToonDxc(result, sourcePath, fs, annotations);
             return result;
         }
 
         private const string UnityToonRoot = "Packages/com.unity.toonshader/Runtime/Shaders/";
         private const string UnityToonBody = UnityToonRoot + "URP/UniversalToonBody.hlsl";
 
-        private static void ApplyUnityToonDxc(Result result, string sourcePath, IShaderFileSystem fs)
+        private static void ApplyUnityToonDxc(Result result, string sourcePath, IShaderFileSystem fs,
+            ShaderConversionAnnotations annotations)
         {
             if (!string.Equals(sourcePath.Replace('\\', '/'), UnityToonRoot + "UnityToon.shader",
                                StringComparison.OrdinalIgnoreCase) ||
@@ -109,12 +112,14 @@ namespace Omni.Editor.Manager.Hlsl
                 FailUnityToonDxc(result, UnityToonBody);
                 return;
             }
+            string originalBody = body;
             foreach (string variant in new[]
                  { "UniversalToonBodyDoubleShadeWithFeather.hlsl", "UniversalToonBodyShadingGradeMap.hlsl" })
             {
                 string path = UnityToonRoot + "URP/" + variant;
                 string sidecar = ToonDxcPath(path);
                 string text = fs.ReadAllText(path);
+                string original = text;
                 const string axis = "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);";
                 const string emissive = "#ifdef _EMISSIVE_SIMPLE";
                 if (string.IsNullOrEmpty(text) ||
@@ -130,11 +135,16 @@ namespace Omni.Editor.Manager.Hlsl
                     FailUnityToonDxc(result, path);
                     return;
                 }
+                if (annotations != null)
+                    text = AnnotateFork(original, text, "Use fragment-local values for the Unity Toon DXC variant.");
                 result.Sidecars.Add(new KeyValuePair<string, string>(sidecar, text));
             }
 
+            if (annotations != null)
+                body = AnnotateFork(originalBody, body, "Select the fragment-local Unity Toon DXC includes.");
             result.Sidecars.Add(new KeyValuePair<string, string>(bodySidecar, body));
             result.Text = ApplyEdits(result.Text, edits);
+            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Select the Unity Toon include that compiles with DXC.");
         }
 
         private static string ToonDxcPath(string path) =>
@@ -159,7 +169,7 @@ namespace Omni.Editor.Manager.Hlsl
 
 
         private static string Fork(string file, string shaderDir, string root, IShaderFileSystem fs,
-            Dictionary<string, string> memo, HashSet<string> active, Result output)
+            Dictionary<string, string> memo, HashSet<string> active, Result output, bool annotate)
         {
             if (memo.TryGetValue(file, out string known)) return known;
             if (!active.Add(file)) return file; // 循環include: 元のまま
@@ -207,7 +217,7 @@ namespace Omni.Editor.Manager.Hlsl
                             continue;
                         }
                         string forkedChild = IsInside(child, root)
-                            ? Fork(child, shaderDir, root, fs, memo, active, output)
+                            ? Fork(child, shaderDir, root, fs, memo, active, output, annotate)
                             : child;
                         if (output.FailureReason != null) return file;
                         bool childChanged = !string.Equals(forkedChild, child, StringComparison.OrdinalIgnoreCase);
@@ -223,13 +233,17 @@ namespace Omni.Editor.Manager.Hlsl
                 if (edits.Count > 0 || legacyClearCoat)
                 {
                     string content = ApplyEdits(text, edits);
+                    var annotations = annotate ? new ShaderConversionAnnotations(text) : null;
+                    annotations?.Track(content, ShaderConversionAnnotations.Unreleased, ShaderConversionAnnotations.RelativeIncludes);
                     if (legacyClearCoat && !TryRewriteLegacyClearCoatLighting(ref content))
                     {
                         output.FailureReason = $"The ClearCoat forward lighting contract changed in {file}.";
                         return file;
                     }
+                    annotations?.Track(content, ShaderConversionAnnotations.Unreleased,
+                        "Reconstruct physical lighting coordinates for the legacy Clear Coat pass.");
                     result = HlslSidecarMaterializer.DestinationPathFor(file);
-                    output.Sidecars.Add(new KeyValuePair<string, string>(result, content));
+                    output.Sidecars.Add(new KeyValuePair<string, string>(result, annotations?.Render() ?? content));
                 }
 
                 memo[file] = result;
@@ -239,6 +253,13 @@ namespace Omni.Editor.Manager.Hlsl
             {
                 active.Remove(file);
             }
+        }
+
+        private static string AnnotateFork(string source, string output, string reason)
+        {
+            var annotations = new ShaderConversionAnnotations(source);
+            annotations.Track(output, ShaderConversionAnnotations.Unreleased, reason);
+            return annotations.Render();
         }
 
         private static bool TryRewriteLegacyClearCoatLighting(ref string source)

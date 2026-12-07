@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 空のブラックホール（AsteriaShading が持ち、Shaders/Common/AsteriaBlackHole.hlsl が描く）の設定。設計は Docs/Plans/AsteriaBlackHole.md（§13、§17）。
+    /// 空のブラックホール（AsteriaShading が持ち、Shaders/Common/AsteriaBlackHole.hlsl が描く）の設定。設計は DevelopmentDocs/Plans/AsteriaBlackHole.md（§13、§17）。
     /// 方向は空の時刻と季節（AsteriaCelestial）が決めます: 黄道の上、デモの日の主星の反対側から赤経で 2.5° の位置で慣性の空に固定され、空の回転 _AsteriaSkyRotation で星空と一緒に回る
     /// （名所の塔から見て、デモの日の 19:30 に方位 約 96°・高度 約 20°）。円盤の軸の像の向きは黄道の極の射影（帯は黄道に沿う）。
     /// 明るさは運転の状態（エディントン比 f）で動かし、見え方は観測者の円盤面からの仰角で変わります。

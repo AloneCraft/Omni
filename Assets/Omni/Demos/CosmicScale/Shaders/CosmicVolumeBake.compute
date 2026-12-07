@@ -531,7 +531,7 @@ void BakeGuided(uint3 id : SV_DispatchThreadID)
     _Target[int3(id.xy, id.z + _SlabOffset)] = sqrt(saturate(c * window));
 }
 
-// ── 形の模型の視線ごとの合計（CosmicVolumeAtlas。Docs/Plans/CosmicNebula3D.md） ──
+// ── 形の模型の視線ごとの合計（CosmicVolumeAtlas。DevelopmentDocs/Plans/CosmicNebula3D.md） ──
 // 画像のガイドを持ち形の模型がある星雲について、主役のカメラから画像の各画素（z = 0 の面の点 p）を通る視線と模型の曲面の交点を
 // 求め、「曲面の重み × 見る向きの倍率（CosmicSurfaceSlant）」の合計 N(p)（R）と、塵の層を載せる交点の番号（G。重みの合計が模型ごとの割合
 // CosmicNebulaDustFraction に達する交点。CosmicSurfaceHitCode、無ければ −1）と、下地の体積の密度の積分（B）を、2 次元の配列テクスチャの
@@ -601,7 +601,7 @@ void BakeGuideColumn(uint3 id : SV_DispatchThreadID)
     _ColumnTarget[uint3(id.xy, (uint)_ColumnSlice)] = float4(total, dustCode, volume, 0.0);
 }
 
-// ── 手続きのガイド（配布物: 画像のガイドが無いとき。CosmicVolumeAtlas.CreateProceduralGuides、Docs/Plans/CosmicNebula3D.md の段階 4） ──
+// ── 手続きのガイド（配布物: 画像のガイドが無いとき。CosmicVolumeAtlas.CreateProceduralGuides、DevelopmentDocs/Plans/CosmicNebula3D.md の段階 4） ──
 // 形の模型（CosmicNebulaModels.hlsl）の曲面と下地の体積から、主役のカメラで見た正面の絵を作ります。描くとき（CosmicGuidedNebula）は
 // 画像のガイドと同じく、この絵の光を同じ模型の曲面と体積へ配るので、正面ではこの絵どおりに、横や上からは模型の立体に見えます。
 // ・曲面: 主役の視線と曲面の交点ごとに、曲面の重み（塊を含む）÷ |法線・視線|（視線が殻を斜めに長く通るほど明るい縁。2 倍まで。

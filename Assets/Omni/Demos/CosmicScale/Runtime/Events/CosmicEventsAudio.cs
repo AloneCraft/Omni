@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// 宇宙イベント図鑑の効果音を実行時に合成します（外部の音源は使いません。Docs/Plans/CosmicEventsDesign.md）。
+    /// 宇宙イベント図鑑の効果音を実行時に合成します（外部の音源は使いません。DevelopmentDocs/Plans/CosmicEventsDesign.md）。
     /// 宇宙の現象そのものは音を出さないので、どれも映像に合わせた演出の音です。合成は決まった種の乱数で、毎回同じ波形になります。
     /// </summary>
     public static class CosmicEventsAudio{

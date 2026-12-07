@@ -92,7 +92,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// イシュアの索（設計書 Docs/Plans/AsteriaOrbitalMining.md §3.2 方式 A、§7、§8）の寸法と形。寸法は寸法表の moons[].tether と rings。
+    /// イシュアの索（設計書 DevelopmentDocs/Plans/AsteriaOrbitalMining.md §3.2 方式 A、§7、§8）の寸法と形。寸法は寸法表の moons[].tether と rings。
     /// <list type="bullet">
     /// <item>主索: 衛星の表面（錨）→ 惑星と衛星の L1（惑星から l1FromPlanet）→ 下端。L1 より上は衛星の向きの直線、下は L1 から下端への直線。</item>
     /// <item>下端: レール（半径 lowerEndRadius のリング。リング A）の外側を滑る摺動子。角度は衛星の向きをレールの面へ投影した向き。

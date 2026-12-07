@@ -9,6 +9,12 @@ description: "実験的機能の VirtualGeometry へ、自分の高さの関数�
 
 実験的機能の VirtualGeometry(VG)は、惑星の地表を、画面に必要な細かさだけ描きます。地表の**高さ**は、利用者が渡す関数 `IPlanetHeightProvider` が返します。自分の手続き生成(ノイズ、実測データ、規則)を、この入口で VG の地形へつなげます。
 
+## どの地形を作り直しても高さがつながる理由
+
+月面の地平線を横切る二つの Cell を想像してください。共有する境界で同じ座標を問い合わせたら、高さの関数は同じ値を返す必要があります。カメラが戻って片側だけを作り直す場合も同じです。
+
+![月面近くから見た地形の起伏と地平線](../../Shared/Images/moon-ground.webp)
+
 ## 前提
 
 - 実験的機能は、Omni 本体とは別のパッケージ `com.omni.rendering.experimental` で配られます。先に Omni 本体を入れ、同じ版の `Omni.Experimental-<版>.tgz` を Package Manager の「Add package from tarball」から入れます。
@@ -122,7 +128,7 @@ planet.SetActive(true);
 | 高さの約束 | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetHeightProvider.cs` | `IPlanetHeightProvider`、`IThreadSafePlanetHeightProvider`、`IPlanetShadingHeightProvider`、`PlanetAmplifiedHeightProvider` |
 | 球の地形 | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetHeightTerrainSource.cs` | `Configure` |
 | 配置 | `Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Omni/OmniPlanetPlacement.cs` | `OmniPlanetPlacement` |
-| 使い方と制限 | `Docs/VirtualGeometryUsage.md` | 「実行時に作る地形」 |
+| 使い方と制限 | `DevelopmentDocs/VirtualGeometryUsage.md` | 「実行時に作る地形」 |
 | 実験的機能の位置づけ | `Assets/Omni/Core/Documentation/ExperimentalFeatures.md` | 「VirtualGeometry」 |
 
 ## 関連

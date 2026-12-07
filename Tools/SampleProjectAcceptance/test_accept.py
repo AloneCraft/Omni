@@ -27,6 +27,20 @@ QUALIFIED_GRASS = {"id": "6000.6-urp17.6", "qualified": True, "editorVersion": G
 
 
 class FullCandidateTests(unittest.TestCase):
+    def test_upgrade_subset_requires_manager_evidence_before_opening_unity(self):
+        package = Path("Core.tgz")
+        config = dict.fromkeys(("package", "editor", "licenseEvidence", "memoryGuard",
+                                "corpus", "temp", "results", "urpContents"), package)
+        args = SimpleNamespace(direct=True, full=False, sha256=GRASS_URP_SHA)
+        profile = {**GRASS_PROFILE, "compatibility": True}
+        with mock.patch.object(Path, "is_file", return_value=True), \
+             mock.patch.object(Path, "is_dir", return_value=True), \
+             mock.patch.object(accept, "require_default_editor_prefs"), \
+             mock.patch.object(accept, "omni_editor_prefs"), \
+             mock.patch.object(accept.harness, "sha", return_value=args.sha256):
+            with self.assertRaisesRegex(ValueError, "Manager UI evidence is required"):
+                accept.preflight(config, profile, args)
+
     def test_unsigned_core_cannot_pass_full_preflight_on_either_execution_path(self):
         package = Path("Core.tgz")
         config = dict.fromkeys(
@@ -311,7 +325,7 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.report["stages"]["shaders"]["status"], "NotRun")
 
     def test_unavailable_stage_exits_with_unavailable_code(self):
-        # Docs/Verification.md: Passed=0, Failed=1, Unavailable=2.
+        # DevelopmentDocs/Verification.md: Passed=0, Failed=1, Unavailable=2.
         def run_stage(stage):
             self.called.append(stage)
             return {"status": "Unavailable" if stage == "samples" else "Passed", "reason": "prerequisite missing"}
@@ -690,6 +704,8 @@ class GrassLifecycleTests(unittest.TestCase):
                 run.write(directory / (step + ".process.json"),
                           {**receipt, "processReceipt": "grass-lifecycle.process.json"})
             self.assertEqual(progress.summarize(root)["remaining"]["medianSampleSeconds"], 40.0)
+            run.write(directory / "prepare-converter.process.json", receipt)
+            self.assertEqual(progress.summarize(root)["remaining"]["medianSampleSeconds"], 50.0)
 
 
 class WithPlayerTests(unittest.TestCase):
@@ -809,6 +825,11 @@ class PlayerInspectionTests(unittest.TestCase):
             white = (1, 1, bytes([255] * 3))
             with mock.patch.object(accept.sample_visual, "decode_png", return_value=black):
                 self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Passed")
+                self.assertEqual(accept.compare_grass_player_pair(root, near_view=True)["outcome"], "Unavailable")
+                for step in ("build-standard", "build"):
+                    run.write(root / (step + "-player") / "scene-0.grass-near-controls.json",
+                              {"scene": scene, "camera": "Main Camera", "captureState": [1, 0.8, 3]})
+                self.assertEqual(accept.compare_grass_player_pair(root, near_view=True)["outcome"], "Passed")
             def pixels(path):
                 return white if path.parent.name == "build-player" and path.name.endswith("-on.png") else black
             with mock.patch.object(accept.sample_visual, "decode_png", side_effect=pixels):

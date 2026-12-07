@@ -1,4 +1,4 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 #ifndef UNIVERSAL_PARTICLES_LIT_DEPTH_NORMALS_PASS_INCLUDED
 #define UNIVERSAL_PARTICLES_LIT_DEPTH_NORMALS_PASS_INCLUDED
 
@@ -11,11 +11,14 @@ VaryingsDepthNormalsParticle DepthNormalsVertex(AttributesDepthNormalsParticle i
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);
-    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(
-        input.normal, input.tangent);
+    // VertexPositionInputs vertexInput = GetParticleVertexPositionInputs(input.vertex.xyz); // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    // VertexNormalInputs normalInput = GetParticleVertexNormalInputs(input.normal, input.tangent); // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs( // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+        input.normal, input.tangent); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 
-    half3 viewDirWS = OmniGetLogicalViewDirection(input.vertex.xyz);
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS); // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    half3 viewDirWS = OmniGetLogicalViewDirection(input.vertex.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 
     #if defined(_NORMALMAP)
         output.normalWS = half4(normalInput.normalWS, viewDirWS.x);
@@ -44,15 +47,16 @@ VaryingsDepthNormalsParticle DepthNormalsVertex(AttributesDepthNormalsParticle i
         #endif
     #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     return output;
 }
 
-half4 DepthNormalsFragment(VaryingsDepthNormalsParticle input, out float outputDepth : SV_Depth) : SV_TARGET
+// half4 DepthNormalsFragment(VaryingsDepthNormalsParticle input) : SV_TARGET // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+half4 DepthNormalsFragment(VaryingsDepthNormalsParticle input, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(
-        input.omniDepthPositionOS, input.clipPos.z);
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     // Inputs...

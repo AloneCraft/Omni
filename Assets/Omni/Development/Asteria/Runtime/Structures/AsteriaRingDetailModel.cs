@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 軌道リングの 1 区画（トラスの区切り 1 つ = 1 bay）の実物の部材（Virtual Object の R2 詳細。Docs/Plans/AsteriaVirtualObject.md「リングの詳細」）。
+    /// 軌道リングの 1 区画（トラスの区切り 1 つ = 1 bay）の実物の部材（Virtual Object の R2 詳細。DevelopmentDocs/Plans/AsteriaVirtualObject.md「リングの詳細」）。
     /// 基材の 1° 区間（中実の角柱）の表面に、シェーダーが模様で描いている弦材・節・斜材を、実際に立ち上がった部材として足す。
     /// 区画の局所座標は AsteriaRingPiece と同じ約束: 原点は中心線の区画の中央、X = 接線（区画の長さ方向。天体座標の左右の約束で符号は問わない。実際の +X は角度が増える向きの逆）、Y = 面の法線、Z = 外向き（幅の方向）。
     /// 区画は曲がらない平らな板として作る（4 km で外周の曲がりは約 0.2 m）。

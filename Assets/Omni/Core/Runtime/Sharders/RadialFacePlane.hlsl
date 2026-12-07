@@ -2,11 +2,11 @@
 #define OMNI_VERIFICATION_RADIAL_FACE_PLANE_INCLUDED
 
 // 検証用(段階 1): Radial の奥行き・照明の位置・模様を「面と視線の交点」から作ります。
-// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
+// 設計: DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
 //
 // 奥行き対数補間は、頂点の位置を GPU に三角形の中で補間させ、画素で位置を戻してから写像・投影します。
 // 式は正しいが、三角形が長い(例: 500 km の帯の途中、横 12 m から見る)と補間の桁が足りず、
-// どの画素も同じ位置に戻って奥行きが崩れます(Docs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
+// どの画素も同じ位置に戻って奥行きが崩れます(DevelopmentDocs/CurrentWork.md の RADIAL-LONG-TRIANGLE-DEPTH-001)。
 //
 // 交点方式は補間に頼りません。頂点は自分の値を補間なし(nointerpolation)で渡し、画素シェーダーが
 // 三角形の 3 頂点の値を読みます(GetAttributeAtVertex。DXC と Shader Model 6.1 の barycentrics が要る)。
@@ -14,7 +14,7 @@
 // 2. 面までの距離: 物体座標で測る(CPU が「描画の中心を物体座標で表した値」を float×2 で渡す物)。
 //    渡されない物は、向きと、カメラに最も近い頂点の Logical のカメラ相対位置の内積(とても長い物では
 //    x・y・z が共有する指数が長さで決まり、近くで面ごとずれる)。
-//    設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
+//    設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md
 // 3. 画素の視線(写像は視線方向を保つので、画素の位置と投影行列から作る)と面の交点 X。
 // 4. 奥行き: X を写像して投影する(写像以降は奥行き対数補間と同じ関数)。
 // 5. 照明の位置: X(物理 world = カメラ位置 + X)。
@@ -193,7 +193,7 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     // 物体座標の経路では重心座標が正確なので、三角形の外を指す画素は描かない。とても長い三角形を傾けると、GPU に渡す
     // 頂点の位置(float)の誤差で被覆が本当の三角形からはみ出し、画面の広い範囲を覆うため(D06 の段 3)。隣の三角形との
     // 境目にすき間ができないよう、少しだけ外側まで許す。はみ出しは捨てられるが、足りない被覆は足せない
-    // (Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md)。
+    // (DevelopmentDocs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md)。
     // 途中で返す形にしている。判定を hit.valid の式に混ぜると、エラーは出ないのに BRG の絵が黒くなった(DXC の出力と推測)。
     if (objectSpace && !(min(min(1.0f - b1 - b2, b1), b2) >= -1.0e-3f))
         return hit;
@@ -260,7 +260,7 @@ OmniFacePlaneHit OmniFacePlaneReadHit(float4 facePosition0, float4 facePosition1
 
 // とても長い三角形の視点の近くの被覆の欠け(D06 の段 3)は、CPU の OmniNearPatch が視点の近くを小さな Mesh として作り直して補う。
 // 2026-11-14 までは Geometry Shader で画面を覆う三角形を足していた(案 A)が、OmniNearPatch に置き換えて外した
-// (Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md)。
+// (DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md)。
 
 // 補間なしで渡した 3 頂点の値を、交点の重心座標 b で重み付けします。
 #define OMNI_FACE_PLANE_LERP(input, member, b) \

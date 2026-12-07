@@ -1,4 +1,4 @@
-// Earth2 の地表の色と光(Docs/Plans/0.2.0/Earth2Design.md の「色と光」)。Earth2Height.hlsl の後に include する。
+// Earth2 の地表の色と光(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「色と光」)。Earth2Height.hlsl の後に include する。
 // 計算は天体座標(+Y 北極、+X 経度 0、+Z 東経 90 度)。物体空間の軸は天体の局所の軸なので、向きはそのまま天体座標。
 // 遠く: 地球の画像(昼・夜の街の光・陸と海)。近く(約 20 km より近く): 傾き・高さ・緯度から岩・草・砂・雪を決め、地球の画像の色合いを残してつなぐ。
 // 形は粗く、細かさは画素ごとの向き(細部のノイズの傾き)で出す。海は海面にそろえ、波の向き・空の映り込み・太陽の照り返しで描く。
@@ -66,7 +66,7 @@ float3 Earth2WaveSlope(float3 seaFromEye, float3 up, float footprint)
     return slope;
 }
 
-// 近くの地形の差(Docs/Plans/0.2.0/Earth2Design.md の「自然らしさ」)。
+// 近くの地形の差(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「自然らしさ」)。
 // 色の基準は、遠くから近くまで同じ地球の画像の色(day)で、近づいても色相は変えない。近くで足すのは、
 // 画像の色に掛ける「明るさ・彩度の倍率」だけ(遠くから近づくと途中で色が変わって見えたため。2026-11-22 利用者の指摘)。
 // 倍率は、地球の画像から読み取った緑の濃さ(植生)・乾き・水気と、傾き・高さ・緯度・細部の斑で決める:

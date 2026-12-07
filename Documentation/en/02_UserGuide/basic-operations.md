@@ -2,7 +2,7 @@
 id: guide.basic-operations
 status: draft
 description: Omni's everyday workflow (create a Scene, switch to Logarithmic Rendering, place objects, check, build), and what is preserved when you move between Standard and Logarithmic Rendering.
-translationOf: 10f9fddf6a4d2ae3
+translationOf: e77a3a095cf52a86
 ---
 # Basic workflow
 
@@ -23,7 +23,7 @@ This page lets you work with Omni in order without getting lost. Detailed settin
 ## Steps
 
 1. **Create a Scene.** Create an ordinary URP Scene. Add a Logical Transform to the parent that holds your objects ([Logical Transform](logical-transform.md)). The camera stays an ordinary Unity Camera.
-2. **Switch to Logarithmic Rendering.** Open the Omni Manager from the Omni Overlay in the Scene View. Choose the "Target", then press "Switch to Logarithmic Rendering". Check the contents in the confirmation window, then press "Apply Logarithmic Rendering" ([Omni Manager overview](omni-manager.md)).
+2. **Switch to Logarithmic Rendering.** Open the Omni Manager from the Omni Overlay in the Scene View. Choose the target scope. In "Switch to", choose "Logarithmic Rendering" and press "Apply". Review the changes, then press "Apply Logarithmic Rendering" ([Omni Manager overview](omni-manager.md)).
 3. **Place objects.** Enter the place you want in the Logical Transform "Position". Even when you place an object far away, Omni keeps the Unity Transform in step.
 4. **Check.** In the Scene View, compare how things look under Standard and Logarithmic Rendering with the Overlay ([Working in the Scene View](scene-view.md)). During Play, `RadialCameraToggle` switches between Standard and Logarithmic from the same viewpoint ([Managing cameras](camera.md)). To check that rendering is correct in your environment, use the [Verification Hub](verification-hub.md).
 5. **Build.** Build from Build Settings. For a build that needs Logarithmic Rendering, Omni regenerates the logarithmic Shaders before the build. For the supported build targets, see [Platform compatibility](platforms.md).
@@ -37,7 +37,7 @@ You choose the following three Omni Manager settings in this workflow. Their mea
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | Target | The range to switch | Open Scenes | Open Scenes, Project-wide (writable Assets) |
-| Switch to Logarithmic Rendering / Restore Standard Rendering | The rendering mode to switch to. Pressing it opens the confirmation window | The button for the current mode cannot be pressed. The reason appears in the row below the buttons | — |
+| Switch to | Choose a mode and press "Apply" to review the changes. Reasons that prevent applying appear below | Select rendering mode | Standard Rendering, Logarithmic Rendering |
 | Auto-add RadialCamera (opened Scenes / Play / Build) | Whether to add RadialCamera to Cameras automatically while Logarithmic Rendering is on | On automatically when the switch finishes | On, off |
 
 ## What happens when you change a setting

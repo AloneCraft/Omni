@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>
     /// Omni 0.1 はDOTS／Entities Graphicsのコンテンツを対数レンダリングへ切り替えず、
     /// SubSceneとRadialCameraを同じPlayer Buildへ含めないことを確認します（利用者の環境）。
-    /// 開発環境の許可（Docs/Plans/DotsRadialDevelopmentSwitch.md）がある間は、拒否の代わりに警告を返します。
+    /// 開発環境の許可（DevelopmentDocs/Plans/DotsRadialDevelopmentSwitch.md）がある間は、拒否の代わりに警告を返します。
     /// 既定のテストは許可を一時的に無効にして、利用者の環境の挙動を検証します。
     /// </summary>
     public sealed class OmniDotsRadialGuardTests

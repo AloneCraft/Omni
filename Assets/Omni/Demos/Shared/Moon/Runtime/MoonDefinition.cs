@@ -99,7 +99,7 @@ namespace Omni.Moon{
         public const double PomPhysicalRangeMeters=0.0876;
         /// <summary>
         /// true で、粗層を POM でなく Cell の頂点の本物の高さにし、POM(細層・微層・自己影・谷の暗さ)は使わない(既定)。4 px の Cell では、POM を外しても見た目はほぼ同じで(1.7 m・1 cm の見下ろし)、
-        /// 描画が約 30% 軽く、浅い視線の筋・輪の原因も消える(Docs/Plans/MoonDesign.md の「ディスプレースメントの実験」)。URL の moon-displace=0 / moon-pom=1、起動引数の -moonPomOnly(従来の POM のみ)/ -moonPomWithDisplacement(変位と POM)で替えられる。
+        /// 描画が約 30% 軽く、浅い視線の筋・輪の原因も消える(DevelopmentDocs/Plans/MoonDesign.md の「ディスプレースメントの実験」)。URL の moon-displace=0 / moon-pom=1、起動引数の -moonPomOnly(従来の POM のみ)/ -moonPomWithDisplacement(変位と POM)で替えられる。
         /// </summary>
         public const bool DisplacementDefault=true;
         /// <summary>ディスプレースメントの山谷の差(m)。POM と同じ 3 cm に揃えた値(実寸 <see cref="PomPhysicalRangeMeters"/> では、1.7 m でコントラストが強すぎ、5 cm で小石の縁が目の高さに近くなる)。</summary>

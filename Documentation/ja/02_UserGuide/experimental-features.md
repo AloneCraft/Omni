@@ -69,7 +69,7 @@ VoidDebris の数万個のブロックと、DOTS のデモには、Entities、Un
 | 手続きで作る Mesh | `VirtualGeometryGeometryRenderer` | 地球の地表など、コードで形を作るもの |
 
 1. URP の Renderer で「Add Renderer Feature」から `Virtual Geometry` を足します。Depth Copy のシェーダーには `Hidden/Universal Render Pipeline/CopyDepth` を入れます。
-2. Moon のデモ(`Assets/Omni/Demos/Moon/Moon.unity`)を開き、対数レンダリングへ切り替えると、地形が描かれます。
+2. Moon のデモ(`Assets/Samples/Omni/<version>/Demos/Moon/Moon.unity`)を開き、対数レンダリングへ切り替えると、地形が描かれます。
 
 制限の例: 互換を確かめていない Renderer Feature が 1 つあるだけで、VirtualGeometry は描きません。取り込み済みのモデルは、半透明、Skinned Mesh、Deferred に対応しません。1 フレームに描ける量(既定 16 Mi index)を超えると、何も言わずに黒い穴が開くことがあります。
 

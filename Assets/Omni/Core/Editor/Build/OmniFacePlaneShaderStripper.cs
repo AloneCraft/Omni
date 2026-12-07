@@ -15,7 +15,7 @@ namespace Omni.Editor.Build
     /// WebGPU の Player では交点方式の SubShader が選ばれ、画面が真っ黒になった(2026-11-14、D07 の WebGPU 版で確認)。
     /// 交点方式の SubShader の variant がすべて無いビルドでは、Unity は次の SubShader(奥行き対数補間)を選んだ(同日、D06 の WebGPU 版)。
     /// そこで、その環境向けには交点方式の variant を残さない。
-    /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// </para>
     /// </summary>
     internal sealed class OmniFacePlaneShaderStripper : IPreprocessShaders

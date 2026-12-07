@@ -7,7 +7,7 @@ using LogicalScalar=Omni.Logical.Scalar;
 using LogicalVector3=Omni.Logical.Vector3;
 
 namespace VirtualGeometry.World.Tests{
-    /// <summary>geomorph(Docs/Plans/VirtualGeometryNaniteMigration.md §2.3.4)の CPU 側の規則と、親の頂点への対応(頂点 shader と同じ規則)。</summary>
+    /// <summary>geomorph(DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md §2.3.4)の CPU 側の規則と、親の頂点への対応(頂点 shader と同じ規則)。</summary>
     public sealed class PlanetCellMorphTests{
         private const int N=64;
         private const float Radius=1737400f;

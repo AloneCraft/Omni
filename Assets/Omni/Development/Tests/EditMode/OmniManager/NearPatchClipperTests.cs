@@ -7,7 +7,7 @@ namespace Omni.Editor.Manager.Tests{
     /// <summary>
     /// 長い三角形の視点の近くを double で切り出す計算(<see cref="Omni.NearPatchClipper"/>)を確かめます。
     /// 計算は double-double。30° 傾けた長さ L(10⁹〜10²⁷ m)・太さ 0.8 m の柱(±0.5 の立方体 × 倍率)の前の面を、面から 4 m の視点で見る(D06 の段 3 と同じ形)。
-    /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// </summary>
     public sealed class NearPatchClipperTests{
         private const double Width=0.8;

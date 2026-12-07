@@ -22,7 +22,7 @@ GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manag
 
 - Unity `6000.6.0f1` はパッケージメタデータの最低版です。開発と検証に使用している Editor は `6000.6.8f1`（`237b6593792b`）です。
 - Universal Render Pipeline `17.6.0`
-- Input System `1.20.1`（開発と検証に使っている版。パッケージの依存は`1.20.0`以上）
+- Input System `1.20.1`（配布パッケージが要求するバージョン）
 - Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
 - Visual Effect Graph `17.6.0`（`Converter`が参照します）
 - Cinemachine `6.6.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）

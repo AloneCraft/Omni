@@ -9,7 +9,7 @@ using L=Omni.Logical;
 namespace Omni.CosmicScale{
     /// <summary>
     /// CosmicEvents.unity の HUD（"CosmicEvents HUD" の UIDocument、UI Toolkit を C# で組みます）。配置・色・文字の大きさは CosmicHierarchy の HUD と同じです
-    /// （Docs/Plans/CosmicEventsDesign.md）: 左上に題と状態、左下に場面の見出し・説明・時計・注記、最下段にシークバー（場面の目盛りと名前、今の位置のつまみ）、
+    /// （DevelopmentDocs/Plans/CosmicEventsDesign.md）: 左上に題と状態、左下に場面の見出し・説明・時計・注記、最下段にシークバー（場面の目盛りと名前、今の位置のつまみ）、
     /// F3 の技術情報。場面の境目の暗転は全画面の黒の板で描きます（<see cref="CosmicEventsDirector.Fade"/>）。
     /// 文字は緑系に暗い輪郭（宇宙に存在しにくい色。色を増やすときは緑 → 青 → 白 → 赤 → 黒の順、2026-10-05 のユーザー指示）。
     /// シークバーのマウス操作は Play 中だけで、EventSystem に頼らず LateUpdate でマウスの位置をパネルの座標へ移して判定します（CosmicHierarchy と同じ）。

@@ -41,7 +41,7 @@ namespace Omni.Streaming.Unity{
             var options=StreamingOptions.Default;
             long systemBytes=(long)SystemInfo.systemMemorySize*1024L*1024L;
             if(Application.platform==RuntimePlatform.WebGLPlayer){
-                // 同時 4(上限 6)。WebGPU ビルドの実測(Docs/Plans/StreamingSpike.md)。同時 1 はフレーム駆動で頭打ち、6 を超えても伸びない。
+                // 同時 4(上限 6)。WebGPU ビルドの実測(DevelopmentDocs/Plans/StreamingSpike.md)。同時 1 はフレーム駆動で頭打ち、6 を超えても伸びない。
                 options.MaximumInFlightRequests=4;
                 options.MaximumInFlightBytes=32L*1024*1024;
                 options.DecodedMemoryBudget=Math.Min(192L*1024*1024,Math.Max(32L*1024*1024,systemBytes/16));

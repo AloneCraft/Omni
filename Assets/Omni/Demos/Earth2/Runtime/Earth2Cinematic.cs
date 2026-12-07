@@ -5,7 +5,7 @@ using Omni.Earth.Demo;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// Earth2 の脚本つきの飛行(Docs/Plans/0.2.0/Earth2Script.md)。宇宙から惑星の縁へ → 晴れた大気へ降りる → 晴れた草原を進む(雲が湧く) → 雨と雷の嵐 → 嵐を抜けて宇宙へ、の 6 幕を、
+    /// Earth2 の脚本つきの飛行(DevelopmentDocs/Plans/0.2.0/Earth2Script.md)。宇宙から惑星の縁へ → 晴れた大気へ降りる → 晴れた草原を進む(雲が湧く) → 雨と雷の嵐 → 嵐を抜けて宇宙へ、の 6 幕を、
     /// 時刻つきの点でつなぐ。姿勢は <see cref="Earth2FlightPath.Evaluate(double[][],double)"/>(決まった飛行と同じつなぎ方)。
     /// 各点の最後の列は天候の強さ(0〜1。<see cref="Earth2Weather.Intensity"/>)で、嵐が来て去るのを、天候の値の連続な変化で見せる。
     /// 手で動かす(自由飛行のキー、マウス)と止まり、入力が無いまま <see cref="ResumeAfterSeconds"/> たつと続きから再開する。C キーで最初から再生する。決まった飛行(F キー)とは別。

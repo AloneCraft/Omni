@@ -11,11 +11,15 @@ description: "SolarSystem デモを教材に、実寸・実距離の太陽・月
 
 太陽が月に隠れる日の時刻に合わせると、地球の円板の上に、月の影が落ちます。影の中心は暗く(本影)、まわりに広い薄暗い部分(半影)が広がります。
 
-(画面の画像は準備中です。)
+中心のずれをゼロにし、月の見かけの半径だけを変えます。同じ中心でも、皆既と金環で地表に届く光の量が変わります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=eclipse" title="円板を動かして本影・半影を比較する" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=eclipse)
 
 ## デモは何をしているか
 
-SolarSystem デモ(`Assets/Omni/Demos/SolarSystem/SolarSystem.unity`)は、太陽、8 惑星、月と 19 の衛星、準惑星 3 つ(計 32 天体)と土星の環を、実寸(距離も半径も実測値)で置き、実際の日時の配置から動かします。
+SolarSystem デモ(`Assets/Samples/Omni/<version>/Demos/SolarSystem/SolarSystem.unity`)は、太陽、8 惑星、月と 19 の衛星、準惑星 3 つ(計 32 天体)と土星の環を、実寸(距離も半径も実測値)で置き、実際の日時の配置から動かします。
 
 | 項目 | デモの組み方 |
 | --- | --- |
@@ -31,7 +35,7 @@ SolarSystem デモ(`Assets/Omni/Demos/SolarSystem/SolarSystem.unity`)は、太�
 ## 前提
 
 - Omni 本体が入っています。
-- デモは、別の配布物 `Omni.Demo-<版>.zip`(Unity プロジェクト)に入っています。デモは標準レンダリングの状態で配布しています。Scene を開いたら、Omni Manager で対数レンダリングへ切り替えます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
+- 既存のプロジェクトには [大型デモの導入手順](../01_QuickStart/install.md)に従って `Omni-Demos-<version>.unitypackage` を取り込みます。プロジェクト一式を開く場合は `Omni.Demo-<version>.zip` を使えます。Scene を開き、[対数レンダリングへ切り替えます](../01_QuickStart/switch-to-radial.md)。
 - 地面の表示などに実験的機能(VirtualGeometry など)を使います。**実験的機能は正式にはサポートしません。** 日食の影の計算そのものは、デモ専用のシェーダーで行います。
 
 ## 手順

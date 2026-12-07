@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 地面の岩と遺跡の配置と形（Virtual Object の R3、Docs/Plans/AsteriaVirtualObject.md）。
+    /// 地面の岩と遺跡の配置と形（Virtual Object の R3、DevelopmentDocs/Plans/AsteriaVirtualObject.md）。
     /// 惑星の自然の陸（AsteriaHeightSource.NaturalLand）に、立方体球の面を 2^17 に分けた約 78 m の区画ごとに、岩と遺跡を seed と区画の番号だけから決めて置く。
     /// どの区画も他の区画に依存しないので、カメラの近くの区画だけを作れる。保存する資産は無い。
     /// 部品の位置は区画の中心の地面を原点とする局所座標（X 東・Y 上・Z 北。AsteriaLocalFrame）で組み立てる。

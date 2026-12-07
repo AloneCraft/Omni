@@ -267,7 +267,7 @@ namespace Omni.Editor.Diagnostics
         /// これまでに見逃した不具合（対応点を消すと何も出ない、Earth2 の地表に変形前が無い、変形後を隠した設定で変形後が描かれる、
         /// 向きを変えると線が消える）を、そのまま判定に入れています。画面の画像ではなく数で見るのは、
         /// <c>capture-sceneview</c> が重ね描きを写さないためです。Picking（選択できるか）は実入力が要るので、この検査には含みません
-        /// （<c>Docs/RadialComparisonDisplay.md</c> の「受入の組み合わせ」を参照）。終わったら、設定と視点を元へ戻します。
+        /// （<c>DevelopmentDocs/RadialComparisonDisplay.md</c> の「受入の組み合わせ」を参照）。終わったら、設定と視点を元へ戻します。
         /// </summary>
         public static void BeginMatrixVerification(Action<bool, string> completion)
         {

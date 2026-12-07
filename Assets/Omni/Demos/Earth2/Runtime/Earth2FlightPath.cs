@@ -2,7 +2,7 @@ using System;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// Earth2 の決まった飛行の道筋(Docs/Plans/0.2.0/Earth2Design.md の「カメラ」)。宇宙(インドの上)から、ヒマラヤの上空 → チベット高原の西 → カイラス山の近くの地上(目の高さ)まで。
+    /// Earth2 の決まった飛行の道筋(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「カメラ」)。宇宙(インドの上)から、ヒマラヤの上空 → チベット高原の西 → カイラス山の近くの地上(目の高さ)まで。
     /// 雲の画像で雲の薄い所(低い区間で 6〜17%)を通る(雲の層の中を通ると画面が真っ白になる。エベレストの南は 50〜70% だった)。
     /// 点は「時刻 s、緯度、経度、足元の地面からの高さ m、向き(0 = 北)、俯角(0 = 水平)」。点の間は Catmull-Rom でつなぎ、高さは対数で単調につなぐ
     /// (今の Earth の EarthFlightPath と同じつなぎ方)。再生(<see cref="Earth2Flight"/>)と撮影・測定(Earth2Capture の flight)が同じ道筋を使う。

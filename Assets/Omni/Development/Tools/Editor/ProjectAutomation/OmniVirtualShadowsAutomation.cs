@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 
 namespace Omni.Development.Editor{
     /// <summary>
-    /// 仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)の検証の自動化。Tools/Invoke-OmniVirtualShadows.ps1 から Temp/OmniVirtualShadows/request.txt で呼ぶ。
+    /// 仮想シャドウマップ(DevelopmentDocs/Plans/VirtualShadowMaps.md)の検証の自動化。Tools/Invoke-OmniVirtualShadows.ps1 から Temp/OmniVirtualShadows/request.txt で呼ぶ。
     /// install(PC High の Renderer へ「既定は無効」で登録) | build(検証 Scene) | open | play | stop | status | settle(Play 中。ページを全部捨て、要求されたページが全部描かれるまでのフレーム数と最長のフレーム時間を測る) | measure:&lt;名前&gt;(Play 中。壁ごとに仮想シャドウマップと URP のカスケード影で撮り、影の縁の階段を測る)
     /// </summary>
     [InitializeOnLoad]

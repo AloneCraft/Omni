@@ -21,7 +21,7 @@ namespace Omni.Earth2{
     }
 
     /// <summary>
-    /// Earth2 の地表(Docs/Plans/0.2.0/Earth2Design.md)。天体(Logical の Transform が正本)に付ける。
+    /// Earth2 の地表(DevelopmentDocs/Plans/0.2.0/Earth2Design.md)。天体(Logical の Transform が正本)に付ける。
     /// 毎フレーム・カメラごとに、立方体 6 面の 4 分木で区画を選び(<see cref="Earth2Quadtree"/>)、全部を同じ格子のインスタンス描画 1 回で描く。
     /// 作って取っておく形の物は無い(格子 1 つと、カメラごとの区画の一覧だけ)。地表の高さはシェーダーが計算する。
     /// 描く段は 2 つ: 奥行きと法線の段(AfterRenderingPrePasses)と色の段(AfterRenderingOpaques)。Picking は対象外、影は落とさない。

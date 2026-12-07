@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 09e075f4268c3157
+translationOf: f20b57d991faf6b5
 ---
 # Shader analysis, conversion and injection
 
@@ -10,6 +10,15 @@ Omni converts URP shaders for logarithmic rendering **inside the user's project*
 
 For the steps to operate it, read [Shader conversion](../02_UserGuide/shader-conversion.md) (User Guide). For how to write your own shaders, read [Make your own shaders work](../04_DeveloperGuide/custom-shaders.md).
 
+## Trace the conversion of your shader
+
+Start with **Lit → Lighting**. Pull the camera back while the lamp and sphere stay put. If the sphere dims under naive mapping, open **Lighting position** to see the generated code. Switch to Omni and check the distance at the same surface point. To inspect your material, search for its shader and select a pass under **Input and generated result for this entry**.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="Trace the conversion of your shader" loading="lazy" height="830"></iframe>
+
+[Open the shader index on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
+
+Under **Compare fixed-condition Unity captures**, select **Use the captured point-light layout** to restore the sphere, eye and lamp to their relative positions in the capture. Inspect the sphere and floor, then move the camera in the diagram and watch the attenuation. Explore the [long triangle from the camera](../../Shared/Interactive/long-triangle/index.html) or [move the light itself](../../Shared/Interactive/lighting-space/index.html) for a different view.
 ## Key points
 
 - Conversion happens when you switch to Logarithmic Rendering and before a Player Build that uses it. Nothing is generated ahead of time at import or at Editor startup.
@@ -152,7 +161,7 @@ For a custom shader that fails the verdict, there is a procedure for asking an A
 
 | Content | File | Functions and constants |
 | --- | --- | --- |
-| The conversion flow, targets, rewriting of depth and lighting, locations of generated files | `Docs/RadialGenerator.md` | "Conversion path", "What Shader Graph conversion covers", "Drawing, depth and lighting" |
+| The conversion flow, targets, rewriting of depth and lighting, locations of generated files | `DevelopmentDocs/RadialGenerator.md` | "Conversion path", "What Shader Graph conversion covers", "Drawing, depth and lighting" |
 | Kinds of verdicts and their reasons | `Assets/Omni/Core/Converter/Guarantees/OmniConversionTypes.cs` | `OmniConversionVerdictKind`, `OmniVerdictReason` |
 | Rule set ids and ranges | `Assets/Omni/Core/Converter/Guarantees/OmniConversionRules.cs` | `UrpRuleId`, `GraphRuleId`, `VfxRuleId`, `TmpRuleId` |
 | The sentence that gives the meaning of the guarantee | `Assets/Omni/Core/Converter/Guarantees/OmniConversionReport.cs` | `GuaranteeMeaningText` |
@@ -162,7 +171,7 @@ For a custom shader that fails the verdict, there is a procedure for asking an A
 | The conversion result for each Pass | `Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs` | `ShaderPassOutcome` |
 | The GUID ledger | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | Registering replacement shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
-| Why shipping was dropped, and the idea of the guarantee | `Docs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
+| Why shipping was dropped, and the idea of the guarantee | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
 | Words on screen | `Assets/Omni/Core/Localization~/ja.po` | "For developers: choose an Omni converter manually", "Activate selected profile" and others |
 
 ## Related

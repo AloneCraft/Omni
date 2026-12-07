@@ -2,7 +2,7 @@
 id: advanced.index
 status: draft
 description: A list of the 12 tutorials in the Advanced Guide, sorted into those that need only the core package, those that use a demo as teaching material, those that need experimental features, and those still under verification. You can check up front what each tutorial can achieve.
-translationOf: 49a04c110c8b9d51
+translationOf: d5991198052c8ab7
 ---
 # Tutorials and what is feasible today
 
@@ -21,7 +21,7 @@ Every tutorial begins with "What is feasible". Before you read one, use the tabl
 
 Experimental features can change in API and behavior. Bug fixes and compatibility across versions are not promised. For how to install them, see [Experimental features](../02_UserGuide/experimental-features.md).
 
-The demos are in a separate download, `Omni.Demo-<version>.zip` (a Unity project). The demos are distributed with Standard Rendering, so after you open a Scene, switch to Logarithmic Rendering in the Omni Manager ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
+For an existing project, follow [the demo installation steps](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project instead, use `Omni.Demo-<version>.zip`. Open the Scene and [switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
 
 ## The list
 
@@ -73,7 +73,7 @@ If you are new, start with the ones that need only the core package.
 
 The categories follow the verification result of each page. A procedure that needs experimental features is never described as core only. What has not been confirmed is described as not confirmed.
 
-Every page is currently a draft (`draft`). Treat them as drafts until the steps have been checked against the implementation one by one and marked verified. Screenshots and videos are in preparation.
+Every page is currently a draft (`draft`). Treat them as drafts until the steps have been checked against the implementation one by one and marked verified. Each example identifies demo captures and diagrams that illustrate the mechanism.
 
 ## Related
 

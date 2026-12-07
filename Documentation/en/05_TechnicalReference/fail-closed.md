@@ -2,11 +2,19 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: 03926b743b27e044
+translationOf: bc8bea7aa89fd573
 ---
 # The fail-closed policy
 
 On any path that **cannot be confirmed to draw correctly, Omni stops instead of producing a plausible-looking image**. This is called fail closed. When it stops, it gives the reason and leaves the original state in place. This page lists the stopping conditions by stage.
+
+## When may picking change the selection?
+
+Start with an object selected. Compare confirmed background with insufficient picking evidence. Neither produces a new hit, but only a confirmed empty click can clear the current selection under the normal selection operation.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pick" title="When may picking change the selection?" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=pick)
 
 ## Key points
 
@@ -137,7 +145,7 @@ Not applicable. This page is a policy and a list of conditions, and has no formu
 | Checks before the switch, completing with the diagnostic display | `Assets/Omni/Core/Editor/Manager/RadialRenderingSwitch.cs` | `TrySwitchToRadial`, `SwitchOutcome.CompletedWithConversionErrors`, `DescribeUnconvertibleDecalMaterials` |
 | Scene BRG culling and faults | `Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs` | `ShouldFailOpenCullingView`, `EnterFatalFault` |
 | How logical shells are compared | `Assets/Omni/Core/Runtime/Render/RadialShellPolicy.cs` | `RadialShellRelation` |
-| Contracts for Light Probes and APV, Screen Space Shadows, Motion Vectors and distant lights | `Docs/OmniUniversalInvariants.md` | "Drawing and lighting", "BRG and cache" |
+| Contracts for Light Probes and APV, Screen Space Shadows, Motion Vectors and distant lights | `DevelopmentDocs/OmniUniversalInvariants.md` | "Drawing and lighting", "BRG and cache" |
 | Symptoms users see and what to do | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | Items 1, 2, 6, 7 and 14 to 16 |
 
 ## Related

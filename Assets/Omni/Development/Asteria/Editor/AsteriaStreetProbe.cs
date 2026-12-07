@@ -10,7 +10,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// 夜の通りの実験 E3（精度。Docs/Plans/AsteriaNightStreet.md）の計測。通りのカメラを置き、street:debug:4〜8 の検査値（AsteriaLineLights.hlsl の AsteriaStreetDebugOutput）を
+    /// 夜の通りの実験 E3（精度。DevelopmentDocs/Plans/AsteriaNightStreet.md）の計測。通りのカメラを置き、street:debug:4〜8 の検査値（AsteriaLineLights.hlsl の AsteriaStreetDebugOutput）を
     /// 浮動小数の RenderTexture へ描いて読み戻し、画素の位置・線光源の端点・ラスタの位置の食い違いを cm / px で集計する。
     /// 通常のフレームの流れ（EditorApplication.update の 1 回ごとに Play のフレームが進む）で 1 フレームずつ描くので、
     /// 瞬間移動の直後の最初のフレームも測れる（そのフレームの描画の直後にカメラを止めて読む）。

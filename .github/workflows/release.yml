@@ -3,7 +3,7 @@ name: Release checks
 # タグ(v*)の push で、タグ・Unity のバージョン・CHANGELOG・Packaging の単体テストだけを検査する。
 # CI では Core を作らない。配る Core は受入に合格した署名済みのファイルそのもので、git に入れず
 # Distribution/<version>/ に置く。Release は手元で Packaging/publish_accepted_release.py が作る
-# (リリース判定 verdict.py が releasable のときだけ。Docs/CoreAcceptance.md)。
+# (リリース判定 verdict.py が releasable のときだけ。DevelopmentDocs/CoreAcceptance.md)。
 on:
   push:
     tags:

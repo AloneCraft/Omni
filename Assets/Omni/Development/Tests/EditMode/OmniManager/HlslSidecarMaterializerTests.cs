@@ -17,6 +17,38 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public class HlslSidecarMaterializerTests
     {
+        [Test]
+        public void ShaderAnnotations_KeepOriginalReplacementAndAreIdempotent()
+        {
+            const string source = "    oldValue();\r\n    keep();\r\n";
+            const string output = "    newValue();\r\n    keep();\r\n";
+            var changes = new ShaderConversionAnnotations(source);
+            changes.Track(output, "0.1.0", "Use physical position.");
+            string rendered = changes.Render();
+            Assert.That(rendered, Is.EqualTo(
+                "    // oldValue(); // Removed in Omni 0.1.0: Use physical position.\r\n" +
+                "    newValue(); // Added in Omni 0.1.0: Use physical position.\r\n" +
+                "    keep();\r\n"));
+            var repeated = new ShaderConversionAnnotations(rendered);
+            Assert.That(repeated.Source, Is.EqualTo(output));
+            repeated.Track(output, "Unreleased", "No additional edit.");
+            Assert.That(repeated.Render(), Is.EqualTo(rendered));
+        }
+
+        [Test]
+        public void ShaderAnnotations_KeepMacroContinuationAndIgnoreStrings()
+        {
+            const string oldBody = "#define PROC(x) \\\n    oldValue(x)\n";
+            const string newBody = "#define PROC(x) \\\n    newValue(x)\n";
+            const string declaration = "Shader \"Example // Added in Omni 0.1.0: literal\"\n";
+            var changes = new ShaderConversionAnnotations(declaration + oldBody);
+            changes.Track(declaration + newBody, "Unreleased", "Preserve the macro body.");
+            string rendered = changes.Render();
+            Assert.That(rendered, Does.Contain(newBody));
+            Assert.That(rendered, Does.Contain("// oldValue(x) // Removed in Omni Unreleased: Preserve the macro body."));
+            Assert.That(rendered, Does.StartWith(declaration));
+            Assert.That(new ShaderConversionAnnotations(rendered).Render(), Is.EqualTo(rendered));
+        }
         private const string LitForwardPassPath =
             "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
         private const string ParticlesEditorPassPath =
@@ -505,6 +537,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(
                 "float3 positionWS = OmniRadialShadowPhysicalPosition(v.position.xyz);",
                 result.Text);
+            StringAssert.Contains("Runtime/Sharders/RadialTerrainPatchNormals.hlsl", result.Text);
+            StringAssert.Contains("OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy,", result.Text);
+            StringAssert.Contains("OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal)", result.Text);
         }
 
         [TestCase("SpatialMappingOcclusion.shader", false)]

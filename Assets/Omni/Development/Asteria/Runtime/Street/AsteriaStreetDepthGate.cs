@@ -9,7 +9,7 @@ using CopyDepthPass=UnityEngine.Rendering.Universal.Internal.CopyDepthPass;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 夜の通りの線光源の深度の門（Docs/Plans/AsteriaNightStreet.md「線光源の深度の門」、Shaders/Common/AsteriaStreetDepthGate.hlsl）。
+    /// 夜の通りの線光源の深度の門（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の深度の門」、Shaders/Common/AsteriaStreetDepthGate.hlsl）。
     /// AsteriaStructure の ForwardLit は SV_Depth を書くので early-Z が効かず、Depth Priming の後でも隠れる fragment が線光源のループを回してから ZTest Equal で捨てられる。
     /// 共有の URP Renderer 資産は変えず、通りが置かれているとき、Game のカメラの描画の開始時にそのカメラの Renderer へだけパスを足す（AsteriaStreetSsr と同じ）。
     /// パスは深度の前段の後（AfterRenderingPrePasses）に activeDepthTexture を R32 の浮動小数の画像へ正確に写し（URP の CopyDepthPass。LOAD で画素ごと）、

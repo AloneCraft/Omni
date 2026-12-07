@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Omni.Tests{
     /// <summary>
-    /// 仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)の CPU の計算: 段の窓とページの格子、段の選び方、段の行列、ページの割り当て。
+    /// 仮想シャドウマップ(DevelopmentDocs/Plans/VirtualShadowMaps.md)の CPU の計算: 段の窓とページの格子、段の選び方、段の行列、ページの割り当て。
     /// </summary>
     public sealed class OmniVirtualShadowTests{
         private static readonly OmniVirtualShadowSettings Settings=OmniVirtualShadowSettings.Default;

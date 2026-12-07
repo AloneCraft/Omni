@@ -1,4 +1,4 @@
-// 夜の通りの線光源の深度の門（Docs/Plans/AsteriaNightStreet.md「線光源の深度の門」。C# は Runtime/Street/AsteriaStreetDepthGate.cs）。
+// 夜の通りの線光源の深度の門（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の深度の門」。C# は Runtime/Street/AsteriaStreetDepthGate.cs）。
 // AsteriaStructure の ForwardLit は SV_Depth を書く（Radial の写像の後に物理の深度を画素ごとに求め直す）ので early-Z が効かず、
 // Depth Priming の後でも、手前の面に隠れる fragment が線光源のループを含む Shader 全体を実行してから ZTest Equal で捨てられる。
 // 門は、深度の前段（DepthOnly）の後に写した深度の画像（_AsteriaStreetGateDepth。activeDepthTexture を R32 の浮動小数へ LOAD で正確に写したもの）と、

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 発着台の昇降台（AsteriaElevatorModel と AsteriaLandmarkModel.HeroTowers の発着台。Docs/Plans/AsteriaNightStreet.md「決定案」のエレベーター）の形の契約:
+    /// 発着台の昇降台（AsteriaElevatorModel と AsteriaLandmarkModel.HeroTowers の発着台。DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」のエレベーター）の形の契約:
     /// 発着台の中心に開口があり、台がその中を通れる。柱 4 本が地面から発着台の下面まで立ち、柱の頭は発着台の板に隠れる。台の上の高さは発着台の上面にそろう。
     /// </summary>
     public sealed class AsteriaElevatorTests{

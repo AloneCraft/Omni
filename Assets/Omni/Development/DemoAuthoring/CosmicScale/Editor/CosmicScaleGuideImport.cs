@@ -6,7 +6,7 @@ namespace Omni.CosmicScale.Development{
     /// 開発用: CosmicScale の画像のガイド（Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides/*.png）の取り込み設定。
     /// 値は色ではなくデータ（平方根で符号化した密度）なので、sRGB 変換と圧縮をしません。ミップマップは compute shader が
     /// 大まかな明るさ（ぼかした値）を読むのに使います。最大の寸法は 1024（ガイドは 1024×1024。主役の段で画面の画素とほぼ 1 対 1。
-    /// Docs/Plans/CosmicNebula3D.md）。
+    /// DevelopmentDocs/Plans/CosmicNebula3D.md）。
     /// </summary>
     internal sealed class CosmicScaleGuideImport:AssetPostprocessor{
         private void OnPreprocessTexture(){

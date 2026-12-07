@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Omni.Asteria.Tests{
     /// <summary>
     /// 容量ティア（AsteriaQualityBudget）の契約: 上限・採用範囲の表、引数の読み取り、ティアを替えても建物の配置と「どのマスター変種か」が変わらないこと。
-    /// Docs/Plans/AsteriaBlenderKit.md「容量ティア」。
+    /// DevelopmentDocs/Plans/AsteriaBlenderKit.md「容量ティア」。
     /// </summary>
     public sealed class AsteriaQualityBudgetTests{
         [Test]
@@ -233,7 +233,7 @@ namespace Omni.Asteria.Tests{
 
     /// <summary>
     /// キット資産（Blender~/build_kit.py の出力）の契約。FBX の再読み込み、kit.json との一致（寸法・三角形・LOD・SHA-256）、取り込み設定、ティアの適用と復元。
-    /// Docs/Plans/AsteriaBlenderKit.md「検証」。
+    /// DevelopmentDocs/Plans/AsteriaBlenderKit.md「検証」。
     /// </summary>
     public sealed class AsteriaKitAssetTests{
         // キャッシュしない: Domain Reload を挟まない連続実行で、作り直した kit.json を読み続けるため。

@@ -8,7 +8,7 @@ namespace Omni.Development.ProjectMaintenance{
     /// 開発Editorが接続先を知らせる場所（MCPの登録ファイル）を、共有フォルダーからこのプロジェクトのLibrary内へ移します。
     /// 共有フォルダーに登録すると、開いている全チャットのrelayが一斉に接続します。Unity AI Assistant 2.20.0-pre.1は
     /// 接続ごとの本人確認で相手の実行ファイル全体をメモリへ読み込むため、起動直後にEditorのメモリが数GiB増えます。
-    /// 仕組みと、relayをこのEditorへつなぐ手順: Docs/Verification.md「開発EditorのMCP接続先」。
+    /// 仕組みと、relayをこのEditorへつなぐ手順: DevelopmentDocs/Verification.md「開発EditorのMCP接続先」。
     /// </summary>
     internal static class OmniMcpDiscoveryScope{
         internal const string StatusDirectoryVariable="UNITY_MCP_STATUS_DIR";

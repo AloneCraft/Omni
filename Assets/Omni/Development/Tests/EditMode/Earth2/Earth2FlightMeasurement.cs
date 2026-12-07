@@ -14,7 +14,7 @@ using UnityEngine.TestTools;
 
 namespace Omni.Earth2.Tests{
     /// <summary>
-    /// Earth2.unity の決まった飛行(<see cref="Earth2Flight"/>、約 60 秒)を Play で通し、1 フレームの時間を区間(高さ)ごとに記録する(Docs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
+    /// Earth2.unity の決まった飛行(<see cref="Earth2Flight"/>、約 60 秒)を Play で通し、1 フレームの時間を区間(高さ)ごとに記録する(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「測定と調整」)。
     /// 1 フレームの時間は実際のフレームの間隔(Time.unscaledDeltaTime)。GPU の時間は FrameTimingManager と、地表の描く段の Recorder(取れる環境だけ)。
     /// 画面の大きさは Game View の今の大きさ(結果に書く)。通常の回帰には入れず、名前を指定して動かす
     /// (<c>run-earth2-tests:Omni.Earth2.Tests.Earth2FlightMeasurement.FlightFrameTimes</c>)。結果は <c>TestResults/Earth2Flight/</c>。

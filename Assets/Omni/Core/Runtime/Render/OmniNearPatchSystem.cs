@@ -9,7 +9,7 @@ namespace Omni
     /// <summary>
     /// <see cref="OmniNearPatch"/> の物について、描く Camera ごとに視点の近くの長い三角形を切り出し、
     /// 視点を原点にした小さな Mesh(Patch)を作って描きます。RadialGlobalRenderSystem が Camera ごとの準備(culling の前)で呼びます。
-    /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// </summary>
     internal static class OmniNearPatchSystem
     {

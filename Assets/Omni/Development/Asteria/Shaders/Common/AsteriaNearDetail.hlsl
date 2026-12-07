@@ -1,4 +1,4 @@
-// 地面の近接の細部（Virtual Object の R3、Docs/Plans/AsteriaVirtualObject.md）。自然の陸（陸・結晶地帯）の色むらと粒、微細な法線を手続きで足します。
+// 地面の近接の細部（Virtual Object の R3、DevelopmentDocs/Plans/AsteriaVirtualObject.md）。自然の陸（陸・結晶地帯）の色むらと粒、微細な法線を手続きで足します。
 // 模様は天体座標の位置の周期的な 3 次元値ノイズ（周期 _AsteriaNearOffset.w = 4096 m）。惑星の半径（6,500 km）の座標を float にすると 0.5 m 刻みになるので、
 // C# の AsteriaShading が倍精度で求めた「カメラの位置を周期で割った余り」(_AsteriaNearOffset.xyz) に、画素のカメラ相対の位置を足して使います。
 // 周期で繰り返すので、カメラが周期の境を越えて余りが変わっても模様は動きません。C# の AsteriaNearDetail と同じ式です。

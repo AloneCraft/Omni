@@ -7,6 +7,14 @@ description: "影を落とす側(ShadowCaster)と受ける側が同じ物理の�
 
 Omni の対数描画では、影は写像前の物理の位置で作り、物理の位置で引きます。このページは、影を落とす側と受ける側の空間、Screen Space Shadows の扱い、影の Culling、Virtual Shadow Maps(仮想シャドウマップ)の範囲を定義します。
 
+## 描画カメラと ShadowCaster の空間を切り替える
+
+ライトと遮蔽物を固定し、カメラだけを動かします。物理位置から作った影の床上の座標を、表示位置を混ぜた場合と比べてください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit&amp;topic=shadow" title="描画カメラと ShadowCaster の空間を切り替える" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Lit&topic=shadow)
+
 ## 要点
 
 - 影を落とす側(ShadowCaster の Pass)は写像をかけず、物理の位置でシャドウマップを描きます。受ける側も、画素ごとに戻した物理の位置で影の座標を作ります。両者は同じ関数 `OmniRadialShadowPhysicalPosition` を使います。
@@ -130,10 +138,10 @@ Virtual Shadow Maps は、開発の Editor の検証の Scene とデモで確か
 | 物理の位置 | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | `OmniRadialShadowPhysicalPosition`、`OmniRadialObjectToLogicalCameraRelative` |
 | Screen Space Shadows の位置の戻し方 | `Assets/Omni/Core/Runtime/Sharders/RadialScreenSpaceShadows.hlsl` | `OmniRadialScreenShadowsWorldPosition`、`OmniRadialScreenShadowsReconstructWorldPosition` |
 | Shader Graph の ShadowCaster | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `OmniRadialShadowVertexPositionInputs` |
-| 影の Culling、Screen Space Shadows の Fail Closed | `Docs/OmniUniversalInvariants.md` | 「座標と有限値への変換」「描画と照明」 |
+| 影の Culling、Screen Space Shadows の Fail Closed | `DevelopmentDocs/OmniUniversalInvariants.md` | 「座標と有限値への変換」「描画と照明」 |
 | Culling の境界に物理の範囲を含める | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `ResolveIncludeUnwarpedCullingVolume`、`EncapsulateShadowedAdditionalLights` |
 | Virtual Shadow Maps の設定と範囲 | `Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowsFeature.cs`、`OmniVirtualShadowClipmap.cs`、`OmniVirtualShadowsSceneSwitch.cs` | `Settings`、`OmniVirtualShadowSettings.Default`、`m_EnabledByDefault`、`TrySplitLattice` |
-| Virtual Shadow Maps の設計と状態 | `Docs/Plans/0.1.0/VirtualShadowMaps.md` | 「座標」「組み込みの状態」「分かっている異常・まだ確かめていないこと」 |
+| Virtual Shadow Maps の設計と状態 | `DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md` | 「座標」「組み込みの状態」「分かっている異常・まだ確かめていないこと」 |
 
 ## 関連
 

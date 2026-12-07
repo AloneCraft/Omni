@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: b6acfb3bb12d13d7
+translationOf: 77cb37ff585b9785
 ---
 # View Scale, near and far
 
@@ -117,6 +117,7 @@ f_{\text{need}} = \min\!\left(1.05\,F(L),\; 10^{6}\right)
 $$
 
 For supported perspective cameras in Logarithmic Rendering, Omni uses $f_{\text{need}}$ as the base render far and includes requirements from lights or auxiliary rendering. The authored Camera Far $f_c$ is restored after rendering.
+When URP shadows are enabled for a camera, Omni also accounts for the shorter of the URP Asset's Shadow Distance and the authored Camera Far when determining the render far.
 
 $$
 \frac{f_{hw}}{n_{hw}} > 2^{20} \;\Rightarrow\; f_{hw} = n_{hw}\cdot 2^{20}
@@ -187,7 +188,7 @@ If the tool does not appear, [open it on its own](../../Shared/Interactive/view-
 | The per-pixel logical near test | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | `OmniRadialLogicalNearRasterClip`, `OmniRadialResolveFragmentDepth` |
 | The test in the face-plane method | `Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl` | `OmniFacePlaneRasterClip`, `OmniFacePlaneDepth` |
 | Writing into the converted URP shaders | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRadialDepthRewrite.cs` | `FragmentDepthAssignment` |
-| How responsibilities for the values are divided | `Docs/LogicalNearClip仕様.md` | "Independent values and responsibilities", "Camera and restoration" |
+| How responsibilities for the values are divided | `DevelopmentDocs/LogicalNearClip仕様.md` | "Independent values and responsibilities", "Camera and restoration" |
 
 ## Related
 

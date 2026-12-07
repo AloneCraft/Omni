@@ -135,8 +135,8 @@ GPU へは、絶対座標ではなく Camera からの差を、共通の指数�
 | 固定の形と定数 | `Assets/Omni/Core/Runtime/Logical/Precision.cs` | `TotalBits`(192)、`FractionalBits`(96)、`IntegerBits`(95)、`RotationFractionalBits`(126)、`LimbCount`(3)、`WideBits`(384)、`CurrentResolution` |
 | 位置の値の定義と演算の規則 | `Assets/Omni/Core/Runtime/Logical/Scalar.cs` | 型の注記、`MaxValue`、`MinValue`、`TryAdd`、`TryMultiply`、`TryDivide`、`TryScaleByPowerOfTwo`、`TryLerp`、`TryFromFloat`、`TryToFloat`、`TryToDouble` |
 | 回転の値の定義と精度 | `Assets/Omni/Core/Runtime/Logical/RotationScalar.cs` | 型の注記 |
-| 保存値の形、検査の方針 | `Docs/OmniUniversalInvariants.md` | 「座標と有限値への変換」 |
-| 192 bit 化の残りの作業(速さの計測) | `Docs/Plans/0.1.0/Logical192.md` | 「残っている手順」 |
+| 保存値の形、検査の方針 | `DevelopmentDocs/OmniUniversalInvariants.md` | 「座標と有限値への変換」 |
+| 192 bit 化の残りの作業(速さの計測) | `DevelopmentDocs/Plans/0.1.0/Logical192.md` | 「残っている手順」 |
 
 ## 関連
 

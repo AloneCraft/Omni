@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// Shader Graph が Radial（対数）へ変換できる範囲と、できない範囲を固定します（文書: Docs/RadialGenerator.md「Shader Graph の変換できる範囲」）。
+    /// Shader Graph が Radial（対数）へ変換できる範囲と、できない範囲を固定します（文書: DevelopmentDocs/RadialGenerator.md「Shader Graph の変換できる範囲」）。
     /// 変換できる側は、デモ（CosmicScale）の Unlit Graph と、深度の確認用 Graph を実際に変換して契約を確かめます。
     /// できない側は、URP の SubTarget ごとに、拒否の理由が出ることを確かめます。
     /// </summary>

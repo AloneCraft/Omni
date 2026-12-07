@@ -890,7 +890,7 @@ namespace Omni.Asteria.Editor{
 
         /// <summary>キットの instance（リングの中間の段・スパイアの副塔）の操作（kitinstances:on / off = 有効・無効、kitinstances:status = 状態）。Play 中だけ。</summary>
         /// <summary>
-        /// 夜の通り（Docs/Plans/AsteriaNightStreet.md）。street:on（名所の塔の Site の原点 O に置いて線光源を有効にする）、street:off、street:status、
+        /// 夜の通り（DevelopmentDocs/Plans/AsteriaNightStreet.md）。street:on（名所の塔の Site の原点 O に置いて線光源を有効にする）、street:off、street:status、
         /// street:tier:&lt;auto|0..2&gt;（段の強制）、street:prefetch:on|off（次の段の先読み）、street:descent:&lt;秒&gt;[:up]（昇降台の経路 901.7 m → 1.7 m（up は逆）を自動で動かして毎フレーム記録）、
         /// street:record:&lt;秒&gt;（カメラは動かさず、通りの段・時間を毎フレーム記録。物語の D2 と組み合わせる）。
         /// </summary>
@@ -927,7 +927,7 @@ namespace Omni.Asteria.Editor{
             else if(argument.StartsWith("ssr:thickness:",StringComparison.Ordinal)){street.Ssr.Thickness=(float)Number(argument.Substring(14));}
             else if(argument.StartsWith("ssr:tolerance:",StringComparison.Ordinal)){street.Ssr.FloorTolerance=(float)Number(argument.Substring(14));}
             else if(argument=="wet:on"||argument=="wet:off"){street.Ssr.WetVariation=argument=="wet:on";}
-            // 線光源の深度の門（Docs/Plans/AsteriaNightStreet.md「線光源の深度の門」）: on = 隠れる fragment の線光源を飛ばす（既定）、off = 全部を計算、inverse = 計測専用（見える fragment を飛ばす）
+            // 線光源の深度の門（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の深度の門」）: on = 隠れる fragment の線光源を飛ばす（既定）、off = 全部を計算、inverse = 計測専用（見える fragment を飛ばす）
             else if(argument=="gate:on"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.On;}
             else if(argument=="gate:off"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.Off;}
             else if(argument=="gate:inverse"){street.DepthGate.Mode=AsteriaStreetDepthGate.GateMode.Inverse;}
@@ -935,12 +935,12 @@ namespace Omni.Asteria.Editor{
             else if(argument.StartsWith("fov:",StringComparison.Ordinal)){s_StreetFov=Mathf.Clamp((float)Number(argument.Substring(4)),10f,120f);}
             else if(argument=="lights:all"){AsteriaLineLights.Limit=int.MaxValue;}
             else if(argument.StartsWith("lights:",StringComparison.Ordinal)){AsteriaLineLights.Limit=(int)Number(argument.Substring(7));}
-            // 区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）: sector:on = 区画の一覧（既定）、sector:all = 全光源を回す検証の参照、長さ（m）と区画あたりの上限
+            // 区画の一覧（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」）: sector:on = 区画の一覧（既定）、sector:all = 全光源を回す検証の参照、長さ（m）と区画あたりの上限
             else if(argument=="sector:on"||argument=="sector:all"){AsteriaLineLights.ReferenceAllLights=argument=="sector:all";}
             else if(argument.StartsWith("sector:length:",StringComparison.Ordinal)){AsteriaLineLights.SectorLength=(float)Number(argument.Substring(14));}
             else if(argument=="sector:cap:auto"){AsteriaLineLights.SectorCapacity=AsteriaLineLightSectors.AutoCapacity;}
             else if(argument.StartsWith("sector:cap:",StringComparison.Ordinal)){AsteriaLineLights.SectorCapacity=(int)Number(argument.Substring(11));}
-            // 同じ直線上で続く同じ光源の線分を区画ごとに 1 本へまとめる（既定は on。Docs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）
+            // 同じ直線上で続く同じ光源の線分を区画ごとに 1 本へまとめる（既定は on。DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）
             else if(argument=="merge:on"||argument=="merge:off"){AsteriaLineLights.MergeCollinear=argument=="merge:on";}
             // 計測用: 種類ごとの線光源の届く距離の上書き（range:<種類>:<m>。0 = 設計の値）。置いているときは片付けるので、次の命令で street:on（光源を作り直す）
             else if(argument.StartsWith("range:",StringComparison.Ordinal)){

@@ -8,7 +8,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 夜の通り（計画書 Docs/Plans/AsteriaNightStreet.md「決定案」と「E4 の設計」）。1 本の通りを 1 つの Virtual Object として、画素の大きさで段を選ぶ
+    /// 夜の通り（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」と「E4 の設計」）。1 本の通りを 1 つの Virtual Object として、画素の大きさで段を選ぶ
     /// （段 0: 床・建物の箱・床の導線、段 1: 外装のトリムシート・壁の配管とダクト・構造柱とアーチ・配管橋、段 2: キャットウォーク・壁の機械・軌道・床の印。段 3（動くもの・目の窓）は次の弾）。
     /// 段は層の積み増しで、層は参照の数で登録する（<see cref="AsteriaStreetLayers"/>。新しい段を登録してから古い段を外しても、共有の層は外れない）。
     /// 置き場は通りの枠（<see cref="AsteriaStreetFrame"/>。名所の塔の Site の子の原点 O）で、メッシュは Site の子の GameObject（実行時に作り、Scene には保存しない）。

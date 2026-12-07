@@ -21,7 +21,7 @@ namespace Omni.Editor.Build
     /// コンパイルされる検出器が<see cref="Register"/>で登録し、無い環境では常に通過します。
     /// 開発環境（配布しない<c>Assets/Omni/Development</c>のEditorコード）は<see cref="RegisterDevelopmentAllowance"/>で
     /// 許可を登録でき、許可がある間は拒否の代わりに警告を返して切替とPlayer Buildを通します
-    /// （Docs/Plans/DotsRadialDevelopmentSwitch.md）。配布パッケージの利用者の環境には許可がありません。
+    /// （DevelopmentDocs/Plans/DotsRadialDevelopmentSwitch.md）。配布パッケージの利用者の環境には許可がありません。
     /// </remarks>
     public static class OmniDotsRadialGuard
     {

@@ -2,11 +2,17 @@
 id: guide.materials
 status: draft
 description: "What happens to Materials when you switch between Standard and Logarithmic: the record used to go back (Assets/Radial/Mappings), where generated assets are kept, and which files to put under version control."
-translationOf: b626d1778b0d2c30
+translationOf: defa72376f29a4d9
 ---
 # Managing materials
 
 When you switch to Logarithmic Rendering, Omni swaps the Shader of each Material for its logarithmic version. This page explains what happens to Materials then, and how you can go back.
+
+## Match a source material to its current shader
+
+Select one material and match its current state to the original shader in the detail panel. Inspect the same row after restoring standard rendering.
+
+![Match a source material to its current shader](../../Shared/Images/materials-tab.png)
 
 ## Purpose
 

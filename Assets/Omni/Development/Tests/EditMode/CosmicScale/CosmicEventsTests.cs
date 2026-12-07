@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Omni.CosmicScale.Tests{
     /// <summary>宇宙イベント図鑑の台本（CosmicEventsScript）と文言（CosmicEventsStrings）。</summary>
     public sealed class CosmicEventsTests{
-        /// <summary>確定した 15 場面（Docs/Plans/CosmicEventsDesign.md）が、約 8.5 分に収まり、日英の見出し・説明・注記を持つ。</summary>
+        /// <summary>確定した 15 場面（DevelopmentDocs/Plans/CosmicEventsDesign.md）が、約 8.5 分に収まり、日英の見出し・説明・注記を持つ。</summary>
         [Test]
         public void ScriptHasTheConfirmedScenesWithBilingualCaptions(){
             string[] expected={"pulsar","bbh","bns","nsbh","magnetar","proxima","sun","nova","tde","supernova","m87","oj287","remnant","lifecycle","starburst","collision"};

@@ -18,7 +18,7 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 夜の通りを歩ける範囲（計画書 Docs/Plans/AsteriaNightStreet.md「決定案」の自由歩行）。|x| ≤ <see cref="HalfWidth"/>、s = <see cref="SouthEnd"/>〜<see cref="NorthEnd"/> m
+    /// 夜の通りを歩ける範囲（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」の自由歩行）。|x| ≤ <see cref="HalfWidth"/>、s = <see cref="SouthEnd"/>〜<see cref="NorthEnd"/> m
     /// （北端は見えない境で静かに止める）。障害物は静止物の外接箱を <see cref="Margin"/> m 広げた長方形（カメラの半径の分）。
     /// 移動は 1 歩 <see cref="MaxSubstep"/> m 以下に分け、各歩で東西・南北の順に判定して、障害物の縁で止める（すり抜けない。縁に沿って滑る）。
     /// 純粋な計算（Unity に依存しない）。

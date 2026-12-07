@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace Omni.ContentDelivery.Editor{
     /// <summary>
-    /// Addressables の設定を計画（<see cref="ContentGroupPlan"/>）から作り直し、コンテンツをビルドする（デモ共通。Docs/Plans/AsteriaContentDelivery.md）。
+    /// Addressables の設定を計画（<see cref="ContentGroupPlan"/>）から作り直し、コンテンツをビルドする（デモ共通。DevelopmentDocs/Plans/AsteriaContentDelivery.md）。
     /// 出力: Build/Content/&lt;デモ&gt;/&lt;ビルド対象&gt;/ （デモ専用）と Build/Content/Shared/&lt;ビルド対象&gt;/ （共通）。カタログはデモ専用側に置く。
     /// バンドルの読み込み先は ContentDelivery のトークン（実行時に基底へ置換）。デモ専用と共通で別のプロファイル変数を使う。
     /// </summary>

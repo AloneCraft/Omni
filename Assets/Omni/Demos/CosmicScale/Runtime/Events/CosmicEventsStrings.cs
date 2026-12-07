@@ -6,7 +6,7 @@ namespace Omni.CosmicScale{
     /// <summary>
     /// 宇宙イベント図鑑の HUD の文言表（日英）。言語の状態は CosmicScale の <see cref="CosmicStrings"/> と共有します。
     /// 英語は ASCII だけにします（Web 版の組込みフォントで欠ける記号を出さない。テストで検査）。説明文は出典の文章を写さず、自前で書いています。
-    /// 映像が強調・仮定であるところは注記（.note）に書きます（Docs/Plans/CosmicEventsDesign.md）。
+    /// 映像が強調・仮定であるところは注記（.note）に書きます（DevelopmentDocs/Plans/CosmicEventsDesign.md）。
     /// </summary>
     public static class CosmicEventsStrings{
         private static readonly Dictionary<string,(string en,string ja)> Table=new Dictionary<string,(string,string)>{

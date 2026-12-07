@@ -10,7 +10,7 @@ Scene View の Overlay から、その View のStandard／Radial表示とLogical
 - RadialCamera欄の下には状態コメントを表示しない。現在の選択はボタン表示と各操作の有効／無効で確認する。
 - RadialCameraを選んでいる間だけ、RadialCamera欄の下に次の項目を折り畳まずに表示する。`標準カメラ`のときはまとめて非表示にする。
   - `視点`ドロップダウン
-    - `客観`：RadialCameraに指定したカメラの位置を圧縮基準にして、その圧縮空間をScene Viewの視点から確認する（比較表示。[RadialComparisonDisplay](../../../Docs/RadialComparisonDisplay.md)）。
+    - `客観`：RadialCameraに指定したカメラの位置を圧縮基準にして、その圧縮空間をScene Viewの視点から確認する（比較表示。[RadialComparisonDisplay](../../../DevelopmentDocs/RadialComparisonDisplay.md)）。
     - `主観`：RadialCameraに指定したカメラの設定をScene Viewへ適用し、Scene View自身を基準に論理空間を見る。
   - `設定元Inspector` は、指定している RadialCamera の独立 Inspector を開閉する。ウィンドウの × で閉じてもチェックが外れる。
   - `位置を同期` は、Scene View の目の位置を毎フレーム設定元カメラへ合わせる。Play 中も追従し、見回しや XYZ 視点ギズモで向きを変えられる。設定は Scene View ごとに Editor セッション内で復元する。
@@ -24,4 +24,4 @@ Scene View の Overlay から、その View のStandard／Radial表示とLogical
 - 複数のScene Viewは互いの選択状態を共有しない。
 - Overlayの表示状態とView固有の状態は、対応するEditorの保存範囲で復元される。Unityがレイアウト復元中だけ強制非表示にした状態は、ユーザーがOverlayを閉じた状態として保存しない。
 
-操作中の入力、フォーカス、状態復元は [SceneViewNavigation](../../../Docs/SceneViewNavigation.md)、比較対象と Picking は [RadialComparisonDisplay](../../../Docs/RadialComparisonDisplay.md)、調査・検証は [Verification](../../../Docs/Verification.md) を参照する。
+操作中の入力、フォーカス、状態復元は [SceneViewNavigation](../../../DevelopmentDocs/SceneViewNavigation.md)、比較対象と Picking は [RadialComparisonDisplay](../../../DevelopmentDocs/RadialComparisonDisplay.md)、調査・検証は [Verification](../../../DevelopmentDocs/Verification.md) を参照する。

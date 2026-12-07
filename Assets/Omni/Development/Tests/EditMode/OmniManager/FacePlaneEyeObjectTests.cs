@@ -6,7 +6,7 @@ namespace Omni.Editor.Manager.Tests{
     /// <summary>
     /// 交点方式(面と視線の交点)へ渡す「描画の中心を物体座標で表した値」が、Logical で求めた値と一致することを確かめます
     /// (<see cref="Omni.Rendering.Radial.FacePlaneEyeObject"/>)。
-    /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 A)。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 A)。
     /// </summary>
     public sealed class FacePlaneEyeObjectTests{
         private static Omni.Logical.Scalar S(double value){

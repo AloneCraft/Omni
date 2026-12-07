@@ -2,8 +2,8 @@
 
 Omni の利用者(購入を検討する人から、描画の技術者まで)に向けた文書の正本です。日本語と英語で、同じ構成を持ちます。
 
-開発用の内部文書は `Docs/` にあります。この `Documentation/` には、利用者に見せるものだけを置きます。
-設計の理由と作成計画は [Docs/Plans/0.1.0/UserDocumentation.md](../Docs/Plans/0.1.0/UserDocumentation.md) にあります。
+開発用の内部文書は `DevelopmentDocs/` にあります。この `Documentation/` には、利用者に見せるものだけを置きます。
+設計の理由と作成計画は [DevelopmentDocs/Plans/0.1.0/UserDocumentation.md](../DevelopmentDocs/Plans/0.1.0/UserDocumentation.md) にあります。
 
 ## 構成
 
@@ -66,7 +66,7 @@ node Documentation/Tools/docs.mjs help
 
 ### 公開(alonecraft.com)
 
-`alonecraft.com` は、別のリポジトリ `AloneCraft/AloneCraft.github.io`(Astro + Starlight)から、Cloudflare Workers の静的アセットとして配信されます。`main` へ push すると、GitHub Actions が組み立てて公開します。どこへ何を公開しているかの台帳は、[Docs/PublishedSites.md](../Docs/PublishedSites.md) です。公開の手順は次のとおりです。
+`alonecraft.com` は、別のリポジトリ `AloneCraft/AloneCraft.github.io`(Astro + Starlight)から、Cloudflare Workers の静的アセットとして配信されます。`main` へ push すると、GitHub Actions が組み立てて公開します。どこへ何を公開しているかの台帳は、[DevelopmentDocs/PublishedSites.md](../DevelopmentDocs/PublishedSites.md) です。公開の手順は次のとおりです。
 
 1. `check --release` と `api --strict` を通します。
 2. 公開先を取り出して、枝を切ります。
@@ -151,6 +151,8 @@ node Documentation/Tools/docs.mjs check
 
 - 用語は `glossary.yaml` に従います。新しい用語は、先に `glossary.yaml` へ足します。
 - Editor の画面に出る言葉は、翻訳カタログ(`Assets/Omni/Core/Localization~/ja.po`)の表記に合わせます。日本語は `msgstr`、英語は `msgid` です。
+- 数式や図で使う記号は、最初に出る本文の文で何を表すかを説明します。説明と図の点・線・範囲を引き出し線などで対応付け、図の対象には本文・式と同じ記号を置きます。図のラベルは記号を基本とし、意味の説明は各言語の本文に置きます。日英で記号の大文字・小文字、添字、プライム、単位、指し示す対象を照合します。両言語が同じ図と接続先を参照する構成を使います。
+- 操作手順に使う画面キャプチャは、その手順を案内する版の実画面で確かめます。ボタン名・配置・操作順が変わったら撮り直し、同じ画像を参照する日英の本文、代替テキスト、注釈も一緒に確認します。撮影に使ったUnity・URPの版、対象シーン、タブや選択状態を記録します。デモの紹介画像や過去の検証を示す画像は、本文で何を撮影したものか分かるようにします。
 - 写像前(論理空間)と写像後(描画空間)を、必ず区別して書きます。
 - 奥行きの方式の呼び名は、交点方式・奥行き対数補間・奥行き線形補間・近傍切り出し を使います。新しい呼び名を作りません。
 
@@ -193,7 +195,7 @@ node Documentation/Tools/docs.mjs check
 文書を書くために実装を読むと、製品の不具合や、既存の文書との食い違いが見つかることがあります。
 
 - **製品のコードや挙動を、勝手に直しません。** 文書を書くことを理由に、公開 API や実行時の挙動を変えません。
-- 見つけたら、[Docs/Plans/0.1.0/UserDocumentationFindings.md](../Docs/Plans/0.1.0/UserDocumentationFindings.md) へ、事実・仮説・修正案を書きます。事実と仮説は分けます。
+- 見つけたら、[DevelopmentDocs/Plans/0.1.0/UserDocumentationFindings.md](../DevelopmentDocs/Plans/0.1.0/UserDocumentationFindings.md) へ、事実・仮説・修正案を書きます。事実と仮説は分けます。
 - 作業の報告で、見つけたものと修正案を利用者へ伝えます。
 - 文書のほうは、**今の実装のとおり**に書きます。不具合が直る前提では書きません。利用者に影響する未修正の不具合は、サポートの「既知の問題」にも書きます。
 

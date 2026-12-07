@@ -21,14 +21,16 @@ namespace Omni.Editor.Manager.Radial
         {
             if (sources == null) throw new ArgumentNullException(nameof(sources));
             var fileSystem = new SourceAdapter(sources);
-            source = OmniFixedFunctionShaderConversion.TranslateKnownUrpSample(source);
+            var annotations = new ShaderConversionAnnotations(source);
+            source = annotations.Track(OmniFixedFunctionShaderConversion.TranslateKnownUrpSample(annotations.Source),
+                ShaderConversionAnnotations.Unreleased, "Translate the fixed-function sample into a programmable URP shader.");
             OmniShaderPatcher.PatchResult original = OmniShaderPatcher.Patch(
-                source, sourcePath, uniqueShaderName, fileSystem, RadialPipelineProfile.Universal);
+                source, sourcePath, uniqueShaderName, fileSystem, RadialPipelineProfile.Universal, annotations);
             if (original == null) return null;
             if (!string.IsNullOrEmpty(original.Text))
             {
                 HlslShaderRelativeIncludeFork.Result nested =
-                    HlslShaderRelativeIncludeFork.Apply(original.Text, sourcePath, fileSystem);
+                    HlslShaderRelativeIncludeFork.Apply(original.Text, sourcePath, fileSystem, annotations);
                 original.Text = nested.Text;
                 if (nested.FailureReason != null)
                 {
@@ -47,7 +49,7 @@ namespace Omni.Editor.Manager.Radial
             if (original.FixedFunction == null)
                 throw new InvalidOperationException("Shader patcher returned no fixed-function classification.");
             var result = new ShaderConversionResult {
-                Text = original.Text,
+                Text = original.Annotations?.Render() ?? original.Text,
                 Parsed = original.Parsed,
                 InjectedCount = original.InjectedCount,
                 LightingContractFailed = original.LightingContractFailed,

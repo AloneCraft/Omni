@@ -11,6 +11,12 @@ description: "Unity の物理(PhysX)と Logical 座標を一緒に使うとき�
 
 Unity の物理(PhysX)は、`float` の座標で動きます。Omni は、位置の正本を Logical 座標で持ちます。この 2 つを一緒に使うときに、何が分かっていて、何が分かっていないかを示します。
 
+## 論理位置から表示用 Transform まで
+
+Collider が参照するのは Unity 側の Transform です。巨大な論理座標に物が見えていても、その場所で同じ精度の衝突が可能とは限りません。安全域の境界を以下で確認してください。
+
+![論理位置から表示用 Transform まで](../../Shared/Diagrams/logical-and-proxy.svg)
+
 ## 要点
 
 - **Logical Transform と、非 kinematic の `Rigidbody` を、同じ GameObject に置かないでください。** 両方が Transform の書き手になり、衝突します。Omni はエラーを出します。
@@ -122,7 +128,7 @@ public static class LogicalProximity
 | Validator の報告 | `Assets/Omni/Core/Editor/Manager/OmniValidator.cs` | 非 kinematic の `Rigidbody`、`CharacterController` の検査 |
 | 安全域 | `Assets/Omni/Core/Runtime/Render/Logical/PhysicalSafety.cs` | `DefaultLimit`、`Evaluate`、`PhysicalSafetyResult.IsSafe` |
 | Collider の無効化 | `Assets/Omni/Core/Runtime/Render/Logical/RenderProxyRegistry.cs` | `FindOwnedColliders`、`AcquireColliders`、`ReleaseColliders` |
-| 選択が Collider を使わないこと | `Docs/OmniUniversalInvariants.md` | Scene View のホバーと選択の項目 |
+| 選択が Collider を使わないこと | `DevelopmentDocs/OmniUniversalInvariants.md` | Scene View のホバーと選択の項目 |
 
 ## 関連
 

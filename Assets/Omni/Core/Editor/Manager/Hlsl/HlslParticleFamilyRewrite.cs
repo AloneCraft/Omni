@@ -9,17 +9,18 @@ namespace Omni.Editor.Manager.Hlsl
     /// </summary>
     internal static class HlslParticleFamilyRewrite
     {
-        internal static HlslRewriteRules.RuleResult Apply(string logicalPath, string source)
+        internal static HlslRewriteRules.RuleResult Apply(string logicalPath, string source,
+            ShaderConversionAnnotations annotations = null)
         {
             string path = (logicalPath ?? string.Empty).Replace('\\', '/');
             if (path.EndsWith("/ParticlesInput.hlsl", StringComparison.OrdinalIgnoreCase))
                 return ApplyInput(source);
             if (path.EndsWith("/ParticlesLitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
-                return ApplyForward(source, lit: true, unlit: false);
+                return ApplyForward(source, lit: true, unlit: false, annotations);
             if (path.EndsWith("/ParticlesSimpleLitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
-                return ApplyForward(source, lit: false, unlit: false);
+                return ApplyForward(source, lit: false, unlit: false, annotations);
             if (path.EndsWith("/ParticlesUnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase))
-                return ApplyForward(source, lit: false, unlit: true);
+                return ApplyForward(source, lit: false, unlit: true, annotations);
             if (path.EndsWith("/ParticlesDepthOnlyPass.hlsl", StringComparison.OrdinalIgnoreCase))
                 return ApplyDepthOnly(source);
             if (path.EndsWith("/ParticlesDepthNormalsPass.hlsl", StringComparison.OrdinalIgnoreCase))
@@ -119,7 +120,7 @@ namespace Omni.Editor.Manager.Hlsl
         }
 
         private static HlslRewriteRules.RuleResult ApplyForward(
-            string source, bool lit, bool unlit)
+            string source, bool lit, bool unlit, ShaderConversionAnnotations annotations = null)
         {
             if (source.Contains(
                     "particleParams.positionWS.xyz = omniFragmentPositionWSTrue;",
@@ -285,10 +286,17 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("Particle positionWS output anchor changed.");
             matches += count;
 
-            if (!ReplaceOne(ref text,
-                    "    return output;",
-                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);\n" +
-                    "    return output;",
+            string vertexDepth = "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);\n";
+            if (unlit)
+            {
+                // 深度用の同次 weight を使い、写像後も物理カメラと同じ透視補間でテクスチャを読みます。
+                vertexDepth +=
+                    "    output.texcoord *= output.omniDepthPositionOS.w;\n" +
+                    "#if defined(_FLIPBOOKBLENDING_ON)\n" +
+                    "    output.texcoord2AndBlend *= output.omniDepthPositionOS.w;\n" +
+                    "#endif\n";
+            }
+            if (!ReplaceOne(ref text, "    return output;", vertexDepth + "    return output;",
                     out count))
                 return Fail("Particle vertex depth transport anchor changed.");
             matches += count;
@@ -312,9 +320,16 @@ namespace Omni.Editor.Manager.Hlsl
                 "        input.omniDepthPositionOS, input.clipPos.z);");
             matches++;
 
-            if (!ReplaceOne(ref text,
-                    "    InitParticleParams(input, particleParams);",
-                    "    InitParticleParams(input, particleParams);\n" +
+            const string initParticleParams = "    InitParticleParams(input, particleParams);";
+            string fragmentUv = unlit
+                ? "    float omniParticleUvInvWeight = rcp(max(input.omniDepthPositionOS.w, 1.0e-30f));\n" +
+                  "    input.texcoord *= omniParticleUvInvWeight;\n" +
+                  "#if defined(_FLIPBOOKBLENDING_ON)\n" +
+                  "    input.texcoord2AndBlend *= omniParticleUvInvWeight;\n" +
+                  "#endif\n"
+                : string.Empty;
+            if (!ReplaceOne(ref text, initParticleParams,
+                    fragmentUv + initParticleParams + "\n" +
                     "    float3 omniFragmentPositionWSTrue =\n" +
                     "        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n" +
                     "    particleParams.positionWS.xyz = omniFragmentPositionWSTrue;",
@@ -322,6 +337,35 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("ParticleParams physical position anchor changed.");
             matches += count;
 
+            if (annotations != null)
+            {
+                const string version = ShaderConversionAnnotations.Unreleased;
+                const string uvReason = "Preserve perspective-correct UV interpolation after radial projection.";
+                const string physicalReason = "Supply the reconstructed physical position to particle shading.";
+                const string fogReason = "Calculate particle fog from the reconstructed physical position.";
+                annotations.Track(text, version, "Use physical particle positions for shading, fog, and radial depth.");
+                annotations.DescribeRemovedLine("inputData.positionWS = input.positionWS.xyz;", "0.1.0", physicalReason);
+                annotations.DescribeAddedLine("float3 omniFragmentPositionWSTrue =", "0.1.0", physicalReason);
+                annotations.DescribeAddedLine("OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);",
+                    "0.1.0", physicalReason);
+                annotations.DescribeAddedLine("inputData.positionWS = omniFragmentPositionWSTrue;", "0.1.0", physicalReason);
+                annotations.DescribeAddedLine("particleParams.positionWS.xyz = omniFragmentPositionWSTrue;", "0.1.0", physicalReason);
+                annotations.DescribeRemovedLine(
+                    "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS.xyz, 1.0), input.positionWS.w);",
+                    "0.1.0", fogReason);
+                annotations.DescribeAddedLine(
+                    "inputData.fogCoord = InitializeInputDataFog(float4(inputData.positionWS, 1.0), input.positionWS.w);",
+                    "0.1.0", fogReason);
+                annotations.DescribeAddedLine(
+                    "output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);",
+                    version, "Carry the position needed to reconstruct fragment depth.");
+                annotations.DescribeAddedLine("output.texcoord *= output.omniDepthPositionOS.w;", version, uvReason);
+                annotations.DescribeAddedLine("output.texcoord2AndBlend *= output.omniDepthPositionOS.w;", version, uvReason);
+                annotations.DescribeAddedLine("float omniParticleUvInvWeight = rcp(max(input.omniDepthPositionOS.w, 1.0e-30f));",
+                    version, uvReason);
+                annotations.DescribeAddedLine("input.texcoord *= omniParticleUvInvWeight;", version, uvReason);
+                annotations.DescribeAddedLine("input.texcoord2AndBlend *= omniParticleUvInvWeight;", version, uvReason);
+            }
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 

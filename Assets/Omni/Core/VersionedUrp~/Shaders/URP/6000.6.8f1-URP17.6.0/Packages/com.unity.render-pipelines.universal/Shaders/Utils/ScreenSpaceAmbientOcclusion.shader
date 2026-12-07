@@ -1,4 +1,5 @@
-Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
+// Shader "Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
 {
     HLSLINCLUDE
         #pragma editor_sync_compilation
@@ -40,7 +41,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma multi_compile_local_fragment _ _ORTHOGRAPHIC
                 #pragma multi_compile_local_fragment _SAMPLE_COUNT_LOW _SAMPLE_COUNT_MEDIUM _SAMPLE_COUNT_HIGH
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -57,7 +59,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment HorizontalBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -70,7 +73,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment VerticalBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -83,7 +87,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment FinalBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -103,7 +108,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma fragment FragBilateralAfterOpaque
 
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
 
                 half4 FragBilateralAfterOpaque(Varyings input) : SV_Target
                 {
@@ -127,7 +133,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment HorizontalGaussianBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -140,7 +147,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment VerticalGaussianBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -160,7 +168,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma fragment FragGaussianAfterOpaque
 
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
 
                 half4 FragGaussianAfterOpaque(Varyings input) : SV_Target
                 {
@@ -184,7 +193,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma vertex Vert
                 #pragma fragment KawaseBlur
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
             ENDHLSL
         }
 
@@ -204,7 +214,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma fragment FragKawaseAfterOpaque
 
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
 
                 half4 FragKawaseAfterOpaque(Varyings input) : SV_Target
                 {
@@ -231,7 +242,8 @@ Shader "Hidden/Omni/Radial Screen Space Ambient Occlusion"
                 #pragma fragment FragBoxAfterOpaque
 
                 #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
-                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl"
+                // #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Removed in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
+                #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/ShaderLibrary/SSAO.hlsl" // Added in Omni 0.1.0: Use the converted ambient occlusion shader and its physical reconstruction include.
 
                 half4 FragBoxAfterOpaque(Varyings input) : SV_Target
                 {

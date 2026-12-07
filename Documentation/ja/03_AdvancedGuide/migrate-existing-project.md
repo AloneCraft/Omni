@@ -13,7 +13,9 @@ description: "既存の URP プロジェクトへ Omni を入れて、対数レ�
 
 既存の Scene が、対数レンダリングで表示されます。Omni Manager の切替欄で、対象の範囲の行が `対数` になり、変換できなかった Material が、あれば診断表示で見つかります。
 
-(画面の画像は準備中です。)
+先に元の Shader 名を控え、切替後に同じ Material の行を開きます。標準に戻したときにもこの行を照合すれば、参照が戻ったことを確認できます。
+
+![切替後の Materials タブ](../../Shared/Images/materials-tab.png)
 
 ## 前提
 
@@ -43,7 +45,7 @@ Omni を更新する前にも、`Assets/Radial` と `Generated.manifest.json` �
 
 ### 3. Omni を入れる
 
-1. Package Manager の `Add package from tarball...` で、`Omni-<版>.tgz` を選びます([インストール](../01_QuickStart/install.md))。URP、Input System、Timeline などは、依存として入ります。
+1. Package Manager の `Add package from tarball...` で、`Omni-<版>.tgz` を選びます([インストール](../01_QuickStart/install.md))。URP、Input System、Visual Effect Graph は Core の依存です。高精度座標の Timeline トラックを使う場合は同じ版の Omni Timeline 拡張も追加します。
 2. Console のエラーを確かめます。
 
 ### 4. 対数レンダリングへ切り替える

@@ -5,7 +5,7 @@ using L=Omni.Logical;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// 巨大なビームと連なる爆発(ナウシカの巨神兵のプロトンビームのような演出)を 1 発分描く(Docs/Plans/0.2.0/Earth2Script.md)。
+    /// 巨大なビームと連なる爆発(ナウシカの巨神兵のプロトンビームのような演出)を 1 発分描く(DevelopmentDocs/Plans/0.2.0/Earth2Script.md)。
     /// 地平線の上を左から右へ光が走り、通った所が順に爆発する。規模 <see cref="ScaleMeters"/>(1 km、10 km、100 km、1,000 km)で、道筋の長さ・火球の大きさ・ビームの太さが比例し、
     /// 時間は規模の 0.4 乗で伸びる(<see cref="TimeScale"/>)。小さい爆発は速く、大きい爆発はゆっくりに見え、遠距離を対数で見るデモになる。
     /// 位置は、撃った時のカメラの前の地面(<see cref="Show"/> に渡す緯度・経度)に局所の枠(+X = 右、+Y = 上、+Z = 前)を置き、

@@ -9,7 +9,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// 夜の通りの段の切り替えの計測（計画書 Docs/Plans/AsteriaNightStreet.md「E4 の実験手順」の 5）。
+    /// 夜の通りの段の切り替えの計測（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「E4 の実験手順」の 5）。
     /// street:descent:&lt;秒&gt;[:up] は、物語の D2 と同じ経路（台の北の縁 s = 3.35 m・x = 0、目の高さ 901.7 m → 1.7 m を smoothstep、視線は s = 150 m の目の高さ）で
     /// カメラを動かし（昇降台も目の高さ − 1.7 m に付ける）、street:record:&lt;秒&gt; はカメラを動かさない。どちらもフレームごとに
     /// 時刻・目の高さ・外接直方体までの距離・画素・望まれた段・今の段・遷移の回数・Prepare の ms・登録した Renderer の数・BRG の常駐数と世代・描く三角形・常駐の容量・

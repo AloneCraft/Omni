@@ -17,7 +17,7 @@ namespace Omni.Asteria{
     [DisallowMultipleComponent]
     public sealed class AsteriaStoryDirector:MonoBehaviour{
         /// <summary>
-        /// エンディング（D1 の終わりの暗転）の扱い（計画書 Docs/Plans/AsteriaNightStreet.md「未決定」の降下とエンディングの順序）。
+        /// エンディング（D1 の終わりの暗転）の扱い（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「未決定」の降下とエンディングの順序）。
         /// TitleThenEpilogue（案 B、既定）: 今の暗転とタイトル「つづく」を残し、黒を <see cref="EndingHoldSeconds"/> 秒置いてから D2 の降下をエピローグとして明るくする。
         /// 既存の Player・Web のエンディングの受入（終わりの 7 秒前から流してタイトルを撮る）は、基準の時刻を EndingTime にすればそのまま通る。
         /// NoTitle（案 A）: 暗転は残し、タイトルを出さず、黒を置かずに D2 の頭から明るくする。受入の変更が要る（Player の smoke の 07b_ending_title と、

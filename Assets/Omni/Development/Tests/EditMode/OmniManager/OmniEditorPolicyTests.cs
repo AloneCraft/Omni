@@ -192,7 +192,7 @@ namespace Omni.Editor.Manager.Tests
         };
 
         /// <summary>
-        /// 一部分だけを取り込んでもコンパイルできるように、層の参照の向きを守る（Docs/Architecture.md の「層と組み合わせ」）。
+        /// 一部分だけを取り込んでもコンパイルできるように、層の参照の向きを守る（DevelopmentDocs/Architecture.md の「層と組み合わせ」）。
         /// Core はほかの層を参照しない。Extensions・Experimental の部品は Core（と Extensions）だけ。VirtualGeometry と VirtualObject は互いを参照せず、
         /// 両方を参照してよいのは橋渡し（Experimental/Core/VirtualGeometry/VirtualObjectBridge）だけ。デモは Core・Extensions・Experimental・Demos/Shared だけ。
         /// </summary>

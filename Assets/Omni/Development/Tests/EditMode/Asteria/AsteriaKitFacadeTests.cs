@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// キットの外装（AsteriaKitFacade）の契約。実際の都市の建物は公称の 0.5〜9 倍なので、トリムシートの規則で箱へ実寸に敷く（Docs/Plans/AsteriaBlenderKit.md「統合」）。
+    /// キットの外装（AsteriaKitFacade）の契約。実際の都市の建物は公称の 0.5〜9 倍なので、トリムシートの規則で箱へ実寸に敷く（DevelopmentDocs/Plans/AsteriaBlenderKit.md「統合」）。
     /// 幾何（寸法ちょうど・外へ WallOutset）、UV の規則（v は帯の中だけ、u は 32 m）、階の帯の選び方、決定論、実際の都市の区画での外装。
     /// </summary>
     public sealed class AsteriaKitFacadeTests{

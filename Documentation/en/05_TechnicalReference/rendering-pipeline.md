@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: 67329bb569641c5c
+translationOf: 39475f8541dfca82
 ---
 # The rendering pipeline
 
@@ -145,8 +145,8 @@ For a standard Renderer using per-camera bounds with Light Probes set to `Blend 
 | The table for distant VFX | `Assets/Omni/Core/Runtime/Render/RadialVfxAnchorTable.cs` | `Capacity` (32) |
 | The entry point for external draw paths | `Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.cs` | `Register` |
 | Conservative bounds | `Assets/Omni/Core/Runtime/Render/RadialRendererBoundsRegistry.cs` | The class comment |
-| Components of the curve value | `Docs/Architecture.md` | "Draw paths" |
-| Division of modules and data flow | `Docs/Architecture.md` | "Data flow" |
+| Components of the curve value | `DevelopmentDocs/Architecture.md` | "Draw paths" |
+| Division of modules and data flow | `DevelopmentDocs/Architecture.md` | "Data flow" |
 
 ## Related
 

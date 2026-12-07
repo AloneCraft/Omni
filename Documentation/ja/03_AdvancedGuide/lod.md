@@ -18,6 +18,14 @@ description: "Unity の LODGroup が対数レンダリングでどの距離で�
 | Scene BRG で描く物体の LODGroup | **未検証**(LOD 専用の処理は、Scene BRG の実装から見つけられなかった) |
 | 実機で、切り替わる距離を測った結果 | **未検証**(測定していない) |
 
+## 切替距離を試す前に、2種類の距離を見分ける
+
+同じ物体を主観と客観で確認します。この図は距離の違いを説明するものです。LODGroup が実際にどこで切り替わったかは、下の色分けした LOD の手順で測ります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="切替距離を試す前に、2種類の距離を見分ける" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/radial-world-explorer/index.html)
+
 ## 実装から分かったこと
 
 ### 1. Omni は、LODGroup に論理の距離と大きさを渡す

@@ -7,6 +7,14 @@ description: "Shader Graph の Scene Depth ノードを使う表現(水の縁の
 
 Shader Graph の **Scene Depth** ノードで、画面に描かれた物体までの距離を読み、自分の面との距離の差で見た目を変える表現があります。水の縁を透明にする、物体との交差を光らせる、などです。対数描画(Radial)では、Omni が、Scene Depth の値を**物理(写像前)の距離**へ戻します。ですから、標準の URP と同じ作り方のまま使えます。
 
+## 接触部分の透明度を調べる
+
+自分の面と背後の面を同じ距離だけ動かします。透明度まで変わるなら、比較に使った二つの深度とフェード幅が同じ単位かを確認してください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=fade" title="接触部分の透明度を調べる" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=fade)
+
 ## 目的
 
 - Scene Depth を読む Graph を、標準の URP と同じ作り方で使えるようにする。

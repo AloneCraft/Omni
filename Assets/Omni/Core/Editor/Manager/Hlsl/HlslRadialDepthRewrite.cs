@@ -401,21 +401,29 @@ internal static class HlslInlineDepthRewrite
         }
     }
 
-    internal static string Apply(string source)
+    internal static string Apply(string source) => Apply(source, false, out _);
+
+    internal static string Apply(string source, out string facePlaneShader) => Apply(source, true, out facePlaneShader);
+
+    private static bool IsAuxiliaryPass(PassNode pass) =>
+        string.Equals(pass.LightMode, "ShadowCaster", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(pass.LightMode, "Meta", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(pass.LightMode, "Picking", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(pass.LightMode, "SceneSelectionPass", StringComparison.OrdinalIgnoreCase);
+
+    private static string Apply(string source, bool addFacePlane, out string facePlaneShader)
     {
+        facePlaneShader = source;
         if (!ShaderLabParser.TryParse(source, out ShaderLabDocument shader, out _, out _)) return source;
         if (shader.Shader.IncludeBlocks.Count != 0) return source;
         var edits = new List<Insert>();
+        var facePlaneSubShaders = new List<Insert>();
         foreach (SubShaderNode sub in shader.Shader.SubShaders)
         {
             if (sub.IncludeBlocks.Count != 0) continue;
             foreach (PassNode pass in sub.Passes)
             {
-                if (pass.Programs.Count != 1 || pass.IncludeBlocks.Count != 0 ||
-                    string.Equals(pass.LightMode, "ShadowCaster", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(pass.LightMode, "Meta", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(pass.LightMode, "Picking", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(pass.LightMode, "SceneSelectionPass", StringComparison.OrdinalIgnoreCase)) continue;
+                if (pass.Programs.Count != 1 || pass.IncludeBlocks.Count != 0 || IsAuxiliaryPass(pass)) continue;
                 ProgramNode program = pass.Programs[0];
                 if (program.IsCgFamily) continue;
                 string body = program.Body.Of(source);
@@ -514,12 +522,72 @@ internal static class HlslInlineDepthRewrite
                     fragmentInsert = f.Params[0].FullSpan.End;
                     fragmentParameter = ", out float omniDepthOutput : SV_Depth";
                 }
+                int passEditStart = edits.Count;
                 edits.Add(new Insert { Position = output[0].CloseBrace.Start, Text = "\nfloat4 omniCustomDepthOS : TEXCOORD" + slot + ";\n" });
                 edits.Add(new Insert { Position = returns[0].Span.Start, Text = local + ".omniCustomDepthOS = OmniRadialInvariantDepthPosition(" + objectPosition + ");\n" });
                 edits.Add(new Insert { Position = fragmentInsert, Text = fragmentParameter });
                 edits.Add(new Insert { Position = f.OpenBrace.End, Text = "\nomniDepthOutput = OmniRadialResolveFragmentDepth(" + fragmentInput + ".omniCustomDepthOS, " + fragmentInput + "." + clip + ".z);\n" });
+                // 同じ可視面を後から描く深度テストでは、Lit と同じ交点から深度を求めます。
+                // 可視パスが一つの SubShader に限り、全可視パスで深度方式が揃うことを保証します。
+                if (!addFacePlane || sub.Programs.Count != 0 || sub.Leaves.Count != 0 ||
+                    sub.Tags?.Find(HlslRadialFacePlaneRewrite.FacePlaneTagName) != null ||
+                    sub.Passes.Count(candidate => !IsAuxiliaryPass(candidate)) != 1) continue;
+                int[] faceSlots = Enumerable.Range(0, 8)
+                    .Where(n => n != slot && !used.Contains("TEXCOORD" + n, StringComparer.OrdinalIgnoreCase))
+                    .Take(2).ToArray();
+                if (faceSlots.Length != 2) continue;
+
+                var faceEdits = edits.Skip(passEditStart).Take(3)
+                    .Select(edit => new Insert { Position = edit.Position, Text = edit.Text }).ToList();
+                faceEdits[0].Text += "nointerpolation float4 omniFacePosition : TEXCOORD" + faceSlots[0] + ";\n" +
+                                     "nointerpolation float4 omniFaceRelative : TEXCOORD" + faceSlots[1] + ";\n";
+                faceEdits[1].Text += "OmniFacePlaneVertex omniFace = OmniFacePlaneVertexValues(" + objectPosition + ");\n" +
+                                     local + ".omniFacePosition = omniFace.positionOS;\n" +
+                                     local + ".omniFaceRelative = omniFace.relative;\n" +
+                                     local + "." + clip + " = OmniFacePlaneRasterClip(OmniRadialLogicalNearRasterClip(" +
+                                     local + "." + clip + "));\n";
+                string pixelClip = fragmentInput + "." + clip;
+                string facePosition = fragmentInput + ".omniFacePosition";
+                string faceRelative = fragmentInput + ".omniFaceRelative";
+                faceEdits.Add(new Insert {
+                    Position = f.OpenBrace.End,
+                    Text = "\nomniDepthOutput = OmniRadialResolveFragmentDepth(" + fragmentInput +
+                           ".omniCustomDepthOS, " + pixelClip + ".z, 1.0f, true);\n" +
+                           "if (OmniFacePlaneActive())\n{\n" +
+                           "    OmniFacePlaneHit hit = OmniFacePlaneReadHit(\n" +
+                           "        GetAttributeAtVertex(" + facePosition + ", 0), GetAttributeAtVertex(" + facePosition + ", 1), GetAttributeAtVertex(" + facePosition + ", 2),\n" +
+                           "        GetAttributeAtVertex(" + faceRelative + ", 0), GetAttributeAtVertex(" + faceRelative + ", 1), GetAttributeAtVertex(" + faceRelative + ", 2),\n" +
+                           "        " + pixelClip + ");\n" +
+                           "    if (!hit.valid) clip(-1.0f);\n" +
+                           "    omniDepthOutput = OmniFacePlaneDepth(hit);\n}\n"
+                });
+                int includeEnd = source.IndexOf('\n', source.IndexOf("RadialVertexInject.hlsl", program.Body.Start,
+                    program.Body.Length, StringComparison.Ordinal));
+                if (includeEnd < 0 || includeEnd >= program.Body.End) continue;
+                faceEdits.Add(new Insert {
+                    Position = includeEnd,
+                    Text = "\n" + HlslRadialFacePlaneRewrite.ProgramPragmas + HlslRadialFacePlaneRewrite.IncludeLine
+                });
+                string tag = "\n\"" + HlslRadialFacePlaneRewrite.FacePlaneTagName + "\" = \"" +
+                             HlslRadialFacePlaneRewrite.FacePlaneTagValue + "\"\n";
+                faceEdits.Add(new Insert {
+                    Position = (sub.Tags?.OpenBrace ?? sub.OpenBrace) + 1,
+                    Text = sub.Tags != null ? tag : "\nTags {" + tag + "}\n"
+                });
+                int subStart = source.LastIndexOf("SubShader", sub.OpenBrace, StringComparison.Ordinal);
+                if (subStart < 0) continue;
+                string face = source.Substring(subStart, sub.CloseBrace + 1 - subStart);
+                foreach (Insert edit in faceEdits.OrderByDescending(e => e.Position))
+                    face = face.Insert(edit.Position - subStart, edit.Text);
+                facePlaneSubShaders.Add(new Insert {
+                    Position = subStart,
+                    Text = HlslRadialFacePlaneRewrite.WithFacePlanePicking(face) + "\n\n"
+                });
             }
         }
+        facePlaneShader = source;
+        foreach (Insert edit in edits.Concat(facePlaneSubShaders).OrderByDescending(e => e.Position))
+            facePlaneShader = facePlaneShader.Insert(edit.Position, edit.Text);
         foreach (Insert edit in edits.OrderByDescending(e => e.Position)) source = source.Insert(edit.Position, edit.Text);
         return source;
     }

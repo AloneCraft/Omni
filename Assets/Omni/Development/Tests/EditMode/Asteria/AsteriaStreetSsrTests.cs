@@ -6,7 +6,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 夜の通りの床の画面空間の反射（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」、Shaders/AsteriaStreetSsr.shader）の契約。
+    /// 夜の通りの床の画面空間の反射（実験 E2。DevelopmentDocs/Plans/AsteriaNightStreet.md「E2 の結果」、Shaders/AsteriaStreetSsr.shader）の契約。
     /// (1) 光線を画面上の等間隔で進むときの位置の式（透視の補正）: 描画が使う HLSL の関数（AsteriaStreetSsrMath.hlsl）を GPU で評価し、投影の定義と C# の参照モデルの両方と比べる。
     /// (2) 無効・カメラ無し・線光源の診断・床の印を書かない材質のとき、パスを足さず forward が床の鏡面を足し続けること（Fail Closed）。
     /// (3) 床と壁の材質が、床の画素の印（Stencil）を書く設定であること。

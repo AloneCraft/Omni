@@ -7,6 +7,14 @@ description: "Soft Particle(後ろの面との交線で粒子の縁を薄める�
 
 Soft Particle は、粒子と、その後ろにある面とが交わる所で、粒子の縁を薄める表現です。煙や霧が、床や壁と交わる所で、硬い線にならないようにします。対数描画(Radial)では、この表現が読む深度を、**物理(写像前)の距離**へ戻してから使います。
 
+## 煙と床の間隔だけでフェードするか試す
+
+間隔を 0.30 m にしてカメラだけを後退させます。検証 Scene の 0.50 m のフェード幅なら、物理距離から得る不透明度は 60% のままです。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=fade" title="煙と床の間隔だけでフェードするか試す" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=fade)
+
 ## 目的
 
 - 粒子と後ろの面の交線を、標準の URP と同じ「薄める距離(メートル)」で薄める。

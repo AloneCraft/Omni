@@ -72,7 +72,7 @@ namespace Omni.Asteria{
         /// 0 なら灯りは稼働する地区（区の約 25%）だけ。物語の中で D2 より前は M5 の物語が 0 にし、灯りの波で 1 へ動かします。
         /// </summary>
         [SerializeField,Range(0,1)]private float m_CityAwake=1.0f;
-        /// <summary>空に見える超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤。方向・仰角・明るさ・フレア）。設計は Docs/Plans/AsteriaBlackHole.md。</summary>
+        /// <summary>空に見える超大質量ブラックホール（影・光子リング・重力レンズ・降着円盤。方向・仰角・明るさ・フレア）。設計は DevelopmentDocs/Plans/AsteriaBlackHole.md。</summary>
         [SerializeField]private AsteriaBlackHoleSettings m_BlackHole=new AsteriaBlackHoleSettings();
         /// <summary>暗さへの目の順応（自動露出。URP の Color Adjustments の Post Exposure を、いまの場所の明るさで動かす）。計算は <see cref="AsteriaAdaptation"/>。</summary>
         [SerializeField]private AsteriaAdaptationSettings m_Adaptation=new AsteriaAdaptationSettings();

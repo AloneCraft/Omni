@@ -23,6 +23,7 @@ UNAVAILABLE_CATEGORIES = ("nondeterministic", "noSubject", "noCapture")
 WATER_SCENE = "Assets/Samples/URP Water System/3.0.0/Water Effects Buffers/WaterEffectBuffers.unity"
 LOD_SCENE = "Assets/ThirdParty/ShadingRateDemo/Scenes/LOD.unity"
 SHIP_SETUP_SCENE = "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity"
+LARGE_WORLD_SCENE = "Assets/ConversionTests/Scenes/LargeWorld.unity"
 SUBJECT_CONTROLS = {
     "base": ("shipSetupWorm", SHIP_SETUP_SCENE, "worm", "ShipSetup Worm"),
     "water": ("waterSurface", WATER_SCENE, "water", "Water surface"),
@@ -112,6 +113,64 @@ def differing_fraction(first, second, threshold):
     return changed / (first[0] * first[1])
 
 
+def large_world_order_only_pixels(standard, observed, red_only, blue_only, hidden, threshold):
+    """Count red/blue flips where the verified plate pairs demonstrably overlap."""
+    if any(image[:2] != standard[:2] for image in (observed, red_only, blue_only, hidden)):
+        raise ValueError("LargeWorld thin plate control resolution mismatch")
+    a, b, red, blue, background = (image[2] for image in (standard, observed, red_only, blue_only, hidden))
+
+    def matches(image, reference, i):
+        return all(abs(image[i + channel] - reference[i + channel]) <= threshold for channel in range(3))
+
+    flips = 0
+    for i in range(0, len(a), 3):
+        if matches(a, b, i) or matches(red, blue, i):
+            continue
+        if any(matches(image, background, i) for image in (red, blue, a, b)):
+            continue
+        # The controls identify the authored plates even when a Renderer Feature tints the frame.
+        a_red, a_blue = matches(a, red, i), matches(a, blue, i)
+        b_red, b_blue = matches(b, red, i), matches(b, blue, i)
+        if a_red != a_blue and b_red != b_blue and a_red != b_red:
+            flips += 1
+    return flips
+
+
+def verified_large_world_fixture(directory, policy):
+    expected = policy.get("largeWorldThinPlateSceneSha256")
+    if not expected or not (directory / "baseline.json").is_file():
+        return False
+    baseline = json.loads((directory / "baseline.json").read_text(encoding="utf-8-sig"))
+    records = [record for record in baseline["scenes"] if record["path"] == LARGE_WORLD_SCENE]
+    return len(records) == 1 and records[0].get("largeWorldSceneSha256") == expected
+
+
+def large_world_comparison(directory, policy, step, filename, standard, observed, raw_fraction):
+    """Account for every LargeWorld pixel and retain the usable control identities."""
+    pixels = standard[0] * standard[1]
+    raw = round(raw_fraction * pixels)
+    result = {"totalPixels": pixels, "differentPixels": raw, "scoredDifferentPixels": raw,
+              "scoredDifferent": raw_fraction, "thinPlateOrderOnlyPixels": 0}
+    if step not in OMNI_STEPS:
+        return {**result, "thinPlateControls": "NotApplicable"}
+    if not verified_large_world_fixture(directory, policy):
+        return {**result, "thinPlateControls": "UnverifiedScene"}
+    controls = {colour: directory / "captures" / f"{step}-large-world-{colour}" / filename
+                for colour in ("red", "blue", "hidden")}
+    if any(not path.is_file() for path in controls.values()):
+        return {**result, "thinPlateControls": "Missing"}
+    identities = {colour: sha(path) for colour, path in controls.items()}
+    try:
+        excluded = large_world_order_only_pixels(
+            standard, observed, *(decode_png(path) for path in controls.values()), policy["channelThreshold"])
+    except ValueError as error:
+        return {**result, "thinPlateControls": "Invalid", "thinPlateControlError": str(error),
+                "thinPlateControlSha256": identities}
+    return {**result, "scoredDifferentPixels": raw - excluded, "scoredDifferent": (raw - excluded) / pixels,
+            "thinPlateOrderOnlyPixels": excluded, "thinPlateControls": "Verified",
+            "thinPlateControlSha256": identities}
+
+
 def subject_fraction(image, threshold):
     """Fraction of pixels that differ from the most common colour (a background-only image is ~0)."""
     pixels = image[2]
@@ -120,6 +179,51 @@ def subject_fraction(image, threshold):
     count = sum(n for colour, n in colours.items()
                 if max(abs(colour[0] - mode[0]), abs(colour[1] - mode[1]), abs(colour[2] - mode[2])) > threshold)
     return count / (image[0] * image[1])
+
+
+OUTLINE_SCENE = "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity"
+GLITCH_SCENE = "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity"
+DISTORT_TUNNEL_SCENE = "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity"
+EFFECT_CONTROLS = {GLITCH_SCENE: ("glitch", "Render Glitch Objects"),
+                   DISTORT_TUNNEL_SCENE: ("trails", "DistortTunnel Trails")}
+OUTLINE_POINTS = (
+    ("sphereInterior", 320, 210, (125, 119, 117)),
+    ("cubeInterior", 460, 92, (141, 134, 131)),
+    ("adjacentCubeInterior", 459, 92, (140, 134, 132)),
+    ("outerOutline", 320, 305, (29, 200, 197)),
+    ("background", 550, 170, (190, 203, 205)),
+    ("occlusion", 435, 198, (72, 197, 193)),
+)
+
+
+def outline_points(image, threshold, standard=None):
+    """Check the authored 640 × 360 camera at the recorded surface and outline pixels."""
+    if image[:2] != (640, 360) or (standard is not None and standard[:2] != image[:2]):
+        raise ValueError("Expected the authored 640 x 360 outline capture")
+    points = []
+    for role, x, y, expected in OUTLINE_POINTS:
+        offset = (y * image[0] + x) * 3
+        rgb = tuple(image[2][offset:offset + 3])
+        if standard is not None:
+            expected = tuple(standard[2][offset:offset + 3])
+        delta = max(abs(actual - target) for actual, target in zip(rgb, expected, strict=True))
+        points.append({"role": role, "pixel": [x, y], "rgb": rgb, "expected": expected,
+                       "maxChannelDelta": delta, "passed": delta <= threshold})
+    return {"passed": all(point["passed"] for point in points), "points": points}
+
+
+def effect_contribution(shown, hidden, threshold, limit, standard=None):
+    fraction = differing_fraction(shown, hidden, threshold)
+    passed = fraction > limit and (standard is None or abs(fraction - standard) <= limit)
+    return {"different": fraction, "passed": passed}
+
+
+def effect_control(directory, step, effect, picture, shown, threshold, limit, standard=None):
+    off = directory / "captures" / f"{step}-{effect}-off" / picture.name
+    if not off.is_file():
+        raise ValueError(f"Missing {effect}-off capture for {step}")
+    result = effect_contribution(shown, decode_png(off), threshold, limit, standard)
+    return {**result, "featureOff": str(off), "featureOffSha256": sha(off)}
 
 
 def cyan_outline_presence(directory):
@@ -153,6 +257,10 @@ def load_policy(path=POLICY):
         raise ValueError("Invalid maxDifferentFraction")
     if not isinstance(subject, (int, float)) or not 0 < subject < 1:
         raise ValueError("Invalid minSubjectFraction")
+    large_world_sha = policy.get("largeWorldThinPlateSceneSha256")
+    if large_world_sha is not None and (not isinstance(large_world_sha, str)
+            or len(large_world_sha) != 64 or any(c not in "0123456789abcdef" for c in large_world_sha)):
+        raise ValueError("Invalid LargeWorld fixture SHA-256")
     for item in policy.get("agreements", []):
         if item.get("category") not in UNAVAILABLE_CATEGORIES:
             raise ValueError("Agreements may only explain Unavailable categories")
@@ -260,17 +368,56 @@ def inspect(directory, sample, policy):
         if baseline is None or not baseline[1].is_file():
             unavailable(key, scene, "nondeterministic", "Baseline control capture is missing")
             continue
-        control = differing_fraction(decode_png(baseline[1]), standard, threshold)
+        baseline_image = decode_png(baseline[1])
+        control = differing_fraction(baseline_image, standard, threshold)
+        standard_control = ({
+            "different": control, "differentPixels": round(control * standard[0] * standard[1]),
+            "sha256": sha(baseline[1]),
+        } if scene == LARGE_WORLD_SCENE else None)
         if control > limit:
             unavailable(key, scene, "nondeterministic",
                         f"Two Standard launches differ ({control:.4%}); time-varying or launch-dependent")
+            if standard_control:
+                rows[-1]["standardControl"] = standard_control
             continue
         presence = subject_fraction(standard, threshold)
         if presence < policy["minSubjectFraction"]:
             unavailable(key, scene, "noSubject", f"Standard image is near-uniform ({presence:.4%} non-background)")
             continue
+        effect = EFFECT_CONTROLS.get(scene)
+        if effect:
+            effect_key, effect_name = effect
+            try:
+                effect_baseline = effect_control(directory, "baseline", effect_key, baseline[1], baseline_image,
+                                                 threshold, limit)
+                effect_standard = effect_control(directory, "installed", effect_key, path, standard, threshold,
+                                                 limit, effect_baseline["different"])
+            except (OSError, ValueError) as error:
+                unavailable(key, scene, "noCapture", str(error))
+                continue
+            if not effect_baseline["passed"] or not effect_standard["passed"]:
+                unavailable(key, scene, "noSubject", f"{effect_name} has no repeatable Standard contribution")
+                rows[-1][effect_key + "Standards"] = {"baseline": effect_baseline, "installed": effect_standard}
+                continue
+        outline = sample == "outline" and scene == OUTLINE_SCENE
+        if outline:
+            try:
+                outline_standard = outline_points(standard, threshold)
+            except ValueError as error:
+                unavailable(key, scene, "noSubject", str(error))
+                continue
+            if not outline_standard["passed"]:
+                unavailable(key, scene, "noSubject", "Authored outline control pixels did not match Standard")
+                rows[-1]["outlineStandard"] = outline_standard
+                continue
         row = {"key": key, "scene": scene, "outcome": "Passed", "control": control, "subject": presence,
                "standardSha256": sha(path), "steps": {}}
+        if outline:
+            row["outlineStandard"] = outline_standard
+        if effect:
+            row[effect_key + "Standards"] = {"baseline": effect_baseline, "installed": effect_standard}
+        if standard_control:
+            row["standardControl"] = standard_control
         for step in COMPARED_STEPS:
             entry = (others[step] or {}).get(key)
             if entry is None or not entry[1].is_file():
@@ -278,14 +425,32 @@ def inspect(directory, sample, policy):
                 row["outcome"] = "Failed"
                 continue
             try:
-                fraction = differing_fraction(standard, decode_png(entry[1]), threshold)
+                observed = decode_png(entry[1])
+                restore_outline = outline and step == "restore"
+                restore_distort = scene == DISTORT_TUNNEL_SCENE and step == "restore"
+                fraction = differing_fraction(standard, observed, 0 if restore_outline else threshold)
+                outline_control = outline_points(observed, threshold, standard) if outline else None
+                effect_observed = (effect_control(directory, step, effect_key, entry[1], observed, threshold,
+                                                  limit, effect_standard["different"]) if effect else None)
+                thin_plate = (large_world_comparison(directory, policy, step, entry[1].name,
+                                                    standard, observed, fraction)
+                              if scene == LARGE_WORLD_SCENE else {})
             except ValueError as error:
                 row["steps"][step] = {"outcome": "Failed", "reason": str(error)}
                 row["outcome"] = "Failed"
                 continue
-            passed = fraction <= limit
+            passed = thin_plate.get("scoredDifferent", fraction) <= (0 if restore_outline or restore_distort else limit)
+            if outline_control is not None:
+                passed = passed and outline_control["passed"]
+            if effect_observed is not None:
+                passed = passed and effect_observed["passed"]
             row["steps"][step] = {"outcome": "Passed" if passed else "Failed", "different": fraction,
-                                  "sha256": sha(entry[1])}
+                                  "sha256": sha(entry[1]), **thin_plate}
+            if outline_control is not None:
+                row["steps"][step]["outline"] = outline_control
+                row["steps"][step]["channelThreshold"] = 0 if restore_outline else threshold
+            if effect_observed is not None:
+                row["steps"][step][effect_key] = effect_observed
             if not passed:
                 row["outcome"] = "Failed"
         rows.append(row)

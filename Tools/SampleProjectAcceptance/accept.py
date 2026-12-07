@@ -19,6 +19,7 @@ import run as harness
 import zlib
 
 import sample_visual
+import sample_dependencies
 import issue_cases
 import native_isolation
 import provenance
@@ -111,6 +112,7 @@ def inspect_visual_safely(runner, directory, check):
 
 NO_CAMERA_VARIABLE = "OMNI_ACCEPT_NO_CAMERA_SCENES"
 GRASS_PLAYER_VARIABLE = "OMNI_ACCEPT_GRASS_PLAYER"
+GRASS_NEAR_VIEW_VARIABLE = "OMNI_ACCEPT_GRASS_NEAR_VIEW"
 BUILD_SETTINGS = "ProjectSettings/EditorBuildSettings.asset"
 NO_CAMERA_NOTE = "Unavailable: no active Game camera"
 # ウィンドウ配置、ローカルの描画報告を再開する照合キー、Manager のプロジェクト別承認。
@@ -259,10 +261,10 @@ def expected_without_camera(proof):
                                                        for note in scene.get("captureNotes", [])))
 
 
-def inspect_grass_player(output, scenes, grass_mode=None):
+def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False):
     observed = False
     for index, scene in enumerate(scenes):
-        prefix = f"scene-{index}.grass-"
+        prefix = f"scene-{index}.grass-near-" if near_view else f"scene-{index}.grass-"
         path = output / (prefix + "controls.json")
         if not path.is_file():
             continue
@@ -360,14 +362,15 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
     return "Passed", f"{len(scenes)} scene(s) loaded; {len(without_camera)} without a camera by design"
 
 
-def compare_grass_player_pair(directory):
+def compare_grass_player_pair(directory, *, near_view=False):
     try:
         standard, radial = (read(directory / (step + ".json")) for step in ("build-standard", "build"))
         if (standard["scenes"] != radial["scenes"] or standard.get("radialPreparation") is not False
                 or radial.get("radialPreparation") is not True):
             return {"outcome": "Failed", "reason": "Grass build scenes or rendering modes do not match the intended pair"}
         outputs = (directory / "build-standard-player", directory / "build-player")
-        controls = [sorted(output.glob("scene-*.grass-controls.json")) for output in outputs]
+        pattern = "scene-*.grass-near-controls.json" if near_view else "scene-*.grass-controls.json"
+        controls = [sorted(output.glob(pattern)) for output in outputs]
         if not all(len(files) == 1 for files in controls) or controls[0][0].name != controls[1][0].name:
             return {"outcome": "Unavailable", "reason": "The paired Grass Scene could not be identified"}
         native, converted = (read(files[0]) for files in controls)
@@ -634,8 +637,10 @@ def preflight(config, profile, args):
             if problem := provenance.attestation_problem(archive):
                 raise ValueError(f"Full acceptance requires a signed Core candidate: {problem}")
             require_candidate_converter_profile(archive, profile)
-        if profile.get("compatibility"):
-            ui_compatibility.load(config.get("compatibilityUiEvidence"), profile, args.sha256)
+    if profile.get("compatibility") and not getattr(args, "qualify_converter", False):
+        evidence = config.get("compatibilityUiEvidence")
+        if evidence is not None or not getattr(args, "plan_only", False):
+            ui_compatibility.load(evidence, profile, args.sha256)
     if read(config["urpContents"] / "package.json")["version"] != profile["urp"]:
         raise ValueError("Configured URP contents do not match the profile")
     maintenance = config["corpus"] / "_maintenance"
@@ -669,6 +674,10 @@ def filesystem_path(path):
     if native.startswith("\\\\?\\"):
         return path
     return Path("\\\\?\\UNC\\" + native[2:] if native.startswith("\\\\") else "\\\\?\\" + native)
+
+
+def inspect_sample_dependencies(sources, names, profile):
+    return sample_dependencies.inspect({name: filesystem_path(sources[name]) for name in names}, profile["urp"])
 
 
 def digest_tree(root, folders=None):
@@ -843,7 +852,7 @@ def evaluate(report, requested, run_stage, save, record=None):
         save()
         status = report["stages"][stage]["status"]
         if status != "Passed":
-            # Docs/Verification.md: Failed=1, Unavailable=2. Later stages stay NotRun either way.
+            # DevelopmentDocs/Verification.md: Failed=1, Unavailable=2. Later stages stay NotRun either way.
             return 2 if status == "Unavailable" else 1
     return 0
 
@@ -967,6 +976,13 @@ class Execution:
             project = create_project(self.sources[name], self.temp / run.name / name,
                                      self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
         harness.normalize_owned_sample(project, run, name, source=self.sources[name])
+        if name in self.names:
+            dependencies = inspect_sample_dependencies({name: project}, [name], self.profile)
+            report = run / "results" / name / "sample-dependencies.json"
+            report.parent.mkdir(parents=True, exist_ok=True)
+            harness.write(report, dependencies)
+            if dependencies["failedReferences"]:
+                raise SharedInfrastructureError(f"Sample copy is missing authored dependencies: {report}")
         return project
 
     def unity(self, run, name, project, step, method=None, extra=()):
@@ -1124,6 +1140,10 @@ class Execution:
         check = "player-check.json" if step == "build" else "standard-player-check.json"
         harness.write(directory / check, {"outcome": outcome, "reason": reason,
                                                         "expectedWithoutCamera": sorted(without_camera)})
+        if grass_mode and os.environ.get(GRASS_NEAR_VIEW_VARIABLE) == "1" and outcome == "Passed":
+            scenes = read(directory / (step + ".json"))["scenes"]
+            near_outcome, near_reason = inspect_grass_player(player, scenes, grass_mode, near_view=True)
+            harness.write(directory / f"{step}-grass-near-check.json", {"outcome": near_outcome, "reason": near_reason})
         return outcome, reason
 
     def player_sample(self, run, name, sample_proof):
@@ -1156,6 +1176,13 @@ class Execution:
             directory = run / "results" / name
             comparison = compare_grass_player_pair(directory)
             harness.write(directory / "grass-player-pair.json", comparison)
+            if os.environ.get(GRASS_NEAR_VIEW_VARIABLE) == "1":
+                near = [read(directory / f"{step}-grass-near-check.json") for step in ("build-standard", "build")]
+                near_pair = (compare_grass_player_pair(directory, near_view=True)
+                             if all(check["outcome"] == "Passed" for check in near) else
+                             {"outcome": "Unavailable", "reason": "Near-view Grass body or shadow controls did not pass",
+                              "controls": near})
+                harness.write(directory / "grass-near-player-pair.json", near_pair)
             return comparison["outcome"], comparison["reason"]
         return outcomes[0]
 
@@ -1569,13 +1596,33 @@ def main(argv=None):
     except ValueError as error:
         parser.error(str(error))
     sources, names = preflight(config, profile, args)
+    selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
+    dependencies = None
+    if "samples" in selected and not args.resume and not args.worker:
+        dependencies = inspect_sample_dependencies(sources, names, profile)
+        if dependencies["failedReferences"] and not args.plan_only:
+            # Pin the rejection to this attempt before reaching a GPU or Unity.
+            run.mkdir()
+            receipt = run / "sample-dependencies.json"
+            harness.write(receipt, dependencies)
+            print(json.dumps({"status": "Unavailable", "reason": "Missing or mismatched authored sample dependencies",
+                              "evidence": str(receipt), "sampleDependencies": dependencies},
+                             ensure_ascii=False, indent=2))
+            return 2
     if args.plan_only:
         inputs = identity(config, profile, args, sources, names)
-        selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
         existing = read(run / "report.json") if (run / "report.json").is_file() else {}
         if digest := existing.get("inputs", {}).get("priorityPlanSha256"):
             inputs["priorityPlanSha256"] = digest
         plan = execution_plan(inputs, run, config["temp"] / ("omni-accept-" + args.run_id), names, selected, sources)
+        if profile.get("compatibility") and not args.qualify_converter:
+            plan["managerCompatibility"] = {
+                "status": "Passed" if "compatibilityUiEvidenceSha256" in inputs else "Unavailable",
+                "requiredCases": sorted(ui_compatibility.CASES),
+                "evidenceSha256": inputs.get("compatibilityUiEvidenceSha256"),
+            }
+        if dependencies is not None:
+            plan["sampleDependencies"] = dependencies
         if digest:
             plan["priorityPlan"] = priority_plan.load(run, digest)
         elif args.priority_input:
@@ -1603,7 +1650,8 @@ def main(argv=None):
         if profile.get("urpContentSha256"):
             require_profile_urp_contents(profile, digest_tree(config["urpContents"]))
         print(json.dumps({"status": "Ready", "environment": profile, "run": str(run),
-                          "packageSha256": args.sha256, "samples": names}, ensure_ascii=False))
+                          "packageSha256": args.sha256, "samples": names,
+                          "sampleDependencies": dependencies}, ensure_ascii=False))
         return 0
     if args.resume:
         if not (run / "report.json").is_file():
@@ -1612,6 +1660,8 @@ def main(argv=None):
         policy = resolve_priority_policy(args.priority_input) if args.priority_input else None
         run.mkdir()
         freeze_runtime(run, config)
+        if dependencies is not None:
+            harness.write(run / "sample-dependencies.json", dependencies)
         if policy is not None:
             args.priority_input = run / "priority-input.json"
             harness.write(args.priority_input, policy)
@@ -1649,7 +1699,7 @@ def broker_result(returncode, stdout):
 
     BGO marks every non-zero child exit as Failed and exits 1, but keeps the child's code in
     task.exitCode. A worker that ended Unavailable (2) therefore stays 2 here
-    (Docs/Verification.md: Failed=1, Unavailable=2). BGO's own Cancelled/Unavailable stays as BGO returned it.
+    (DevelopmentDocs/Verification.md: Failed=1, Unavailable=2). BGO's own Cancelled/Unavailable stays as BGO returned it.
     """
     try:
         reply = json.loads(stdout)

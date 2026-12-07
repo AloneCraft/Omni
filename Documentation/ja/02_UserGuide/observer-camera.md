@@ -7,6 +7,14 @@ description: "対数で縮んだ世界を、別のカメラから外側へ引い
 
 観察カメラは、対数レンダリングで縮んだ世界を、外側から眺めるための Rig(カメラのまとまり)です。主カメラが見ている絵は変えずに、その世界が、どう縮んで置かれているかを、別のカメラで確かめられます。
 
+## 観察する目と、写像の中心を見分ける
+
+主観で一直線に見える物を客観側から見ます。写像の中心から見た向きが保たれていても、横から見れば物と物の間隔が詰まっていることが分かります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="観察する目と、写像の中心を見分ける" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/radial-world-explorer/index.html)
+
 ## 目的
 
 対数レンダリングでは、遠くの物は、主カメラの近くへ縮められて描かれます。観察カメラは、その縮んだ世界を、主カメラの外から見ます。Scene View の「客観」の比較表示と同じ約束を、Game View や Player のカメラで使えるようにします。
@@ -31,7 +39,7 @@ Rig を動かすには、次が要ります。
 
 | 要る物 | 版 |
 | --- | --- |
-| Cinemachine(`com.unity.cinemachine`) | 3.0.0 以上。Omni のパッケージの依存として、自動で入ります |
+| Cinemachine(`com.unity.cinemachine`) | 3.0.0 以上。観察カメラを使うプロジェクトに追加します |
 | Input System(`com.unity.inputsystem`) | 1.0.0 以上 |
 | RadialCamera を持つ主カメラ | 観察する元(ソース)になります |
 

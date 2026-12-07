@@ -7,7 +7,7 @@ using LogicalVector3=Omni.Logical.Vector3;
 
 namespace VirtualGeometry.World.Tests{
     /// <summary>
-    /// 選択の不変条件(Docs/Plans/VirtualGeometryNaniteMigration.md §3.9、§11)を、Cell の格子の大きさ N(64 = 今、16・8 = クラスタ化の測定)、誤差の定義(E1・E2)、
+    /// 選択の不変条件(DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md §3.9、§11)を、Cell の格子の大きさ N(64 = 今、16・8 = クラスタ化の測定)、誤差の定義(E1・E2)、
     /// TargetPixels で網羅する。
     /// 1. 被覆: 選んだ集合が視錐台内の球面を隙間なく覆う(生成が追いつかない場合を含む)。
     /// 2. 隣との階層差: 選んだ Cell と隣の選んだ Cell の階層差は 1 以下(2:1。継ぎ目を無くす方式(S3)の前提)。

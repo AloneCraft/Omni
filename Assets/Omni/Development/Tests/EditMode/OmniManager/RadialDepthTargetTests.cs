@@ -117,6 +117,34 @@ ENDHLSL
             Assert.That(HlslInlineDepthRewrite.FindUnverified(result, result), Is.Empty);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InlineDepth_OffersMatchingFacePlaneOnlyForSingleVisiblePass(bool mixed)
+        {
+            // 手書きのマスクは固定機能の深度テストとステンシルを両方使います。
+            const string renderState = "ZTest LEqual Stencil { Ref 15 Comp Always Pass Replace ZFail Keep }";
+            string source = Source.Replace("\r\n", "\n")
+                .Replace("Pass { HLSLPROGRAM", "Pass { " + renderState + " HLSLPROGRAM");
+            if (mixed)
+                source = source.Replace("ENDHLSL\n} } }", "ENDHLSL\n} Pass { Name \"OtherVisiblePass\" } } }");
+
+            string fallback = HlslInlineDepthRewrite.Apply(source, out string shader);
+            Assert.That(fallback, Is.EqualTo(HlslInlineDepthRewrite.Apply(source)));
+            Assert.That(fallback, Does.Contain("omniDepthOutput = OmniRadialResolveFragmentDepth"));
+            if (mixed)
+            {
+                Assert.That(shader, Is.EqualTo(fallback));
+                return;
+            }
+
+            Assert.That(shader, Does.Contain("\"OmniRadialDepth\" = \"FacePlane\""));
+            Assert.That(shader, Does.Contain("#pragma require barycentrics"));
+            Assert.That(shader, Does.Contain("omniDepthOutput = OmniFacePlaneDepth(hit);"));
+            Assert.That(shader, Does.Contain(renderState));
+            Assert.That(shader, Does.Contain(fallback.Substring(fallback.IndexOf("SubShader", StringComparison.Ordinal))));
+            Assert.That(HlslInlineDepthRewrite.FindUnverified(source, fallback), Is.Empty);
+        }
+
         // CustomShaderAiPrompt.md が求める普通の URP の手書き Pass の形（インスタンシング／ステレオのマクロ、
         // GetVertexPositionInputs、Frag(Varyings input)）です。
         private static readonly string UrpSource = @"Shader ""UrpDepthFixture"" {
@@ -428,6 +456,7 @@ ENDHLSL
             Matrix4x4 previousViewProjection = Shader.GetGlobalMatrix("unity_MatrixVP");
             Vector4 previousCamera = Shader.GetGlobalVector("_WorldSpaceCameraPos");
             Vector4 previousOrtho = Shader.GetGlobalVector("unity_OrthoParams");
+            Vector4 previousScreen = Shader.GetGlobalVector("_ScaledScreenParams");
             int previousDiagnostic = Shader.GetGlobalInt("_OmniRadialDiagnosticEnabled");
             try
             {
@@ -438,6 +467,7 @@ ENDHLSL
                 command.SetViewProjectionMatrices(Matrix4x4.Scale(new Vector3(1, 1, -1)), Matrix4x4.Perspective(55, 1, 0.01f, 100));
                 command.ClearRenderTarget(true, true, Color.black, 1);
                 command.SetGlobalVector("unity_OrthoParams", Vector4.zero);
+                command.SetGlobalVector("_ScaledScreenParams", new Vector4(Size, Size, 1f + 1f / Size, 1f + 1f / Size));
                 command.SetGlobalVector("_WorldSpaceCameraPos", Vector4.zero);
                 command.SetGlobalInt("_OmniRadialDiagnosticEnabled", 0);
                 // HandwrittenRadialVaryingGpuTests と同じ Radial の状態（View Scale 10、視点は原点）。
@@ -480,6 +510,7 @@ ENDHLSL
                 Shader.SetGlobalMatrix("unity_MatrixVP", previousViewProjection);
                 Shader.SetGlobalVector("_WorldSpaceCameraPos", previousCamera);
                 Shader.SetGlobalVector("unity_OrthoParams", previousOrtho);
+                Shader.SetGlobalVector("_ScaledScreenParams", previousScreen);
                 Shader.SetGlobalInt("_OmniRadialDiagnosticEnabled", previousDiagnostic);
                 RenderTexture.active = previous;
                 command.Dispose();

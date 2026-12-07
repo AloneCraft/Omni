@@ -1,4 +1,4 @@
-// 線光源（夜の通りの導線の発光が周りを照らす光）。Docs/Plans/AsteriaNightStreet.md「光」。
+// 線光源（夜の通りの導線の発光が周りを照らす光）。DevelopmentDocs/Plans/AsteriaNightStreet.md「光」。
 // 光源 1 つ = 円筒の発光（半径 r、長さ L の線分、表面の放射輝度 Le）。見える発光のメッシュと同じ値から作る（C# の AsteriaLineLights）。
 // 位置は Logical（倍精度）が正本で、float への変換は描画の境界だけ（光源は通りの局所座標、通りの原点はカメラ相対。下の「区画の一覧」）。
 // 画素の位置は OmniRadialObjectToLogicalCameraRelative（カメラ相対の Logical の差分）で、通りの原点のカメラ相対の位置を引いて局所座標にする。
@@ -12,12 +12,12 @@
 // C# の参照は AsteriaLineLightMath（同じ式。AsteriaLineLightsTests が細かい点の和の参照と比べ、GPU でもこの関数を評価して一致を確かめる）。
 // keyword を増やさない。
 //
-// 区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」。C# の AsteriaLineLightSectors）:
+// 区画の一覧（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」。C# の AsteriaLineLightSectors）:
 //   光源は通りの局所座標（X = 東、Y = 上、Z = 北 = s）の float で StructuredBuffer に 1 回だけ置き、毎カメラは通りの原点のカメラ相対の位置と軸だけを受け取る。
 //   画素は自分の位置・法線・視線を通りの局所座標にし、s の区画（一定の長さ）の一覧の光源だけを回す。一覧は「その区画の画素に届きうる光源」（届く範囲の s の区間と区画が重なるもの）なので、
 //   一覧に無い光源は、線分の最近点が届く距離より遠く、下の打ち切りで必ず 0 になる（まとめず、上限を超えて捨てない限り、全光源を回した結果と一致する。和の順は、床の高さの光源 → そのほか、どちらの中も番号は昇順）。
 //   既定では、同じ直線上で続く同じ光源の線分を区画ごとに 1 本の項目へまとめる（buffer の元の光源の後ろに置く）。拡散の積分と鏡面の割合は分けても同じで、
-//   違いは範囲の窓を 1 回で掛けることと届く距離の打ち切りだけ（Docs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。
+//   違いは範囲の窓を 1 回で掛けることと届く距離の打ち切りだけ（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の届く距離と区画のまとめ」）。
 //   位置の精度: 画素の局所の位置 = R^T (画素のカメラ相対 − 原点のカメラ相対)。原点のカメラ相対は CPU が倍精度の差を取ってから float にした値（以前の光源の端点と同じ作り方）、
 //   光源の局所の端点は通りの原点からの差を倍精度で回してから float にした値。通りの長さ（数百 m）の float の刻みは 0.1 mm 以下。
 // WebGPU などで fragment が StructuredBuffer を読めないときは、C# が光源の数を 0 にして光を足さない（Fail Closed。発光の帯は残る）。
@@ -45,7 +45,7 @@ float4 _AsteriaStreetCol2;
 float4 _AsteriaStreetProbeA;
 float4 _AsteriaStreetProbeB;
 
-// 床の映り込みの実験（実験 E2。Docs/Plans/AsteriaNightStreet.md「E2 の結果」）。AsteriaStreet が毎カメラ書く。
+// 床の映り込みの実験（実験 E2。DevelopmentDocs/Plans/AsteriaNightStreet.md「E2 の結果」）。AsteriaStreet が毎カメラ書く。
 // x = 画面空間の反射（AsteriaStreetSsr）がこのカメラで床の鏡面を受け持つ（1 なら forward は床の線光源の鏡面を足さない。SSR のパスが同じ式で足す）、
 // y = 床の粗さのむら（水たまり）を使う（0 なら材質の粗さの一様な値）。どちらも 0 が既定（E1 の見た目）。
 float4 _AsteriaStreetSsr;

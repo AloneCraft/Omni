@@ -1,4 +1,4 @@
-// 仮想シャドウマップ(主光源、OmniVirtualShadowsFeature)を引く共通の関数です(Docs/Plans/VirtualShadowMaps.md)。
+// 仮想シャドウマップ(主光源、OmniVirtualShadowsFeature)を引く共通の関数です(DevelopmentDocs/Plans/VirtualShadowMaps.md)。
 // 使う側: (1) 画面空間の影を作る Hidden/Omni/VirtualShadows。(2) 深度の前段で描かれない物(VG の惑星の地形など)のシェーダー。
 //         (2) は、画面空間の影を作る時点で深度がまだ無いので、fragment で OmniVirtualShadow(カメラからの相対位置) を直接呼びます。
 // 値は OmniVirtualShadowsFeature が global に置きます。使えない Camera・環境では _OmniVsmAtlasParams.z = 0 で、関数は -1(分からない)を返します。

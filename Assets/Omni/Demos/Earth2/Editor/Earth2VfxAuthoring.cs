@@ -9,7 +9,7 @@ using UnityEngine.VFX;
 namespace Omni.Earth2.Editor{
     /// <summary>
     /// Earth2 の天候の VFX(雨粒・しぶき・稲妻)を、コードで VFX Graph として作る(今の降着円盤 AccretionDiskVfxAuthoring と同じ作り)。
-    /// 作った資産が生成物の正本(Docs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
+    /// 作った資産が生成物の正本(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
     /// 粒子の位置は、カメラに追従するホスト(Earth2Precipitation)の局所の箱の中で、GPU が粒子の番号と時刻から決める
     /// (寿命・生成・CPU の確保が無い。粒子の数は一定で、箱の下端へ着いたら上端へ戻る)。Radial は頂点だけを写像するので、筋の長さは世界の長さで決める。
     /// </summary>

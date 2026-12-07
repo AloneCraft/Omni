@@ -13,11 +13,15 @@ Omni は、位置と大きさを、192 bit の固定小数点(Logical 座標)で
 
 Quick Start の Scene で、1 光年先の星の位置を、自分で決めた距離に置き換えます。位置を変えても、近くの 10 m の球は、これまでどおりの形で見えます。
 
-(画面の画像は準備中です。)
+目盛りをたどり、まず近くの球、次に星の距離を見つけます。Scene の位置欄に入力するのは縮んだ表示距離ではなく、元の物理距離です。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-ruler/index.html" title="10 m と1光年を同じ物差しで探す" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/radial-ruler/index.html)
 
 ## 前提
 
-- Omni 本体と、Quick Start のサンプルが入っています([インストール](../01_QuickStart/install.md))。サンプルは、Package Manager の `Omni Samples` の `Samples` タブから取り込みます。
+- Omni 本体と、Quick Start のサンプルが入っています([インストール](../01_QuickStart/install.md))。サンプルは、Package Manager の `In Project > Omni > Samples` から取り込みます。
 - Quick Start の Scene(`QuickStart.unity`)を、対数レンダリングへ切り替えています([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
 
 ## 扱える範囲

@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// イシュアの索（AsteriaTetherModel）が、寸法表（moons[].tether、rings、lander）と設計書（Docs/Plans/AsteriaOrbitalMining.md §3.2・§7）の約束を守ることを確かめます。
+    /// イシュアの索（AsteriaTetherModel）が、寸法表（moons[].tether、rings、lander）と設計書（DevelopmentDocs/Plans/AsteriaOrbitalMining.md §3.2・§7）の約束を守ることを確かめます。
     /// L1 は制限三体問題の釣り合いの式から、下端の速さは暦の差分から、離隔は脚本（仕様/Asteria/脚本.md B2〜B5）の経路を試験の側で組み立てて求めます。
     /// </summary>
     public sealed class AsteriaTetherTests{

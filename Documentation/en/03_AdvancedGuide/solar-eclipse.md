@@ -2,7 +2,7 @@
 id: advanced.solar-eclipse
 status: draft
 description: Using the SolarSystem demo as teaching material, this page explains the conditions under which the shadow of a solar eclipse falls with the Sun, the Moon and the Earth at real size and real distance, and how to set the date and time. It also shows how the shadow is computed (the overlap area of the Sun's disk).
-translationOf: 238321481f6320b0
+translationOf: 013003520a8a8a9b
 ---
 # Recreate a solar eclipse
 
@@ -12,11 +12,15 @@ What is feasible: **Demo as teaching material (demo)**. This page explains how t
 
 When you set the time to a day when the Sun is hidden by the Moon, the Moon's shadow falls on the disk of the Earth. The center of the shadow is dark (the umbra), with a wide dim area around it (the penumbra).
 
-(The screenshot is in preparation.)
+Align the centres, then change only the Moon’s apparent radius. Total and annular coverage let different amounts of light reach the surface.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=eclipse" title="Move the lunar disc to compare full and partial shadow" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=eclipse)
 
 ## What the demo does
 
-The SolarSystem demo (`Assets/Omni/Demos/SolarSystem/SolarSystem.unity`) places the Sun, the 8 planets, the Moon and 19 satellites, and 3 dwarf planets (32 bodies in total), plus Saturn's rings, at real size (both distances and radii are measured values), and runs them from the arrangement at an actual date and time.
+The SolarSystem demo (`Assets/Samples/Omni/<version>/Demos/SolarSystem/SolarSystem.unity`) places the Sun, the 8 planets, the Moon and 19 satellites, and 3 dwarf planets (32 bodies in total), plus Saturn's rings, at real size (both distances and radii are measured values), and runs them from the arrangement at an actual date and time.
 
 | Item | How the demo builds it |
 | --- | --- |
@@ -32,7 +36,7 @@ A visible fraction of 1 means everything is visible. 0 means total (everything i
 ## Prerequisites
 
 - The Omni core is installed.
-- The demo is in the separate download `Omni.Demo-<version>.zip` (a Unity project). The demo is distributed with Standard Rendering. After you open the Scene, switch to Logarithmic Rendering in the Omni Manager ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
+- For an existing project, follow [the demo installation steps](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project instead, use `Omni.Demo-<version>.zip`. Open the Scene and [switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
 - It uses experimental features (VirtualGeometry and others) for the ground display and similar things. **Experimental features are not officially supported.** The eclipse shadow calculation itself is done by a demo-specific shader.
 
 ## Steps

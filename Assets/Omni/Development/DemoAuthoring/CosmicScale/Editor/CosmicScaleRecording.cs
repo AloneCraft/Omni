@@ -15,7 +15,7 @@ namespace Omni.CosmicScale.Development{
     /// 設定は Recorder ウィンドウの全体設定に頼らずここで組みます: Game View 1920×1080、60 fps 固定、音声あり。
     /// エンコーダーは、Recorder の FFmpeg エンコーダーのサンプル（Assets/Samples/Recorder、git 管理外）があれば H.265 HEVC NVIDIA
     /// （2026-10-06 のユーザーの指定。出力は Recordings/&lt;名前&gt;.mp4、ffmpeg は <see cref="FFmpegPath"/>）、無ければ Apple ProRes 422 HQ
-    /// （劣化の少ない中間ファイル。Recordings/&lt;名前&gt;_ProRes.mov）。どちらも ffmpeg で VP9 + Opus の WebM へ変換できます（Docs/Plans/CosmicScaleDesign.md）。
+    /// （劣化の少ない中間ファイル。Recordings/&lt;名前&gt;_ProRes.mov）。どちらも ffmpeg で VP9 + Opus の WebM へ変換できます（DevelopmentDocs/Plans/CosmicScaleDesign.md）。
     /// サンプルの型はリフレクションで使います（サンプルが無い環境でもコンパイルできるように）。
     /// 外部からは Temp/CosmicScale/record-request.txt に "start" か "start:&lt;名前&gt;"（既定 CosmicScale）を書くと始まります（Play 中であること）。
     /// 再生位置を最初へ戻して入力を止め、最後まで再生して最初へ戻ったところで録画を止め、Play を終えます（ユーザーの Recorder の設定「Exit Play Mode」に合わせる）。

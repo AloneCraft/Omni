@@ -20,7 +20,7 @@ namespace Omni.Verification.Editor
         private const string LauncherObjectName = "Functions Verification Launcher";
         private const string CameraObjectName = "Launcher Camera";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
         public static void BuildMenu()
         {
             Debug.Log(Build());

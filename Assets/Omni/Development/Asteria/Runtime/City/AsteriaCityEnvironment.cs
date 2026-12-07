@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 都市の L1 環境（基準実装 仕様/Asteria/city/env.py、設計書 Docs/Plans/AsteriaCityGeneration.md の 2 章 L1）。
+    /// 都市の L1 環境（基準実装 仕様/Asteria/city/env.py、設計書 DevelopmentDocs/Plans/AsteriaCityGeneration.md の 2 章 L1）。
     /// 建てられる所・歩ける所・幹線を通せる所の判定と、名所・峡谷の範囲、日照の向き。平面座標はスパイア中心の心射図法です。
     /// </summary>
     public sealed class AsteriaCityEnvironment{

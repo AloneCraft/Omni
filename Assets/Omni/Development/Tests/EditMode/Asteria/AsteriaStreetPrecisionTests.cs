@@ -5,7 +5,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 夜の通りの実験 E3（精度。Docs/Plans/AsteriaNightStreet.md）の CPU 側の契約。
+    /// 夜の通りの実験 E3（精度。DevelopmentDocs/Plans/AsteriaNightStreet.md）の CPU 側の契約。
     /// 視点・光源・通りの向きは Logical（倍精度）が正本で、float への変換は Shader へ渡す境界だけ。
     /// 描画側（画素の位置と光源の端点の差）は実機の検査（street:debug:4〜8、AsteriaStreetProbe）で確かめる。
     /// </summary>

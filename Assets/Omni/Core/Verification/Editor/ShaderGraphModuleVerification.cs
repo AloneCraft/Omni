@@ -45,7 +45,7 @@ namespace Omni.Verification.Editor
 
         public static string ScenePath(string graphPath) => SceneFolder + "/" + Path.GetFileNameWithoutExtension(graphPath) + ".unity";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
 #if OMNI_DEVELOPMENT
         private static void BuildMenu() => Debug.Log(Build());
 #endif

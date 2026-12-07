@@ -218,6 +218,7 @@ namespace Omni.Editor.Manager.Radial
         internal sealed class PatchResult
         {
             internal string Text;
+            internal ShaderConversionAnnotations Annotations;
             /// <summary>ShaderLab として解釈できたか。false でも <see cref="Text"/> は安全な複製です。</summary>
             internal bool Parsed;
             internal int InjectedCount;
@@ -248,9 +249,9 @@ namespace Omni.Editor.Manager.Radial
         /// <param name="uniqueShaderName"><c>Omni/Radial/</c> に続く一意名。</param>
         internal static PatchResult Patch(string source, string sourcePath,
                                           string uniqueShaderName, IShaderFileSystem fs,
-                                          RadialPipelineProfile profile)
+                                          RadialPipelineProfile profile, ShaderConversionAnnotations annotations = null)
         {
-            var result = new PatchResult();
+            var result = new PatchResult { Annotations = annotations };
 
             ShaderLabDocument doc;
             string error;
@@ -260,6 +261,7 @@ namespace Omni.Editor.Manager.Radial
                 // fail-closed。名前だけ差し替えた複製を返します。壊れはしませんが
                 // ワープもかかりません。黙って劣化しないよう診断を必ず残します。
                 result.Text = PatchNameOnlyFallback(source, uniqueShaderName);
+                annotations?.Track(result.Text, "0.1.0", "Give the converted copy a shader name distinct from the original.");
                 result.Parsed = false;
                 result.Diagnostics.Add(new PassDiagnostic
                 {
@@ -278,25 +280,43 @@ namespace Omni.Editor.Manager.Radial
             string sourceDir = HlslIncludeResolver.DirectoryOf(sourcePath);
             result.FixedFunction = OmniFixedFunctionShaderConversion.Classify(doc);
 
+            int annotated = 0;
+            void DescribeEdits(string version, string reason)
+            {
+                if (annotations == null) return;
+                for (; annotated < edits.Count; annotated++)
+                    edits[annotated] = edits[annotated].WithReason(version, reason);
+            }
+
             AddShaderNameEdit(doc, uniqueShaderName, edits);
+            DescribeEdits("0.1.0", "Give the converted copy a shader name distinct from the original.");
             AddSubShaderTagEdits(source, doc, edits);
+            DescribeEdits("0.1.0", "Select the render pipeline and tags of the converted SubShader.");
             if (!AddForwardRenderingPathEdits(
                 source, doc, edits, out string lightingContractError))
             {
                 result.LightingContractFailed = true;
                 result.LightingContractFailureReason = lightingContractError;
             }
+            DescribeEdits(ShaderConversionAnnotations.Unreleased, "Route the converted passes through the supported forward lighting path.");
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, profile, edits);
+            DescribeEdits("0.1.0", ShaderConversionAnnotations.RelativeIncludes);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
+            DescribeEdits("0.1.0", "Use the converted pass include for radial raster and physical lighting.");
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
+            DescribeEdits("0.1.0", "Apply radial projection at the vertex transform boundary.");
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
+            DescribeEdits("0.1.0", "Generate motion vectors in the same projected space as the color pass.");
             AddInjectedShadowCasterIncludeEdits(source, doc, edits, result);
+            DescribeEdits(ShaderConversionAnnotations.Unreleased, "Keep shadow-caster coordinates consistent with radial rendering.");
             AddPropertiesEdit(source, doc, edits, result.InjectedCount > 0);
+            DescribeEdits("0.1.0", "Expose the converted shader's radial material properties.");
             AddScenePickingPassEdits(sourcePath, doc, profile, edits, result);
+            DescribeEdits("0.1.0", "Pick the geometry at its rendered position in the Scene View.");
 
             CollectUnreachableReferences(doc, result);
 
-            result.Text = ApplyEdits(source, edits);
+            result.Text = ApplyEdits(source, edits, annotations);
             HlslRewriteRules.RuleResult spatialMapping =
                 HlslSpatialMappingFamilyRewrite.Apply(sourcePath, result.Text);
             if (spatialMapping.Failed)
@@ -307,11 +327,13 @@ namespace Omni.Editor.Manager.Radial
             else
             {
                 result.Text = spatialMapping.Text;
+                annotations?.Track(result.Text, "0.1.0", "Keep spatial mapping operations in physical coordinates.");
             }
             // 交点方式(面と視線の交点)の SubShader を、奥行き対数補間の SubShader の前に足す(読めない環境は奥行き対数補間に戻る)。
             result.Text = HlslRadialFacePlaneRewrite.AddFacePlaneSubShaders(result.Text);
+            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Supply the Face Plane depth path before the interpolation fallback.");
             string beforeInlineDepth = result.Text;
-            result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth);
+            result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth, out string withInlineFacePlane);
             foreach (HlslInlineDepthRewrite.DepthDiagnostic d in
                      HlslInlineDepthRewrite.FindUnverified(beforeInlineDepth, result.Text))
             {
@@ -322,6 +344,8 @@ namespace Omni.Editor.Manager.Radial
                     Detail = "Inline Radial depth consistency is not verified for this pass."
                 });
             }
+            result.Text = withInlineFacePlane;
+            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Keep fragment depth consistent with the pass's radial projection.");
             result.Parsed = true;
             return result;
         }
@@ -1486,8 +1510,19 @@ namespace Omni.Editor.Manager.Radial
             internal readonly int Start;
             internal readonly int End;
             internal readonly string Text;
+            internal readonly string Version;
+            internal readonly string Reason;
 
-            private Edit(int start, int end, string text) { Start = start; End = end; Text = text; }
+            private Edit(int start, int end, string text, string version = null, string reason = null)
+            {
+                Start = start;
+                End = end;
+                Text = text;
+                Version = version;
+                Reason = reason;
+            }
+
+            internal Edit WithReason(string version, string reason) => new Edit(Start, End, Text, version, reason);
 
             internal static Edit Insert(int at, string text) => new Edit(at, at, text);
             internal static Edit Replace(int start, int end, string text) => new Edit(start, end, text);
@@ -1497,7 +1532,7 @@ namespace Omni.Editor.Manager.Radial
         /// すべての編集を<b>元テキストのオフセット</b>で組み立ててから、末尾側から適用します。
         /// 逐次置換だと後段のパッチが前段のズレを引き継ぐため、この形にしています。
         /// </summary>
-        private static string ApplyEdits(string source, List<Edit> edits)
+        private static string ApplyEdits(string source, List<Edit> edits, ShaderConversionAnnotations annotations)
         {
             if (edits.Count == 0) return source;
 
@@ -1509,6 +1544,7 @@ namespace Omni.Editor.Manager.Radial
             {
                 if (e.End > e.Start) sb.Remove(e.Start, e.End - e.Start);
                 sb.Insert(e.Start, e.Text);
+                annotations?.Track(sb.ToString(), e.Version, e.Reason);
             }
             return sb.ToString();
         }

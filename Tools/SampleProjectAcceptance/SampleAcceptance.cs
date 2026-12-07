@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Stopwatch = System.Diagnostics.Stopwatch;
 using Win32Exception = System.ComponentModel.Win32Exception;
 using System.Text;
@@ -72,6 +73,7 @@ public static class SampleAcceptance
         public List<string> materials = new List<string>();
         public List<string> materialBindings = new List<string>();
         public int materialBindingsWithoutPersistentId;
+        public string largeWorldSceneSha256;
         public List<string> captures = new List<string>();
         public List<string> captureNotes = new List<string>();
         public List<string> rendererState = new List<string>();
@@ -880,6 +882,11 @@ public static class SampleAcceptance
             Capture(scene, record, phase);
             if (record.captures.Count != capturesBefore + 1)
                 throw new InvalidOperationException("LargeWorld requires one image after the authored origin shift.");
+            using (var hash = SHA256.Create())
+                record.largeWorldSceneSha256 = BitConverter.ToString(hash.ComputeHash(originalScene)).Replace("-", "").ToLowerInvariant();
+            string step = phase ?? Step;
+            if (step == "convert" || step == "repeat" || step == "reenter")
+                CaptureLargeWorldThinPlateControls(camera, record.path, step);
             record.captureNotes.Add("LargeWorld: executed FloatingOriginShift.ShiftIfNeeded before the Editor render.");
         }
         finally
@@ -890,6 +897,36 @@ public static class SampleAcceptance
                 throw new InvalidOperationException("The capture changed the LargeWorld scene asset.");
         }
         return true;
+    }
+
+    static void CaptureLargeWorldThinPlateControls(Camera camera, string scenePath, string step)
+    {
+        // These five authored pairs are independently checked against the original scene hash by the visual gate.
+        string[] pairs = { "1e1_1e-6", "1e2_1e-6", "1e3_1e-6", "1e4_1e-6", "5e4_1e-6" };
+        var names = new HashSet<string>(pairs.SelectMany(pair => new[] { "Red_" + pair, "Blue_" + pair }),
+            StringComparer.Ordinal);
+        var plates = camera.gameObject.scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<MeshRenderer>())
+            .Where(renderer => names.Contains(renderer.name))
+            .ToDictionary(renderer => renderer.name, StringComparer.Ordinal);
+        if (plates.Count != names.Count || plates.Values.Any(renderer => !renderer.enabled))
+            return;
+
+        try
+        {
+            foreach (string colour in new[] { "red", "blue", "hidden" })
+            {
+                string prefix = colour == "red" ? "Red_" : "Blue_";
+                foreach (var plate in plates)
+                    plate.Value.enabled = colour != "hidden" && plate.Key.StartsWith(prefix, StringComparison.Ordinal);
+                CaptureCamera(camera, new SceneRecord { path = scenePath }, step + "-large-world-" + colour);
+            }
+        }
+        finally
+        {
+            foreach (var renderer in plates.Values)
+                renderer.enabled = true;
+        }
     }
 
     static void Capture(Scene scene, SceneRecord record, string step = null)
@@ -916,8 +953,11 @@ public static class SampleAcceptance
             {
                 if (scene.path.EndsWith("/RendererFeatures/GlitchEffect/GlitchEffect.unity", StringComparison.Ordinal))
                 {
+                    if (cameras.Length != 1 || camera.name != "Main Camera")
+                        throw new InvalidOperationException("Expected only the authored Glitch Main Camera.");
                     // 独立起動間で一致し、同じグリッチでも画面上で異なる二つの位相を使う。
                     CaptureAtFixedTimes(camera, record, step, 0.13f, 0.41f);
+                    CaptureGlitchFeatureOff(scene, camera, step ?? Step);
                     continue;
                 }
                 if (scene.path.EndsWith("/RendererFeatures/DistortTunnel/DistortTunnel.unity", StringComparison.Ordinal))
@@ -939,15 +979,42 @@ public static class SampleAcceptance
             throw new InvalidOperationException("Two fixed-time captures are required for " + record.path);
     }
 
+    static void CaptureGlitchFeatureOff(Scene scene, Camera camera, string step)
+    {
+        var rendererPath = Path.GetDirectoryName(scene.path).Replace('\\', '/') + "/Glitch_Renderer.asset";
+        var authoredRenderer = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(rendererPath);
+        var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (authoredRenderer == null || pipeline == null)
+            throw new InvalidOperationException("The authored Glitch renderer is missing.");
+        int index = Array.IndexOf(pipeline.rendererDataList.ToArray(), authoredRenderer);
+        if (index < 0 || !camera.TryGetComponent<UniversalAdditionalCameraData>(out var data) ||
+            data.scriptableRenderer != pipeline.GetRenderer(index))
+            throw new InvalidOperationException("The Glitch camera did not select the authored renderer.");
+
+        var feature = authoredRenderer.rendererFeatures.Single(item => item != null && item.name == "Render Glitch Objects");
+        if (!feature.isActive)
+            throw new InvalidOperationException("Render Glitch Objects is inactive in the authored scene.");
+        try
+        {
+            feature.SetActive(false);
+            CaptureAtFixedTimes(camera, new SceneRecord { path = scene.path }, step + "-glitch-off", 0.13f, 0.41f);
+        }
+        finally { feature.SetActive(true); }
+    }
+
     static void CaptureDistortTunnel(Scene scene, Camera camera, SceneRecord record, string step)
     {
         var particles = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<ParticleSystem>(true)).ToArray();
-        if (particles.Length == 0)
-            throw new InvalidOperationException("DistortTunnel particle systems are missing.");
+        var trails = new[] { "ThrusterTrail_A", "ThrusterTrail_B" }
+            .Select(name => particles.Single(particle => particle.name == name).GetComponent<ParticleSystemRenderer>()).ToArray();
+        if (trails.Any(renderer => renderer == null || !renderer.enabled || renderer.forceRenderingOff))
+            throw new InvalidOperationException("DistortTunnel Trail renderers are missing or suppressed.");
 
         var authoredSeeds = particles.Select(particle => (particle.useAutoRandomSeed, particle.randomSeed)).ToArray();
         int count = record.captures.Count;
-        try
+        var trailsHidden = new SceneRecord { path = scene.path };
+
+        void CaptureFrames(SceneRecord destination, string phase)
         {
             foreach (float time in new[] { 1f, 2f })
             {
@@ -961,11 +1028,20 @@ public static class SampleAcceptance
                 }
                 foreach (var particle in particles)
                     particle.Simulate(time, false, true, true);
-                CaptureCamera(camera, record, step, time);
+                CaptureCamera(camera, destination, phase, time);
             }
+        }
+        try
+        {
+            CaptureFrames(record, step);
+            foreach (var trail in trails)
+                trail.forceRenderingOff = true;
+            CaptureFrames(trailsHidden, (step ?? Step) + "-trails-off");
         }
         finally
         {
+            foreach (var trail in trails)
+                trail.forceRenderingOff = false;
             for (int index = 0; index < particles.Length; index++)
             {
                 var particle = particles[index];
@@ -974,8 +1050,8 @@ public static class SampleAcceptance
                 particle.useAutoRandomSeed = authoredSeeds[index].useAutoRandomSeed;
             }
         }
-        if (record.captures.Count != count + 2)
-            throw new InvalidOperationException("Two fixed-time captures are required for " + record.path);
+        if (record.captures.Count != count + 2 || trailsHidden.captures.Count != 2)
+            throw new InvalidOperationException("Two fixed-time captures and their Trail controls are required for " + record.path);
     }
 
     static void CaptureShipSetup(Scene scene, SceneRecord record)

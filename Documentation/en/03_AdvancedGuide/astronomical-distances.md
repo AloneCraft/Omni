@@ -2,7 +2,7 @@
 id: advanced.astronomical-distances
 status: draft
 description: How to handle distances in light years and astronomical units accurately in the Inspector and in code. Using the Quick Start Scene as a base, it explains the number forms that the Logical Transform fields accept, the fields that accept expressions, how to build and compute with Scalar, and what to watch out for so that nothing is reduced to float.
-translationOf: e1a61e51f8a7c170
+translationOf: c6f50d067adf0f2d
 ---
 # Work with astronomical distances
 
@@ -14,11 +14,15 @@ Omni keeps positions and sizes as 192-bit fixed-point numbers (Logical coordinat
 
 In the Quick Start Scene, you replace the position of the star 1 light year away with a distance you choose. Even when you change the position, the nearby 10 m sphere looks the same as before.
 
-(The screenshot is in preparation.)
+Follow the scale from the nearby sphere to the star. Enter the physical distance in the Scene, even though the rendered distance is compressed.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-ruler/index.html" title="Find 10 metres and one light-year on the same ruler" loading="lazy" height="820"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/radial-ruler/index.html)
 
 ## Prerequisites
 
-- The Omni core and the Quick Start sample are installed ([Install](../01_QuickStart/install.md)). Import the sample from the `Samples` tab of `Omni Samples` in the Package Manager.
+- The Omni core and the Quick Start sample are installed ([Install](../01_QuickStart/install.md)). Import the sample from `In Project > Omni > Samples` in the Package Manager.
 - The Quick Start Scene (`QuickStart.unity`) has been switched to Logarithmic Rendering ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
 
 ## Range that can be handled

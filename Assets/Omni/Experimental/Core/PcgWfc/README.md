@@ -2,7 +2,7 @@
 
 場所を決めて物を置く仕組み(PCG)と、隣どうしの規則を守って升目を埋める仕組み(WFC)。
 Omni・VO・VG・描画に依存しないので、このフォルダだけを Package にすれば、別のプロジェクトで使える。
-設計: `Docs/refactoring-designs/20261121-1630-pcgwfc.md`
+設計: `DevelopmentDocs/refactoring-designs/20261121-1630-pcgwfc.md`
 
 ## いまあるもの(2026-11-22)
 | アセンブリ | 中身 |
@@ -24,9 +24,9 @@ WFC は、まだ無い(設計の移行手順 4 以降)。
 | `Omni.PcgWfc.Dots` | 見本「静的なブロックの塊から切り出して、DOTS で動かす」。`VoxelArena`(0.5 m のブロックのチャンク、静的な当たり判定)、`DebrisDemo`(切り出し・軌道・着地の書き戻し・負荷試験)、動くブロックの System と描画(`RenderMeshIndirect`)。Unity Physics は、静的な塊の問い合わせにだけ使う |
 | `Omni.PcgWfc.Dots.Editor` | Scene `VoidDebris.unity` を作り、撮影・計測する受け口。`Tools/Invoke-PcgWfcDebris.ps1 build`、`play`、`steps:plan:12,shot:before,cut:12,wait:1,snap:flying,stress` |
 
-設計(ブロックのチャンクと動くブロック): `Docs/refactoring-designs/20261122-1736-pcgwfc-voxel-chunks-dots-debris.md`
+設計(ブロックのチャンクと動くブロック): `DevelopmentDocs/refactoring-designs/20261122-1736-pcgwfc-voxel-chunks-dots-debris.md`
 
-設計: `Docs/refactoring-designs/20261121-2035-pcgwfc-void-megastructure.md`
+設計: `DevelopmentDocs/refactoring-designs/20261121-2035-pcgwfc-void-megastructure.md`
 
 ## 一番簡単な使い方
 ```csharp

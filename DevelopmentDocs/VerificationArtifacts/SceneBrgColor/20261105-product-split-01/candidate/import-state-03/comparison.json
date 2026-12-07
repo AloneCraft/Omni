@@ -1,0 +1,209 @@
+{
+  "status": "Passed",
+  "scope": "Exact current Main Core and same four test source classes/17 cases, Unity6000.6.6f1 and URP17.6.0 in an isolated small project. Unrelated Main project assets are not imported. Original Main07 remains unavailable after observed85.7% cancellation; no full-project integration or full Manager claim.",
+  "candidate": {
+    "sha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+    "previousSha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+    "sourceCoreSha256": "8d8a150f71afdd9cfce4a1706e18f495141b51442e4b7a9b3839143607661cb9",
+    "changedPackageFiles": [
+      "package/Editor/Build/OmniBrgDirectDrawShaderPolicy.cs"
+    ],
+    "runtimeHlslAndConverterUnchanged": true,
+    "privateCandidateContentsIdentical": true,
+    "targetedTests": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\targeted-tests.xml",
+    "player": "NotRun",
+    "officialPackageReplaced": false,
+    "originalMain07": "Unavailable after85.7% cancellation; tests NotRun, C#Tundra success before stop",
+    "targetedTestCount": 17,
+    "targetedTestsScope": "Exact current Main Core and same four test source classes/17 cases, Unity6000.6.6f1 and URP17.6.0 in an isolated small project. Unrelated Main project assets are not imported. Original Main07 remains unavailable after observed85.7% cancellation; no full-project integration or full Manager claim.",
+    "testSourceSha256": {
+      "OmniBrgDirectDrawShaderPolicyTests.cs": "bed7d8f6a41eb1156c5d6d0831b139f73d452b2d94a3950402d099481e30bfef",
+      "OmniBrgShaderStrippingScopeTests.cs": "0f6509bdab8d28aee2c9ada8446a20228ebe6197eddb0c0a70585055969d18a1",
+      "OmniBrgStrippingStubSettings.cs": "4cf7f09e8f38e2b7ec3ea1b9ab4ade34701b5affd1ce4939cd3bf213e8218472",
+      "OmniShaderBuildPolicyBehaviorTests.cs": "21446b46cbff1ec35e35f48ca58dfefe6c5962d2629215e40251a50159a99956",
+      "RadialBrgCompileDecisionTests.cs": "160e2f6fc374e01b00a0ca513fab1f9f1250480d8c9ac9d1c0f666499b2e7991"
+    },
+    "gate": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\comparison.json"
+  },
+  "baselineSha256": "6d44d6a9ae1c6435b4717eb8a120fbe59a1f241bc5492543f70a4751a873dba8",
+  "environment": {
+    "editor": "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.6f1\\Editor\\Unity.exe",
+    "expectedUnity": "6000.6.6f1",
+    "urp": "17.6.0",
+    "testFramework": "1.8.0",
+    "inputSystem": "1.20.0",
+    "testSourceSha256": {
+      "OmniBrgDirectDrawShaderPolicyTests.cs": "bed7d8f6a41eb1156c5d6d0831b139f73d452b2d94a3950402d099481e30bfef",
+      "OmniBrgShaderStrippingScopeTests.cs": "0f6509bdab8d28aee2c9ada8446a20228ebe6197eddb0c0a70585055969d18a1",
+      "OmniBrgStrippingStubSettings.cs": "4cf7f09e8f38e2b7ec3ea1b9ab4ade34701b5affd1ce4939cd3bf213e8218472",
+      "OmniShaderBuildPolicyBehaviorTests.cs": "21446b46cbff1ec35e35f48ca58dfefe6c5962d2629215e40251a50159a99956",
+      "RadialBrgCompileDecisionTests.cs": "160e2f6fc374e01b00a0ca513fab1f9f1250480d8c9ac9d1c0f666499b2e7991"
+    },
+    "nativeTemplate": "Frozen70MB URP asset/settings closure from observation05; ProjectVersion explicitly belongs to the newly-created Main-version test fixture.",
+    "resolvedPackages": {
+      "com.unity.render-pipelines.universal": {
+        "version": "17.6.0",
+        "depth": 0,
+        "source": "builtin",
+        "dependencies": {
+          "com.unity.render-pipelines.core": "17.6.0",
+          "com.unity.shadergraph": "17.6.0",
+          "com.unity.render-pipelines.universal-config": "17.6.0"
+        }
+      },
+      "com.unity.shadergraph": {
+        "version": "17.6.0",
+        "depth": 1,
+        "source": "builtin",
+        "dependencies": {
+          "com.unity.render-pipelines.core": "17.6.0",
+          "com.unity.searcher": "4.9.5",
+          "com.unity.graph-authoring": "1.0.0"
+        }
+      },
+      "com.unity.test-framework": {
+        "version": "1.8.0",
+        "depth": 0,
+        "source": "builtin",
+        "dependencies": {
+          "com.unity.ext.nunit": "2.1.0",
+          "com.unity.modules.imgui": "1.0.0",
+          "com.unity.modules.jsonserialize": "1.0.0"
+        }
+      },
+      "com.unity.inputsystem": {
+        "version": "1.20.0",
+        "depth": 0,
+        "source": "registry",
+        "dependencies": {
+          "com.unity.modules.uielements": "1.0.0"
+        },
+        "url": "https://packages.unity.com"
+      }
+    }
+  },
+  "execution": {
+    "exitCode": 0,
+    "started": "2026-11-05T10:36:38.807011+00:00",
+    "ended": "2026-11-05T10:40:14.056397+00:00",
+    "log": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\results\\isolated-main\\targeted-tests.log",
+    "compileErrors": [],
+    "tundraSuccessCount": 1,
+    "lastTundraSuccess": 181747,
+    "lastCompileError": -1,
+    "args": [
+      "C:\\Program Files\\Unity\\Hub\\Editor\\6000.6.6f1\\Editor\\Unity.exe",
+      "-batchmode",
+      "-projectPath",
+      "F:\\CodexTemp\\OmniSampleAcceptance\\20261105-isolated-main17-09",
+      "-logFile",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\results\\isolated-main\\targeted-tests.log",
+      "-job-worker-count",
+      "4",
+      "-background-job-worker-count",
+      "2",
+      "-acceptanceOutput",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\results\\isolated-main",
+      "-acceptanceStep",
+      "targeted-tests",
+      "-force-d3d12",
+      "-runTests",
+      "-testPlatform",
+      "EditMode",
+      "-assemblyNames",
+      "Omni.Manager.Tests",
+      "-testFilter",
+      "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests;Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests;Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests;Omni.Editor.Manager.Tests.OmniBrgShaderStrippingScopeTests",
+      "-testResults",
+      "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\targeted-tests.xml"
+    ]
+  },
+  "tests": [
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.DirectDrawGraph_ExclusionScopeProtectsUnrelatedBrg",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.MissingSidecar_ProtectsSharedGraphInsteadOfAssumingNoBrgUse",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.Reimport_PreservesCallerPipelineAndGraphDependencyHash",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.ShaderLabAndAbsentManifest_AreNeverExcluded",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.SharedGraphRequiredByBrg_IsProtectedRegardlessOfEntryOrder(False)",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests.SharedGraphRequiredByBrg_IsProtectedRegardlessOfEntryOrder(True)",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgShaderStrippingScopeTests.Begin",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniBrgShaderStrippingScopeTests.Dispose",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests.DiagnosticLedger_FailsClosedWithOriginalShaderAndReason",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests.ValidateBrgStrippingSetting_RejectsSettingsThatStripBrgVariants",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests.ValidateStripSetting_DisabledFails",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests.VariantBudget_PerStageBoundaryIsEnforced",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.OmniShaderBuildPolicyBehaviorTests.VariantBudget_TotalBoundaryAndResetAreEnforced",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests.CachedFailure_DiagnosticsSurviveRepeatedChecks_ThenShaderFixRecovers",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests.DirectDraw_DependencyHashControlsReuseEvenWithNoSidecar",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests.Preparation_CachesDirectDrawEmbedsNullSidecarAndRecoversAfterShaderChange",
+      "result": "Passed",
+      "message": ""
+    },
+    {
+      "fullname": "Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests.SavedFailure_ReimportPreservesVerdictAndRedetectsBadCompiledPass",
+      "result": "Passed",
+      "message": ""
+    }
+  ],
+  "allInputsRestored": true
+}

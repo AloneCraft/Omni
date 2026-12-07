@@ -6945,6 +6945,11 @@ namespace Omni
             }
 
             float far = camera.farClipPlane;
+            if (useLogicalFar && hasLogicalFar)
+            {
+                // URP は投影の錐台を使って影を描く範囲を決めるため、写像後の論理 Far だけでは影が途切れます。
+                neededFar = Mathf.Max(neededFar, ResolveUrpShadowFarRequirement(camera));
+            }
             float newFar = far;
             if (neededFar>0f&&!float.IsNaN(neededFar)&&!float.IsInfinity(neededFar))
             {
@@ -7020,6 +7025,19 @@ namespace Omni
                     RadialCameraProjectionOverrides.ApplyMatrixOnly(camera,projection);
                 }
             }
+        }
+
+        private static float ResolveUrpShadowFarRequirement(Camera camera)
+        {
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset pipeline ||
+                !(pipeline.supportsMainLightShadows || pipeline.supportsAdditionalLightShadows) ||
+                (camera.cameraType != CameraType.SceneView &&
+                 camera.TryGetComponent(out UniversalAdditionalCameraData cameraData) && !cameraData.renderShadows))
+                return 0f;
+
+            // URP が保存済みの Camera 設定から求める影の有効距離を使います。
+            float distance = Mathf.Min(pipeline.shadowDistance, camera.farClipPlane);
+            return float.IsFinite(distance) && distance >= camera.nearClipPlane ? distance : 0f;
         }
 
         /// <summary>

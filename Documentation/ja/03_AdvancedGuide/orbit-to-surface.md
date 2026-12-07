@@ -7,20 +7,24 @@ description: "Moon デモを教材に、軌道の高さから地表の砂や岩�
 
 実現できる範囲: **実験的機能が要る(experimental)**。このページの地形は、実験的機能の VirtualGeometry と Streaming で描いています。**実験的機能は正式にはサポートしません。** API と挙動は変わることがあります。ここに書くことは、Moon デモの中で何が起きているかを知り、自分のプロジェクトで試す手がかりにするための説明です。保証する仕様ではありません。
 
-Moon デモ(`Assets/Omni/Demos/Moon/Moon.unity`)は、月の全体が見える軌道から、目の高さ 1 cm の砂の地面まで、1 台のカメラで連続して近づきます。地形の組み方、高さの取り寄せ方、カメラの設定を、デモの作りから説明します。デモの中の部品(`Moon` で始まる型)は公開 API ではありません。
+Moon デモ(`Assets/Samples/Omni/<version>/Demos/Moon/Moon.unity`)は、月の全体が見える軌道から、目の高さ 1 cm の砂の地面まで、1 台のカメラで連続して近づきます。地形の組み方、高さの取り寄せ方、カメラの設定を、デモの作りから説明します。デモの中の部品(`Moon` で始まる型)は公開 API ではありません。
 
 ## 完成イメージ
 
 月の全体の丸い姿から始まり、高度が下がるにつれて山やクレーターが見え、最後は地面すれすれで砂の凹凸と地平線が見えます。周回は約 3 分で、カメラとの距離は 5,000 km から 2 m まで変わります。
 
-(画面の画像は準備中です。)
+Moon デモの WebGPU 撮影です。軌道では輪郭で見えていた月が、地表近くでは地平線と細かな起伏に変わります。下の手順では、カメラの高度と地形データの読み込みを別々に追います。
+
+![軌道から見た月の輪郭](../../Shared/Images/moon-orbit.webp)
+
+![月面近くから見た地形の起伏と地平線](../../Shared/Images/moon-ground.webp)
 
 ## 前提
 
 - Omni 本体と、実験的機能のパッケージ `com.omni.rendering.experimental` が入っています。入れ方は[実験的機能](../02_UserGuide/experimental-features.md)を見ます。
 - 描画は Windows の Direct3D 12、または Web の WebGPU です。そのほかの描画 API は対象外です。URP の Rendering Path は Forward か Forward+ で、MSAA は使いません。
 - URP の Renderer に、`Virtual Geometry` の Renderer Feature を足します(Add Renderer Feature)。Depth Copy の Shader には `Hidden/Universal Render Pipeline/CopyDepth` を入れます。
-- Moon デモの Scene は、リポジトリの `Assets/Omni/Demos/Moon` にあります。配布物のどれに入っているかは、このページでは確かめていません。
+- Moon の Scene は、大型デモを取り込んだ `Demos/Moon` の下にあります。[導入手順](../01_QuickStart/install.md)を確認してください。
 - 配布するデモの Scene は、標準レンダリングの状態です。Scene を開いて何も映らないときは、Omni Manager で対数レンダリングへ切り替えます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
 
 ## デモは何をしているか

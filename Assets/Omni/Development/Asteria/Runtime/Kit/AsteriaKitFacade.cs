@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// キットのトリムシートの規則で、建物の箱（AsteriaCityGrammar.Parts）に実寸の外装を敷きます（Docs/Plans/AsteriaBlenderKit.md「統合」）。
+    /// キットのトリムシートの規則で、建物の箱（AsteriaCityGrammar.Parts）に実寸の外装を敷きます（DevelopmentDocs/Plans/AsteriaBlenderKit.md「統合」）。
     /// 実際の都市の建物は、キットの公称の 0.5〜9 倍（高さは中央値で約 4 倍）なので、メッシュを拡縮すると窓が潰れる。そこで Blender の規則
     /// （<c>Blender~/build_kit.py</c> の wall・roof）を同じ数値で使い、壁は 1 階 1 枚の帯、屋根は奥行き 4 m ごとの帯に、箱の寸法ちょうどで敷く。
     /// トリムシートは v を繰り返せないので、壁も屋根も v は帯の中だけを使い、u（長さ方向。32 m で繰り返す）に階ごとの 2 m の倍数のずれを入れて灯りの並びを散らす。

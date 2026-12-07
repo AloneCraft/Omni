@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Asteria の夜の地上の通り（機械化惑星の街路）の目標の画（Docs/Plans/AsteriaNightStreet.md）。決定論の対象外。
+Asteria の夜の地上の通り（機械化惑星の街路）の目標の画（DevelopmentDocs/Plans/AsteriaNightStreet.md）。決定論の対象外。
 
   CLI: blender --background --factory-startup --python street_lookdev.py -- --out <dir> [--samples 256] [--render]
   GUI: import runpy; S = runpy.run_path(r'<this file>', run_name='street'); S['build'](r'<out>'); S['render'](r'<out>')
@@ -8,7 +8,7 @@ Asteria の夜の地上の通り（機械化惑星の街路）の目標の画（
 人間はいない。作業用アンドロイドと機械と乗り物だけ。看板・広告は無く、光は導線（配管・配線・誘導路）の発光と流れを示す光の線、乗り物の灯り。
 乱雑さ（乱数の配置）は設けない。遠い未来の整った街として、必要な部品・設備を決まった間隔・向きで繰り返す。
 設備・構造・動くもの・アンドロイド・歩行機の形・寸法・finish の正本は **キット**（build_street_kit.py ＝ street_kit_parts.py / street_kit_movers.py。
-契約 Docs/Plans/AsteriaStreetKit.md）で、この画はキットの部品（静止物は T1〜T3 の和、動くものは Shape、帯は発光のメタデータ）を import して並べるだけ
+契約 DevelopmentDocs/Plans/AsteriaStreetKit.md）で、この画はキットの部品（静止物は T1〜T3 の和、動くものは Shape、帯は発光のメタデータ）を import して並べるだけ
 （部品の形をここへ書かない）。置き方は契約「3.2」の frame（wall・run・span・mover）のとおりで、東の壁は x の鏡。
 区画の始点は −24 m（22 区画）で、本番（−12 m、27 区画）とは異なる（final5 と同じ視点で比べるため）。
 キットが持たないもの（床・誘導線・壁際の線・中央の破線・両側の建物・名所の塔・空と霞・照明の補助）だけをここで作る。

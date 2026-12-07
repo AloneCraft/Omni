@@ -102,8 +102,8 @@ namespace Omni.Asteria{
     }
 
     /// <summary>
-    /// 物語のショットの並び（台詞の章 A1〜D1 に合わせた約 591 秒と、台詞の無い D2 の 45 秒。Docs/Plans/AsteriaDesign.md の物語の長さ、
-    /// Docs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）。純粋なデータと時刻の検索だけで、世界の座標へは解かない。
+    /// 物語のショットの並び（台詞の章 A1〜D1 に合わせた約 591 秒と、台詞の無い D2 の 45 秒。DevelopmentDocs/Plans/AsteriaDesign.md の物語の長さ、
+    /// DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」の降りる台本）。純粋なデータと時刻の検索だけで、世界の座標へは解かない。
     /// 章ごとの内容は声の台詞（Audio/Voice）に沿う: 船、ブラックホールの空、スウォーム、北極へのビーム、ノクティス、イシュア、アステリア、着陸艇の分離とリング、
     /// 大気圏、都市、峡谷、列車、スパイアと着陸、地上、日没。D2 は発着台の昇降台で夜の通りへ降り、着いたら自由歩行へ渡す（BGM だけ）。
     /// </summary>

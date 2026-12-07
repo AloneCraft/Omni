@@ -10,7 +10,7 @@ namespace Omni.CosmicScale.Tests{
     /// デモの天体の Shader Graph 版が、手書きのシェーダーと同じ絵になること（利用者に示す見本が、変換できるだけでなく同じ見た目で動く証拠）。
     /// CosmicScale の Scene（Logical の配置・Scene BRG・主カメラの状態）に依存しないよう、空の Scene に天体の球（CosmicScale と同じメッシュ）と
     /// カメラだけを置き（終わったら、開いていた Scene の構成と Shader の全体の値を元へ戻す）、時間 0 に固定した global で、同じ材質の値のまま Shader だけを手書き↔Graph に替えて標準描画で撮って画素で比べる。
-    /// Radial（Play・Scene BRG）の描画は Docs/RadialGenerator.md「Shader Graph の変換できる範囲」の撮影で確かめている。
+    /// Radial（Play・Scene BRG）の描画は DevelopmentDocs/RadialGenerator.md「Shader Graph の変換できる範囲」の撮影で確かめている。
     /// </summary>
     public sealed class CosmicGraphRenderTests{
         private const string Materials="Assets/Omni/Demos/CosmicScale/Materials/";
@@ -95,7 +95,7 @@ namespace Omni.CosmicScale.Tests{
             Shader hand=AssetDatabase.LoadAssetAtPath<Shader>(CosmicScaleSceneBuilder.ShaderFolder+"/"+handShader);
             Shader graph=AssetDatabase.LoadAssetAtPath<Shader>(Graphs+graphShader);
             Mesh sphere=AssetDatabase.LoadAssetAtPath<Mesh>(CosmicScaleSceneBuilder.SphereMeshPath);
-            // Unity の物の有無は Unity の null 判定で確かめる（Docs/Verification.md「証拠の原則」。NUnit の Is.Not.Null は生きた物を null と誤ることがある）。
+            // Unity の物の有無は Unity の null 判定で確かめる（DevelopmentDocs/Verification.md「証拠の原則」。NUnit の Is.Not.Null は生きた物を null と誤ることがある）。
             Assert.That(material!=null,Is.True,body);
             Assert.That(hand!=null,Is.True,handShader);
             Assert.That(graph!=null,Is.True,graphShader);

@@ -13,11 +13,13 @@ description: "EarthToMoon デモを教材に、地球から月までの約 38 �
 
 地球の表面から飛び立ち、高さを増しながら地球が小さくなり、月へ近づいて、月が空いっぱいに広がります。距離は約 3.8 億 m(38 万 km)で、1 つの Scene、1 台のカメラで途切れません。
 
-(画面の画像は準備中です。)
+地球から月へ進むデモの撮影です。手前の施設の壁と、既に小さく見える地球を同じ画面で確認できます。次の手順で再現するのは、この移動を球とカメラだけに絞った例です。
+
+![軌道へ上る途中の地球](../../Shared/Images/demo-earth-to-moon.png)
 
 ## デモは何をしているか
 
-デモの Scene(`Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity`)は、次の組み方です。
+デモの Scene(`Assets/Samples/Omni/<version>/Demos/EarthToMoon/EarthToMoon.unity`)は、次の組み方です。
 
 | 部分 | デモの組み方 |
 | --- | --- |
@@ -34,7 +36,7 @@ description: "EarthToMoon デモを教材に、地球から月までの約 38 �
 
 - Omni 本体が入っています([インストール](../01_QuickStart/install.md))。
 - 描画方式を対数レンダリングへ切り替えられます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
-- 教材のデモは、別の配布物 `Omni.Demo-<版>.zip`(Unity プロジェクト)に入っています。Scene を開くと描画が標準のままなので、Omni Manager で対数レンダリングへ切り替えてから見ます。
+- 既存のプロジェクトには [大型デモの導入手順](../01_QuickStart/install.md)に従って `Omni-Demos-<version>.unitypackage` を取り込みます。プロジェクト一式を開く場合は `Omni.Demo-<version>.zip` を使えます。Scene を開き、[対数レンダリングへ切り替えます](../01_QuickStart/switch-to-radial.md)。
 
 ## 手順
 

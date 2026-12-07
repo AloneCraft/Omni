@@ -13,7 +13,7 @@ namespace Omni.CosmicScale{
         public CosmicEventCameraKey(double at,double distance,double yaw,double pitch){this.At=at;this.Distance=distance;this.Yaw=yaw;this.Pitch=pitch;}
     }
 
-    /// <summary>宇宙イベント図鑑の 1 場面の台本（Docs/Plans/CosmicEventsDesign.md の「イベントの並び」）。</summary>
+    /// <summary>宇宙イベント図鑑の 1 場面の台本（DevelopmentDocs/Plans/CosmicEventsDesign.md の「イベントの並び」）。</summary>
     public sealed class CosmicEventScene{
         /// <summary>場面の ID（文言の ID は ev.&lt;Id&gt;.title など）。</summary>
         public readonly string Id;

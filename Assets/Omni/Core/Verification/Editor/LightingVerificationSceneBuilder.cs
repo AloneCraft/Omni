@@ -27,7 +27,7 @@ namespace Omni.Verification.Editor
         public static readonly string LightmapLightingSettingsPath =
             GeneratedRoot + "/Lightmaps Lighting Settings.asset";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
         public static string BuildAll()
         {
             EnsureFolder(LightingVerificationPaths.Root);

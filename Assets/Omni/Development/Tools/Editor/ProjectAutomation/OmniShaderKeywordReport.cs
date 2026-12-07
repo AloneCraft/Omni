@@ -8,7 +8,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Omni Shader Variant Policy（Docs/ShaderVariantPolicy.md）の実測報告です。ビルドせずに、次を出します。
+/// Omni Shader Variant Policy（DevelopmentDocs/ShaderVariantPolicy.md）の実測報告です。ビルドせずに、次を出します。
 /// 目録の各組（URP 原本 → Radial fork）の Pass・stage ごとの keyword 集合の差、fork だけにある Pass、
 /// 手書きの Omni Shader の本文の宣言上の積（Budget）と、名前に OMNI/RADIAL を含む keyword。
 /// </summary>

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 namespace Omni{
-    /// <summary>仮想シャドウマップの数値(Docs/Plans/VirtualShadowMaps.md)。</summary>
+    /// <summary>仮想シャドウマップの数値(DevelopmentDocs/Plans/VirtualShadowMaps.md)。</summary>
     public readonly struct OmniVirtualShadowSettings{
         /// <summary>段の数(段 0 が最も細かい)。</summary>
         public readonly int Levels;

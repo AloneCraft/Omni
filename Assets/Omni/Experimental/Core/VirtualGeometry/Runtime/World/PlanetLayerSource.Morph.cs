@@ -6,7 +6,7 @@ namespace VirtualGeometry.World{
     /// <summary>
     /// geomorph(階層の境目で頂点を親の面へ連続的に寄せる)。Cell ごとに、4 隅の寄せる割合と、親の slot・原点の差を shader へ渡す
     /// (<c>Shaders/PlanetMorph.hlsl</c> が頂点位置と法線を寄せる。親の頂点を、同じ pool から読む)。既定は無効(<see cref="Geomorph"/>)。
-    /// 設計と測定: <c>Docs/Plans/VirtualGeometryNaniteMigration.md</c> §2.3.4。
+    /// 設計と測定: <c>DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md</c> §2.3.4。
     /// </summary>
     public abstract partial class PlanetLayerSource{
         [SerializeField] private bool geomorph=false;

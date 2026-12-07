@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 詳細（リングの区画・都市の区画）を全体へ広げるときの見積もりを、幾何と既定の閾値から実数で出します（Docs/Plans/AsteriaVirtualObject.md「全体への適用の見積もり」）。
+    /// 詳細（リングの区画・都市の区画）を全体へ広げるときの見積もりを、幾何と既定の閾値から実数で出します（DevelopmentDocs/Plans/AsteriaVirtualObject.md「全体への適用の見積もり」）。
     /// 通常の実行には含めません（[Explicit]）。実行: -testFilter "Omni.Asteria.Tests.AsteriaDetailBudgetEstimate"、結果は TestContext の出力。
     /// 視点は、詳細の閾値（上がる側: 段の閾値 × ヒステリシス）で詳細が出る距離の内側を、ケースごとに探す。BRG は視錐台カリングをしないので、閾値の内側はすべて数える。
     /// </summary>

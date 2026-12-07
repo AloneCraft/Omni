@@ -17,7 +17,7 @@ namespace Omni.Verification.Editor
     /// 確かめる Scene(D07)を作ります。D06 と違い、材質は変換済みの対数描画用のシェーダー(Omni/Radial/.../Lit)を直接使うので、
     /// Scene View の対数描画でも描かれます。
     /// 原点から 3.2×10⁸ m の枠に、30° 傾けた 10⁹ m の柱(OmniNearPatch 付き)を置き、Camera を柱の 4 m 手前に置きます。
-    /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// </summary>
     public static class NearPatchSelectionSceneBuilder
     {

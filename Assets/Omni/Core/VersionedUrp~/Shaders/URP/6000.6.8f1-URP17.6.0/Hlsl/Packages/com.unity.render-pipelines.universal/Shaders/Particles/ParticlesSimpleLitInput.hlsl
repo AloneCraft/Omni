@@ -2,7 +2,8 @@
 #define UNIVERSAL_PARTICLES_SIMPLE_LIT_INPUT_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl"
+// #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
 
 // NOTE: Do not ifdef the properties here as SRP batcher can not handle different layouts.

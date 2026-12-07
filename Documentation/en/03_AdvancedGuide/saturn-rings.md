@@ -2,7 +2,7 @@
 id: advanced.saturn-rings
 status: draft
 description: Using Saturn in the SolarSystem demo as teaching material, this page explains the four-stage representation, a single ring from far away that turns into grains of ice as you approach, and the idea behind switching between the stages. It also shows how to build the distant ring with the core package only.
-translationOf: cf61eeca6d31fe17
+translationOf: 6173098b1235f58d
 ---
 # Fly through Saturn's rings
 
@@ -14,7 +14,9 @@ The demo's near view of the rings is ice rocks drawn with the experimental Virtu
 
 Seen from far away, Saturn's rings are one thin ring. As you approach, the ring turns into a crowd of grains, and right next to the ring plane, ice rocks pass by one after another. No seam is visible where the representation switches.
 
-(The screenshot is in preparation.)
+This is an orbital capture. Use the projected size of one particle in the table below to decide what to look for as you approach. A continuous-looking ring needs individual particle shapes up close.
+
+![Saturn in the SolarSystem demo](../../Shared/Images/saturn-orbit.webp)
 
 ## What the demo does
 
@@ -38,14 +40,14 @@ Grain radii are 0.35 to 3 m, with 2 grains per 16 m by 16 m cell. The rings span
 ## Prerequisites
 
 - The Omni core is installed.
-- To open the SolarSystem demo, use the separate download `Omni.Demo-<version>.zip` (a Unity project). The demo is distributed with Standard Rendering, so after you open the Scene, switch to Logarithmic Rendering in the Omni Manager ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
+- For an existing project, follow [the demo installation steps](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project instead, use `Omni.Demo-<version>.zip`. Open the Scene and [switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
 - Drawing the near view of the rings needs the experimental VirtualGeometry. The demo includes it.
 
 ## Steps
 
 ### 1. See the switching in the demo
 
-1. Open `Assets/Omni/Demos/SolarSystem/SolarSystem.unity`.
+1. Open `Assets/Samples/Omni/<version>/Demos/SolarSystem/SolarSystem.unity`.
 2. Switch to Logarithmic Rendering in the Omni Manager and press Play.
 3. Select Saturn and approach the rings. The controls are explained at the bottom of the screen.
 4. Press **F4**. You can see by color which representation is actually contributing (the normal display is the default). The launch argument `-saturn-debug=1` does the same.

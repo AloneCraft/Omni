@@ -8,7 +8,7 @@ namespace Omni
     /// (一辺 2 × <see cref="Reach"/>)に入る部分を CPU が double で切り出し、視点を原点にした小さな Mesh として描きます。
     /// float の頂点ではラスタの被覆が本当の三角形から外れ、視点の近くで欠ける(D06 の段 3)のを補います。
     /// 元の物はそのまま描きます(同じ面なので重なっても同じ見え方)。
-    /// 設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
     /// <para>
     /// 三角形は Editor で写して保存します(<see cref="Bake"/>)。Player で Mesh の Read/Write が無くても動きます。
     /// LogicalTransform の Inspector で大きな倍率を入れると、自動で付きます。

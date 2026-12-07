@@ -8,6 +8,19 @@ import accept
 import verdict
 
 
+def rendered_record(descriptor, revision, run_id, api, gpu):
+    """Bind the representative rendering result to the exact converter and shader payload."""
+    record = {key: descriptor[key] for key in ("unityVersion", "dependencies", "converterResolvedHash",
+                                               "shadersResolvedHash", "runtimeContract", "injectionSha256",
+                                               "controllerInterfaceVersion")}
+    record.update(unityRevision=revision, status="rendered", runId=run_id,
+                  testedCases=["representative shader and material lifecycle", "near and 100m standard comparison",
+                               "1e21 projection", "visible subject, shadow and fog controls"],
+                  untestedCases=["formal sample corpus", "Windows D3D12 Player", "Manager OS input"],
+                  graphicsApi=api, gpu=gpu)
+    return record
+
+
 def draft(run):
     run = run.resolve()
     report_path = run / "report.json"
@@ -75,13 +88,7 @@ def draft(run):
     (api, gpu), = observed_hardware
     if api != "Direct3D12" or not isinstance(gpu, str) or not gpu.strip():
         raise ValueError("Converter qualification requires the observed Direct3D12 graphics device")
-    record = {key: descriptor[key] for key in ("dependencies", "converterResolvedHash", "shadersResolvedHash",
-                                               "runtimeContract", "injectionSha256", "controllerInterfaceVersion")}
-    record.update(unityVersion=profile["unity"], unityRevision=profile["revision"], status="rendered", runId=run.name,
-                  testedCases=["representative shader and material lifecycle", "near and 100m standard comparison",
-                               "1e21 projection", "visible subject, shadow and fog controls"],
-                  untestedCases=["formal sample corpus", "Windows D3D12 Player", "Manager OS input"],
-                  graphicsApi=api, gpu=gpu)
+    record = rendered_record(descriptor, profile["revision"], run.name, api, gpu)
     return {"profileId": expected, "qualificationPackageSha256": inputs["packageSha256"], "verification": record}
 
 

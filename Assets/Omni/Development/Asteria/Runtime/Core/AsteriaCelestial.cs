@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 空の時刻と季節（設計書 Docs/Plans/AsteriaBlackHole.md §10.1・§13）。惑星（天体座標）は回さず、自転の回転 θ（時角）で主星・ブラックホール・星空を一緒に回します。
+    /// 空の時刻と季節（設計書 DevelopmentDocs/Plans/AsteriaBlackHole.md §10.1・§13）。惑星（天体座標）は回さず、自転の回転 θ（時角）で主星・ブラックホール・星空を一緒に回します。
     /// ・天体座標: (cos φ sin λ, cos φ cos λ, sin φ)（φ 緯度、λ 経度。z は自転軸の北）。
     /// ・空の慣性座標（赤道座標）: 同じ形の (cos δ sin α, cos δ cos α, sin δ)（δ 赤緯、α 赤経。α = 0 は春分点）。天体座標 → 慣性座標は z 軸まわりの回転 Rz(θ)（経度 λ が赤経 λ + θ になる）で、
     ///   シェーダーの <c>_AsteriaSkyRotation</c>（<see cref="SkyRotation"/>）。自転は東向きなので θ は時間とともに増え、主星の直下点は西へ動く。

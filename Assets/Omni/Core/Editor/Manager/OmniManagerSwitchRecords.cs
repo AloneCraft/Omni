@@ -72,6 +72,14 @@ namespace Omni.Editor.Manager
         private SwitchAvailability ReadSwitchAvailability(
             in RadialRenderingSwitch.State cameras, MaterialScanScope scope, MaterialsTab materials)
         {
+            if (!m_SwitchPending && !EditorApplication.isPlayingOrWillChangePlaymode &&
+                !EditorApplication.isCompiling && !EditorApplication.isUpdating &&
+                (materials == null || materials.ScopeRefreshPending || materials.SceneRefreshPending))
+            {
+                string scanning = OmniL10n.Tr("Waiting for the material scan to finish.");
+                return new SwitchAvailability(scanning, scanning);
+            }
+
             bool busy = !CanReviewSwitch(materials);
             MaterialRenderingComposition composition = materials != null ? materials.RenderingCompositionSnapshot : default;
             return DecideSwitchAvailability(
@@ -82,9 +90,6 @@ namespace Omni.Editor.Manager
                 openScenesOnly: scope == MaterialScanScope.LoadedScenes,
                 stillLogarithmicRecords: m_RecordSummary.StillLogarithmic);
         }
-
-        private static float SwitchButtonWidth(string label) =>
-            GUI.skin.button.CalcSize(new GUIContent(label)).x + 16f;
 
         private static void ClearGuideForSwitch()
         {
@@ -157,7 +162,7 @@ namespace Omni.Editor.Manager
                     DrawReviewLine(OmniL10n.Tr(
                         "Commit: rows that are still logarithmic, when you keep logarithmic rendering. Include ProjectSettings/Omni/Generated.manifest.json in the same commit."));
                     DrawReviewLine(OmniL10n.Tr(
-                        "Restore: when you stop using logarithmic rendering. Use \"Restore Standard Rendering\", not Git."));
+                        "To restore the original Materials, select Standard Rendering and apply it in the Manager."));
                     DrawReviewLine(OmniL10n.Tr(
                         "Hold: when a row is \"Neither\" or Git \"Cannot check\". Close this list without changing anything."));
                     DrawReviewLine(OmniL10n.Tr(
@@ -227,7 +232,7 @@ namespace Omni.Editor.Manager
                 materials.SetScanScope(MaterialScanScope.ProjectAssets);
                 m_SwitchRecords = null;
                 ShowNotification(new GUIContent(OmniL10n.Tr(
-                    "The target is now Project-wide. When scanning finishes, press \"Restore Standard Rendering\".")));
+                    "The target is now Project-wide. After scanning, select Standard Rendering and press Apply.")));
                 return;
             }
 

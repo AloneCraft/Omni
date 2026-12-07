@@ -2,11 +2,17 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 2540723ee17b98fe
+translationOf: 75307886cd43469e
 ---
 # Scene BRG (batched rendering)
 
 Scene BRG is Omni's rendering path that passes the Mesh Renderers of the loaded Scenes to the GPU in batches through Unity's BatchRendererGroup (BRG). It works with both Standard Rendering and Logarithmic Rendering.
+
+## Check whether a renderer joined the batch
+
+Read the active backend in the batching tab, then inspect material preparation for the renderer you care about. An active backend can still have renderers that do not meet the eligibility rules below.
+
+![Check whether a renderer joined the batch](../../Shared/Images/scene-brg-tab.png)
 
 ## Purpose
 

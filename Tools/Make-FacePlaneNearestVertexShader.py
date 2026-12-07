@@ -1,5 +1,5 @@
 # D06(新方式の精度の限界)の左の列で使う、検証用の Lit(固定する写し)を作ります。
-# 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 C)
+# 設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 C)
 #
 # 製品の Lit は、CPU が「描画の中心を物体座標で表した値」を渡した物を、物体座標で面までの距離を測って描きます。
 # この写しは新方式の SubShader に OMNI_FACE_PLANE_NEAREST_VERTEX を定義し、物体座標の経路を使わず、

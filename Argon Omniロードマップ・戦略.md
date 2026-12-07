@@ -246,7 +246,7 @@ flowchart LR
 
 ### 3.3 Phase 2: v0.2.0（Ecosystem & Pipeline Expansion）
 
-v0.1.0 で確立した単一環境のコアを、**「複数の Unity バージョン」「DOTS (Entities Graphics)」「2D / UI / 植生などの周辺 URP 機能」**へ安全に拡張するフェーズである（関連計画書: [VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/VersionedConverterIsolation.md), [OmniEntitiesGraphicsIntegration.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md), [RadialCoverageExpansion.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/RadialCoverageExpansion.md), [VirtualGeometryArchitecture.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/VirtualGeometryArchitecture.md)）。
+v0.1.0 で確立した単一環境のコアを、**「複数の Unity バージョン」「DOTS (Entities Graphics)」「2D / UI / 植生などの周辺 URP 機能」**へ安全に拡張するフェーズである（関連計画書: [VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/VersionedConverterIsolation.md), [OmniEntitiesGraphicsIntegration.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md), [RadialCoverageExpansion.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/RadialCoverageExpansion.md), [VirtualGeometryArchitecture.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/VirtualGeometryArchitecture.md)）。
 
 1. **Unity / URP 版別変換器の独立化と Unity 6.7 / 7.0 対応**:
    - `Assets/Omni/Core/Editor/Manager/Radial/<Unity完全版>/`（例: `6000.6.8f1/`, `6000.7.x/`）ごとに変換器アセンブリ・テンプレート・SHA-256 指紋台帳を分離。
@@ -266,7 +266,7 @@ v0.1.0 で確立した単一環境のコアを、**「複数の Unity バージ�
 ### 3.4 Phase 3: v0.3.0 〜 v1.0.0（Full-Scale World Production & Asset Store）
 
 1. **フラッグシップデモ `Asteria` および `Moon` 単体デモの完成・公開**:
-   - 地球型惑星 Asteria の軌道上から大気・雲・山岳・都市・街路・建造物内部・地上の草木まで 10 分間ノーカットで降下するシネマティックデモ（Windows D3D12 & WebGPU ストリーミング対応）を公開する（[AsteriaDesign.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/AsteriaDesign.md), [AsteriaVirtualObject.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/AsteriaVirtualObject.md)）。
+   - 地球型惑星 Asteria の軌道上から大気・雲・山岳・都市・街路・建造物内部・地上の草木まで 10 分間ノーカットで降下するシネマティックデモ（Windows D3D12 & WebGPU ストリーミング対応）を公開する（[AsteriaDesign.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/AsteriaDesign.md), [AsteriaVirtualObject.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/AsteriaVirtualObject.md)）。
 2. **マルチプラットフォームと WebGPU 長大三角形の改善**:
    - WebGPU / Metal 等で `barycentrics`（交点方式）が使えない環境向けに、CPU 近傍切り出しの適用範囲拡大またはテッセレーション/事前細分化パイプラインを導入し、プラットフォーム間の視覚差を解消する。
    - macOS (Metal)、Linux (Vulkan)、主要コンソール機での Player 受入を正式化する。
@@ -299,7 +299,7 @@ Omni における最も重要なアーキテクチャ上の規律は、**「部�
 | 妥協・割り切り項目 | 採用した決定（仕様） | 妥協の理由（守るべき本質） |
 | :--- | :--- | :--- |
 | **4. Deferred / Deferred+ / 2D Renderer の 0.1 非対応** | v0.1.0 は **URP Forward / Forward+ のみ**をサポートする。 | G-Buffer に対数圧縮後の位置や法線を格納すると、Deferred Lighting パス全体で物理空間座標の復元が必要となり、URP 内部パス全面書き換えになるため。Forward+ と Scene BRG の組み合わせで十分な多光源・高密度描画性能が得られる。 |
-| **5. Omni 独自の品質プロファイル Keyword の不採用** | Radial シェーダーには **Omni 独自の品質切替 keyword（`OMNI_QUALITY_*` 等）を一切追加しない**（[ShaderVariantPolicy.md](file:///g:/Unity/6.6/Omni/Docs/ShaderVariantPolicy.md)）。 | URP の既存 keyword 群に対して独自の軸を掛け算すると、1 Pass / 1 Stage あたり **8,192 variants の上限**を突破しビルド時間・メモリが爆発するため。Radial の座標写像と深度精度は全品質で不変とし、負荷調整は URP 標準の設定・VG の画面誤差閾値・VSM ページ予算で行う。 |
+| **5. Omni 独自の品質プロファイル Keyword の不採用** | Radial シェーダーには **Omni 独自の品質切替 keyword（`OMNI_QUALITY_*` 等）を一切追加しない**（[ShaderVariantPolicy.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/ShaderVariantPolicy.md)）。 | URP の既存 keyword 群に対して独自の軸を掛け算すると、1 Pass / 1 Stage あたり **8,192 variants の上限**を突破しビルド時間・メモリが爆発するため。Radial の座標写像と深度精度は全品質で不変とし、負荷調整は URP 標準の設定・VG の画面誤差閾値・VSM ページ予算で行う。 |
 | **6. 5 レイヤー以上の Terrain Patch と非 SRP Batcher SpeedTree** | Terrain の 5 レイヤー以上のパッチは Native 表示へフォールバックし、SRP Batcher 非互換の旧 SpeedTree は Scene BRG ではなく Legacy Radial 描画へ回す。 | URP TerrainLit の Multi-pass 構造および旧 SpeedTree の CBuffer 構造を無理に単一 BRG パケットへ押し込むと、通常の 4 レイヤー以下の高速経路まで複雑化・低速化するため。 |
 | **7. DOTS (Entities Graphics) の 0.1 見送り** | DOTS / SubScene 統合は **v0.2.0 へ延期**し、0.1 では GameObject + Scene BRG + VG 間接描画に集中する。 | Entities Graphics 独自の Graphics Archetype と CBuffer 配信機構への介入は影響範囲が広く、0.1 のリリーススケジュールを遅延させるため。 |
 
@@ -375,7 +375,7 @@ Unity や URP のバージョンアップによって 내부 HLSL が変化し�
      - **保証済み (Guaranteed)**: 入力・出力ともに検証済み指紋と完全一致。無警告で変換。
      - **検査のみ合格 (Validated with Warning)**: 未登録または新バージョンの入力だが、構文・契約・コンパイル検査に合格。警告を出しつつ変換を継続。
      - **変換不能 (Unsupported / Fail Closed)**: 必須フックの欠落や未対応構文。推測変換を行わず安全に停止。
-2. **v0.2.0 からの「版別変換器の完全コピー凍結」([VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/VersionedConverterIsolation.md))**:
+2. **v0.2.0 からの「版別変換器の完全コピー凍結」([VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/VersionedConverterIsolation.md))**:
    - 新しい Unity / URP バージョン（例: Unity 6.7 や 7.0）に対応する際、既存の変換器に `#if` 分岐を足して複雑化させることを禁止する。
    - 代わりに `Assets/Omni/Core/Editor/Manager/Radial/<Unity完全版>/`（例: `6000.6.8f1/`）として**変換器コード・テンプレート・指紋台帳を丸ごと凍結保存**し、新バージョン用には新しいフォルダを複製してそこで改修を行う。
    - 実行時は「現在の Editor 完全版 ＋ 解決済み URP の版と実体指紋」から適合する変換器を **1 つだけ自動選択**する（適合が 0 個または 2 個以上の場合は Fail Closed で停止）。
@@ -456,28 +456,28 @@ Unity で大規模空間を扱う際の従来の定番手法は、カメラが�
 本ロードマップおよび戦略の各詳細仕様・実装計画・受入手順は、リポジトリ内の以下の正本文書と連動している。
 
 ### 7.1 プロジェクト中核仕様・不変条件
-- 全体入口・文書索引: [Docs/README.md](file:///g:/Unity/6.6/Omni/Docs/README.md)
-- アーキテクチャ概要: [Docs/Architecture.md](file:///g:/Unity/6.6/Omni/Docs/Architecture.md)
-- 普遍的不変条件（座標・描画・照明・Picking・BRG・復元）: [Docs/OmniUniversalInvariants.md](file:///g:/Unity/6.6/Omni/Docs/OmniUniversalInvariants.md)
-- Radial 変換器仕様と保証表: [Docs/RadialGenerator.md](file:///g:/Unity/6.6/Omni/Docs/RadialGenerator.md)
-- Shader Variant 予算・方針: [Docs/ShaderVariantPolicy.md](file:///g:/Unity/6.6/Omni/Docs/ShaderVariantPolicy.md)
+- 全体入口・文書索引: [DevelopmentDocs/README.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/README.md)
+- アーキテクチャ概要: [DevelopmentDocs/Architecture.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Architecture.md)
+- 普遍的不変条件（座標・描画・照明・Picking・BRG・復元）: [DevelopmentDocs/OmniUniversalInvariants.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/OmniUniversalInvariants.md)
+- Radial 変換器仕様と保証表: [DevelopmentDocs/RadialGenerator.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/RadialGenerator.md)
+- Shader Variant 予算・方針: [DevelopmentDocs/ShaderVariantPolicy.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/ShaderVariantPolicy.md)
 - 既知の仕様制限（利用者向け）: [Assets/Omni/Core/Documentation/KnownBehaviours.md](file:///g:/Unity/6.6/Omni/Assets/Omni/Core/Documentation/KnownBehaviours.md)
 - パッケージビルド・配布構成: [Packaging/README.md](file:///g:/Unity/6.6/Omni/Packaging/README.md)
 
-### 7.2 進行中タスク・個別計画書 (`Docs/Plans/`)
-- 現在の作業一覧と優先順位: [Docs/CurrentWork.md](file:///g:/Unity/6.6/Omni/Docs/CurrentWork.md)
-- v0.1.0 リリース受入計画（Unity `6000.6.8f1` / URP `17.6.0`）: [Docs/Plans/0.1.0/OmniUrp668ReleaseAcceptance.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/OmniUrp668ReleaseAcceptance.md)
-- Grass 間接描画の通常 Manager 統合: [Docs/Plans/0.1.0/GrassIndirectDrawConversion.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/GrassIndirectDrawConversion.md)
-- Virtual Geometry (VG) アーキテクチャ・Nanite 級移行: [Docs/Plans/0.1.0/VirtualGeometryArchitecture.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/VirtualGeometryArchitecture.md), [Docs/Plans/0.1.0/VirtualGeometryNaniteMigration.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/VirtualGeometryNaniteMigration.md), [Docs/Plans/0.1.0/VirtualGeometryNaniteTechniques.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/VirtualGeometryNaniteTechniques.md)
-- Virtual Shadow Maps (VSM) 設計: [Docs/Plans/0.1.0/VirtualShadowMaps.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/VirtualShadowMaps.md)
-- Streaming Runtime (`.otp`) 設計: [Docs/Plans/0.1.0/StreamingRuntime.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/StreamingRuntime.md)
-- 版別変換器の凍結分離（v0.2.0 向け）: [Docs/Plans/0.2.0/VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/VersionedConverterIsolation.md)
-- Radial カバレッジ拡張（2D / UI / Terrain Tree / Light Probe）: [Docs/Plans/0.1.0/RadialCoverageExpansion.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/RadialCoverageExpansion.md)
-- DOTS / Entities Graphics 統合（v0.2.0 向け）: [Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md), [Docs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md)
-- Asteria / Virtual Object 構想（v0.3.0〜 向け）: [Docs/Plans/0.1.0/AsteriaDesign.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/AsteriaDesign.md), [Docs/Plans/0.1.0/AsteriaVirtualObject.md](file:///g:/Unity/6.6/Omni/Docs/Plans/0.1.0/AsteriaVirtualObject.md)
+### 7.2 進行中タスク・個別計画書 (`DevelopmentDocs/Plans/`)
+- 現在の作業一覧と優先順位: [DevelopmentDocs/CurrentWork.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/CurrentWork.md)
+- v0.1.0 リリース受入計画（Unity `6000.6.8f1` / URP `17.6.0`）: [DevelopmentDocs/Plans/0.1.0/OmniUrp668ReleaseAcceptance.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/OmniUrp668ReleaseAcceptance.md)
+- Grass 間接描画の通常 Manager 統合: [DevelopmentDocs/Plans/0.1.0/GrassIndirectDrawConversion.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/GrassIndirectDrawConversion.md)
+- Virtual Geometry (VG) アーキテクチャ・Nanite 級移行: [DevelopmentDocs/Plans/0.1.0/VirtualGeometryArchitecture.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/VirtualGeometryArchitecture.md), [DevelopmentDocs/Plans/0.1.0/VirtualGeometryNaniteMigration.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/VirtualGeometryNaniteMigration.md), [DevelopmentDocs/Plans/0.1.0/VirtualGeometryNaniteTechniques.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/VirtualGeometryNaniteTechniques.md)
+- Virtual Shadow Maps (VSM) 設計: [DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md)
+- Streaming Runtime (`.otp`) 設計: [DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md)
+- 版別変換器の凍結分離（v0.2.0 向け）: [DevelopmentDocs/Plans/0.2.0/VersionedConverterIsolation.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/VersionedConverterIsolation.md)
+- Radial カバレッジ拡張（2D / UI / Terrain Tree / Light Probe）: [DevelopmentDocs/Plans/0.1.0/RadialCoverageExpansion.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/RadialCoverageExpansion.md)
+- DOTS / Entities Graphics 統合（v0.2.0 向け）: [DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md), [DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md)
+- Asteria / Virtual Object 構想（v0.3.0〜 向け）: [DevelopmentDocs/Plans/0.1.0/AsteriaDesign.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/AsteriaDesign.md), [DevelopmentDocs/Plans/0.1.0/AsteriaVirtualObject.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Plans/0.1.0/AsteriaVirtualObject.md)
 
 ### 7.3 検証・受入スクリプト
-- 配布 Core 受入手順: [Docs/CoreAcceptance.md](file:///g:/Unity/6.6/Omni/Docs/CoreAcceptance.md)
-- 段階別検証・コマンド一覧: [Docs/Verification.md](file:///g:/Unity/6.6/Omni/Docs/Verification.md)
+- 配布 Core 受入手順: [DevelopmentDocs/CoreAcceptance.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/CoreAcceptance.md)
+- 段階別検証・コマンド一覧: [DevelopmentDocs/Verification.md](file:///g:/Unity/6.6/Omni/DevelopmentDocs/Verification.md)
 - リリース受入実行コマンド: `Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease`
 - Unity アップグレード受入実行コマンド: `Tools/Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade`

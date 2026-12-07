@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Editor{
     /// <summary>
-    /// Asteria のコンテンツ配信（Addressables）の計画とビルド（Docs/Plans/AsteriaContentDelivery.md）。
+    /// Asteria のコンテンツ配信（Addressables）の計画とビルド（DevelopmentDocs/Plans/AsteriaContentDelivery.md）。
     /// 第 1 段の対象: 声（AudioClip）。Scene とキット（Asteria/Kit。別の作り込みが済んでから）は Player に残す。
     /// ビルド引数 <c>-asteriaContent</c> があるとき、Player のビルドの直前に Addressables のコンテンツをビルドし、
     /// Scene に埋めた声を（ビルド中の Scene のコピーから）外し、Player の既定を「配信あり」にする。引数が無ければ従来どおり何も変わらない。

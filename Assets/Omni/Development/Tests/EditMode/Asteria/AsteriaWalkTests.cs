@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Omni.Asteria.Tests{
     /// <summary>
-    /// 夜の通りの自由歩行（AsteriaFreeCameraModel の歩行の状態と AsteriaWalkArea。Docs/Plans/AsteriaNightStreet.md「決定案」の自由歩行の入力と範囲）の契約。
+    /// 夜の通りの自由歩行（AsteriaFreeCameraModel の歩行の状態と AsteriaWalkArea。DevelopmentDocs/Plans/AsteriaNightStreet.md「決定案」の自由歩行の入力と範囲）の契約。
     /// 通りの枠は実際の名所の塔の Site（惑星の半径 6.5e6 m の位置、寸法表の値）から作る。
     /// </summary>
     public sealed class AsteriaWalkTests{

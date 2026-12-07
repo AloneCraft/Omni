@@ -7,7 +7,7 @@ namespace Omni.Editor.Manager.Tests{
     /// GPU の <c>OmniFacePlaneIntersect</c>(RadialFacePlane.hlsl の物体座標の経路)を、CPU が実際に GPU へ渡す値
     /// (float の基底の行と共通の指数、視点の物体座標の上位と下位)で float のまま C# でなぞり、
     /// 傾けたとても長い柱(D06 の段 3)の側面の近くで、正しい交点と三角形の内外を返すことを確かめます。
-    /// 設計: Docs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261114-0130-long-triangle-near-camera-coverage.md。
     /// </summary>
     public sealed class FacePlaneIntersectEmulationTests{
         private const double Width=0.8;

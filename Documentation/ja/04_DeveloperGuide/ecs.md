@@ -70,7 +70,7 @@ Entity から VisualEffect へ渡す VFX の経路は、Hybrid と表示し、En
 | 0.1 の停止の検査 | `Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs` | `OmniDotsRadialGuard`、`IDetector` |
 | 既知の挙動の説明 | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | 「DOTS／Entities Graphics を使うと切替が止まる」 |
 | 研究用のデモ、VoidDebris | `Assets/Omni/Core/Documentation/ExperimentalFeatures.md` | 「DOTS Radial 研究デモ」「VoidDebris デモ」 |
-| 0.2.0 の計画 | `Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md` | 「必要な接続」「受入条件」 |
+| 0.2.0 の計画 | `DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md` | 「必要な接続」「受入条件」 |
 
 ## 関連
 

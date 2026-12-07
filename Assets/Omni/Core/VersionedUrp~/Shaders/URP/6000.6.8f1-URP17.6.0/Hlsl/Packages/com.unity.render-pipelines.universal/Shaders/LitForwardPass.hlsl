@@ -1,10 +1,11 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_FORWARD_LIT_PASS_INCLUDED
 #define UNIVERSAL_FORWARD_LIT_PASS_INCLUDED
 
-#include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+// #include "LitInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
+#include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
 #if defined(LOD_FADE_CROSSFADE)
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
@@ -67,11 +68,12 @@ struct Varyings
     float4 probeOcclusion : TEXCOORD10;
 #endif
 
-    float3 omniPositionWSTrue         : TEXCOORD11;
-    half3 omniLogicalViewDirectionWS : TEXCOORD12;
+    float3 omniPositionWSTrue         : TEXCOORD11; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    half3 omniLogicalViewDirectionWS : TEXCOORD12; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
-    float4 positionCS : SV_POSITION;
-    float4 omniDepthPositionOS : TEXCOORD13;
+    // float4 positionCS               : SV_POSITION; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
 
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -81,16 +83,20 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
 {
     inputData = (InputData)0;
 
-    float3 omniFragmentPositionWSTrue =
-        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);
-    inputData.positionWS = omniFragmentPositionWSTrue;
+// #if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR) // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    // inputData.positionWS = input.positionWS; // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+// #endif // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    float3 omniFragmentPositionWSTrue = // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    inputData.positionWS = omniFragmentPositionWSTrue; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
 #if defined(DEBUG_DISPLAY)
     inputData.positionCS = input.positionCS;
 #endif
 
-    half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection(
-        input.omniDepthPositionOS);
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection( // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+        input.omniDepthPositionOS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #if defined(_NORMALMAP) || defined(_DETAIL)
     float sgn = input.tangentWS.w;      // should be either +1 or -1
     float3 bitangent = sgn * cross(input.normalWS.xyz, input.tangentWS.xyz);
@@ -108,17 +114,21 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     inputData.viewDirectionWS = viewDirWS;
 
 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);
+    // inputData.shadowCoord = input.shadowCoord; // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);
+    // inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #else
     inputData.shadowCoord = float4(0, 0, 0, 0);
 #endif
 #ifdef _ADDITIONAL_LIGHTS_VERTEX
-    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x);
+    // inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactorAndVertexLight.x); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
     inputData.vertexLighting = input.fogFactorAndVertexLight.yzw;
 #else
-    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactor);
+    // inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    inputData.fogCoord = InitializeInputDataFog(float4(omniFragmentPositionWSTrue, 1.0), input.fogFactor); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #endif
                            
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);  
@@ -175,16 +185,18 @@ Varyings LitPassVertex(Attributes input)
     VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
 
     // Mappedはラスタ専用。物理ライティング用の正本を明示的に保持します。
-    output.omniPositionWSTrue = _OmniRadialTrueWS;
-    output.omniLogicalViewDirectionWS =
-        OmniGetLogicalViewDirection(input.positionOS.xyz);
+    output.omniPositionWSTrue = _OmniRadialTrueWS; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    output.omniLogicalViewDirectionWS = // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+        OmniGetLogicalViewDirection(input.positionOS.xyz); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
     // normalWS and tangentWS already normalize.
     // this is required to avoid skewing the direction during interpolation
     // also required for per-vertex lighting and SH evaluation
-    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS);
+    // VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
-    half3 vertexLight = VertexLighting(output.omniPositionWSTrue, normalInput.normalWS);
+    // half3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    half3 vertexLight = VertexLighting(output.omniPositionWSTrue, normalInput.normalWS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 
     half fogFactor = 0;
     #if !defined(_FOG_FRAGMENT)
@@ -204,7 +216,8 @@ Varyings LitPassVertex(Attributes input)
 #endif
 
 #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
-    half3 viewDirWS = output.omniLogicalViewDirectionWS;
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    half3 viewDirWS = output.omniLogicalViewDirectionWS; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
     half3 viewDirTS = GetViewDirectionTangentSpace(tangentWS, output.normalWS, viewDirWS);
     output.viewDirTS = viewDirTS;
 #endif
@@ -213,7 +226,8 @@ Varyings LitPassVertex(Attributes input)
 #ifdef DYNAMICLIGHTMAP_ON
     output.dynamicLightmapUV = input.dynamicLightmapUV.xy * unity_DynamicLightmapST.xy + unity_DynamicLightmapST.zw;
 #endif
-    OUTPUT_SH4(output.omniPositionWSTrue, output.normalWS.xyz, output.omniLogicalViewDirectionWS, output.vertexSH, output.probeOcclusion);
+    // OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS), output.vertexSH, output.probeOcclusion); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    OUTPUT_SH4(output.omniPositionWSTrue, output.normalWS.xyz, output.omniLogicalViewDirectionWS, output.vertexSH, output.probeOcclusion); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #ifdef _ADDITIONAL_LIGHTS_VERTEX
     output.fogFactorAndVertexLight = half4(fogFactor, vertexLight);
 #else
@@ -221,30 +235,33 @@ Varyings LitPassVertex(Attributes input)
 #endif
 
 #if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)
-    output.positionWS = output.omniPositionWSTrue;
+    // output.positionWS = vertexInput.positionWS; // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    output.positionWS = output.omniPositionWSTrue; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #endif
 
 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-    output.shadowCoord = OmniGetShadowCoordTrue(vertexInput);
+    // output.shadowCoord = GetShadowCoord(vertexInput); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    output.shadowCoord = OmniGetShadowCoordTrue(vertexInput); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
 #endif
 
     output.positionCS = vertexInput.positionCS;
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);
-    output.uv *= output.omniDepthPositionOS.w;
-#if defined(LIGHTMAP_ON)
-    output.staticLightmapUV *= output.omniDepthPositionOS.w;
-#endif
-#if defined(DYNAMICLIGHTMAP_ON)
-    output.dynamicLightmapUV *= output.omniDepthPositionOS.w;
-#endif
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    output.uv *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#if defined(LIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    output.staticLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    output.dynamicLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
 // Used in Standard (Physically Based) shader
 void LitPassFragment(
-    Varyings input, out float outputDepth : SV_Depth
+    // Varyings input // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    Varyings input, out float outputDepth : SV_Depth // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
     , out half4 outColor : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -252,22 +269,23 @@ void LitPassFragment(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true);
-    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f);
-#if defined(LIGHTMAP_ON)
-    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);
-#endif
-#if defined(DYNAMICLIGHTMAP_ON)
-    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f);
-#endif
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#if defined(LIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
 #if defined(_PARALLAXMAP)
 #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
     half3 viewDirTS = input.viewDirTS;
 #else
-    half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection(
-        input.omniDepthPositionOS);
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS); // Removed in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+    half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection( // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
+        input.omniDepthPositionOS); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
     half3 viewDirTS = GetViewDirectionTangentSpace(input.tangentWS, input.normalWS, viewDirWS);
 #endif
     ApplyPerPixelDisplacement(viewDirTS, input.uv);

@@ -2,7 +2,7 @@
 id: developer.ecs
 status: draft
 description: ECS (DOTS) and Entities Graphics are not supported by logarithmic rendering in Omni 0.1, and both the switch and the Player Build stop. This page separates what is implemented, the research demos, and the 0.2.0 plan.
-translationOf: 44a44e9da5a1608c
+translationOf: d3636f0d49ea58d7
 ---
 # Working with ECS (DOTS)
 
@@ -71,7 +71,7 @@ The plan is that the VFX path that passes from an Entity to a VisualEffect is sh
 | The check that stops 0.1 | `Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs` | `OmniDotsRadialGuard`, `IDetector` |
 | The description of known behavior | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | "Using DOTS / Entities Graphics stops the switch" |
 | The research demos, VoidDebris | `Assets/Omni/Core/Documentation/ExperimentalFeatures.md` | "DOTS Radial research demos", "VoidDebris demo" |
-| The 0.2.0 plan | `Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md` | "Required connections", "Acceptance conditions" |
+| The 0.2.0 plan | `DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md` | "Required connections", "Acceptance conditions" |
 
 ## Related
 

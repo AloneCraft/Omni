@@ -2,7 +2,7 @@
 id: overview.requirements
 status: draft
 description: The key Unity, URP, Graphics API, and build target requirements for using Omni 0.1. The detailed tables are in the Compatibility section of Support. The version numbers come from the same sources as those tables.
-translationOf: 895a3fee873b4687
+translationOf: a81a68ec0a3fcf36
 ---
 # Requirements
 
@@ -24,7 +24,7 @@ These are the key requirements for the environment that Omni 0.1 supports. For t
 | Unity (version used for development and testing) | 6000.6.8f1 |
 | Universal RP | 17.6.0 |
 | Shader Graph, Visual Effect Graph | 17.6.0 |
-| Input System | 1.20.1 (dependency: 1.20.0 or later) |
+| Input System | 1.20.1 |
 | Timeline, Cinemachine | 6.6.0 |
 
 URP, Input System, Visual Effect Graph and uGUI are Core dependencies. Timeline, Cinemachine and Entities are optional integrations.
@@ -35,7 +35,7 @@ The minimum version (6000.6.0f1) is the oldest version that can be installed. It
 
 Omni makes logarithmic versions by rewriting the source of URP Shaders. In Unity or URP versions newer than the tested ones, the positions of the rewrites may not match, and conversion may stop.
 
-If you install Omni on a version outside the supported range, a warning appears when the Editor starts and just before switching to logarithmic rendering. The warning does not stop the conversion.
+Outside the supported range, the Editor warns at startup and just before switching to logarithmic rendering. Conversion requires exactly one converter matching the actual Editor and URP combination. Even a project that meets the minimum installation version cannot start conversion without a matching converter.
 
 ## Build targets and Graphics APIs
 

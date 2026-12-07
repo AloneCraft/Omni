@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Omni.CosmicScale{
     /// <summary>
-    /// 描画の品質の切り替え（Docs/Plans/CosmicNebula3D.md の段階 5）。実時間（Player・Editor の再生）は既定の品質のまま、
+    /// 描画の品質の切り替え（DevelopmentDocs/Plans/CosmicNebula3D.md の段階 5）。実時間（Player・Editor の再生）は既定の品質のまま、
     /// 録画（1 フレームずつ書き出すので遅くてよい）では体積の光線の歩数を <see cref="RecordingStepScale"/> 倍にします。
     /// global の _CosmicQualitySteps を設定し、体積のシェーダー（CosmicVolumeShading.hlsl）が歩数に掛けます（未設定の 0 と 1 未満は 1 として扱う）。
     /// </summary>

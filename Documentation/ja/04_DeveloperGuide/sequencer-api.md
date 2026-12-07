@@ -7,6 +7,14 @@ description: "Pose Bake(焼き込んだカメラと光源の姿勢)をコード�
 
 Omni の Sequencer は、演出のカメラと光源の姿勢を、Logical のまま扱います。このページは、**Pose Bake**(姿勢を等間隔の時刻で焼き込んだデータ)をコードから作る・読む・検証する方法と、**Logical の経路**(`ILogicalPath`、`LogicalPathPlayer`)の使い方を、コード例で示します。操作と考え方は [Sequencer と Pose Bake](../02_UserGuide/sequencer.md) を見てください。
 
+## PoseBakeSampler の時刻を変える
+
+時刻を中点に合わせてみてください。位置とクリップ距離では、同じ2サンプル間でも中間値が異なります。その後でコード例の時間範囲を読むと、端で返る値も追えます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pose" title="PoseBakeSampler の時刻を変える" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=pose)
+
 ## 要点
 
 - Pose Bake は `PoseBake`(`ScriptableObject`)です。サンプルの列を、`PoseBakeChannel` に Logical の固定小数点のまま持ちます。

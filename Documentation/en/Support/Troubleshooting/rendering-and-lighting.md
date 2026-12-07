@@ -2,11 +2,19 @@
 id: support.troubleshooting-rendering
 status: draft
 description: "The causes and fixes for five symptoms: lights do not light objects, the build stops, Light Probe brightness differs, a large surface covers nearby objects, and a huge sphere looks angular."
-translationOf: b1a92b8d5e1376df
+translationOf: 85dfe1abe0f8957b
 ---
 # Rendering and lighting symptoms
 
 This page lists five symptoms that often look like bugs in rendering and lighting, with their causes and fixes. Behaviors that also occur in standard Unity are not changed on the Omni side. So these pages describe workarounds.
+
+## Isolate a distance-space error in shading
+
+Compare the same geometry on both sides and read its distance to the lamp. Distinguish this space-mixing example from the renderer settings and light limits discussed below.
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/lighting-space/index.html" title="Isolate a distance-space error in shading" loading="lazy" height="820"></iframe>
+
+[Open the interactive example on its own](../../../Shared/Interactive/lighting-space/index.html)
 
 ## With Forward, point lights, spotlights and their shadows do not light objects
 

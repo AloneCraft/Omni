@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 夜の通りの層（計画書 Docs/Plans/AsteriaNightStreet.md「E4 の設計」の 2。段 = 層の集合で、段 k は段 k−1 の層に層を足したもの）。
+    /// 夜の通りの層（計画書 DevelopmentDocs/Plans/AsteriaNightStreet.md「E4 の設計」の 2。段 = 層の集合で、段 k は段 k−1 の層に層を足したもの）。
     /// 段 0: 床・建物の箱・床の導線。段 1: 外装（トリムシート）・壁の配管とダクト・構造柱とアーチ・配管橋。段 2: キャットウォーク・壁の機械・軌道・床の印。
     /// </summary>
     public enum AsteriaStreetLayer{

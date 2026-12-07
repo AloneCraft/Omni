@@ -96,7 +96,7 @@ namespace Omni.Earth{
 
         /// <summary>
         /// 森の形の木の種類(トウヒ、カラマツ、ブナ、白樺、カエデの順)。5 つそろうと、近くの木(<see cref="EarthScatterKind.Trees"/>)を
-        /// 円錐の結合メッシュではなく、手続きの木を 1 本ずつ BRG のインスタンシングで描く(描き方 A。Docs/Plans/ProceduralTreeDesign.md)。
+        /// 円錐の結合メッシュではなく、手続きの木を 1 本ずつ BRG のインスタンシングで描く(描き方 A。DevelopmentDocs/Plans/ProceduralTreeDesign.md)。
         /// </summary>
         [SerializeField] private Omni.ProceduralTree.ProceduralTreeSpecies[] forestSpecies;
         /// <summary>手続きの木のシェーダーを使う資産の材質(BRG の sidecar の元。実行時の材質はこの sidecar の shader へ写して描く)。</summary>

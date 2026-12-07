@@ -169,32 +169,32 @@ Assets/Omni/Demos/Shared/Moon/Data/lola-5760x2880-meters.bytes lfs
 /Tools/SampleProjectAcceptance/** text eol=lf
 
 # Grass 直接変更06/07の原本ハッシュを復元後も維持する。
-Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/README.md -text
-Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/sha256.json -text
-Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/*.json -text
-Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/*.json -text
-Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/GrassWorldClip.hlsl -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/README.md -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/sha256.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/GrassWorldClip.hlsl -text
 
 # Grass 標準描画基準05も原本の記録ハッシュを保持する。
-Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/README.md -text
-Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/README.md -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/*.json -text
 
 # Grass Material観測01の識別情報と原記録のハッシュを保持する。
-Docs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-material-contract01/*.json -text
 
 # Grass Scene登録観測29の原記録ハッシュを保持する。
-Docs/VerificationArtifacts/GrassIndirect/20261106-registry-binding29/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-registry-binding29/*.json -text
 
 # Grass環境識別32・登録観測33の原記録ハッシュを保持する。
-Docs/VerificationArtifacts/GrassIndirect/20261106-urp-parity32/*.json -text
-Docs/VerificationArtifacts/GrassIndirect/20261106-native-registration33/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-urp-parity32/*.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-native-registration33/*.json -text
 
 # 深度入力診断11の標準対照は原本のSHA-256を保持する。
-Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/comparison.json -text whitespace=cr-at-eol
-Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/native-grass.json -text
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/comparison.json -text whitespace=cr-at-eol
+DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/native-reference/native-grass.json -text
 
 # 樹木の描画比較は撮影記録のSHA-256を保持する。
-Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-comparison.json -text
+DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/render-comparison.json -text
 
 # Earth demo baked regional data (Alps elevation, rivers, lakes)
 Assets/Omni/Demos/Shared/Earth/Data/**/*.bytes lfs

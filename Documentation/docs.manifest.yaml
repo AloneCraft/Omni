@@ -7,7 +7,7 @@
 #   `node Documentation/Tools/docs.mjs impact <git の範囲>` は、変更されたファイルを sources に持つページを一覧する。
 #   - `website:` は AloneCraft/AloneCraft.github.io(旧サイト)、`document:` は AloneCraft/Document(旧入門リファレンス)。
 #     再利用の元にするだけで、根拠にはしない(必ず現在のコードと突き合わせる)。
-# - tier は、そのページを書くのに合うモデルの目安(Docs/Plans/0.1.0/UserDocumentation.md の「作業の割り当て」)。
+# - tier は、そのページを書くのに合うモデルの目安(DevelopmentDocs/Plans/0.1.0/UserDocumentation.md の「作業の割り当て」)。
 #   S: 設計と土台(済み) / A: 実装を深く読む必要がある / B: 既存の文書と操作から書ける / C: 翻訳と機械的な整形
 # - editor: true は、Unity Editor を実際に操作して画面を撮る必要があるページ。
 # - 配置の規則と書き方は Documentation/README.md を参照。
@@ -79,7 +79,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/README.md
           - Assets/Omni/Core/Verification/README.md
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
         brief: "同じ Scene を標準描画と対数描画で並べた実画面で違いを示す。変わるもの(遠くの見え方、扱える距離)と変わらないもの(近くの見え方、Unity の Material・Light の使い方)を表にする。"
       - id: overview.radial-log-rendering
         file: radial-log-rendering
@@ -103,6 +103,7 @@ sections:
           - Assets/Omni/Core/Runtime/RadialCamera.cs
         brief: "ナノメートルの物体と惑星を同じ Scene に置ける理由を、検証用 Scene の実画面で示す。扱える範囲(±3.96×10^28 m、分解能 2^-96 m)は数字だけを紹介する。"
       - id: overview.use-cases
+        media: [interactive.radial-world-explorer]
         file: use-cases
         title: { ja: "使いみち", en: "Use cases" }
         tier: B
@@ -149,7 +150,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - Assets/Omni/Core/Documentation/README.md
-          - Docs/CurrentWork.md
+          - DevelopmentDocs/CurrentWork.md
         brief: "購入前に知っておくべき制限を短く並べる(Deferred、モバイル、WebGL 2、2D、DOTS の対数描画、Forward の点光源など)。詳細は「既知の問題」と「対応表」へ案内する。"
 
   # ───────────────────────── Level 1 ─────────────────────────
@@ -228,7 +229,7 @@ sections:
         title: { ja: "対数レンダリングへ切り替える(マテリアルの変換)", en: "Switch to logarithmic rendering (convert materials)" }
         tier: B
         editor: true
-        media: [gif.switch-standard-to-radial, shot.switch-review-dialog, shot.quickstart-scene-radial]
+        media: [gif.switch-standard-to-radial, shot.switch-review-dialog, shot.quickstart-scene-radial, shot.omni-manager-first-open]
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Editor/Manager/RadialRenderingSwitch.cs
@@ -240,7 +241,7 @@ sections:
         title: { ja: "対応シェーダーを確かめる", en: "Check that your shaders are supported" }
         tier: B
         editor: true
-        media: [shot.materials-tab-status, shot.diagnostic-shader-stripes]
+        media: [shot.materials-tab-status, shot.diagnostic-shader-stripes, shot.materials-tab]
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
@@ -251,7 +252,7 @@ sections:
         title: { ja: "カメラを設定する", en: "Set up the camera" }
         tier: B
         editor: true
-        media: [shot.radial-camera-inspector]
+        media: [shot.radial-camera-inspector, interactive.view-scale-explorer]
         sources:
           - Assets/Omni/Core/Runtime/RadialCamera.cs
           - Assets/Omni/Core/Editor/RadialCameraEditor.cs
@@ -265,7 +266,7 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Logical/Transform.cs
           - Assets/Omni/Core/Editor/Logical
-          - Docs/論理数値の式入力と共通Math.md
+          - DevelopmentDocs/論理数値の式入力と共通Math.md
         brief: "Logical Transform を付け、1 光年先に星の大きさの球を置く。位置は m の数値(科学表記)で入力する(式と単位は使えない。単位が使えるのは Scene View の Omni の Overlay の座標欄だけ)。"
       - id: quickstart.check-result
         file: check-result
@@ -406,7 +407,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/Transform.cs
           - Assets/Omni/Core/Runtime/Logical/TransformHierarchy.cs
           - Assets/Omni/Core/Editor/Logical
-          - Docs/論理数値の式入力と共通Math.md
+          - DevelopmentDocs/論理数値の式入力と共通Math.md
           - "website:src/content/docs/ja/omni/docs/concepts/logical-coordinates.md"
         brief: "Logical Transform の Inspector(位置・回転・Scale、数値と科学表記の入力)、親子関係の規則、Unity の Transform が表示用の写しであることを書く。"
       - id: guide.camera
@@ -421,7 +422,7 @@ sections:
           - Assets/Omni/Core/Runtime/CameraToggle/RadialCameraToggle.cs
           - Assets/Omni/Core/Runtime/RadialSwitchExcludedCamera.cs
           - Assets/Omni/Core/Editor/RadialCameraEditor.cs
-          - Docs/LogicalNearClip仕様.md
+          - DevelopmentDocs/LogicalNearClip仕様.md
           - "website:src/content/docs/ja/omni/docs/concepts/near-far.md"
         brief: "RadialCamera(論理 Near・論理 Far、View Scale、Center Under-clip の表示)、RadialCameraToggle、切替から外すカメラ、複数カメラのときの扱いを書く。"
       - id: guide.scene-view
@@ -430,11 +431,11 @@ sections:
         title: { ja: "Scene View の操作", en: "Working in the Scene View" }
         tier: B
         editor: true
-        media: [shot.scene-view-overlay-annotated, gif.frame-logical-selection]
+        media: [shot.scene-view-overlay-annotated, gif.frame-logical-selection, shot.scene-view-omni-overlay]
         sources:
           - Assets/Omni/Core/Documentation/SceneViewRadialOverlay.md
-          - Docs/SceneViewNavigation.md
-          - Docs/RadialComparisonDisplay.md
+          - DevelopmentDocs/SceneViewNavigation.md
+          - DevelopmentDocs/RadialComparisonDisplay.md
           - Assets/Omni/Core/Editor/Overlay
           - "website:src/content/docs/ja/omni/docs/guides/scene-view.md"
         brief: "Overlay の各項目、移動とフォーカス(Frame Logical Selection)、選択、標準と対数の比較表示を書く。"
@@ -444,14 +445,15 @@ sections:
         title: { ja: "観察カメラ", en: "Observer camera" }
         tier: B
         editor: true
-        media: [shot.observer-rig]
+        media: [shot.observer-rig, interactive.radial-world-explorer]
         sources:
-          - Docs/RadialObserverCamera.md
+          - DevelopmentDocs/RadialObserverCamera.md
           - Assets/Omni/Core/Runtime/Observer
           - Assets/Omni/Core/Editor/Observer
           - "website:src/content/docs/ja/omni/docs/guides/observer-camera.md"
         brief: "対数で縮めた世界を外から見下ろす RadialObserverRig の用途、作り方、レイアウト、Cinemachine と Input System が要ることを書く。"
       - id: guide.materials
+        media: [shot.materials-tab]
         file: materials
         group: materials
         title: { ja: "マテリアルの管理", en: "Managing materials" }
@@ -505,7 +507,7 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
           - Assets/Omni/Core/Verification/Examples
           - "website:src/content/docs/ja/omni/docs/guides/vfx.md"
         brief: "VFX Graph の対応する出力(検証用 Scene の Vfx_01〜17 と対応)と、取り込み時に行われる処理、制限を書く。"
@@ -523,6 +525,7 @@ sections:
           - "document:Omni/docs/basics/lighting.md"
         brief: "照明は写像の前の物理の位置で計算すること、Forward と Forward+ での点光源・スポットライトの違い、照明を正しく出せないときに止まること(Fail Closed)を書く。"
       - id: guide.shadows
+        media: [interactive.shader-conversion]
         file: shadows
         group: lighting
         title: { ja: "シャドウ", en: "Shadows" }
@@ -531,7 +534,7 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialShadowSpace.hlsl
           - Assets/Omni/Core/Runtime/Render
-          - Docs/Plans/0.1.0/VirtualShadowMaps.md
+          - DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md
           - Assets/Omni/Core/Verification/Examples
         brief: "リアルタイムの影がどの距離まで出るか、Virtual Shadows の部品(Dynamic Caster、Scene Switch)の役割と設定を、実装と検証用 Scene(Lighting_RealTimeShadow、Lighting_VirtualShadowDistance)で確かめて書く。"
       - id: guide.light-probes
@@ -559,7 +562,7 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl
           - Assets/Omni/Core/Documentation/ShaderApi.md
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
         brief: "URP の Fog が対数描画でどの距離を使って計算されるかを実装で確かめ、標準と同じ結果になる条件と、ならない条件を書く。確かめられない点は未検証と明記する。"
       - id: guide.particles
         media: [interactive.shader-conversion]
@@ -574,6 +577,7 @@ sections:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Particle System のシェーダー(Particles Lit、Simple Lit、Unlit)の対応を、検証用 Scene(Shader_07〜09)で確かめて書く。"
       - id: guide.soft-particles
+        media: [interactive.rendering-examples]
         file: soft-particles
         group: effects
         title: { ja: "Soft Particle", en: "Soft particles" }
@@ -582,9 +586,10 @@ sections:
         sources:
           - Assets/Omni/Core/Verification/Examples/Vfx_10_SoftParticle.unity
           - Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
         brief: "Soft Particle が読む深度が物理の深度へ戻されることを実装で確かめ、設定と制限を書く。"
       - id: guide.depth-fade
+        media: [interactive.rendering-examples]
         file: depth-fade
         group: effects
         title: { ja: "Depth Fade(Scene Depth を使う表現)", en: "Depth fade (effects that read scene depth)" }
@@ -604,7 +609,7 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Verification/Examples
-          - Docs/VerificationArtifacts/DecalHypotheses.md
+          - DevelopmentDocs/VerificationArtifacts/DecalHypotheses.md
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Decal の対応する使い方を、検証用 Scene(Decal_*)で確かめて書く。描画されないときの確かめ方も書く。"
       - id: guide.terrain
@@ -615,7 +620,7 @@ sections:
         tier: B
         editor: true
         sources:
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
           - Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity
           - Assets/Omni/Core/Runtime/Sharders/RadialTerrainGrass.shader
           - "website:src/content/docs/ja/omni/docs/guides/terrain.md"
@@ -627,7 +632,7 @@ sections:
         tier: B
         sources:
           - Assets/Omni/Core/Documentation/README.md
-          - Docs/ShaderVariantPolicy.md
+          - DevelopmentDocs/ShaderVariantPolicy.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "URP 資産と Renderer の設定のうち、Omni が前提にするもの、品質レベルの間でそろえるべきもの(variant が増えるもの)を書く。"
       - id: guide.forward-and-forward-plus
@@ -642,6 +647,7 @@ sections:
           - Assets/Omni/Core/Verification/Examples/Lighting_ForwardPlus.unity
         brief: "2 つの Rendering Path の違い(追加ライトの扱い)と選び方、Deferred を使うとビルドが止まることを書く。"
       - id: guide.post-processing
+        media: [interactive.shader-conversion]
         file: post-processing
         group: pipeline
         title: { ja: "ポストプロセスと Motion Vectors", en: "Post-processing and motion vectors" }
@@ -657,10 +663,10 @@ sections:
         file: scene-brg
         group: pipeline
         title: { ja: "Scene BRG(一括描画)", en: "Scene BRG (batched rendering)" }
-        media: [interactive.camera-relative]
+        media: [interactive.camera-relative, shot.scene-brg-tab]
         tier: B
         sources:
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
           - Assets/Omni/Core/Runtime/BatchRendering
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - "website:src/content/docs/ja/omni/docs/guides/scene-brg.md"
@@ -682,7 +688,7 @@ sections:
         tier: B
         sources:
           - Assets/Omni/Core/Documentation/README.md
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
           - Assets/Omni/Core/Editor/Build
         brief: "ビルド対象と Graphics API ごとの扱い(対応、未検証、非対応)と、Web(WebGPU)での設定を書く。表はサポートの「対応表」と同じ元から作る。"
       - id: guide.performance
@@ -691,11 +697,12 @@ sections:
         title: { ja: "パフォーマンス", en: "Performance" }
         tier: A
         sources:
-          - Docs/ShaderVariantPolicy.md
-          - Docs/Verification.md
+          - DevelopmentDocs/ShaderVariantPolicy.md
+          - DevelopmentDocs/Verification.md
           - Assets/Omni/Core/Runtime/Diagnostics
         brief: "負荷に効く設定(variant、Scene BRG、ベイク、影)と調べ方を書く。数値は実測したものだけを、測定条件(機種、版、Scene、Run ID)と一緒に載せる。実測が無い項目は載せない。"
       - id: guide.sequencer
+        media: [interactive.rendering-examples]
         file: sequencer
         group: more
         title: { ja: "Sequencer と Pose Bake", en: "Sequencer and Pose Bake" }
@@ -714,7 +721,7 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Runtime/Celestial
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
         brief: "CelestialCatalogAsset の作り方(Create > Omni > Celestial > Catalog)、項目、検証結果の読み方を書く。"
       - id: guide.inspector-reference
         file: inspector-reference
@@ -740,7 +747,7 @@ sections:
         tier: B
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
-          - Docs/CurrentWork.md
+          - DevelopmentDocs/CurrentWork.md
           - Assets/Omni/Core/Documentation/README.md
         brief: "機能ごとの制限を 1 か所に集めた一覧。各行は詳しいページ(既知の問題、対応表、各機能のページ)へのリンクにして、説明を重複させない。"
 
@@ -766,9 +773,9 @@ sections:
         title: { ja: "地球から月まで移動する", en: "Travel from the Earth to the Moon" }
         tier: B
         editor: true
-        media: [video.earth-to-moon]
+        media: [video.earth-to-moon, shot.demo-earth-to-moon]
         sources:
-          - Docs/Plans/0.1.0/EarthToMoonDesign.md
+          - DevelopmentDocs/Plans/0.1.0/EarthToMoonDesign.md
           - Assets/Omni/Demos/EarthToMoon
         brief: "EarthToMoon デモを教材に、38 万 km を 1 つの Scene で移動する構成(Logical の階層、カメラ、Timeline)をなぞる。"
       - id: advanced.orbit-to-surface
@@ -777,13 +784,14 @@ sections:
         title: { ja: "軌道から地表まで連続して降りる", en: "Descend from orbit to the surface" }
         tier: A
         editor: true
-        media: [video.orbit-to-surface]
+        media: [video.orbit-to-surface, shot.moon-orbit, shot.moon-ground]
         sources:
           - Assets/Omni/Core/Documentation/ExperimentalFeatures.md
-          - Docs/Plans/0.1.0/MoonDesign.md
+          - DevelopmentDocs/Plans/0.1.0/MoonDesign.md
           - Assets/Omni/Demos/Moon
         brief: "Moon デモを教材に、軌道の高さから地表の岩まで途切れずに近づく構成を説明する。実験的機能(VirtualGeometry)が要ることを最初に書く。"
       - id: advanced.planet-scale-terrain
+        media: [shot.moon-ground]
         file: planet-scale-terrain
         feasibility: experimental
         title: { ja: "惑星規模の地形を作る", en: "Build planet-scale terrain" }
@@ -791,7 +799,7 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Documentation/ExperimentalFeatures.md
-          - Docs/VirtualGeometryUsage.md
+          - DevelopmentDocs/VirtualGeometryUsage.md
           - Assets/Omni/Experimental/Core/VirtualGeometry
         brief: "VirtualGeometry で惑星の地形を作る手順(高さの供給、設定、制限)を書く。実験的機能であることを最初に書く。"
       - id: advanced.saturn-rings
@@ -800,9 +808,9 @@ sections:
         title: { ja: "土星の環を通り抜ける", en: "Fly through Saturn's rings" }
         tier: A
         editor: true
-        media: [video.saturn-rings]
+        media: [video.saturn-rings, shot.saturn-orbit]
         sources:
-          - Docs/Plans/0.1.0/SaturnRingDistanceRendering.md
+          - DevelopmentDocs/Plans/0.1.0/SaturnRingDistanceRendering.md
           - Assets/Omni/Demos/SolarSystem
           - Assets/Omni/Core/Runtime/Celestial
         brief: "SolarSystem デモの土星を教材に、遠くでは 1 枚の輪、近くでは粒に見える表現の切り替えを説明する。"
@@ -812,9 +820,9 @@ sections:
         title: { ja: "恒星の大きさを比べる", en: "Compare the sizes of stars" }
         tier: B
         editor: true
-        media: [video.cosmic-scale-teaser]
+        media: [video.cosmic-scale-teaser, interactive.rendering-examples]
         sources:
-          - Docs/Plans/0.1.0/CosmicScaleDesign.md
+          - DevelopmentDocs/Plans/0.1.0/CosmicScaleDesign.md
           - Assets/Omni/Demos/CosmicScale
         brief: "CosmicScale デモを教材に、実寸の天体を横に並べて後退するカメラで見せる構成をなぞる。"
       - id: advanced.solar-eclipse
@@ -823,12 +831,13 @@ sections:
         title: { ja: "日食を再現する", en: "Recreate a solar eclipse" }
         tier: A
         editor: true
-        media: [shot.solar-eclipse]
+        media: [shot.solar-eclipse, interactive.rendering-examples]
         sources:
-          - Docs/Plans/0.1.0/SolarSystemDesign.md
+          - DevelopmentDocs/Plans/0.1.0/SolarSystemDesign.md
           - Assets/Omni/Demos/SolarSystem
         brief: "SolarSystem デモの日食を教材に、実寸・実距離の太陽・月・地球で影が落ちる条件と、日時の指定を説明する。"
       - id: advanced.astronomical-distances
+        media: [interactive.radial-ruler]
         file: astronomical-distances
         feasibility: core
         title: { ja: "天文学的な距離を扱う", en: "Work with astronomical distances" }
@@ -838,7 +847,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/Scalar.cs
           - Assets/Omni/Core/Runtime/Logical/ScalarField.cs
           - Assets/Omni/Core/Runtime/Units
-          - Docs/論理数値の式入力と共通Math.md
+          - DevelopmentDocs/論理数値の式入力と共通Math.md
           - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
         brief: "光年や天文単位の距離を Inspector とコードで扱う方法(Inspector は m の数値と科学表記、Scene View の Overlay は単位付き、コードは Scalar の作り方)を、Quick Start のサンプルを広げながら説明する。"
       - id: advanced.giant-and-tiny
@@ -854,6 +863,7 @@ sections:
           - Assets/Omni/Core/Runtime/RadialCamera.cs
         brief: "ナノメートルの物体とメートルの物体を同じ画面に出す手順。論理 Near を小さくして View Scale を上げる理由を説明する。"
       - id: advanced.large-world
+        media: [interactive.far-small-object]
         file: large-world
         feasibility: core
         title: { ja: "大規模なワールドを作る", en: "Build a large world" }
@@ -861,11 +871,12 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Runtime/Logical/TransformHierarchy.cs
-          - Docs/Architecture.md
-          - Docs/OmniUniversalInvariants.md
+          - DevelopmentDocs/Architecture.md
+          - DevelopmentDocs/OmniUniversalInvariants.md
           - Assets/Omni/Core/Verification/Examples/Precision_FarFromOrigin.unity
         brief: "原点から遠い場所でも精度が落ちない構成(Logical の階層の組み方、Scene BRG、ベイク)と、やってはいけない組み方を書く。"
       - id: advanced.lod
+        media: [interactive.radial-world-explorer]
         file: lod
         feasibility: verify
         title: { ja: "LOD と連携する", en: "Work with LOD" }
@@ -877,6 +888,7 @@ sections:
           - Assets/Omni/Experimental/Core/VirtualObject
         brief: "Unity の LODGroup が対数描画でどの距離(物理か写像後か)で切り替わるかを実装と実機で確かめてから書く。確かめるまでは「検証中」と表示する。実験的機能の VirtualObject は別枠で紹介する。"
       - id: advanced.procedural-generation
+        media: [shot.procedural-far, shot.procedural-near]
         file: procedural-generation
         feasibility: experimental
         title: { ja: "手続き生成と連携する", en: "Work with procedural generation" }
@@ -888,6 +900,7 @@ sections:
           - Assets/Omni/Experimental/Demos/VoidMegastructure
         brief: "PcgWfc と VoidMegastructure デモを教材に、規則から物を置く流れを説明する。実験的機能であることを最初に書く。"
       - id: advanced.migrate-existing-project
+        media: [shot.materials-tab]
         file: migrate-existing-project
         feasibility: core
         title: { ja: "既存のプロジェクトを Omni に移す", en: "Migrate an existing project to Omni" }
@@ -896,7 +909,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Converter/OmniBuiltInToUrpUpgrade.cs
-          - Docs/ExternalVerificationProjects.md
+          - DevelopmentDocs/ExternalVerificationProjects.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "既存の URP プロジェクトへ Omni を入れて対数へ切り替える手順と、BuiltinRP の Material の扱い、つまずきやすい点(独自シェーダー、Deferred、5 レイヤー以上の Terrain)を書く。"
 
@@ -916,6 +929,7 @@ sections:
           - Documentation/Tools/ApiGenerator/public-api.yaml
         brief: "公開 API の範囲(API リファレンスに載っている型だけが正式)、コード例の読み方、実験的 API の扱いを書く。"
       - id: developer.csharp-control
+        media: [interactive.view-scale-explorer]
         file: csharp-control
         title: { ja: "C# から Omni を制御する", en: "Control Omni from C#" }
         tier: A
@@ -957,11 +971,12 @@ sections:
         brief: "論理の位置を描画の位置へ写す・戻す(RadialSettings.TryMap、TryUnmap)、描画中のカメラの情報を読む(RadialViewRegistry)をコード例で示し、float へ早く変換しない規則を書く。"
       - id: developer.custom-shaders
         file: custom-shaders
+        media: [interactive.shader-conversion]
         title: { ja: "独自のシェーダーを対応させる", en: "Make your own shaders work" }
         tier: A
         sources:
           - Assets/Omni/Core/Documentation/CustomShaderGuide.md
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
         brief: "手書きのシェーダーを対数描画に対応させる規則、方法の選び方、変換できないときの対処、対応したかの確かめ方を書く(CustomShaderGuide.md を元にする)。"
       - id: developer.ai-shader-conversion
         file: ai-shader-conversion
@@ -974,6 +989,7 @@ sections:
           - Assets/Omni/Core/Editor/Manager/AiConversion
         brief: "Omni Manager から AI へ変換を依頼する流れ、状態アイコンの意味、退避から戻す方法、結果を受け取ったときに確かめることを書く。"
       - id: developer.hlsl-functions
+        media: [interactive.shader-conversion]
         file: hlsl-functions
         title: { ja: "HLSL の関数を使う", en: "Using the HLSL functions" }
         tier: A
@@ -985,6 +1001,7 @@ sections:
         brief: "公開 include の読み込み順と、写像・逆写像・深度の関数の使い方を、入力と出力の座標空間(写像前、写像後)を明示して示す。"
       - id: developer.shader-graph
         file: shader-graph
+        media: [interactive.shader-conversion]
         title: { ja: "Shader Graph と連携する", en: "Working with Shader Graph" }
         tier: A
         editor: true
@@ -994,11 +1011,12 @@ sections:
           - Assets/Omni/Core/Documentation/ShaderGraphSamples.md
         brief: "Custom Function の入口(RadialKeepObjectPosition など)の使い方、変換器が自動で差し替えるノード、差し替えられないノードと警告を書く。"
       - id: developer.shader-injection
+        media: [diag.shader-conversion-pipeline]
         file: shader-injection
         title: { ja: "シェーダーの変換・注入の仕組みを使う", en: "Using the shader conversion and injection system" }
         tier: A
         sources:
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
           - Assets/Omni/Core/Converter
           - Assets/Omni/Core/Documentation/CustomShaderGuide.md
         brief: "代わりのシェーダーの登録(OmniRadialShaderSubstitutes)、確認済みの記録、変換を拒否する文、生成物の GUID の管理を、利用者が使える入口に限って書く。"
@@ -1012,6 +1030,7 @@ sections:
           - CHANGELOG.md
         brief: "Omni が集める Renderer の外で描く経路(Graphics.RenderMeshIndirect、Compute で作ったバッファーなど)を ExternalDrawPaths でつなぐ手順と、その経路が持たないもの(Picking、比較表示、影)を書く。"
       - id: developer.renderer-features
+        media: [interactive.shader-conversion]
         file: renderer-features
         title: { ja: "既存の描画の仕組みと統合する", en: "Integrate with an existing rendering setup" }
         tier: A
@@ -1019,19 +1038,21 @@ sections:
           - Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl
           - Assets/Omni/Core/Runtime/Rendering
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
         brief: "独自の Renderer Feature や全画面の Pass が深度を読むときの規則(写像後の深度を物理の深度へ戻す)を、実装で確かめて書く。"
       - id: developer.procedural-terrain
+        media: [shot.moon-ground]
         file: procedural-terrain
         feasibility: experimental
         title: { ja: "手続きの地形生成とつなぐ", en: "Connect procedural terrain generation" }
         tier: A
         sources:
           - Assets/Omni/Experimental/Core/VirtualGeometry
-          - Docs/VirtualGeometryUsage.md
+          - DevelopmentDocs/VirtualGeometryUsage.md
           - Assets/Omni/Core/Documentation/ExperimentalFeatures.md
         brief: "VirtualGeometry へ自分の高さの関数を渡す入口(IPlanetHeightProvider)をコード例で示す。実験的 API で、変わり得ることを最初に書く。"
       - id: developer.physics
+        media: [diag.logical-and-proxy]
         file: physics
         feasibility: verify
         title: { ja: "物理演算と連携する", en: "Working with physics" }
@@ -1039,7 +1060,7 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Logical
           - Assets/Omni/Core/Runtime/Render
-          - Docs/OmniUniversalInvariants.md
+          - DevelopmentDocs/OmniUniversalInvariants.md
         brief: "Unity の物理(PhysX)は float の世界で動く。Logical 座標と一緒に使うときに何が正しく動き、何が動かないかを、実装(RadialRigidAnchor など)と実機で確かめてから書く。確かめるまでは「検証中」と表示する。"
       - id: developer.ecs
         file: ecs
@@ -1049,7 +1070,7 @@ sections:
         sources:
           - Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
-          - Docs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md
+          - DevelopmentDocs/Plans/0.2.0/OmniEntitiesGraphicsIntegration.md
           - Assets/Omni/Core/Documentation/ExperimentalFeatures.md
         brief: "0.1 では Entities Graphics の対数描画は未対応で、切替が止まることを明記する。研究用のデモがあること、将来の計画は計画であって実装ではないことを分けて書く。"
       - id: developer.third-party-assets
@@ -1062,6 +1083,7 @@ sections:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "ほかのアセットのシェーダーと Material を対数に対応させる方法(代わりのシェーダー、外部の Material の供給元の登録)と、確認済みの組み合わせ(SpeedTree など)を書く。確認していないアセットは対応済みと書かない。"
       - id: developer.sequencer-api
+        media: [interactive.rendering-examples]
         file: sequencer-api
         title: { ja: "Sequencer をコードから使う", en: "Using the Sequencer from code" }
         tier: A
@@ -1092,7 +1114,7 @@ sections:
         title: { ja: "技術仕様の読み方", en: "How to read the technical reference" }
         tier: S
         sources:
-          - Docs/OmniUniversalInvariants.md
+          - DevelopmentDocs/OmniUniversalInvariants.md
         brief: "記号の約束(d、M、F、写像前と写像後)、式の種類の区別(説明用と実装)、根拠の示し方(ソースのファイルと関数名)を書く。"
       - id: technical.radial-mapping
         file: radial-mapping
@@ -1112,7 +1134,7 @@ sections:
         tier: A
         media: [diag.logical-near-and-camera-near, interactive.view-scale-explorer]
         sources:
-          - Docs/LogicalNearClip仕様.md
+          - DevelopmentDocs/LogicalNearClip仕様.md
           - Assets/Omni/Core/Runtime/Logical/NearClipMath.cs
           - Assets/Omni/Core/Runtime/RadialCamera.cs
           - Assets/Omni/Core/Runtime/Render
@@ -1121,12 +1143,12 @@ sections:
         file: coordinate-spaces
         title: { ja: "座標空間", en: "Coordinate spaces" }
         tier: A
-        media: [diag.coordinate-spaces, diag.camera-move-transform, interactive.coordinate-notation]
+        media: [diag.coordinate-spaces, interactive.coordinate-notation, diag.camera-move-transform]
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl
           - Assets/Omni/Core/Runtime/Render
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
         brief: "論理空間(写像前、Unmapped)と描画空間(写像後、Mapped)、カメラ相対、仮数と指数の表現、カメラが動いたときにどの値が変わるかを図で定義する。巨大な絶対座標を float にしない規則を示す。"
       - id: technical.logical-numbers
         file: logical-numbers
@@ -1137,7 +1159,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/Scalar.cs
           - Assets/Omni/Core/Runtime/Logical/RotationScalar.cs
           - Assets/Omni/Core/Runtime/Logical/Precision.cs
-          - Docs/Plans/0.1.0/Logical192.md
+          - DevelopmentDocs/Plans/0.1.0/Logical192.md
         brief: "Scalar(Q95.96、192 bit)と回転(Q1.126、128 bit)の範囲と分解能、溢れを黙って丸めない方針(Try で始まる API)、float32・float64 と比べた精度を書く。"
       - id: technical.rendering-pipeline
         file: rendering-pipeline
@@ -1145,7 +1167,7 @@ sections:
         tier: A
         media: [diag.pipeline-flow, diag.gpu-cpu-split]
         sources:
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
           - Assets/Omni/Core/Runtime/Render
           - Assets/Omni/Core/Runtime/BatchRendering
         brief: "カメラごとの準備、packet の配布、Renderer の分類、Scene BRG、Terrain、VFX の各経路を流れの図で示す。CPU と GPU の分担を明記する。公開する範囲は利用者に必要な仕様に限る。"
@@ -1158,7 +1180,7 @@ sections:
           - Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl
           - Assets/Omni/Core/Runtime/Render
-          - Docs/CurrentWork.md
+          - DevelopmentDocs/CurrentWork.md
         brief: "頂点で写像する方式の性質(辺がまっすぐなまま)と、大きな三角形で起きるずれ、その対処の方式を書く。方式の呼び名は 交点方式・奥行き対数補間・奥行き線形補間・近傍切り出し を使う(新しい呼び名を作らない)。"
       - id: technical.depth
         file: depth
@@ -1168,7 +1190,10 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialConservativeDepth.hlsl
-          - Docs/Plans/0.1.0/RadialDepthUnification.md
+          - Assets/Omni/Core/Runtime/Sharders/RadialFacePlane.hlsl
+          - Assets/Omni/Core/Runtime/Render/OmniCameraDepthSampling.cs
+          - Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs
+          - DevelopmentDocs/Plans/0.1.0/RadialDepthUnification.md
           - Assets/Omni/Core/Documentation/ShaderApi.md
         brief: "画素ごとに写像した深度(SV_Depth)を書く理由、深度を書くすべての Pass が同じ値を書く約束、Depth Priming との関係、標準の透視投影と比べた深度の精度を書く。"
       - id: technical.lighting-space
@@ -1179,9 +1204,10 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl
           - Assets/Omni/Core/Runtime/Lighting
-          - Docs/OmniUniversalInvariants.md
+          - DevelopmentDocs/OmniUniversalInvariants.md
         brief: "ラスタライズは写像後の位置、照明は物理の位置で行うこと、法線の変換、Light Probe・APV・Lightmap の空間、物理の照明データを渡せないときに止まることを書く。"
       - id: technical.shadows
+        media: [interactive.shader-conversion]
         file: shadows
         title: { ja: "シャドウの処理", en: "How shadows are handled" }
         tier: A
@@ -1189,34 +1215,36 @@ sections:
           - Assets/Omni/Core/Runtime/Sharders/RadialShadowSpace.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialShadowCasterPass.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialScreenSpaceShadows.hlsl
-          - Docs/Plans/0.1.0/VirtualShadowMaps.md
+          - DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md
         brief: "影を落とす側と受ける側がどの空間で計算されるか、Screen Space Shadows の扱い、Virtual Shadow Maps の範囲を書く。"
       - id: technical.shader-conversion
         file: shader-conversion
         title: { ja: "シェーダーの解析・変換・注入", en: "Shader analysis, conversion and injection" }
         tier: A
-        media: [diag.shader-conversion-pipeline]
+        media: [diag.shader-conversion-pipeline, interactive.shader-conversion]
         sources:
-          - Docs/RadialGenerator.md
-          - Docs/Plans/0.1.0/ShaderConversionGuarantee.md
+          - DevelopmentDocs/RadialGenerator.md
+          - DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md
           - Assets/Omni/Core/Converter
           - Assets/Omni/Core/Editor/VersionedConversion
         brief: "変換の流れ(解析 → 規則の選択 → 書き換え → 検査)、版ごとの変換器の選び方、保証の判定、生成物と GUID の管理を書く。"
       - id: technical.picking
+        media: [interactive.rendering-examples]
         file: picking
         title: { ja: "Picking と選択", en: "Picking and selection" }
         tier: A
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl
-          - Docs/SceneViewNavigation.md
+          - DevelopmentDocs/SceneViewNavigation.md
           - "document:Omni/docs/basics/picking.md"
         brief: "クリックで選ぶ仕組みが描画と同じ空間の約束を使うこと、結果を Hit・Miss・Unavailable に分けることを書く。"
       - id: technical.fail-closed
+        media: [interactive.rendering-examples]
         file: fail-closed
         title: { ja: "Fail Closed の方針", en: "The fail-closed policy" }
         tier: A
         sources:
-          - Docs/OmniUniversalInvariants.md
+          - DevelopmentDocs/OmniUniversalInvariants.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - "website:src/content/docs/ja/omni/docs/concepts/fail-closed.md"
         brief: "正しく描けると確かめられない経路では、もっともらしい絵を出さずに止まる方針と、止まる条件の一覧(ビルド時、切替時、描画時)を書く。"
@@ -1227,7 +1255,7 @@ sections:
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl
           - Assets/Omni/Core/Runtime/Logical/Scalar.cs
-          - Docs/CurrentWork.md
+          - DevelopmentDocs/CurrentWork.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "扱える値の範囲、GPU 側の float による限界(指数 ±126 など)、大きな三角形・巨大な球の分割数といった幾何の限界を、実装の定数を根拠に一覧にする。"
       - id: technical.performance
@@ -1235,17 +1263,18 @@ sections:
         title: { ja: "性能の特性とベンチマーク", en: "Performance characteristics and benchmarks" }
         tier: A
         sources:
-          - Docs/Verification.md
-          - Docs/ShaderVariantPolicy.md
+          - DevelopmentDocs/Verification.md
+          - DevelopmentDocs/ShaderVariantPolicy.md
           - Assets/Omni/Core/Runtime/Diagnostics
         brief: "標準の描画に対して増える処理(頂点、画素、CPU)を定性的に示す。ベンチマークは実測値だけを、条件と Run ID と一緒に載せる。実測していない数値は載せない。"
       - id: technical.differences-from-urp
+        media: [interactive.camera-relative]
         file: differences-from-urp
         title: { ja: "Unity 標準の描画との技術的な違い", en: "Technical differences from standard Unity rendering" }
         tier: A
         sources:
-          - Docs/Architecture.md
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/Architecture.md
+          - DevelopmentDocs/RadialGenerator.md
           - Assets/Omni/Core/Documentation/ShaderApi.md
         brief: "投影、深度、カリング、影、Motion Vectors、Picking について、URP 標準と Omni の違いを 1 つの表にまとめ、各行を詳しいページへつなぐ。"
 
@@ -1315,11 +1344,12 @@ sections:
           - Assets/Omni/Core/Documentation/ShaderApi.md
         brief: "Custom Function の入口(float 版と half 版)の一覧と、各入口の入力・出力の空間。変換器が自動で入れるノードの一覧。"
       - id: api.shader-injection
+        media: [diag.shader-conversion-before-after]
         file: ShaderInjection/index
         title: { ja: "Shader Injection API", en: "Shader injection API" }
         tier: A
         sources:
-          - Docs/RadialGenerator.md
+          - DevelopmentDocs/RadialGenerator.md
           - Assets/Omni/Core/Documentation/CustomShaderGuide.md
           - Assets/Omni/Core/Converter
         brief: "変換器が解釈する指示(変換を拒否する文、フックを無効にする define など)と、登録用の資産(OmniRadialShaderSubstitutes など)の仕様を、実装で確かめて書く。"
@@ -1356,7 +1386,7 @@ sections:
         tier: B
         sources:
           - Assets/Omni/Core/Editor
-          - Docs/Plans/0.1.0/OmniWindowMenuInventory.md
+          - DevelopmentDocs/Plans/0.1.0/OmniWindowMenuInventory.md
           - "website:src/content/docs/ja/omni/reference/editor/shortcuts-and-menus.md"
         brief: "Omni が足す Add Component の項目、Create メニュー、ショートカット、Overlay の一覧。実装の属性(AddComponentMenu、CreateAssetMenu、Shortcut)と一致させる。"
 
@@ -1395,6 +1425,7 @@ sections:
           - Assets/Omni/Core/Verification/README.md
         brief: "症状から原因へたどる診断の流れ(何も映らない、斜線が出る、光が当たらない、ビルドが止まる)を図にし、各症状のページへつなぐ。"
       - id: support.troubleshooting-rendering
+        media: [interactive.lighting-space]
         file: Troubleshooting/rendering-and-lighting
         title: { ja: "描画と照明の症状", en: "Rendering and lighting symptoms" }
         tier: B
@@ -1402,6 +1433,7 @@ sections:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "描画・照明の症状ごとに、症状、原因、確かめ方、直し方を書く(KnownBehaviours.md の 1〜5 を元にする)。"
       - id: support.troubleshooting-not-visible
+        media: [shot.materials-tab]
         file: Troubleshooting/not-visible
         title: { ja: "表示されない・変わらない", en: "Nothing shows or nothing changes" }
         tier: B
@@ -1409,6 +1441,7 @@ sections:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "何も映らない、斜線の診断表示になる、Material を変えても変わらない、などの症状ごとに書く(KnownBehaviours.md の 6〜9 を元にする)。"
       - id: support.troubleshooting-operation
+        media: [shot.omni-manager-first-open]
         file: Troubleshooting/operation-and-state
         title: { ja: "操作と状態の症状", en: "Operation and state symptoms" }
         tier: B
@@ -1442,14 +1475,15 @@ sections:
           - Assets/Omni/Core/VersionedUrp~/Compatibility
           - Packaging/packages.json
           - Assets/Omni/Core/Documentation/README.md
-          - Docs/Architecture.md
+          - DevelopmentDocs/Architecture.md
         brief: "Unity と URP の版、Rendering Path、Graphics API、プラットフォーム、シェーダー、照明、エフェクトの対応状況を表にする。状態は 対応・部分対応・実験的・未対応・未検証 に分ける。版の表は JSON から自動で作る。"
       - id: support.known-issues
+        media: [interactive.long-triangle]
         file: KnownIssues/index
         title: { ja: "既知の問題", en: "Known issues" }
         tier: A
         sources:
-          - Docs/CurrentWork.md
+          - DevelopmentDocs/CurrentWork.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "未修正の不具合を、発生条件、影響、回避策と一緒に書く(例: 長い三角形で奥行きが崩れる RADIAL-LONG-TRIANGLE-DEPTH-001)。開発用の内部メモは載せず、利用者に影響するものだけを選ぶ。"
       - id: support.migration
@@ -1460,7 +1494,7 @@ sections:
           - Assets/Omni/Core/Documentation/README.md
           - Assets/Omni/Core/Editor/VersionedConversion
           - Assets/Omni/Core/Editor/Manager/OmniRadialGeneratedContractMigrator.cs
-          - Docs/URPUpgrade
+          - DevelopmentDocs/URPUpgrade
           - CHANGELOG.md
         brief: "Omni の版を上げるとき(生成物の作り直し、マニフェストの引き継ぎ)と、Unity・URP の版を上げるとき(対応範囲の外の警告、変換が止まるとき)の手順を書く。0.1.0 が最初の版なので、版の間の移行は該当なしと明記する。"
       - id: support.glossary
@@ -1471,7 +1505,7 @@ sections:
         sources:
           - Documentation/glossary.yaml
           - "document:Omni/docs/glossary.md"
-          - Docs/README.md
+          - DevelopmentDocs/README.md
           - Assets/Omni/Core/Localization~/ja.po
         brief: "Omni の言葉(Logical、Radial、View Scale、Proxy、Fail Closed、写像前・写像後 など)、Unity の言葉、描画の言葉を定義する。日本語と英語の対訳を持ち、翻訳はこの表に従う。"
       - id: support.changelog
@@ -1507,6 +1541,7 @@ media:
   - { id: diag.shader-conversion-before-after, kind: svg, file: "Shared/Diagrams/shader-conversion-before-after.svg", method: svg, tier: B, status: done, purpose: "変換の前と後でシェーダーに何が足されるか。" }
   - { id: diag.lighting-evaluation-space, kind: svg, file: "Shared/Diagrams/lighting-evaluation-space.svg", method: svg, tier: A, status: done, purpose: "ラスタライズは写像後の位置、照明は物理の位置で行うこと。" }
   - { id: diag.coordinate-spaces, kind: svg, file: "Shared/Diagrams/coordinate-spaces.svg", method: svg, tier: A, status: done, purpose: "論理空間(写像前)と描画空間(写像後)、カメラ相対、仮数と指数の関係。" }
+  - { id: interactive.coordinate-notation, kind: interactive, file: "Shared/Interactive/coordinate-notation/index.html", method: html, tier: A, status: done, purpose: "本文の記号の説明と座標図の対応する点を線で結ぶ。" }
   - { id: diag.camera-move-transform, kind: svg, file: "Shared/Diagrams/camera-move-transform.svg", method: svg, tier: A, status: done, purpose: "カメラが動いたとき、どの空間のどの値が変わるか。" }
   - { id: diag.fixed-point-layout, kind: svg, file: "Shared/Diagrams/fixed-point-layout.svg", method: svg, tier: A, status: done, purpose: "Q95.96 の 192 bit の並び(符号、整数部、小数部)。" }
   - { id: diag.pipeline-flow, kind: svg, file: "Shared/Diagrams/pipeline-flow.svg", method: svg, tier: A, status: done, purpose: "カメラごとの準備から GPU への提出までの流れ。" }
@@ -1522,10 +1557,23 @@ media:
   - { id: interactive.far-small-object, kind: interactive, file: "Shared/Interactive/far-small-object/index.html", method: html, tier: A, status: done, purpose: "原点からの距離と物体の大きさを動かして、遠くの小さな物が Unity の float では崩れ・震え、Omni の Logical では保たれる様子を並べて見せる。頂点は Math.fround で単精度へ丸める。" }
   - { id: interactive.fog-space, kind: interactive, file: "Shared/Interactive/fog-space/index.html", method: html, tier: A, status: done, purpose: "山の景色(WebGL の光線の行進)の左右で、霧を物理の奥行きと写像後の奥行き(F(d) = log2(1 + d·M))で計算して見比べる。境目はドラッグで動く。式は URP の ComputeFogFactorZ0ToFar・ComputeFogIntensity と同じ形。" }
   - { id: interactive.camera-relative, kind: interactive, file: "Shared/Interactive/camera-relative/index.html", method: html, tier: A, status: done, purpose: "原点から遠い場所で、カメラの近くの家を、world の座標を float で引く方式と、カメラからの差を先に作る方式で描き比べる。" }
+  - { id: interactive.shader-conversion, kind: interactive, file: "Shared/Interactive/shader-conversion/index.html", method: html, tier: A, status: done, purpose: "シェーダー名と Pass から元と生成結果を引き、頂点、照明、深度、影、Graph の入力を同じ条件で比較する。Lit と Decal は固定条件の実撮影付き。" }
   - { id: interactive.lighting-space, kind: interactive, file: "Shared/Interactive/lighting-space/index.html", method: html, tier: A, status: done, purpose: "照明を写像前の位置で計算する場合と、写像後の位置で計算した場合(誤り)の違いを、光源を動かして見る。" }
   - { id: interactive.radial-ruler, kind: interactive, file: "Shared/Interactive/radial-ruler/index.html", method: html, tier: B, status: done, purpose: "数式なしの版。身近な物から天体までを物差しに並べ、縮み方を目で見る。" }
   - { id: interactive.view-scale-explorer, kind: interactive, file: "Shared/Interactive/view-scale-explorer/index.html", method: html, tier: A, status: done, purpose: "Camera の Near と論理 Near を動かして、M と安全側の Near、Center Under-clip の変化を見る。" }
   - { id: interactive.float-precision, kind: interactive, file: "Shared/Interactive/float-precision/index.html", method: html, tier: A, status: done, purpose: "原点からの距離を入れると、float32・float64・Scalar で表せる最小の間隔を比べられる。" }
+  - { id: shot.moon-orbit, kind: screenshot, file: "Shared/Images/moon-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の軌道から見た月。" }
+  - { id: shot.moon-ground, kind: screenshot, file: "Shared/Images/moon-ground.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の地表と地平線。" }
+  - { id: shot.procedural-far, kind: screenshot, file: "Shared/Images/procedural-far.webp", method: capture, tier: B, editor: false, status: done, purpose: "10 km から見た生成構造物。" }
+  - { id: shot.procedural-near, kind: screenshot, file: "Shared/Images/procedural-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "50 m から見た同じ構造物。" }
+  - { id: shot.saturn-orbit, kind: screenshot, file: "Shared/Images/saturn-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "土星と環のデモの撮影。" }
+  - { id: shot.nanometres-metres, kind: screenshot, file: "Shared/Images/nanometres-metres.webp", method: capture, tier: B, editor: false, status: done, purpose: "検証シーンで距離と大きさが異なる二つの球。" }
+  - { id: shot.terrain-near, kind: screenshot, file: "Shared/Images/terrain-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "地表と樹木の撮影例。" }
+  - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の論理 Near・Far と D24・D32 の深度精度から、薄板の間隔の目安を調べる。" }
+  - { id: interactive.depth-format-test, kind: interactive, file: "Shared/Interactive/depth-format-test/index.html", method: html, tier: B, status: done, purpose: "D24 と D32 の保存の刻みと二枚板の GPU 撮影を比較する。" }
+  - { id: diag.rigid-anchor-grid, kind: svg, file: "Shared/Diagrams/rigid-anchor-grid.svg", method: svg, tier: B, status: done, purpose: "頂点ごとの写像と中心一点での等方拡大を同じ格子で比較する。" }
+  - { id: interactive.authoring-examples, kind: interactive, file: "Shared/Interactive/authoring-examples/index.html", method: html, tier: B, status: done, purpose: "天体カタログの再読み込み、Probeの空間、観察枠の配置を操作する。" }
+  - { id: interactive.rendering-examples, kind: interactive, file: "Shared/Interactive/rendering-examples/index.html", method: html, tier: B, status: done, purpose: "日食・距離による透明度・姿勢補間・選択・恒星の比較を操作する。" }
   - { id: interactive.depth-precision, kind: interactive, file: "Shared/Interactive/depth-precision/index.html", method: html, tier: A, status: done, purpose: "標準の透視投影と Omni の写像で、距離ごとの深度の分解能を比べる。" }
   - { id: anim.float-jitter, kind: gif, file: "Shared/Animations/float-jitter.webm", method: record, tier: B, editor: true, status: planned, purpose: "原点から遠い場所で、標準の Transform の物体が震える様子と、Logical Transform では震えない様子を並べる。" }
   - { id: anim.radial-compress, kind: gif, file: "Shared/Animations/radial-compress.webm", method: record, tier: B, editor: true, status: planned, purpose: "観察カメラで、世界が対数で縮む様子を外から見る。" }
@@ -1565,23 +1613,10 @@ media:
   - { id: shot.radial-camera-inspector, kind: screenshot, file: "Shared/Images/radial-camera-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "RadialCamera の Inspector。" }
   - { id: shot.logical-transform-inspector, kind: screenshot, file: "Shared/Images/logical-transform-inspector.png", method: capture, tier: B, editor: true, status: done, purpose: "Logical Transform の Inspector。" }
   - { id: shot.place-hierarchy-my-star, kind: screenshot, file: "Shared/Images/place-hierarchy-my-star.png", method: capture, tier: B, editor: true, status: done, purpose: "物体を置く手順 1 の後の Hierarchy(ルートに My Star)。" }
+  - { id: shot.quickstart-hierarchy, kind: screenshot, file: "Shared/Images/quickstart-hierarchy.png", method: capture, tier: B, editor: true, status: done, purpose: "Quick Startを開いた直後のHierarchyで、Bodiesにある4つの球を確認する。" }
   - { id: shot.place-inspector-added, kind: screenshot, file: "Shared/Images/place-inspector-added.png", method: capture, tier: B, editor: true, status: done, purpose: "Logical Transform を付けた直後の Inspector。" }
   - { id: shot.verification-hub, kind: screenshot, file: "Shared/Images/verification-hub.png", method: capture, tier: B, editor: true, status: planned, purpose: "Verification Hub の Play 中の画面。" }
   - { id: shot.observer-rig, kind: screenshot, file: "Shared/Images/observer-rig.png", method: capture, tier: B, editor: true, status: planned, purpose: "観察カメラで圧縮後の世界を見下ろした画面。" }
   - { id: shot.lighting-forward-vs-forward-plus, kind: screenshot, file: "Shared/Images/lighting-forward-vs-forward-plus.png", method: capture, tier: B, editor: true, status: planned, purpose: "Forward と Forward+ で点光源の当たり方が違う実画面。" }
   - { id: shot.light-probe-space-inspector, kind: screenshot, file: "Shared/Images/light-probe-space-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "OmniLightProbeSpace の Inspector(旧入門リファレンスの画像を再利用できる)。" }
   - { id: shot.solar-eclipse, kind: screenshot, file: "Shared/Images/solar-eclipse.png", method: capture, tier: B, editor: true, status: planned, purpose: "SolarSystem デモの日食の実画面。" }
-  - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の論理 Near・Far と D24・D32 の深度精度から、薄板の間隔の目安を調べる。" }
-  - { id: interactive.coordinate-notation, kind: interactive, file: "Shared/Interactive/coordinate-notation/index.html", method: html, tier: A, status: done, purpose: "本文の記号の説明と座標図の対応する点を線で結ぶ。" }
-  - { id: interactive.shader-conversion, kind: interactive, file: "Shared/Interactive/shader-conversion/index.html", method: html, tier: A, status: done, purpose: "シェーダー名と Pass から元と生成結果を引き、頂点、照明、深度、影、Graph の入力を同じ条件で比較する。Lit と Decal は固定条件の実撮影付き。" }
-  - { id: shot.moon-orbit, kind: screenshot, file: "Shared/Images/moon-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の軌道から見た月。" }
-  - { id: shot.moon-ground, kind: screenshot, file: "Shared/Images/moon-ground.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の地表と地平線。" }
-  - { id: shot.procedural-far, kind: screenshot, file: "Shared/Images/procedural-far.webp", method: capture, tier: B, editor: false, status: done, purpose: "10 km から見た生成構造物。" }
-  - { id: shot.procedural-near, kind: screenshot, file: "Shared/Images/procedural-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "50 m から見た同じ構造物。" }
-  - { id: shot.saturn-orbit, kind: screenshot, file: "Shared/Images/saturn-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "土星と環のデモの撮影。" }
-  - { id: shot.nanometres-metres, kind: screenshot, file: "Shared/Images/nanometres-metres.webp", method: capture, tier: B, editor: false, status: done, purpose: "検証シーンで距離と大きさが異なる二つの球。" }
-  - { id: shot.terrain-near, kind: screenshot, file: "Shared/Images/terrain-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "地表と樹木の撮影例。" }
-  - { id: interactive.depth-format-test, kind: interactive, file: "Shared/Interactive/depth-format-test/index.html", method: html, tier: B, status: done, purpose: "D24 と D32 の保存の刻みと二枚板の GPU 撮影を比較する。" }
-  - { id: diag.rigid-anchor-grid, kind: svg, file: "Shared/Diagrams/rigid-anchor-grid.svg", method: svg, tier: B, status: done, purpose: "頂点ごとの写像と中心一点での等方拡大を同じ格子で比較する。" }
-  - { id: interactive.authoring-examples, kind: interactive, file: "Shared/Interactive/authoring-examples/index.html", method: html, tier: B, status: done, purpose: "天体カタログの再読み込み、Probeの空間、観察枠の配置を操作する。" }
-  - { id: shot.quickstart-hierarchy, kind: screenshot, file: "Shared/Images/quickstart-hierarchy.png", method: capture, tier: B, editor: true, status: done, purpose: "Quick Startを開いた直後のHierarchyで、Bodiesにある4つの球を確認する。" }

@@ -9,6 +9,14 @@ description: "投影、深度、カリング、影、Motion Vectors、Picking、
 
 Omni の写像は、カメラからの**向きを変えず、距離だけを対数で写します**([放射対数写像の定義](radial-mapping.md))。そのため、写像の中心にあるカメラから見た絵の輪郭と重なりは、標準と同じです。違いは、奥行き、照明の位置、カリング、そしてそれらを扱う仕組みに出ます。
 
+## 巨大な絶対位置を引く前後で比較する
+
+カメラと物体を遠方に置き、相対配置を保ちます。毎回の差を作る前に float にすると、小さい移動が失われる様子を確認できます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/camera-relative/index.html" title="巨大な絶対位置を引く前後で比較する" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/camera-relative/index.html)
+
 ## 要点
 
 - 写像をかけた物の位置(描画空間)は、Unity の Transform の位置と違います。位置に依存する標準の仕組み(カリング、Picking、深度から位置を戻す処理、`Renderer.bounds`)は、そのままでは使えないので、Omni が置き換えます。
@@ -76,10 +84,10 @@ Omni の写像は、カメラからの**向きを変えず、距離だけを対�
 
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
-| モジュールの分担、描画経路、写像の値 | `Docs/Architecture.md` | 「描画経路」「データフロー」 |
+| モジュールの分担、描画経路、写像の値 | `DevelopmentDocs/Architecture.md` | 「描画経路」「データフロー」 |
 | Pass ごとの空間の約束、深度、Motion Vectors、照明 | `Assets/Omni/Core/Documentation/ShaderApi.md` | 冒頭の表 |
-| Depth Priming と深度を書く Pass、ShadowCaster と Meta、Motion Vectors の差し替え | `Docs/RadialGenerator.md` | 「描画・深度・照明」 |
-| 影、Screen Space Shadows、SSAO、Motion Blur、Light Probe、安全域の内側が標準と同じであること | `Docs/OmniUniversalInvariants.md` | 「描画と照明」 |
+| Depth Priming と深度を書く Pass、ShadowCaster と Meta、Motion Vectors の差し替え | `DevelopmentDocs/RadialGenerator.md` | 「描画・深度・照明」 |
+| 影、Screen Space Shadows、SSAO、Motion Blur、Light Probe、安全域の内側が標準と同じであること | `DevelopmentDocs/OmniUniversalInvariants.md` | 「描画と照明」 |
 | Scene BRG のカリング | `Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs` | `ShouldFailOpenCullingView` |
 | 正投影で写像しないこと | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `OnBeginCameraRenderingCore` |
 | Picking | `Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl` | `OmniPickingVert` |

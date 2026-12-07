@@ -54,7 +54,7 @@ namespace Omni.Verification.Editor
         /// <summary>VFX の URP Lit の出力の既定の smoothness（参照の材質をそろえます）。</summary>
         public const float LitSmoothness = 0.5f;
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。Docs/Verification.md）。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する（配布のパッケージには出さない。DevelopmentDocs/Verification.md）。
 #if OMNI_DEVELOPMENT
         private static void BuildMenu() => Debug.Log(Build());
 #endif

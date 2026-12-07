@@ -3,6 +3,7 @@
   "channelThreshold": 16,
   "maxDifferentFraction": 0.001,
   "minSubjectFraction": 0.01,
+  "largeWorldThinPlateSceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
   "basis": "初期値。Run231（Core 521ec8f4）の206組で、標準どうし・標準と復元の組は大半がバイト一致し、残りもこの範囲内に収まった。緩める変更はユーザーの合意を記録する。",
   "agreements": []
 }

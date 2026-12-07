@@ -36,6 +36,8 @@ namespace Omni.Editor.Manager.Hlsl
             internal string Text;
             internal bool Failed;
             internal string FailureReason;
+            internal ShaderConversionAnnotations Annotations;
+            internal string Output => Annotations?.Render() ?? Text;
         }
 
         private static readonly string[] EmptyHookSymbols = Array.Empty<string>();
@@ -52,7 +54,7 @@ namespace Omni.Editor.Manager.Hlsl
         internal static MaterializeResult Materialize(
             string logicalPath,
             IShaderFileSystem fs,
-            RadialPipelineProfile profile)
+            RadialPipelineProfile profile, bool annotate = false)
         {
             string source = fs.ReadAllText(logicalPath);
             if (source == null)
@@ -63,6 +65,8 @@ namespace Omni.Editor.Manager.Hlsl
                     FailureReason = OmniL10n.Tr("Could not read: {0}", logicalPath),
                 };
             }
+            var annotations = annotate ? new ShaderConversionAnnotations(source) : null;
+            source = annotations?.Source ?? source;
 
             string sourceDir = HlslIncludeResolver.DirectoryOf(logicalPath);
             // guardMacro/hookSymbols は include 抽出にしか使わないので渡す必要が無い。
@@ -94,7 +98,9 @@ namespace Omni.Editor.Manager.Hlsl
                 edits.Add((q + 1, q2, replacement));
             }
 
-            return new MaterializeResult { Text = ApplyEdits(source, edits) };
+            string text = ApplyEdits(source, edits);
+            annotations?.Track(text, "0.1.0", ShaderConversionAnnotations.RelativeIncludes);
+            return new MaterializeResult { Text = text, Annotations = annotations };
         }
 
         /// <summary>
@@ -112,9 +118,9 @@ namespace Omni.Editor.Manager.Hlsl
         internal static MaterializeResult MaterializeRadialLighting(
             string logicalPath,
             IShaderFileSystem fs,
-            RadialPipelineProfile profile)
+            RadialPipelineProfile profile, bool annotate = false)
         {
-            MaterializeResult materialized = Materialize(logicalPath, fs, profile);
+            MaterializeResult materialized = Materialize(logicalPath, fs, profile, annotate);
             if (materialized.Failed)
                 return materialized;
 
@@ -142,9 +148,11 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, lighting.FailureReason),
                 };
             }
+            ShaderConversionAnnotations annotations = materialized.Annotations;
+            annotations?.Track(lighting.Text, "0.1.0", "Keep forward lighting and shadow coordinates in physical space.");
 
             HlslRewriteRules.RuleResult particle =
-                HlslParticleFamilyRewrite.Apply(normalized, lighting.Text);
+                HlslParticleFamilyRewrite.Apply(normalized, lighting.Text, annotations);
             if (particle.Failed)
             {
                 return new MaterializeResult
@@ -155,6 +163,8 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, particle.FailureReason),
                 };
             }
+            annotations?.Track(particle.Text, ShaderConversionAnnotations.Unreleased,
+                "Use physical lighting inputs and projection-consistent depth for particles.");
 
             HlslRewriteRules.RuleResult speedTree =
                 HlslSpeedTreeFamilyRewrite.Apply(normalized, particle.Text);
@@ -168,6 +178,7 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, speedTree.FailureReason),
                 };
             }
+            annotations?.Track(speedTree.Text, "0.1.0", "Keep SpeedTree lighting in physical space after vertex deformation.");
 
             HlslRewriteRules.RuleResult terrain =
                 HlslTerrainFamilyRewrite.Apply(normalized, speedTree.Text);
@@ -181,15 +192,26 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, terrain.FailureReason),
                 };
             }
+            annotations?.Track(terrain.Text, ShaderConversionAnnotations.Unreleased,
+                "Use physical terrain lighting data and radial depth.");
 
             MaterializeResult depth = HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
             if (depth.Failed)
                 return depth;
+            annotations?.Track(depth.Text, ShaderConversionAnnotations.Unreleased,
+                "Write fragment depth in the same radial space as the pass.");
 
             MaterializeResult surface = HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
             if (surface.Failed)
                 return surface;
-            return HlslRadialSurfaceNormalRewrite.Apply(surface.Text, normalized);
+            annotations?.Track(surface.Text, ShaderConversionAnnotations.Unreleased,
+                "Reconstruct surface UVs in physical space after projection.");
+            MaterializeResult normal = HlslRadialSurfaceNormalRewrite.Apply(surface.Text, normalized);
+            if (normal.Failed) return normal;
+            annotations?.Track(normal.Text, ShaderConversionAnnotations.Unreleased,
+                "Compute surface normals from the physical surface.");
+            normal.Annotations = annotations;
+            return normal;
         }
 
         /// <summary>
@@ -198,10 +220,10 @@ namespace Omni.Editor.Manager.Hlsl
         /// </summary>
         internal static MaterializeResult MaterializeRadialSsao(
             string logicalPath,
-            IShaderFileSystem fs)
+            IShaderFileSystem fs, bool annotate = false)
         {
             MaterializeResult materialized = Materialize(
-                logicalPath, fs, RadialPipelineProfile.Universal);
+                logicalPath, fs, RadialPipelineProfile.Universal, annotate);
             if (materialized.Failed)
                 return materialized;
 
@@ -239,7 +261,9 @@ namespace Omni.Editor.Manager.Hlsl
                 // このfragmentだけが物理空間の共通実装を使う。パッケージ原本は保持する。
                 output = output.Replace(include, gtao.Text);
             }
-            return new MaterializeResult { Text = output };
+            materialized.Annotations?.Track(output, ShaderConversionAnnotations.Unreleased,
+                "Reconstruct physical scene positions for screen-space ambient occlusion.");
+            return new MaterializeResult { Text = output, Annotations = materialized.Annotations };
         }
 
         /// <summary>

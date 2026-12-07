@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Asteria 夜の通りのキット（設備・構造・配管・床・動くもの・作業用アンドロイド・工業用の歩行機）を Blender で決定論的に作る。契約: Docs/Plans/AsteriaStreetKit.md
+Asteria 夜の通りのキット（設備・構造・配管・床・動くもの・作業用アンドロイド・工業用の歩行機）を Blender で決定論的に作る。契約: DevelopmentDocs/Plans/AsteriaStreetKit.md
 
   blender --background --factory-startup --python build_street_kit.py -- --out <dir> [--preview <dir>] [--samples 48] [--only PartA,PartB] [--report]
 

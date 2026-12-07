@@ -1,4 +1,4 @@
-// Radial下のPOM成立を測るスパイク用シェーダー(製品には入れない)。詳細は PomSpike.hlsl と Docs/Plans/PomSpike.md。
+// Radial下のPOM成立を測るスパイク用シェーダー(製品には入れない)。詳細は PomSpike.hlsl と DevelopmentDocs/Plans/PomSpike.md。
 // _PomMode 0=平面そのまま(実メッシュにも使う) 1=POMの色だけ(深度は平面のまま) 2=POMの色+SV_Depth補正。
 Shader "Omni/Development/PomSpike/Ground"
 {

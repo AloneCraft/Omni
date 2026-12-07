@@ -3,7 +3,7 @@ using Unity.Mathematics;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// Earth2 の地面の高さの式(Docs/Plans/0.2.0/Earth2Design.md の「高さ」)。シェーダー(Earth2Height.hlsl)と同じ式の CPU の写し。
+    /// Earth2 の地面の高さの式(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「高さ」)。シェーダー(Earth2Height.hlsl)と同じ式の CPU の写し。
     /// 高さ = 実際の地球の標高(GEBCO、約 14 km 間隔。4 点を自分でつなぐ) + 生成した細部(勾配ノイズを波長を半分ずつ <see cref="Octaves"/> 回重ねる)。
     /// 細部は山ほど大きく(GEBCO の標高で強さを決める)、山の所では尾根のとがった形を混ぜ、傾きが大きい所では細かい波を弱める。
     /// 使う標高のデータ(GEBCO 08 の陸の標高)は海の深さを持たず、海は 0 m。標高 30 m 未満(海と海岸)は細部を足さない。

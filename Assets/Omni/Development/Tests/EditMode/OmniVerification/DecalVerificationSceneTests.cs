@@ -880,7 +880,7 @@ namespace Omni.Verification.Tests
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, false)]
         [TestCase(RenderingRegressionRenderingMode.Forward, true, false)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, false)]
-        // Forward では Scene BRG を使わず Legacy へ戻す（Fail Closed、Docs/OmniUniversalInvariants.md）。
+        // Forward では Scene BRG を使わず Legacy へ戻す（Fail Closed、DevelopmentDocs/OmniUniversalInvariants.md）。
         // Forward の BRG 行は、その遮断を検査する別の試験で扱う。
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, false, true)]
         [TestCase(RenderingRegressionRenderingMode.ForwardPlus, true, true)]

@@ -1,7 +1,8 @@
 """Progress of one acceptance Run, computed from its receipts (read-only, no BGO query).
 
-The remaining time is this Run's median per-sample time × samples not yet finished; Player is reported
-as unmeasured until a Player step of this Run has finished.
+The rough remaining time is this Run's median recorded Editor process time per sample × unfinished
+samples. It includes converter preparation and counts shared processes once. Player is reported as
+unmeasured until a Player step of this Run has finished.
 """
 import argparse
 from collections import defaultdict
@@ -145,7 +146,9 @@ def summarize(run, plan=None, broker_status=None, broker_tasks=()):
             finished_samples.add(name)
             if len(present) == len(STEPS):
                 durations = {}
-                for path in present:
+                converter = folder / "prepare-converter.process.json"
+                measured = [*present, converter] if converter.is_file() else present
+                for path in measured:
                     receipt = read(path)
                     durations[receipt.get("processReceipt", path.name)] = seconds(receipt)
                 totals.append(sum(durations.values()))
@@ -203,7 +206,7 @@ def summarize(run, plan=None, broker_status=None, broker_tasks=()):
                                    {"samples": interruption, "player": player_interruption}),
         "executionMeasurements": metrics,
         "remaining": {"execution": None if median is None or interruption or early_interruption else round(median * left / 60),
-                      "unit": "minutes", "basis": "this Run's median per-sample time x samples left",
+                      "unit": "minutes", "basis": "this Run's median recorded Editor process time per sample x samples left",
                       "medianSampleSeconds": median, "unmeasured": unmeasured, "detail": detail},
         "failures": {name: row.get("reason", "")[:200] for name, row in recorded.items()
                      if row["outcome"] not in ("Passed", "NotRun")},

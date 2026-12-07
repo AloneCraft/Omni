@@ -9,7 +9,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni{
     /// <summary>
-    /// 主光源(Directional)の仮想シャドウマップ(Docs/Plans/VirtualShadowMaps.md)。結果は URP の画面空間の影(_ScreenSpaceShadowmapTexture、_MAIN_LIGHT_SHADOWS_SCREEN)へ書くので、
+    /// 主光源(Directional)の仮想シャドウマップ(DevelopmentDocs/Plans/VirtualShadowMaps.md)。結果は URP の画面空間の影(_ScreenSpaceShadowmapTexture、_MAIN_LIGHT_SHADOWS_SCREEN)へ書くので、
     /// URP Lit・Omni の生成シェーダー・画面空間の影を受け取る自前のシェーダーは変えずに受け取れる。
     /// <para>
     /// 1 フレーム: (1) 光の向き・カメラの位置から段の窓を決める。(2) 前のフレームまでの要求の読み戻しから、まだ無いページを割り当て、その範囲の正射影で影を落とす物を物理ページの置き場へ描く。

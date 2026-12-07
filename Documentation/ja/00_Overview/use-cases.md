@@ -9,6 +9,14 @@ Omni が向いているのは、**大きさの違いそのものを見せる作�
 
 このページに、採用事例は載せていません。例として挙げるのは、Omni に同梱するデモだけです。
 
+## 1台のカメラでスケールをまたぐ
+
+主観の画面に近い物と遠い物を残し、外から見た配置と比べます。作品でこの二つを同時に見せたい場面があるかを考えるための例です。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="1台のカメラでスケールをまたぐ" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/radial-world-explorer/index.html)
+
 ## 向いている用途
 
 | 用途 | できること | 例(同梱のデモ) |

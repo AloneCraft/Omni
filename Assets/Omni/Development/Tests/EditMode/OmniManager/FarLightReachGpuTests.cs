@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests{
     /// 写像して描く Camera で、通常の far の上限(near との比 2^20)より遠くだけを照らす点光源が照らすこと(GPU で描いて数える)。
     /// far は光のためだけに比 2^22 まで広げる(RadialProjectionContract.MaxSafeLightFarNearRatio)。
     /// D05 の交点方式の枠(原点から 3.2×10^8 m)で、Camera の正面に点光源(範囲 3 km)を置き、その 2 km 奥の壁を照らす。
-    /// 設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md の未決事項 4。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md の未決事項 4。
     /// </summary>
     public sealed class FarLightReachGpuTests{
         private static Color32[] Render(Camera camera,RenderTexture target){

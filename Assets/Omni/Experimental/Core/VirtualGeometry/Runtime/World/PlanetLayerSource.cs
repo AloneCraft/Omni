@@ -33,7 +33,7 @@ namespace VirtualGeometry.World{
         [SerializeField] private PlanetErrorMetric errorMetric=PlanetErrorMetric.ProjectedArea;
         [SerializeField,Range(0.01f,1f)] private float minimumGrazingSine=0.1f;
 
-        /// <summary>Cell の細かさを決める誤差の定義(E1 / E2。既定は E2 = <see cref="PlanetErrorMetric.ProjectedArea"/>。<c>Docs/Plans/VirtualGeometryNaniteMigration.md</c>)。起動引数 <c>-vgErrorMetric quad|area</c> が優先する(検証用)。</summary>
+        /// <summary>Cell の細かさを決める誤差の定義(E1 / E2。既定は E2 = <see cref="PlanetErrorMetric.ProjectedArea"/>。<c>DevelopmentDocs/Plans/VirtualGeometryNaniteMigration.md</c>)。起動引数 <c>-vgErrorMetric quad|area</c> が優先する(検証用)。</summary>
         public PlanetErrorMetric ErrorMetric{get=>this.errorMetric;set{this.errorMetric=value;if(this.selector!=null){this.selector.ErrorMetric=this.ResolveErrorMetric();}}}
 
         private PlanetErrorMetric ResolveErrorMetric(){

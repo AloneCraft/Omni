@@ -145,7 +145,7 @@ Shader "Omni/SolarSystem/SolarBodyLit"
                 }
                 output.positionOS = OmniRadialInvariantDepthPosition(positionOS);
                 // uv・normalWS・normalOSは、写像後のclip-Wではなく物理clip-Wで補間する(positionOS.wを掛け、fragmentで割る。
-                // Docs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。視線は補間せず、fragmentで物理位置から求める。
+                // DevelopmentDocs/OmniUniversalInvariants.md「手書きRadialシェーダー」)。視線は補間せず、fragmentで物理位置から求める。
                 float weight = output.positionOS.w;
                 output.normalWS *= weight;
                 output.normalOS = input.normalOS * weight;

@@ -54,6 +54,14 @@ URP が Graph へ渡す視線は、Radial では論理視線になりません(�
 
 論理視線は、透視投影のカメラを前提にします(正射影では向きが一定になりません)。
 
+## ノードが受け取る距離を試す
+
+中央の画素で、8 m 以内だけ効果を出す設定です。面を境界より奥へ動かし、「単純な対数化」と「Omni の変換」を切り替えます。距離の単位を取り違えると効果が残る理由を確認してください。Fullscreen を選ぶと画面を覆う頂点と深度を読む処理の違いを、Decal を選ぶと Projector の箱の内外判定を試せます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth" title="ノードが受け取る距離を試す" loading="lazy" height="830"></iframe>
+
+[Graph の実験を単独で開く](../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth)
+
 ## Scene Depth
 
 深度バッファには**写像後**の深度が入っています。Graph が Scene Depth を読むと、物理の位置の深度と比べられないので、変換器は、Scene Depth を**物理の深度へ戻す**置き換えを入れます。
@@ -62,7 +70,7 @@ URP が Graph へ渡す視線は、Radial では論理視線になりません(�
 - Lit / Unlit では、Graph が深度テクスチャを要求するとき(Scene Depth、Scene Depth Difference、深度を使う Sub Graph があるとき)だけ働きます。
 - Custom Function の中の `SampleSceneDepth` は、Scene Depth 系のノードが無い Lit / Unlit では置き換えられません。Scene Depth ノードの出力を引数として Custom Function へ渡すのが確実です。
 - 深度を、自分でコピーした Texture から読むと、物理の深度へ戻せず、標準と一致しません。
-- 何も描かれていない画素の深度は、RadialCamera の論理の Far Clip になります。霧のように距離で決まる効果を標準のカメラの far に合わせたいときは、RadialCamera の Far Clip を設定します。
+- 透視投影では、何も描かれていない画素や、深度テクスチャが供給されず遠端の代替値が返る場合の Scene Depth は、RadialCamera の論理の Far Clip として扱います。Eye は物理距離、Linear01 は論理の Far Clip を基準とする割合です。霧などの遠端を標準のカメラに合わせるには、RadialCamera の Far Clip を設定します。地形との交差部分で水面をフェードさせるような効果には、URP の深度テクスチャを有効にしてください。
 
 ### 画素ごとの深度(SV_Depth)
 
@@ -116,7 +124,7 @@ Custom Function(Type = File)は、重い処理に使います。入口は `Asset
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
 | Custom Function の入口、深度、視線 | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `RadialKeepObjectPosition_float`、`RadialFullscreenDepth_float`、`OmniRadialGraphPhysicalSceneDepth` |
-| Graph の変換の範囲、視線の警告 | `Docs/RadialGenerator.md` | 「Shader Graph の変換できる範囲」 |
+| Graph の変換の範囲、視線の警告 | `DevelopmentDocs/RadialGenerator.md` | 「Shader Graph の変換できる範囲」 |
 | 契約の一覧 | `Assets/Omni/Core/Documentation/ShaderApi.md` | 「実在includeと入口」 |
 | 見本と深度の制限 | `Assets/Omni/Core/Documentation/ShaderGraphSamples.md` | 「深度の制限」 |
 | Graph の書き方 | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「Shader Graphの書き方」 |

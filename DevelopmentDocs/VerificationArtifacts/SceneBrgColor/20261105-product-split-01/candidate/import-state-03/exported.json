@@ -1,0 +1,24 @@
+{
+  "sha256": "9847a6e71a34f5e29c6d912857dfe25cb8dd8282eee202d0911d08b5247cf7c0",
+  "previousSha256": "aff87e4f3526c924f83250885532d0a1358f011055772399242d78db4632109a",
+  "sourceCoreSha256": "8d8a150f71afdd9cfce4a1706e18f495141b51442e4b7a9b3839143607661cb9",
+  "changedPackageFiles": [
+    "package/Editor/Build/OmniBrgDirectDrawShaderPolicy.cs"
+  ],
+  "runtimeHlslAndConverterUnchanged": true,
+  "privateCandidateContentsIdentical": true,
+  "targetedTests": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\targeted-tests.xml",
+  "player": "NotRun",
+  "officialPackageReplaced": false,
+  "originalMain07": "Unavailable after85.7% cancellation; tests NotRun, C#Tundra success before stop",
+  "targetedTestCount": 17,
+  "targetedTestsScope": "Exact current Main Core and same four test source classes/17 cases, Unity6000.6.6f1 and URP17.6.0 in an isolated small project. Unrelated Main project assets are not imported. Original Main07 remains unavailable after observed85.7% cancellation; no full-project integration or full Manager claim.",
+  "testSourceSha256": {
+    "OmniBrgDirectDrawShaderPolicyTests.cs": "bed7d8f6a41eb1156c5d6d0831b139f73d452b2d94a3950402d099481e30bfef",
+    "OmniBrgShaderStrippingScopeTests.cs": "0f6509bdab8d28aee2c9ada8446a20228ebe6197eddb0c0a70585055969d18a1",
+    "OmniBrgStrippingStubSettings.cs": "4cf7f09e8f38e2b7ec3ea1b9ab4ade34701b5affd1ce4939cd3bf213e8218472",
+    "OmniShaderBuildPolicyBehaviorTests.cs": "21446b46cbff1ec35e35f48ca58dfefe6c5962d2629215e40251a50159a99956",
+    "RadialBrgCompileDecisionTests.cs": "160e2f6fc374e01b00a0ca513fab1f9f1250480d8c9ac9d1c0f666499b2e7991"
+  },
+  "gate": "G:\\Unity\\6.6\\Omni\\TestResults\\SampleProjects\\20261105-directdraw-isolated-main17-09-result\\comparison.json"
+}

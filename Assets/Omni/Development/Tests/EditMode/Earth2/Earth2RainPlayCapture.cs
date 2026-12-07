@@ -12,7 +12,7 @@ using UnityEngine.VFX;
 
 namespace Omni.Earth2.Tests{
     /// <summary>
-    /// 雨・嵐の VFX を Play で動かして画面を撮る(編集中の画面では VFX が更新されないため。Docs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
+    /// 雨・嵐の VFX を Play で動かして画面を撮る(編集中の画面では VFX が更新されないため。DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「天候: 雨・稲妻・嵐」)。
     /// 頼む印(Temp/Earth2RainCapture.request)がある時だけ動く。行ごとに「weather=Rain」「pose=緯度,経度,高度km,向き,俯角」「frames=90」。
     /// 結果は <c>TestResults/Earth2Rain/rain.png</c> と <c>rain.txt</c>(粒子の数・カリング・位置)。
     /// </summary>

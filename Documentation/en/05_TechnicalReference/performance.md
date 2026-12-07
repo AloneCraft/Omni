@@ -2,7 +2,7 @@
 id: technical.performance
 status: draft
 description: A qualitative account of the work Omni's logarithmic rendering adds compared with standard URP rendering (CPU, vertices, pixels, build) and how to measure performance. Measured comparisons under matched conditions are not published yet.
-translationOf: a663ee95997b5ef1
+translationOf: b0daa0260cc4000e
 ---
 # Performance characteristics and benchmarks
 
@@ -131,9 +131,9 @@ Omni's development plans the following measurements. When results are available,
 | --- | --- | --- |
 | Names of the Profiler markers | `Assets/Omni/Core/Runtime/Diagnostics/OmniPerformanceMarkers.cs` | `RadialCameraPreparation`, `RadialCameraContextResolve`, `RadialCameraProjection`, `RadialCameraRelativeFrame`, `RadialViewPublish`, `TransformWorld`, `RenderPose` and others |
 | The processing where markers are placed | `Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs` | `PrepareCamera`, `OnBeginCameraRenderingCore` |
-| Candidates for cost (`SV_Depth`, per-pixel recomputation), why Radial is not a keyword, how the number of shaders grows | `Docs/ShaderVariantPolicy.md` | "Radial drawing", "Structure of the increase", "Measurement plan" |
+| Candidates for cost (`SV_Depth`, per-pixel recomputation), why Radial is not a keyword, how the number of shaders grows | `DevelopmentDocs/ShaderVariantPolicy.md` | "Radial drawing", "Structure of the increase", "Measurement plan" |
 | The relation between quality settings and variants | Same file | "Division among quality, capability and content" |
-| Not using past performance values as pass thresholds, and how to keep records | `Docs/Verification.md` | "Principles of evidence", "Run records" |
+| Not using past performance values as pass thresholds, and how to keep records | `DevelopmentDocs/Verification.md` | "Principles of evidence", "Run records" |
 | Scene BRG is not used with a Forward camera | `Assets/Omni/Core/Documentation/KnownBehaviours.md` | Item 1 |
 
 ## Related

@@ -8,7 +8,7 @@ namespace Omni.SolarSystem.Editor{
     /// 球の頂点と UV は暦の Mesh ローカル規約に合わせます: 経度 λ・緯度 φ の頂点 = 0.5·(cosφ cosλ, sinφ, cosφ sinλ)
     /// （X=本初子午線、Y=北極、Z=東経90°）、u=(λ+π)/2π（u=0.5 が経度0）、v=(φ+π/2)/π（v=1 が北極）。
     /// これは Tools/PrepareSolarSystemTextures.py が書き出す正距円筒テクスチャの規約と同じで、外から見て東が右になります。
-    /// Radial 表示では頂点ごとに写像するため、巨大な球ほど分割を細かくしないと面が折れて見えます（Docs/UserBugHunt.md の既知の限界）。
+    /// Radial 表示では頂点ごとに写像するため、巨大な球ほど分割を細かくしないと面が折れて見えます（DevelopmentDocs/UserBugHunt.md の既知の限界）。
     /// </summary>
     public static class SolarSystemMeshBuilder{
         public static Mesh CreateSphere(int longitudeSegments,int latitudeSegments,string name){

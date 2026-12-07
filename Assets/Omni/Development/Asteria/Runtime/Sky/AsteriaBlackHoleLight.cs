@@ -2,7 +2,7 @@ using System;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// ブラックホールを第 2 の光源にするときの、可視の放射照度（設計書 Docs/Plans/AsteriaBlackHole.md §7・§13・§17.7）。
+    /// ブラックホールを第 2 の光源にするときの、可視の放射照度（設計書 DevelopmentDocs/Plans/AsteriaBlackHole.md §7・§13・§17.7）。
     /// 単位は地表の照明と同じ: 大気の外の主星（198.86 W/m²、<see cref="AsteriaBlackHolePhysics.StarIrradiance"/>）が白い面に真上から当たると R = 1（主星の色は (1, 0.793, 0.632)）。
     /// 全放射 F をそのまま足すと、赤外が主の円盤（全放射の 96% が 1 µm より長い）を可視として足すことになるので、像の画素ごとの輝度温度の黒体の可視の色を足し合わせる:
     ///   E_rgb(f, el) = F(f) / E★ × Σ_k ŵ_k(el) chroma(T_peak(f, el) t_k)

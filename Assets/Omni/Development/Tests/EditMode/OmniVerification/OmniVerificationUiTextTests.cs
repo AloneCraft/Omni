@@ -77,7 +77,7 @@ namespace Omni.Verification.Tests
                 UnityEngine.Application.dataPath, "..", "Docs", "RenderingRegression.md"));
             if (!System.IO.File.Exists(path))
             {
-                Assert.Ignore("Docs/RenderingRegression.md is not in this project (distribution package).");
+                Assert.Ignore("DevelopmentDocs/RenderingRegression.md is not in this project (distribution package).");
             }
 
             string doc = System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8);
@@ -86,7 +86,7 @@ namespace Omni.Verification.Tests
             {
                 string row = "| " + item.id + " | " + OmniVerificationUiText.CaseTitle(item.title) + " | " +
                     OmniVerificationUiText.CaseExpectation(item.expectation) + " |";
-                Assert.That(doc, Does.Contain(row), item.id + " の行が Docs/RenderingRegression.md の「Case の期待」と食い違う");
+                Assert.That(doc, Does.Contain(row), item.id + " の行が DevelopmentDocs/RenderingRegression.md の「Case の期待」と食い違う");
             }
         }
 

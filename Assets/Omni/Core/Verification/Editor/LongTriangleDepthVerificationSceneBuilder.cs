@@ -15,7 +15,7 @@ namespace Omni.Verification.Editor
 {
     /// <summary>
     /// 長い三角形の奥行きを、対数の描画の奥行きの作り方の歴史(奥行き線形補間・奥行き対数補間・交点方式)で並べて比べる Scene(<see cref="ScenePath"/>)を作ります。
-    /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md
     /// <para>
     /// 崩れは Scene BRG(まとめ描き)の経路で、原点から遠い Logical の位置にある物体で起きる(EarthToMoon の 250〜257 秒、ケーブル)。
     /// そこで、原点から <see cref="FarFrameDistance"/> m の Logical の枠の中にカメラと見本を置き、すべて Scene BRG で描きます。
@@ -156,7 +156,7 @@ namespace Omni.Verification.Editor
             "checker ground. Correct: only the part above the ground is visible and nearer pillars hide farther ones. Broken: a pillar is " +
             "drawn over the ground or nearer objects. Round shapes and point lights compare pattern and lighting.";
 
-        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する(配布のパッケージには出さない。Docs/Verification.md)。
+        // 開発用メニュー: 開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する(配布のパッケージには出さない。DevelopmentDocs/Verification.md)。
 #if OMNI_DEVELOPMENT
         private static void BuildMenu() => Debug.Log(Build());
 #endif

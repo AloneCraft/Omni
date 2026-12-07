@@ -50,7 +50,7 @@ namespace Omni.Converter
 
     public static partial class OmniShaderGraphInjector
     {
-        // Radial では URP の視線（IN.*ViewDirection）が論理視線にならない（Docs/RadialGenerator.md「Shader Graph の変換できる範囲」）。
+        // Radial では URP の視線（IN.*ViewDirection）が論理視線にならない（DevelopmentDocs/RadialGenerator.md「Shader Graph の変換できる範囲」）。
         // 変換器は写しの Graph の中で、視線を作るノードを論理視線の Custom Function（RadialWarpNode.hlsl）へ差し替え、
         // 視線の入力が未接続のノードには論理視線をつなぐ。元の Graph は変えない。
         // これらの関数は所有の印（IsOwnedFunction）に入れない。差し替えたノードは元の Graph のノード（同じ m_ObjectId）であり、

@@ -17,7 +17,7 @@ namespace Omni{
     /// Logical を持たない光は最後に world 位置を直接合わせ、描き終わったら元の local 位置へ戻します。
     /// 安全域の内側の節は書き換えません（Unity の Transform が実値で、Editor の取り込みと衝突するため）。
     /// </para>
-    /// <para>設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md（段階 1）。</para>
+    /// <para>設計: DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md（段階 1）。</para>
     /// </summary>
     internal static class RadialLightPresentation{
         private static readonly object s_Owner=new();

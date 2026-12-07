@@ -12,6 +12,14 @@ Omni は、対数描画に使う HLSL を `Assets/Omni/Core/Runtime/Sharders/` �
 
 通常は、これらの関数を自分で呼ぶ必要はありません。手書きシェーダーは変換器が、Shader Graph は変換器が差し込むノードが、写像を引き受けます([独自のシェーダーを対応させる](custom-shaders.md)、[Shader Graph と連携する](shader-graph.md))。このページは、変換器の出力を読むとき、画面空間の処理を書くとき([既存の描画の仕組みと統合する](renderer-features.md))、写像の計算を自分のコードで再現するときのためのものです。
 
+## 同じ頂点から描画と照明に値を渡す
+
+「画面に描く位置」と「照明に渡す位置」を順に押し、元と生成後の行を比べます。以下の関数を選ぶときも、入力の空間と出力を使う側を先に決めます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="同じ頂点から描画と照明に値を渡す" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
+
 ## 公開 include と読み込み順
 
 | ファイル | 役割 | 読み込み |

@@ -201,7 +201,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Shader.GetGlobalFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(authoredLog2Scale).Within(1e-6f));
                 Assert.That(snapshot.RenderNearClip, Is.EqualTo(expectedHardwareNear).Within(expectedHardwareNear * 2e-6f));
                 // 自動投影は、写像の視錐台を作者の視錐台が包むとき(写像の near が作者の near 以上)投影分離
-                // (Docs/Plans/RadialPhysicalShadowProjection.md)になり、Camera の near は作者の値のまま(写像の near は RenderNearClip と GPU の深度行で渡す)。
+                // (DevelopmentDocs/Plans/RadialPhysicalShadowProjection.md)になり、Camera の near は作者の値のまま(写像の near は RenderNearClip と GPU の深度行で渡す)。
                 // 包まないときは従来どおり、写像の near を Camera へ書く。
                 float expectedCameraNear = snapshot.RenderNearClip >= authoredNear ? authoredNear : snapshot.RenderNearClip;
                 Assert.That(camera.nearClipPlane, Is.EqualTo(expectedCameraNear), "投影分離なら作者の near、そうでなければ同期した写像の near です。");

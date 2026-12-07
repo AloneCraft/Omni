@@ -4,7 +4,7 @@ using M=Omni.Asteria.AsteriaCityMath;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 都市の建物の屋根の詳細（Virtual Object の R2 詳細。Docs/Plans/AsteriaVirtualObject.md「都市の詳細」）。
+    /// 都市の建物の屋根の詳細（Virtual Object の R2 詳細。DevelopmentDocs/Plans/AsteriaVirtualObject.md「都市の詳細」）。
     /// 計画の高さ（箱の上端）は変えず、その上に足す部材だけを作る: 屋根の縁のパラペット、壁の上端の庇（コーニス）、屋上設備の箱、高い建物の細いマスト。
     /// 座標は区画の局所座標（Y が上）。形は建物の鍵から決まる（同じ建物は同じ形）。
     /// </summary>

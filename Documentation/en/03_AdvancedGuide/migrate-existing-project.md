@@ -2,7 +2,7 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: 7a6af49a355a4c5f
+translationOf: f3034ca2dce5aaa3
 ---
 # Migrate an existing project to Omni
 
@@ -14,7 +14,9 @@ You add Omni to an existing URP project and switch to logarithmic rendering. The
 
 Your existing Scene is displayed with logarithmic rendering. In the switch panel of the Omni Manager, the row for the target scope becomes `Logarithmic`, and any Materials that could not be converted can be found by the diagnostic display.
 
-(The screenshot is in preparation.)
+Record the source shader name, switch rendering mode, then inspect the same material row. Revisit the row after restoring Standard to check the reference.
+
+![The Materials tab after switching](../../Shared/Images/materials-tab.png)
 
 ## Prerequisites
 
@@ -44,7 +46,7 @@ Before you update Omni as well, put `Assets/Radial` and `Generated.manifest.json
 
 ### 3. Install Omni
 
-1. In the Package Manager, choose `Omni-<version>.tgz` with `Add package from tarball...` ([Install](../01_QuickStart/install.md)). URP, Input System, Timeline and so on are installed as dependencies.
+1. In the Package Manager, choose `Omni-<version>.tgz` with `Add package from tarball...` ([Install](../01_QuickStart/install.md)). Core installs URP, the Input System and Visual Effect Graph as dependencies. Add the matching Omni Timeline extension if you use high-precision Timeline tracks.
 2. Check the errors in the Console.
 
 ### 4. Switch to logarithmic rendering

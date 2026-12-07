@@ -41,10 +41,10 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 - 「Omni の新しいバージョンを作ったので受入テストして」は `Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease` を使う。候補 Core の SHA-256 を固定し、前回合格した Unity／URP で変更に近い回帰から始める。
 - 「Unity の新しいバージョンに対応するため受入テストして」は同じコマンドの `-Profile UnityUpgrade` を使う。Editor の完全版、解決済み URP の版と実体、変換器の自動選択とコンパイル境界を確認する。適合がゼロまたは複数の場合の停止と、共通 Editor の未対応案内の実証も必要。
-- [配布 Core の受入手順](Docs/CoreAcceptance.md)に従い、環境 → 代表シェーダーと復元 → 小規模描画 → 全サンプル・Player の順で進める。前の工程が失敗したら後続は未実行として残す。
+- [配布 Core の受入手順](DevelopmentDocs/CoreAcceptance.md)に従い、環境 → 代表シェーダーと復元 → 小規模描画 → 全サンプル・Player の順で進める。前の工程が失敗したら後続は未実行として残す。
 
 - 現在の前提環境は Unity `6000.6.8f1`、URP `17.6.0`、Input System `1.20.1`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
-- デバッグに必要な場合は、まず `Docs/README.md`、`Docs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `Docs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
+- デバッグに必要な場合は、まず `DevelopmentDocs/README.md`、`DevelopmentDocs/OmniUniversalInvariants.md` を読み、検証を行うときだけ `DevelopmentDocs/Verification.md` を読む。これらは現行の入口、共通制約、検証導線の正本である。
 
 ### 座標・描画・照明の不変条件
 
@@ -75,7 +75,7 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 ### コンパイル・テスト・切り分け
 
-- 日常の変更と不具合修正は、共有 `AI_RULES.md` が案内する段階別検証規約に従う。Omni での各工程と証拠は [段階別の検証規約](Docs/Verification.md#段階別の検証規約)を参照する。共通原因で代表工程が失敗した候補は後続を `NotRun` とし、全件受入を保留する。
+- 日常の変更と不具合修正は、共有 `AI_RULES.md` が案内する段階別検証規約に従う。Omni での各工程と証拠は [段階別の検証規約](DevelopmentDocs/Verification.md#段階別の検証規約)を参照する。共通原因で代表工程が失敗した候補は後続を `NotRun` とし、全件受入を保留する。
 
 - Unity コンパイルの成功を `isCompiling == false` や `scriptCompilationFailed=False` だけで判定しない。変更後の最新 `Tundra build success` が、最新の `error CS` より後にあることを確認する。
 - 開いているEditorへ外部から複数ファイルを変更する場合は、1つのパッチまたは `begin-external-edit-batch` / `end-external-edit-batch:<token>` で論理変更をまとめる。ファイルごとにRefresh・コンパイル・テストを実行しない。
@@ -104,11 +104,11 @@ You are a professional assistant. You must conduct all interactions, explanation
 
 ## デカールの表示欠落
 
-デカールが描画されない場合は [デカール表示欠落の調査記録](Docs/VerificationArtifacts/DecalHypotheses.md) に従います。1回の欠落につき最大4つの仮説を1つずつ検証し、未再現・反証・判定不能も実行条件と証跡付きで残します。解決した時点、または上限に達した時点で、欠落に依存しない検証や移植作業を続けます。
+デカールが描画されない場合は [デカール表示欠落の調査記録](DevelopmentDocs/VerificationArtifacts/DecalHypotheses.md) に従います。1回の欠落につき最大4つの仮説を1つずつ検証し、未再現・反証・判定不能も実行条件と証跡付きで残します。解決した時点、または上限に達した時点で、欠落に依存しない検証や移植作業を続けます。
 
 ## 利用者向けドキュメント
 
-利用者向けの文書の正本は `Documentation/` です(開発用の `Docs/` とは別)。書き方と道具は [Documentation/README.md](Documentation/README.md)、設計と計画は [Docs/Plans/0.1.0/UserDocumentation.md](Docs/Plans/0.1.0/UserDocumentation.md) に従います。
+利用者向けの文書の正本は `Documentation/` です(開発用の `DevelopmentDocs/` とは別)。書き方と道具は [Documentation/README.md](Documentation/README.md)、設計と計画は [DevelopmentDocs/Plans/0.1.0/UserDocumentation.md](DevelopmentDocs/Plans/0.1.0/UserDocumentation.md) に従います。
 
 - 実装の変更と文書の変更は、同じ作業として扱います。変更の後に `node Documentation/Tools/docs.mjs impact --working` で、根拠のファイルが変わったページを調べ、該当するページを直します。
 - 公開 API、シェーダーのプロパティ、キーワード、Inspector の項目を変えたら `node Documentation/Tools/docs.mjs api` を実行し、生成物を同じコミットに入れます。Unity・URP の対応、`CHANGELOG.md` を変えたら `node Documentation/Tools/docs.mjs fragments` を実行します。
@@ -116,4 +116,4 @@ You are a professional assistant. You must conduct all interactions, explanation
 - 文書を変えたら `node Documentation/Tools/docs.mjs check` を通します。文書だけの変更で、製品のビルドや全件の試験は起動しません。
 - 日本語のページを直したら、英語のページも直して `docs.mjs stamp <id>` を実行します。
 - 文書には、今の実装のとおりに書きます。実装されていない機能、確かめていない対応環境、実測していない数値を、確かなものとして書きません。
-- 文書を書いていて製品の不具合を見つけたら、勝手に直さず、[Docs/Plans/0.1.0/UserDocumentationFindings.md](Docs/Plans/0.1.0/UserDocumentationFindings.md) へ事実・仮説・修正案を書いて報告します。
+- 文書を書いていて製品の不具合を見つけたら、勝手に直さず、[DevelopmentDocs/Plans/0.1.0/UserDocumentationFindings.md](DevelopmentDocs/Plans/0.1.0/UserDocumentationFindings.md) へ事実・仮説・修正案を書いて報告します。

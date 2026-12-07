@@ -6,7 +6,7 @@ namespace Omni.Editor.Manager.Tests{
     /// <summary>
     /// 原点から遠い Logical の枠の中の Point／Spot Light が、描く Camera ごとに「Camera の近くの位置」へ置かれ、
     /// 描き終わると元へ戻ることを確かめます（<see cref="RadialLightPresentation"/>）。
-    /// 設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md（段階 1）。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md（段階 1）。
     /// </summary>
     public sealed class RadialLightPresentationTests{
         private readonly List<GameObject> m_Owners=new();

@@ -99,7 +99,7 @@ namespace Omni.Editor.Manager.Tests
         internal static readonly IReadOnlyList<Entry> All = new[]
         {
             // 手書き inline Pass の深度は HlslInlineDepthRewrite が書き換えられる形だけを合格にし、それ以外は
-            // UnsupportedInlineDepthUnverified で J2 を落とします（2026-11-09 の 5e8f0f629 から。Docs/RadialGenerator.md「手書き inline Pass の深度」）。
+            // UnsupportedInlineDepthUnverified で J2 を落とします（2026-11-09 の 5e8f0f629 から。DevelopmentDocs/RadialGenerator.md「手書き inline Pass の深度」）。
             // 2026-11-11 から、インスタンシング／ステレオのマクロ、GetVertexPositionInputs、Frag(Varyings input) の普通の URP の形も書き換えます。
             // 頂点で位置をずらす形（G）、clip をワールド位置から作る形（C）、geometry／hull／domain（O、P）は対象外のままです。
             Shader("W_InlineDepthMinimalUnlit", true, null, "A", "inline 深度の書き換えが受け付ける最小の形の Unlit（マクロのメンバー無し、引数なしの fragment）。引数なしの fragment へ Varyings を足す経路を全段で確かめる。"),

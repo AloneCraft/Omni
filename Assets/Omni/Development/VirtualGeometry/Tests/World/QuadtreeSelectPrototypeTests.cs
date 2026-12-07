@@ -10,7 +10,7 @@ namespace VirtualGeometry.Omni.Tests{
     /// <summary>
     /// 試作(S3): 平面の四分木の選択を GPU で行うときの、精度と時間の計測。選択の中核の判定(視錐台の外・画面上の大きさ)だけを階層ごとの並列の展開で行い、
     /// 倍精度の CPU 参照と選んだ Cell の集合を比べる。Cell の相対位置を「カメラの Cell 座標の整数と端数」で求める方式(単精度で足りる)と、
-    /// 絶対位置を float で求めてからカメラを引く方式(桁落ちする)を比べる。採用の判断と数値は Docs/Plans/VirtualGeometryRemainingWork.md。
+    /// 絶対位置を float で求めてからカメラを引く方式(桁落ちする)を比べる。採用の判断と数値は DevelopmentDocs/Plans/VirtualGeometryRemainingWork.md。
     /// </summary>
     public sealed class QuadtreeSelectPrototypeTests{
         private const string ShaderPath="Assets/Omni/Development/VirtualGeometry/Tests/World/QuadtreeSelectPrototype.compute";

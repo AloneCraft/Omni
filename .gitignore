@@ -158,17 +158,17 @@ InitTestScene*.unity*
 /.git-pointer.bak
 
 # Keep review images and summaries, but leave raw measurement streams and candidate archives local.
-/Docs/VerificationArtifacts/**/*.jsonl
-/Docs/VerificationArtifacts/**/*.tgz
-/Docs/VerificationArtifacts/**/motion/motion-sample-*.bin
-/Docs/VerificationArtifacts/**/motion/motion-sample-*.json
+/DevelopmentDocs/VerificationArtifacts/**/*.jsonl
+/DevelopmentDocs/VerificationArtifacts/**/*.tgz
+/DevelopmentDocs/VerificationArtifacts/**/motion/motion-sample-*.bin
+/DevelopmentDocs/VerificationArtifacts/**/motion/motion-sample-*.json
 
 # Local copies of Unity verification fixtures and runner state. Keep the captures and reports.
-/Docs/VerificationArtifacts/**/*.cs
-/Docs/VerificationArtifacts/**/*.rsp
-/Docs/VerificationArtifacts/**/normal-work/
-/Docs/VerificationArtifacts/**/*.process.json
-/Docs/VerificationArtifacts/**/player/process.json
+/DevelopmentDocs/VerificationArtifacts/**/*.cs
+/DevelopmentDocs/VerificationArtifacts/**/*.rsp
+/DevelopmentDocs/VerificationArtifacts/**/normal-work/
+/DevelopmentDocs/VerificationArtifacts/**/*.process.json
+/DevelopmentDocs/VerificationArtifacts/**/player/process.json
 
 # Earth to Moon用NASAデータの取得元と中間生成物は再取得・再生成可能。
 # 出典・ハッシュ・加工条件を記録するmanifest.jsonだけをバージョン管理する。
@@ -206,7 +206,7 @@ __pycache__/
 !/Tools/Restore-OmniUrpProfileFiles.ps1
 !/Tools/Build-MoonWindowsPlayer.ps1
 !/Tools/Prepare-RadialDepthFixture.py
-# 観測の結果（Passed/Failed/Unavailable）を読む共通部品と、それを使う自動化の入口（Docs/Verification.md の観測の節）
+# 観測の結果（Passed/Failed/Unavailable）を読む共通部品と、それを使う自動化の入口（DevelopmentDocs/Verification.md の観測の節）
 !/Tools/Invoke-OmniOpenEditorCommand.ps1
 # 利用者向け文書の Editor の窓の撮影(Inspector は GrabPixels で Unity が落ちるため、Win32 の PrintWindow で撮る)
 !/Tools/Capture-OmniEditorWindow.ps1
@@ -219,19 +219,19 @@ __pycache__/
 !/Tools/Test-OmniVerificationTooling.ps1
 !/Tools/Audit-OmniVerificationTools.py
 !/Tools/Test-OmniVerificationToolAudit.py
-# Acceptance harness (Docs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
+# Acceptance harness (DevelopmentDocs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
 !/Tools/SampleProjectAcceptance/
 
 # Release packaging output (Packaging/build_packages.py)
 /dist/
 /Packaging/**/__pycache__/
 
-# Accepted, signed Core archives with their export manifest and receipt (Docs/CoreAcceptance.md).
+# Accepted, signed Core archives with their export manifest and receipt (DevelopmentDocs/CoreAcceptance.md).
 # The shipped files are kept locally and never versioned; only the folder's README is.
 /Distribution/*
 !/Distribution/README.md
 
-# 生成可能なものはgitで管理しない（例外は Docs/OmniUniversalInvariants.md の「生成物」節）。
+# 生成可能なものはgitで管理しない（例外は DevelopmentDocs/OmniUniversalInvariants.md の「生成物」節）。
 # 録画の出力と、Recorder の package sample（再取り込み可能）および手元専用の録画コード。
 /records/
 /Assets/Samples/Recorder/
@@ -258,163 +258,163 @@ __pycache__/
 /Assets/Omni/Development/Asteria/Generated/StreetActors.meta
 
 # Grass 観測08のチャンク別生スナップショットはローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-before-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-after-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-before-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-after-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-before-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-after-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-before-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/radial/grass-after-prototype.json
 
 # Grass 観測11・12・16の詳細スナップショットはローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-before-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-after-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-before-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-after-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-before-prototype.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-after-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-before-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-after-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-before-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-after-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-before-prototype.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-after-prototype.json
 
 # Grass 観測11・12・16の追加状態記録はローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-forward-only.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-forward-only.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-actual-huge-before-camera-input.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/native-readiness.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/grass-forward-only.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/grass-forward-only.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/grass-actual-huge-before-camera-input.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/native-readiness.json
 
 # Scene BRG の観測13・38の詳細描画状態はローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/comparison.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/native-state.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/radial-state.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/radial-state.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/native-state.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/radial-state.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/radial-state.json
 
 # Scene BRG 観測28の詳細描画状態はローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge28/radial-state.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge28/radial-state.json
 
 # Scene BRG 製品観測の詳細状態と工程記録はローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/radial-state.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/full-run-comparison.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/motion/run-comparison.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build03/comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/radial-state.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/evidence/full-run-comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/motion/run-comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build03/comparison.json
 
 # Grass 基準05・直接実験06/07で代表画像と一致する重複画像はローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/00-radial-original-grass.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/03-native-grass-off.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/05-radial-original-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/03-native-grass-off.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/05-radial-original-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/01b-native-all-repeat.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/04-native-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/00-radial-original-grass.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/03-native-grass-off.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/05-radial-original-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/03-native-grass-off.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/05-radial-original-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/01b-native-all-repeat.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/04-native-return.png
 
 # Grass 深度・アンカー・巨大座標の反復／復帰画像は原本をローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/06-huge-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/07-near-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/00-radial-original-grass.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/01b-native-all-repeat.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/04-native-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/05-radial-original-return.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/01b-native-all-repeat.png
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/04-native-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/06-huge-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/07-near-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/00-radial-original-grass.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/01b-native-all-repeat.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/04-native-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/05-radial-original-return.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/01b-native-all-repeat.png
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/04-native-return.png
 
 # TerrainTree の試験48・50・51で代表画像と一致する復帰・対照画像はローカルに保持する。
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-off-no-tree.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-off-tree.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/native-near/native-near-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-huge/radial-huge-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-near/radial-near-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-off-no-tree.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-off-tree.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-tree-2.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-shadow-return.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-1.png
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/native-near/native-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-off-no-tree.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-off-tree.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-huge/radial-huge-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-authored-layer-51/radial-near/radial-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/native-near/native-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-huge/radial-huge-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-near/radial-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/native-near/native-near-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-off-no-tree.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-off-tree.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/radial-huge-terrain-tree-2.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-shadow-return.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-1.png
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-near/radial-near-terrain-tree-2.png
 
 # Scene BRG の対照と Player 08 の重複画像は失敗記録とともにローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-trees-off.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-trees-off.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-shadow-only.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-trees-off.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-trees-off.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-trees-off.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-shadow-only.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0-trees-off.png
 
 # Scene BRG の試験38で代表対照と一致した画像はローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-shadow-only.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-trees-off.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-near-native-trees-off.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-shadow-only.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-huge-trees-off.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-product-latest-38/controls/radial-near-native-trees-off.png
 
 # Scene BRG 試験13の代表原画像と一致する画像は元Runとともにローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/03-omni-far-100m.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/reference-standard-far-100m.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge13/04-omni-huge-1e21.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/03-omni-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/reference-standard-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge13/04-omni-huge-1e21.png
 
 # TerrainTree 試験48・50の重複する巨大座標テスト結果はローカルに保持する。
-/Docs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-huge/results.xml
-/Docs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/results.xml
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-mesh-lod-48/radial-huge/results.xml
+/DevelopmentDocs/VerificationArtifacts/TerrainTree/20261106-shadow-control-50/radial-huge/results.xml
 
 # Grass Scene登録の先行観測28の原記録は、代表観測29と分けてローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/comparison.json
-/Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/scene-binding.json
-/Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/sha256.json
-/Docs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/tracked-restoration.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/comparison.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/scene-binding.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/sha256.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261106-scene-binding28/tracked-restoration.json
 
 # Grass 検証の撮影進行マーカーと、要約・代表コードに重複する生記録はローカルに保持する。
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/bootstrap.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/capture-started.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/native-grass.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/warm-progress.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/native-grass.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/native-grass.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/GrassWorldClip.hlsl
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/bootstrap.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/capture-started.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/warm-progress.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/actual-huge-phase-started.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/capture-started.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/bootstrap.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/capture-started.json
-/Docs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/warm-progress.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/bootstrap.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/capture-started.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/native-grass.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-native-baseline05/captures/warm-progress.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/native-grass.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/07/native-grass.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-direct-clip06-07/06/GrassWorldClip.hlsl
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/bootstrap.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/capture-started.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-depth-input11/radial/warm-progress.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/actual-huge-phase-started.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-actual-huge16/captures/capture-started.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/bootstrap.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/capture-started.json
+/DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-resource-anchor12/captures/warm-progress.json
 
 # Scene BRG の保存画像の再集計に使った元記録はローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261106-450-trace/audit.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261106-450-trace/audit.json
 
 # Scene BRG の収録済み代表対照と同じ画像は元の観測先にもローカル保管する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-shadow-only.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-shadow-only.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-near-native-shadow-only.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/controls/radial-far-native-shadow-only.png
 
 # Scene BRG の診断31・34で収録済み画像と同一の対照は元の観測先にもローカル保管する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/03-omni-far-100m.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/reference-standard-far-100m.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/02-omni-near.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/03-omni-far-100m.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/04-omni-huge-1e21.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/reference-standard-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/03-omni-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/reference-standard-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/02-omni-near.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/03-omni-far-100m.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/04-omni-huge-1e21.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/reference-standard-far-100m.png
 
 # Scene BRG の Player 08 で収録済みの Player 09 と同一の記録は元の観測先に保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.camera.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/speedtree-build.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/player/scene-0.camera.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261105-product-split-01/player/build-import-state08/results/speedtree/speedtree-build.json
 
 # Scene BRG の診断31・34の原画像・比較・実行記録は設計書どおりローカルに保持する。
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/01-standard-near.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/02-omni-near.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/04-omni-huge-1e21.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/comparison.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-foliage-evidence.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-outlier-pixels.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/native-results.xml
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/provenance.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/radial-results.xml
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge31/scene-split-comparison.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/01-standard-near.png
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/native-results.xml
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/provenance.json
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/radial-results.xml
-/Docs/VerificationArtifacts/SceneBrgColor/20261104-edge34/scene-split-comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/01-standard-near.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/02-omni-near.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/04-omni-huge-1e21.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-foliage-evidence.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/far-outlier-pixels.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/native-results.xml
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/provenance.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/radial-results.xml
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge31/scene-split-comparison.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/01-standard-near.png
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/native-results.xml
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/provenance.json
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/radial-results.xml
+/DevelopmentDocs/VerificationArtifacts/SceneBrgColor/20261104-edge34/scene-split-comparison.json
 !/Tools/EarthData/

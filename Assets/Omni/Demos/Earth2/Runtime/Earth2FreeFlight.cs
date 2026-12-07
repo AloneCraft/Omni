@@ -5,7 +5,7 @@ using Omni.Earth.Demo;
 
 namespace Omni.Earth2{
     /// <summary>
-    /// Earth2 の自由飛行(Docs/Plans/0.2.0/Earth2Design.md の「カメラ」)。W/S で前後、A/D で左右、E/Space で上昇、Q/Ctrl で下降、Shift で 5 倍。
+    /// Earth2 の自由飛行(DevelopmentDocs/Plans/0.2.0/Earth2Design.md の「カメラ」)。W/S で前後、A/D で左右、E/Space で上昇、Q/Ctrl で下降、Shift で 5 倍。
     /// 向きと俯角は <see cref="EarthOrbitCamera"/> の右ドラッグ(マウス)で変える。速さは地面からの高さに比例し(地上でも 1 秒に約 5 m 以上)、地面より下へは行かない
     /// (高さはカメラの部品が足元の地面から測る。下限は目の高さ)。入力は Input System。
     /// </summary>

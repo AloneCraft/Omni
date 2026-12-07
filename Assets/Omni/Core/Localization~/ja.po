@@ -3518,6 +3518,42 @@ msgstr "マテリアル切替"
 msgid "Target scope:"
 msgstr "対象"
 
+msgid "Open Scene cameras"
+msgstr "開いているシーンのカメラ"
+
+msgid "No cameras"
+msgstr "対象カメラなし"
+
+msgid "{0} (standard {1} / logarithmic {2})"
+msgstr "{0}（標準 {1} 台・対数 {2} 台）"
+
+msgid "Target Materials"
+msgstr "対象のマテリアル"
+
+msgid "Standard {0} / Logarithmic {1}"
+msgstr "標準 {0} 件・対数 {1} 件"
+
+msgid "Mixed ({0})"
+msgstr "混在（{0}）"
+
+msgid "{0} / Diagnostic {1} / Unresolved {2}"
+msgstr "{0}・診断 {1} 件・未解決 {2} 件"
+
+msgid "Switch to"
+msgstr "切り替え先"
+
+msgid "Select rendering mode"
+msgstr "描画方式を選択"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "Run rendering verification"
+msgstr "描画検証を実行"
+
+msgid "Waiting for the material scan to finish."
+msgstr "マテリアルの走査が終わると切り替えられます。"
+
 msgid "Loaded Scenes"
 msgstr "ロード済みScene"
 
@@ -5097,8 +5133,8 @@ msgstr "診断表示にしていたMaterialが変換できるようになった�
 msgid "Confirm Radial switch in the development repository"
 msgstr "開発リポジトリでの対数切替の確認"
 
-msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To undo, use \"Restore Standard Rendering\" in the Manager, not git restore alone: the ledger would go out of sync.\n\nContinue?"
-msgstr "切替は追跡中の元データ（.mat / .unity）を書き換えるので、gitの差分として現れます。\n\n対数に変換した状態でコミットしてかまいません。生成物のGUIDを保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。元へ戻すときは、git restore だけでなくManagerの「標準レンダリングへ戻す」を使ってください（台帳が実際のファイルと食い違います）。\n\n続けますか?"
+msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To restore the assets and update the ledger, select Standard Rendering and apply it in the Manager.\n\nContinue?"
+msgstr "切り替えると追跡中の元データ（.mat / .unity）が書き換わり、Git の差分になります。\n\n変換後の状態でコミットする場合は、生成物の GUID を保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。資産を元に戻して台帳も更新するには、Manager で「標準レンダリング」を選んで適用します。\n\n続けますか？"
 
 msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Commit them together with ProjectSettings/Omni/Generated.manifest.json, or switch back with \"Standard Rendering\"."
 msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。ProjectSettings/Omni/Generated.manifest.json と一緒にコミットするか、「標準レンダリング」で戻してください。"
@@ -5697,8 +5733,8 @@ msgstr "判断の目安"
 msgid "Commit: rows that are still logarithmic, when you keep logarithmic rendering. Include ProjectSettings/Omni/Generated.manifest.json in the same commit."
 msgstr "コミットする：対数レンダリングを続けるとき、「今も対数のまま」の行。ProjectSettings/Omni/Generated.manifest.json も同じコミットに入れます。"
 
-msgid "Restore: when you stop using logarithmic rendering. Use \"Restore Standard Rendering\", not Git."
-msgstr "元に戻す：対数レンダリングをやめるとき。Git ではなく「標準レンダリングへ戻す」を使います。"
+msgid "To restore the original Materials, select Standard Rendering and apply it in the Manager."
+msgstr "元のマテリアルへ戻すには、Manager で「標準レンダリング」を選んで適用します。"
 
 msgid "Hold: when a row is \"Neither\" or Git \"Cannot check\". Close this list without changing anything."
 msgstr "保留する：「どちらでもない」や、Git が「調べられない」の行があるとき。何も書き換えずに閉じられます。"
@@ -5712,8 +5748,8 @@ msgstr "Git を調べ直す"
 msgid "Restore project-wide to Standard Rendering…"
 msgstr "プロジェクト全体を標準レンダリングへ戻す…"
 
-msgid "The target is now Project-wide. When scanning finishes, press \"Restore Standard Rendering\"."
-msgstr "対象をプロジェクト全体にしました。走査が終わったら「標準レンダリングへ戻す」を押してください。"
+msgid "The target is now Project-wide. After scanning, select Standard Rendering and press Apply."
+msgstr "対象をプロジェクト全体にしました。走査が終わったら「標準レンダリング」を選び、「適用」を押します。"
 
 msgid "Git: {0}"
 msgstr "Git：{0}"

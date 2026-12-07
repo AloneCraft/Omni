@@ -7,6 +7,12 @@ description: "Scene View の Omni の Overlay、移動とフォーカス(F キ�
 
 Omni は、Scene View に、Logical 座標で動かせる視点と、標準と対数の比較表示を足します。Scene View ごとに、状態を別々に持ちます。
 
+## Scene View の Omni Overlay
+
+座標表示やカメラの項目は Overlay にあります。Scene の物をクリックして選ぶときは、ポインターを Overlay の外へ動かしてから試してください。
+
+![Scene View の Omni Overlay](../../Shared/Images/scene-view-omni-overlay.png)
+
 ## 目的
 
 巨大な座標や小さな物を、Scene View の中で、迷わず動き回って選べるようにします。標準レンダリングの見え方と、対数レンダリングの見え方を、同じ Scene View の中で比べられるようにします。

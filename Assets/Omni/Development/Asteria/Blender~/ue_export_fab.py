@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Fab の UE 専用資産（Launcher で UE のプロジェクトへ追加したもの）を、Blender で読める FBX と PNG に書き出す（Docs/Plans/AsteriaNightStreet.md「目標の画」）。
+Fab の UE 専用資産（Launcher で UE のプロジェクトへ追加したもの）を、Blender で読める FBX と PNG に書き出す（DevelopmentDocs/Plans/AsteriaNightStreet.md「目標の画」）。
 
   UnrealEditor-Cmd.exe <project.uproject> -run=pythonscript -script="<this file>" -unattended -nop4 -nosplash -AllowCommandletRendering
   -AllowCommandletRendering は必須。無いと RHI が立たず、SkeletalMesh の FBX 書き出しが SkinnedMeshComponent の MeshObject アサーションで落ちる。

@@ -7,6 +7,14 @@ description: "Camera に付く RadialCamera の Inspector を見て、論理 Nea
 
 対数レンダリングで描く Camera には、`RadialCamera` が付きます。設定するのは、論理 Near と論理 Far の 2 つだけです。Quick Start は、既定のままで動きます。
 
+## カメラの Near と論理 Near を比べる
+
+Quick Start の設定を変える前に、この図で片方の Near だけを動かします。どちらの値が Unity の Camera にあり、どちらを RadialCamera に入力するかを確認してください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="カメラの Near と論理 Near を比べる" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/view-scale-explorer/index.html)
+
 ## 設定するもの
 
 | 項目 | 意味 | 既定 |

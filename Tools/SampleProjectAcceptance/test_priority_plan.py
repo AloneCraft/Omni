@@ -21,7 +21,7 @@ class PriorityPlanTests(unittest.TestCase):
     def test_known_change_paths_map_to_a_tested_feature(self):
         self.assertIn("reenter", priority.change_features("Assets/Omni/Core/Editor/Manager/OmniManagerWindow.cs"))
         self.assertIn("large-world", priority.change_features("Assets/Radial/Runtime/FloatingOriginShift.cs"))
-        self.assertEqual(priority.change_features("Docs/OmniUniversalInvariants.md"), [])
+        self.assertEqual(priority.change_features("DevelopmentDocs/OmniUniversalInvariants.md"), [])
 
     def test_rechecked_coverage_preserves_known_incident_points(self):
         policy = {"coverage": {"samples": {"convsss": {"status": "ObservedSameConditions", "evidence": "observation"}}},

@@ -7,7 +7,7 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// 交点方式(面と視線の交点)の書き換え規則 <see cref="HlslRadialFacePlaneRewrite"/> を、変換器が作った今の写しに当てて確かめます。
-    /// 設計: Docs/refactoring-designs/20261113-1500-radial-face-plane-depth.md(段階 2)。
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md(段階 2)。
     /// </summary>
     public sealed class RadialFacePlaneRewriteTests
     {

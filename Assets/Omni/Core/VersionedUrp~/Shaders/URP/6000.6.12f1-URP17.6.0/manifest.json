@@ -4,13 +4,13 @@
     "kind": "shaders",
     "mode": "delta",
     "parent": "6000.6.8f1-URP17.6.0",
-    "parentResolvedHash": "c2b7e2f4ec0964ce9b499395517d1a4c95fe1783617f1a5924b5ffe15d840ace",
+    "parentResolvedHash": "4ab3672f55cbb600598cc6c85a4e3aa4d60e9dbb772a4fc093149ec1e0a21c31",
     "overrides": [
         {
             "path": "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader",
-            "hash": "5352b86c89b9ced4a4aca565a48156b0088dc395268a5f1507f21a665441ae67"
+            "hash": "20f07e88d0beb4022d7c7a4eee2d41a87452ab6747b05a517c3fd4f73b983db0"
         }
     ],
     "deletes": [],
-    "resolvedHash": "3883145abfd6dc00e8a6266f9b210685cc279d658df12425b93d72a3008d5f73"
+    "resolvedHash": "161e0ecd87c7ddb1a76b35a558793ac1e8c22585519bc94fd57f6d451c2000da"
 }

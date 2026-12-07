@@ -8,7 +8,7 @@ namespace Omni.EarthToMoon{
     /// EarthToMoon.unityのDemo Directorに付く章ごとの太陽演出。
     /// 地球アンカー(面法線+Z)と月アンカー(面法線-Z)は向きが逆なので、一つの太陽で両方を良い角度に照らせません。
     /// 島では朝の高度35度、月面では高度12度(Apolloの着陸時と同程度)に置き、地球が画面外になる本編205〜235秒で切り替えます。
-    /// これは意図的な非物理の演出です(Docs/Plans/EarthToMoonDesign.md)。
+    /// これは意図的な非物理の演出です(DevelopmentDocs/Plans/EarthToMoonDesign.md)。
     /// 地球側では、太陽光の色をカメラ位置での大気の透過率(EarthToMoonAtmosphereModel)で決め、島の基準(海抜0、高度35度)の輝度で正規化します。
     /// 環境光はEarthToMoonAtmosphereが空(SkyView LUT)から作ったSHを使い、月面へ近づくにつれて月面の一定の環境光へ移します。
     /// Edit Modeでは実行せず、Scene保存値(Builderが0秒の状態を設定)を変更しません。

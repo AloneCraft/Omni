@@ -114,7 +114,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 原点から遠い Point／Spot を調べます(設計: Docs/refactoring-designs/20261113-1642-logical-far-lights.md の段階 3)。
+        /// 原点から遠い Point／Spot を調べます(設計: DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md の段階 3)。
         /// 1. 安全域の外にあるのに Logical の祖先を持たない光は、描く Camera の近くへ置き直されず、照明が帯や欠けになります。
         /// 2. 有効な RadialCamera から far より遠い光は、Unity の光の取捨で外れて照らしません(LIGHT-FAR-001。直すまでの診断)。
         /// </summary>

@@ -1,4 +1,5 @@
-Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase"
+// Shader "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)" // Removed in Omni 0.1.0: Give the converted copy a shader name distinct from the original.
+Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase" // Added in Omni 0.1.0: Give the converted copy a shader name distinct from the original.
 {
     Properties
     {
@@ -7,26 +8,26 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         _MetallicTex ("Metallic (R)", 2D) = "black" {}
         [HideInInspector] _TerrainHolesTexture("Holes Map (RGB)", 2D) = "white" {}
     
-        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
-        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
-        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
-        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
-        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
-        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
-        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0) // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1 // Added in Omni 0.1.0: Expose the converted shader's radial material properties.
     }
 
     HLSLINCLUDE
@@ -37,7 +38,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
 
     SubShader
     {
-        Tags { "Queue" = "Geometry-100" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" "IgnoreProjector" = "True" "OmniRadial" = "True" }
+        // Tags { "Queue" = "Geometry-100" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" "IgnoreProjector" = "True"} // Removed in Omni 0.1.0: Select the render pipeline and tags of the converted SubShader.
+        Tags { "Queue" = "Geometry-100" "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "UniversalMaterialType" = "Lit" "IgnoreProjector" = "True" "OmniRadial" = "True" } // Added in Omni 0.1.0: Select the render pipeline and tags of the converted SubShader.
         LOD 200
 
         // ------------------------------------------------------------------
@@ -50,7 +52,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             Tags{"LightMode" = "UniversalForward"}
 
             HLSLPROGRAM
-            #pragma target 4.5
+            // #pragma target 2.0 // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             // -------------------------------------
             // Material Keywords
@@ -104,10 +107,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #endif
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
-#pragma target 4.5
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+#pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             ENDHLSL
         }
@@ -121,7 +125,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ColorMask 0
 
             HLSLPROGRAM
-            #pragma target 4.5
+            // #pragma target 2.0 // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
@@ -130,8 +135,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma fragment ShadowPassFragment
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
-#pragma target 4.5
+            // #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+#pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             ENDHLSL
         }
@@ -141,7 +147,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         Pass
         {
             Name "GBuffer"
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"}
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -191,10 +198,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #define TERRAIN_GBUFFER 1
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
-#pragma target 4.5
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+#pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
@@ -209,7 +217,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ColorMask R
 
             HLSLPROGRAM
-            #pragma target 4.5
+            // #pragma target 2.0 // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #pragma vertex DepthOnlyVertex
             #pragma fragment DepthOnlyFragment
@@ -218,10 +227,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
-#pragma target 4.5
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+#pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             ENDHLSL
         }
@@ -234,7 +244,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ZWrite On
 
             HLSLPROGRAM
-            #pragma target 4.5
+            // #pragma target 2.0 // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #pragma vertex DepthNormalOnlyVertex
             #pragma fragment DepthNormalOnlyFragment
@@ -246,10 +257,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl"
-#pragma target 4.5
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
+#pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             ENDHLSL
         }
@@ -278,79 +290,81 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ENDHLSL
         }
 
-        Pass
-        {
-            Name "ScenePickingPass"
-            Tags { "LightMode" = "Picking" }
-            ZWrite On
-            ZTest LEqual
-            Cull Off
+        // UsePass "Hidden/Nature/Terrain/Utilities/PICKING" // Removed in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        // UsePass "Universal Render Pipeline/Terrain/Lit/SceneSelectionPass" // Removed in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        Pass // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Name "ScenePickingPass" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Tags { "LightMode" = "Picking" } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ZWrite On // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ZTest LEqual // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Cull Off // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            HLSLPROGRAM
-            #pragma target 2.0
-            #pragma vertex OmniTerrainPickingVert
-            #pragma fragment OmniTerrainPickingPickFrag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
+            HLSLPROGRAM // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma target 2.0 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma vertex OmniTerrainPickingVert // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma fragment OmniTerrainPickingPickFrag // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            float4 _SelectionID;
+            float4 _SelectionID; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            struct OmniTerrainPickingAttributes
-            {
-                float4 positionOS : POSITION;
-                float2 texcoord : TEXCOORD0;
-            };
+            struct OmniTerrainPickingAttributes // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float4 positionOS : POSITION; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float2 texcoord : TEXCOORD0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            }; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            struct OmniTerrainPickingVaryings
-            {
-                float4 positionCS : SV_POSITION;
-                float2 uv : TEXCOORD0;
-            };
+            struct OmniTerrainPickingVaryings // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float2 uv : TEXCOORD0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            }; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input)
-            {
-                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0;
-                output.positionCS = OmniRadialUsesLogicalTransform()
-                    ? OmniRadialCameraRelativeToHClip(
-                        OmniRadialObjectToCameraRelative(input.positionOS.xyz))
-                    : TransformObjectToHClip(input.positionOS.xyz);
-                output.uv = input.texcoord;
-                return output;
-            }
+            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input) // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                output.positionCS = OmniRadialUsesLogicalTransform() // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                    ? OmniRadialCameraRelativeToHClip( // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz)) // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                    : TransformObjectToHClip(input.positionOS.xyz); // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                output.uv = input.texcoord; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                return output; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target
-            {
-            #ifdef _ALPHATEST_ON
-                ClipHoles(input.uv);
-            #endif
-                return _SelectionID;
-            }
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "SceneSelectionPass"
-            Tags { "LightMode" = "SceneSelectionPass" }
+            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #ifdef _ALPHATEST_ON // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                ClipHoles(input.uv); // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #endif // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                return _SelectionID; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ENDHLSL // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        Pass // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Name "SceneSelectionPass" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Tags { "LightMode" = "SceneSelectionPass" } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            HLSLPROGRAM
-            #pragma target 4.5
+            HLSLPROGRAM // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma target 4.5 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #pragma vertex DepthOnlyVertex
-            #pragma fragment DepthOnlyFragment
+            #pragma vertex DepthOnlyVertex // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma fragment DepthOnlyFragment // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
+            #pragma multi_compile_instancing // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #define SCENESELECTIONPASS
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl"
-#define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl"
-#pragma target 4.5
+            #define SCENESELECTIONPASS // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#pragma target 4.5 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            ENDHLSL
-        }
+            ENDHLSL // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
     }
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
     //CustomEditor "LitShaderGUI"

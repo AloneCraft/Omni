@@ -1,4 +1,4 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 #ifndef UNIVERSAL_PARTICLES_LIT_DEPTH_ONLY_PASS_INCLUDED
 #define UNIVERSAL_PARTICLES_LIT_DEPTH_ONLY_PASS_INCLUDED
 
@@ -11,7 +11,8 @@ VaryingsDepthOnlyParticle DepthOnlyVertex(AttributesDepthOnlyParticle input)
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz);
+    // VertexPositionInputs vertexInput = GetParticleVertexPositionInputs(input.vertex.xyz); // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.vertex.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     output.clipPos = vertexInput.positionCS;
 
     #if defined(_ALPHATEST_ON)
@@ -28,15 +29,16 @@ VaryingsDepthOnlyParticle DepthOnlyVertex(AttributesDepthOnlyParticle input)
         #endif
     #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz);
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.vertex.xyz); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     return output;
 }
 
-half DepthOnlyFragment(VaryingsDepthOnlyParticle input, out float outputDepth : SV_Depth) : SV_TARGET
+// half DepthOnlyFragment(VaryingsDepthOnlyParticle input) : SV_TARGET // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+half DepthOnlyFragment(VaryingsDepthOnlyParticle input, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(
-        input.omniDepthPositionOS, input.clipPos.z);
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     // Check if we need to discard...
@@ -61,7 +63,8 @@ half DepthOnlyFragment(VaryingsDepthOnlyParticle input, out float outputDepth : 
         AlphaDiscard(albedo.a, _Cutoff);
     #endif
 
-    return outputDepth;
+    // return input.clipPos.z; // Removed in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
+    return outputDepth; // Added in Omni Unreleased: Use physical lighting inputs and projection-consistent depth for particles.
 }
 
 #endif // UNIVERSAL_PARTICLES_LIT_DEPTH_ONLY_PASS_INCLUDED

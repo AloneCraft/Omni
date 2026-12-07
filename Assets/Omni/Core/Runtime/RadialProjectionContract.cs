@@ -63,7 +63,7 @@ namespace Omni
         /// 4 単位ほどの余裕を残します。通常の上限 <see cref="MaxSafeCullingFarNearRatio"/> は変えず、写像して描く
         /// Camera の far が光の照らす範囲のためだけに足りない時だけ、光の要る far までに限って使います
         /// （D05 で 50 km 先の点光源が比 約 3.5×10^6 で照らし、ほかの画素は崩れないことを実測。
-        /// Docs/refactoring-designs/20261113-1642-logical-far-lights.md の未決事項 4）。
+        /// DevelopmentDocs/refactoring-designs/20261113-1642-logical-far-lights.md の未決事項 4）。
         /// </summary>
         internal const float MaxSafeLightFarNearRatio = 4_194_304f;
 

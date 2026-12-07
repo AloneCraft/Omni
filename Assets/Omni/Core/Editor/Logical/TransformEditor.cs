@@ -65,7 +65,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// 「視点の近くの長い三角形を作り直す」チェックボックス。中身は別の部品 <see cref="Omni.OmniNearPatch"/>(付け外しする)。
-        /// MeshFilter のある物だけに出す。設計: Docs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
+        /// MeshFilter のある物だけに出す。設計: DevelopmentDocs/refactoring-designs/20261114-0400-cpu-near-patch-long-triangles.md
         /// </summary>
         private static void DrawNearPatch(Omni.Logical.Transform logicalTransform)
         {

@@ -24,7 +24,7 @@ namespace Omni.Streaming.Unity{
 
         /// <summary>
         /// 0 より大きいと、要求の URL に ?omni-lane=N(N は 0〜LaneCount−1 を順に回す)を足す。ブラウザは同じ URL への Range 違いの同時要求を直列に処理する
-        /// (WebGPU ビルドの実測、Docs/Plans/StreamingSpike.md)ので、URL を変えて並列にする。サーバーが無視するクエリ(静的なファイル配信)でだけ使う。
+        /// (WebGPU ビルドの実測、DevelopmentDocs/Plans/StreamingSpike.md)ので、URL を変えて並列にする。サーバーが無視するクエリ(静的なファイル配信)でだけ使う。
         /// 既定は 0(足さない。GitHub Pages のように、URL ごとの別ファイル(面ごとの pack)で並列になる配信では不要)。
         /// </summary>
         public int LaneCount;

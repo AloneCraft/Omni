@@ -7,6 +7,14 @@ description: "固定の演出のカメラと光源の姿勢を、Logical のま�
 
 `PoseBake` は、固定の演出の姿勢を、等間隔の時刻のサンプル列として、Logical 座標のまま焼いた資産です。Timeline の `PoseBakeTrack` と `LightBakeTrack` で再生します。
 
+## サンプルの間の姿勢を読む
+
+0秒と1秒の間を往復し、時刻を少し範囲外にも出してみてください。Timeline が読む位置とクリップ距離の違いを、焼き込み前に確かめられます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=pose" title="サンプルの間の姿勢を読む" loading="lazy" height="585"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/rendering-examples/index.html?case=pose)
+
 ## 目的
 
 演出が固定なら、対象を探す、親子の合成をやり直す、カメラの距離と注視点を組み直す、主光源の向きを求める、といった処理は時刻だけで決まります。焼いておけば、再生のときにこれらを毎フレーム計算しなくて済みます。
@@ -21,7 +29,7 @@ description: "固定の演出のカメラと光源の姿勢を、Logical のま�
 
 ## 必要なもの
 
-Unity の Timeline(`com.unity.timeline`)を使います。Omni 本体の依存として入ります。
+Unity の Timeline(`com.unity.timeline`)を使います。同じ版の Omni Timeline 拡張を入れると、その依存として Unity Timeline が入ります。
 
 **`PoseBake` を作る Editor の画面やメニューは、ありません。** `PoseBake` はスクリプトで作ります(下の「スクリプトで焼く」)。
 

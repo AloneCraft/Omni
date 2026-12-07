@@ -8,7 +8,7 @@ using L=Omni.Logical;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 移民船ハルカ（全長 197 m、減速の姿勢に固定。Docs/Plans/AsteriaDesign.md「移民船」）。Asteria.unity の ColonyShip（Logical Transform）に付き、
+    /// 移民船ハルカ（全長 197 m、減速の姿勢に固定。DevelopmentDocs/Plans/AsteriaDesign.md「移民船」）。Asteria.unity の ColonyShip（Logical Transform）に付き、
     /// AsteriaShipBaker が結合した LOD ごと・材質ごとのメッシュを BRG へ登録して描く。表現の段は画面上の大きさ（画素）で選ぶ（VirtualObjectSelector。
     /// Virtual Object の R2）: 段 0 = 描かない（遠景。星に混ざる大きさ）、段 1 = LOD2（約 35,000 三角形）、段 2 = LOD1（約 88,000 三角形）。
     /// 段を替えるときは、新しい段を登録してから古い段を外す（メッシュは資産なので破棄しない。GameObject だけ 30 フレーム後に破棄）。

@@ -2,26 +2,30 @@
 id: advanced.orbit-to-surface
 status: draft
 description: Using the Moon demo as teaching material, this page explains how to approach continuously from orbital height down to the sand and rocks of the surface (automatic choice of terrain detail, fetching heights, a logical near proportional to altitude, and advancing at the pace the ground can keep up with). It requires the experimental VirtualGeometry.
-translationOf: a81b523ac0d0cfe9
+translationOf: 7d5bbdbb665a672c
 ---
 # Descend from orbit to the surface
 
 What is feasible: **Needs experimental features (experimental)**. The terrain on this page is drawn with the experimental VirtualGeometry and Streaming. **Experimental features are not officially supported.** The API and behavior can change. What this page says is meant to help you understand what happens inside the Moon demo and to give you a starting point for trying it in your own project. It is not a guaranteed specification.
 
-The Moon demo (`Assets/Omni/Demos/Moon/Moon.unity`) approaches continuously with one camera, from an orbit where the whole Moon is visible down to a sandy ground with the eye 1 cm above it. This page explains how the terrain is assembled, how heights are fetched and how the camera is set up, based on how the demo is built. The demo's parts (types starting with `Moon`) are not public API.
+The Moon demo (`Assets/Samples/Omni/<version>/Demos/Moon/Moon.unity`) approaches continuously with one camera, from an orbit where the whole Moon is visible down to a sandy ground with the eye 1 cm above it. This page explains how the terrain is assembled, how heights are fetched and how the camera is set up, based on how the demo is built. The demo's parts (types starting with `Moon`) are not public API.
 
 ## What you will build
 
 It starts with the round shape of the whole Moon. As the altitude drops, mountains and craters come into view, and finally, just above the ground, you see the bumps of the sand and the horizon. One orbit takes about 3 minutes, and the distance to the camera changes from 5,000 km to 2 m.
 
-(The screenshot is in preparation.)
+These WebGPU captures are from the Moon demo. The orbital silhouette gives way to a horizon and local relief. In the walkthrough, track camera altitude separately from terrain data loading.
+
+![The lunar outline from orbit](../../Shared/Images/moon-orbit.webp)
+
+![Relief and horizon near the lunar surface](../../Shared/Images/moon-ground.webp)
 
 ## Prerequisites
 
 - The Omni core and the experimental features package `com.omni.rendering.experimental` are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md).
 - Rendering is Direct3D 12 on Windows or WebGPU on the web. Other graphics APIs are not supported. The URP Rendering Path is Forward or Forward+, and MSAA is not used.
 - A `Virtual Geometry` Renderer Feature is added to the URP Renderer (Add Renderer Feature). Set the Depth Copy Shader to `Hidden/Universal Render Pipeline/CopyDepth`.
-- The Moon demo's Scene is in the repository at `Assets/Omni/Demos/Moon`. This page has not confirmed which download contains it.
+- Find the Moon scene under `Demos/Moon` after [importing the large demos](../01_QuickStart/install.md).
 - The demo Scenes we distribute are in the Standard Rendering state. If nothing appears after you open the Scene, switch to Logarithmic Rendering in the Omni Manager ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
 
 ## What the demo does

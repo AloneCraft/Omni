@@ -2,7 +2,7 @@
 id: overview.demos
 status: draft
 description: This page introduces the demos included with Omni (EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents) and the experimental demos. It explains what you can see, which package each one is in, and where to start.
-translationOf: 739ea43294bfd821
+translationOf: 968c5693ab099898
 ---
 # Demo scenes
 
@@ -10,11 +10,7 @@ Omni includes **demos** that you can try before you buy. There are five public d
 
 ## Installation and first steps
 
-The demos are large, so they are distributed as a separate Unity project, `Omni.Demo-<version>.zip`, not as part of the Omni package.
-
-1. Extract the zip and open it as a project in Unity Hub. The Unity version is the development and test version listed in [Requirements](requirements.md).
-2. The Omni package is included in the project. You do not need to install it through the Package Manager.
-3. The demo Scenes are in `Assets/Samples/Omni/<version>/Demos`.
+To explore the demos in an existing project, [install the required packages](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project, extract `Omni.Demo-<version>.zip` and open it with a [supported Unity version](requirements.md). Find the scenes under `Assets/Samples/Omni/<version>/Demos`.
 
 The demos are distributed in the **standard rendering state**. This lets you try the steps for switching from standard to logarithmic rendering in the demo. When you open a Scene, guidance appears in the Scene View.
 
@@ -35,7 +31,7 @@ Start Play before you operate the demo. If you do not press Play, keyboard input
 
 A demo where you can check a huge coordinate, movement between celestial bodies, and fine detail on the Moon's surface together.
 
-- Location: `Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity` (in the demo project, under the `Demos` folder where it was imported).
+- Location: `Assets/Samples/Omni/<version>/Demos/EarthToMoon/EarthToMoon.unity`.
 
 ### SolarSystem
 
@@ -86,9 +82,9 @@ The VoidDebris and DOTS demos need Unity packages such as Entities. If they are 
 
 | Demo | Package |
 | --- | --- |
-| EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents | Omni Demo (zip) |
+| EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents | Omni-Demos (.unitypackage) / Omni.Demo (.zip) |
 | VoidMegastructure, VoidDebris, DOTS Radial | Omni Experimental (Samples tab in the Package Manager) |
-| Quick Start (a small example) | Omni Samples |
+| Quick Start (a small example) | Core Samples / Omni Samples |
 
 The demo project also includes a Moon Scene. It is not counted as one of the public demos.
 

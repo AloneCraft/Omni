@@ -12,7 +12,7 @@ using L=Omni.Logical;
 
 namespace Omni.Earth{
     /// <summary>
-    /// 森の木のまとめ描き(Docs/refactoring-designs/20261122-0230-earth-ground-fixed-tiles.md の B 案)。
+    /// 森の木のまとめ描き(DevelopmentDocs/refactoring-designs/20261122-0230-earth-ground-fixed-tiles.md の B 案)。
     /// 木ごとに GameObject を作って BRG へ登録する代わりに、区画ごとに木の一覧(区画の局所の位置・大きさ・向き・揺れの位相)を GPU に置き、
     /// (形, submesh, 材質) の組ごとに 1 回のインスタンス描画で描く。区画の Radial の値はカメラごとに作る(VG の地表と同じ道具)。
     /// 描く段は、奥行きを先に書く段(depth priming のため。法線の画像があれば奥行きと法線)と、色の段。

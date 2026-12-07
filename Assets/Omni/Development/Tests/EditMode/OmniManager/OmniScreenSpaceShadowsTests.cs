@@ -28,7 +28,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string source = ReadUrpSource();
             Assert.That(OmniShaderGenerator.TryRewriteScreenSpaceShadows(source, RadialInclude, out string text), Is.True,
-                "URP の形が変わった可能性があります。Docs/URPUpgrade/UrpVersionNotes.md の ScreenSpaceShadows の節を見てください。");
+                "URP の形が変わった可能性があります。DevelopmentDocs/URPUpgrade/UrpVersionNotes.md の ScreenSpaceShadows の節を見てください。");
             StringAssert.Contains("Shader \"" + OmniShaderGenerator.ScreenSpaceShadowsShaderName + "\"", text);
             StringAssert.DoesNotContain("Hidden/Universal Render Pipeline/ScreenSpaceShadows", text);
             StringAssert.Contains("OmniRadialScreenShadowsWorldPosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP)", text);

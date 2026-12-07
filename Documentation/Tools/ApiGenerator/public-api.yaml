@@ -14,7 +14,7 @@
 #   only:      載せるメンバーの ID を限定する(型の一部だけが公開 API のとき)
 #   exclude:   載せないメンバーの ID
 #   stability: stable(既定) / experimental(変わり得る)
-#   review:    true = 公開範囲の確認が済んでいない(Docs/Plans/0.1.0/UserDocumentation.md の「確認が要ること」)
+#   review:    true = 公開範囲の確認が済んでいない(DevelopmentDocs/Plans/0.1.0/UserDocumentation.md の「確認が要ること」)
 #
 # 説明文は Documentation/<言語>/APIReference/_notes/<完全名>.md に書く(ここには書かない)。
 

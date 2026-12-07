@@ -2,11 +2,17 @@
 id: support.troubleshooting-not-visible
 status: draft
 description: The causes and fixes for when the demo shows nothing, yellow-and-black stripes appear, a SpeedTree does not join batch rendering, or changing a Material has no effect.
-translationOf: b4a93773c19c4b67
+translationOf: 85a875689a38a20d
 ---
 # Nothing shows or nothing changes
 
 This page covers symptoms where nothing appears, a diagnostic display appears, or nothing changes after you make a change.
+
+## Find the material of an invisible object
+
+Select the affected material first. A diagnostic state leads to conversion details. A Standard state calls for checking whether the scene switch was applied.
+
+![Find the material of an invisible object](../../../Shared/Images/materials-tab.png)
 
 ## I opened the demo, but nothing appears
 

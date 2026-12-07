@@ -17,7 +17,7 @@ namespace Omni.Verification.Editor
 {
     /// <summary>
     /// 交点方式(面と視線の交点)の精度の限界を、破綻する大きさまで並べて見せる Scene(<see cref="ScenePath"/>)を作ります。
-    /// 設計: Docs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 C)
+    /// 設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 C)
     /// <para>
     /// 画面を左右に分け、同じ配置を別の枠(横に <see cref="D05.FrameSpacing"/> m 離す)に置いて同じ位置の Camera で映します。
     /// 左は面までの距離を「視点に最も近い頂点の Logical の相対位置」から測る(段階 B の前の製品。固定の検証用シェーダー

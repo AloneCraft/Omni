@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Asteria 夜の通りのキットの静止物（設備・構造・配管・床）。寸法は Docs/Plans/AsteriaStreetKit.md「1.2」。
+Asteria 夜の通りのキットの静止物（設備・構造・配管・床）。寸法は DevelopmentDocs/Plans/AsteriaStreetKit.md「1.2」。
 壁の部品は frame 'wall'（x = 壁の外装の面から通りへの距離 d、y = 部品の基準点からの北への距離 s、z = 床からの高さ）で西の壁の向きに作る
 （東の壁は Unity が x を鏡に写す）。段ごとの部分（T1 粗・T2 中・T3 細部）は上の段が下の段を置き換えない（同じ平面に重ねない）。
 隠れる面（壁側・床側・他の部材に埋まる面）は作らない。円柱は隠れる端を開く。

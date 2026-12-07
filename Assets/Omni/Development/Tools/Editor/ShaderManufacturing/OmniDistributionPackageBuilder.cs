@@ -79,7 +79,7 @@ namespace Omni.Editor.Manager
         {
             new[]{"com.unity.render-pipelines.universal","17.6.0"},
             new[]{"com.unity.nuget.newtonsoft-json","3.2.2"},
-            new[]{"com.unity.inputsystem","1.20.0"},
+            new[]{"com.unity.inputsystem","1.20.1"},
             new[]{"com.unity.visualeffectgraph","17.6.0"},
             new[]{"com.unity.mathematics","1.4.0"},
             new[]{"com.unity.ugui","2.6.0"},
@@ -1598,9 +1598,10 @@ namespace Omni.Editor.Manager
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
             builder.Append("  \"keywords\": [\"rendering\", \"large world\", \"logarithmic\", \"URP\"],\n");
+            builder.Append("  \"changelogUrl\": \"https://github.com/AloneCraft/Omni/blob/v").Append(ProductVersion).Append("/CHANGELOG.md\",\n");
             {
                 builder.Append("  \"samples\": [{\"displayName\": \"Quick Start\", ");
-                builder.Append("\"description\": \"Compare standard and logarithmic rendering across astronomical distances.\", ");
+                builder.Append("\"description\": \"A small scene that shows Omni: bodies from a 2 m sphere to a star-sized sphere one light year away, in one scene.\", ");
                 builder.Append("\"path\": \"").Append(QuickStartTarget).Append("\"}, ");
                 builder.Append("{\"displayName\": \"Cinemachine Observer\", \"description\": \"Observer rig for Unity Cinemachine.\", ");
                 builder.Append("\"path\": \"Samples~/CinemachineObserver\"}],\n");

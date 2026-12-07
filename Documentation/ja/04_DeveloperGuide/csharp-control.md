@@ -7,6 +7,14 @@ description: "C# から Camera へ RadialCamera を付ける、View Scale と Fa
 
 Camera への `RadialCamera` の追加、View Scale の変更、対数描画と標準描画の切り替えは、すべてコードからできます。このページは、そのための公開 API とコード例をまとめます。型ごとの詳しい仕様は、各 API リファレンスのページを見てください。
 
+## Near を動かしたときの M を確かめる
+
+コードから Camera の Near と View Scale を変える前に、図で片方ずつ変えてください。次のコード例で、どの呼び出しがどの値を基準にするかを追えます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Near を動かしたときの M を確かめる" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/view-scale-explorer/index.html)
+
 ## 要点
 
 - Camera に付けるのは `RadialCamera.GetOrAdd(camera)` です。`AddComponent` を直接呼ぶより、すでに付いていれば再利用してくれる点が安全です。

@@ -8,7 +8,7 @@ using VirtualGeometry.World;
 namespace VirtualGeometry.Omni.Tests{
     /// <summary>
     /// GPU 版の gradient noise(Shaders/PlanetGradientNoise.hlsl)が、CPU の <see cref="PlanetGradientNoise"/> と同じ値を返すこと。
-    /// 画素ごとに足す細部が、メッシュの頂点(CPU)と同じ関数でないと、Cell が細かくなる瞬間に模様が入れ替わって見える(Docs/Plans/MoonDesign.md の「メッシュより細かい凹凸」)。
+    /// 画素ごとに足す細部が、メッシュの頂点(CPU)と同じ関数でないと、Cell が細かくなる瞬間に模様が入れ替わって見える(DevelopmentDocs/Plans/MoonDesign.md の「メッシュより細かい凹凸」)。
     /// 値は CPU の関数そのもの、勾配はこのテストの double の解析式(差分で確かめる)と比べる。
     /// </summary>
     public sealed class PlanetGradientNoiseParityTests{

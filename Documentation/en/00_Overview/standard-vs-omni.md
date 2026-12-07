@@ -2,7 +2,7 @@
 id: overview.standard-vs-omni
 status: draft
 description: This page compares standard Unity rendering (URP) and Omni's logarithmic rendering in a table, showing what changes and what stays the same. It also explains how to view the same Scene side by side.
-translationOf: fe0245acb6b8b7fc
+translationOf: ecd65842441eae78
 ---
 # How Omni differs from standard Unity rendering
 
@@ -41,7 +41,7 @@ Logarithmic rendering adds the calculation that compresses objects to the vertex
 
 You can compare the same Scene in standard and logarithmic rendering by using the Quick Start Scene.
 
-1. In the Package Manager, import Quick Start from Omni Samples and open `QuickStart.unity`.
+1. In the Package Manager, import Quick Start from `In Project > Omni > Samples` and open `QuickStart.unity`.
 2. Press "Show the Omni Overlay location" in the guidance in the Scene View, and open the Omni Manager shown in the frame.
 3. Press "Switch to Logarithmic Rendering" at the top and apply it from the confirmation window.
 4. Compare a nearby object with a distant star. When you are done, select "Standard Rendering" and go back using the same steps.

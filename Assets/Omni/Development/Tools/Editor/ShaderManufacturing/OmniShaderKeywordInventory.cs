@@ -14,7 +14,7 @@ namespace Omni.Development.ShaderManufacturing
     /// <summary>
     /// Shader の Pass・stage ごとの keyword 集合を、コンパイラが見た形（<see cref="ShaderUtil.GetPassKeywords"/>）で集めます。
     /// 本文の <c>#pragma</c> 行ではなく、<c>#include_with_pragmas</c> や <c>#pragma target</c> で入る組込み keyword も含みます。
-    /// Omni Shader Variant Policy（Docs/ShaderVariantPolicy.md）の R09（fork は原本と同じ keyword 集合）と
+    /// Omni Shader Variant Policy（DevelopmentDocs/ShaderVariantPolicy.md）の R09（fork は原本と同じ keyword 集合）と
     /// R01（Unity が宣言しない keyword は台帳に登録する）の検査に使います。
     /// </summary>
     internal static class OmniShaderKeywordInventory

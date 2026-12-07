@@ -2,7 +2,7 @@
 id: developer.shader-graph
 status: draft
 description: "The rules for converting a Shader Graph for Omni's logarithmic rendering: the Custom Function entry points, the nodes the converter replaces automatically, the nodes it cannot replace and the warnings, and the limits on depth."
-translationOf: d257e0c796a65284
+translationOf: e524c6cd98d9a0cd
 ---
 # Working with Shader Graph
 
@@ -55,6 +55,14 @@ The warning appears in the Console at every conversion, and also in the Shaders 
 
 The logical view vector assumes a perspective camera (with an orthographic camera the direction is not constant).
 
+## Trace the distance a node receives
+
+This example applies an effect only within eight metres at the centre pixel. Move the surface beyond that boundary and switch between naive mapping and Omni. Watch what happens to the mask when the units change. Select Fullscreen to inspect the screen-depth path, or Decal to test whether the sample lies inside the projector volume.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth" title="Trace the distance a node receives" loading="lazy" height="830"></iframe>
+
+[Open the Graph experiment on its own](../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth)
+
 ## Scene Depth
 
 The depth buffer holds **mapped** depth. If a Graph reads Scene Depth, it cannot be compared with the depth of a physical position, so the converter inserts a replacement that **turns Scene Depth back into physical depth**.
@@ -63,7 +71,7 @@ The depth buffer holds **mapped** depth. If a Graph reads Scene Depth, it cannot
 - In Lit / Unlit, it works only when the Graph requires the depth texture (when there is Scene Depth, Scene Depth Difference, or a Sub Graph that uses depth).
 - `SampleSceneDepth` inside a Custom Function is not replaced in a Lit / Unlit Graph that has no Scene Depth-type node. The reliable way is to pass the output of a Scene Depth node to the Custom Function as an argument.
 - If you read depth from a Texture you copied yourself, it cannot be turned back into physical depth and does not match the standard.
-- The depth of a pixel where nothing is drawn becomes the RadialCamera's logical Far Clip. If you want an effect decided by distance, such as fog, to match the standard camera's far, set the RadialCamera's Far Clip.
+- In perspective, Scene Depth uses the RadialCamera's logical Far Clip for empty pixels and when an unavailable depth texture returns the far-depth fallback. Eye gives physical distance, and Linear01 gives the fraction of the logical Far Clip. Set the RadialCamera's Far Clip to match the standard camera's far distance for effects such as fog. Enable the URP depth texture for effects that need the depth of actual surfaces, such as fading water where it meets terrain.
 
 ### Per-pixel depth (SV_Depth)
 
@@ -117,7 +125,7 @@ Each scene lines up three columns: the Graph before conversion, Radial identity 
 | Content | File | Functions and constants |
 | --- | --- | --- |
 | Custom Function entry points, depth, view vector | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `RadialKeepObjectPosition_float`, `RadialFullscreenDepth_float`, `OmniRadialGraphPhysicalSceneDepth` |
-| The range of Graph conversion, view-vector warnings | `Docs/RadialGenerator.md` | "What Shader Graph conversion can do" |
+| The range of Graph conversion, view-vector warnings | `DevelopmentDocs/RadialGenerator.md` | "What Shader Graph conversion can do" |
 | The list of contracts | `Assets/Omni/Core/Documentation/ShaderApi.md` | "Existing includes and entry points" |
 | Samples and the limits on depth | `Assets/Omni/Core/Documentation/ShaderGraphSamples.md` | "Limits on depth" |
 | How to write a Graph | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | "How to write a Shader Graph" |

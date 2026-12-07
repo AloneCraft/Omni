@@ -2,7 +2,7 @@
 id: advanced.star-size-comparison
 status: draft
 description: Using the CosmicScale demo as teaching material, this page explains a layout in which real-size stars are lined up sideways from smallest to largest while the camera backs away almost straight behind and shows them one by one, while building a small version with the core package only.
-translationOf: 8b91c3e43b14e4a4
+translationOf: 7e89002f45b01ca5
 ---
 # Compare the sizes of stars
 
@@ -12,11 +12,15 @@ What is feasible: **Demo as teaching material (demo)**. This page explains how t
 
 The Sun, Pollux, Aldebaran, Deneb, Betelgeuse and Stephenson 2-18 stand in a row sideways, in their real size ratios. The camera starts where one star fills the screen, backs away almost straight behind, and moves on to the next larger star. The difference in size between the stars (about 2,000 times in radius from the Sun to Stephenson 2-18) is visible as it is.
 
-(The screenshot is in preparation.)
+Start with the Sun and Pollux, then choose Betelgeuse on the right. The ratios use the radii adopted by the demo. When the left disc shrinks, the common display scale has changed.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=stars" title="Compare two stars at one scale" loading="lazy" height="585"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/rendering-examples/index.html?case=stars)
 
 ## What the demo does
 
-The CosmicScale demo (`Assets/Omni/Demos/CosmicScale/CosmicScale.unity`) lines up objects from the proton to the observable universe in order of apparent diameter, smallest first, while the camera keeps backing away. The stellar part is as follows.
+The CosmicScale demo (`Assets/Samples/Omni/<version>/Demos/CosmicScale/CosmicScale.unity`) lines up objects from the proton to the observable universe in order of apparent diameter, smallest first, while the camera keeps backing away. The stellar part is as follows.
 
 | Item | How the demo builds it |
 | --- | --- |
@@ -34,7 +38,7 @@ The source of each size is recorded with each star (the 2008 paper by Schiller a
 ## Prerequisites
 
 - The Omni core is installed.
-- To open the demo, use the separate download `Omni.Demo-<version>.zip` (a Unity project). The demo is distributed with Standard Rendering. After you open the Scene, switch to Logarithmic Rendering in the Omni Manager ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).
+- For an existing project, follow [the demo installation steps](../01_QuickStart/install.md) and import `Omni-Demos-<version>.unitypackage`. To open the complete project instead, use `Omni.Demo-<version>.zip`. Open the Scene and [switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
 - The steps on this page use only spheres and core features. They do not include the demo's stellar shaders (limb glow, convection, flares).
 
 ## Steps

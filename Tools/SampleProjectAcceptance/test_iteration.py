@@ -52,7 +52,7 @@ class TimingTests(unittest.TestCase):
             self.assertEqual("Unavailable", workflow.plan_issue(issue, root)["steps"]["reproduction"]["status"])
 
     def test_reproduction_rejects_empty_runs_and_aborted_processes(self):
-        # Docs/Verification.md: 0 件の実行と前提が崩れた観測は Unavailable で、再現の証拠にしない。
+        # DevelopmentDocs/Verification.md: 0 件の実行と前提が崩れた観測は Unavailable で、再現の証拠にしない。
         unavailable = {
             "empty.xml": '<test-run total="0" passed="0" failed="0" result="Failed"/>',
             "skipped.xml": '<test-run total="2" passed="0" failed="0" skipped="2" result="Skipped"/>',

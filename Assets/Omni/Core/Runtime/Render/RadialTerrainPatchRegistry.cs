@@ -100,6 +100,11 @@ namespace Omni
         public const int PatchVertexResolution = PatchQuadResolution + 1;
 
         private const int HeightNormalSampleRadius = 1;
+        private const string ConvertedTerrainLit =
+            "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit";
+        private const string NativePerPixelNormal = "_TERRAIN_INSTANCED_PERPIXEL_NORMAL";
+        private static readonly int s_PatchNormalMapId = Shader.PropertyToID("_OmniTerrainPatchNormalMap");
+        private static readonly int s_PatchNormalUvId = Shader.PropertyToID("_OmniTerrainPatchNormalUv");
 
         private sealed class PatchRecord
         {
@@ -120,6 +125,8 @@ namespace Omni
             internal long MaterialTemplateCrc;
             internal readonly Texture2D[] NormalMaps = new Texture2D[MaxBasePassLayers];
             internal readonly Texture2D[] MaskMaps = new Texture2D[MaxBasePassLayers];
+            internal RenderTexture SurfaceNormalMap;
+            internal Vector4 SurfaceNormalUv;
             internal int HeightmapResolution;
             internal int HolesResolution;
             internal Vector3 Size;
@@ -730,7 +737,20 @@ namespace Omni
             Material source = record.MaterialTemplate;
             if (source == null) return;
 
-            bool mapsChanged = false;
+            RenderTexture surfaceNormalMap = source.shader != null && source.shader.name == ConvertedTerrainLit &&
+                record.Terrain.drawInstanced && source.IsKeywordEnabled(NativePerPixelNormal)
+                ? record.Terrain.normalmapTexture : null;
+            Vector4 surfaceNormalUv = Vector4.zero;
+            if (surfaceNormalMap != null)
+            {
+                float intervals = record.HeightmapResolution - 1;
+                surfaceNormalUv = new Vector4(intervals / surfaceNormalMap.width, intervals / surfaceNormalMap.height,
+                    0.5f / surfaceNormalMap.width, 0.5f / surfaceNormalMap.height);
+            }
+            bool mapsChanged = !ReferenceEquals(record.SurfaceNormalMap, surfaceNormalMap) ||
+                !record.SurfaceNormalUv.Equals(surfaceNormalUv);
+            record.SurfaceNormalMap = surfaceNormalMap;
+            record.SurfaceNormalUv = surfaceNormalUv;
             bool hasNormal = false;
             bool hasMask = false;
             for (int i = 0; i < MaxBasePassLayers; i++)
@@ -799,6 +819,10 @@ namespace Omni
             bool terrainLitGraph = renderer.sharedMaterial != null &&
                 renderer.sharedMaterial.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
             WriteTerrainSplatInputs(terrain.terrainData, block, terrainLitGraph);
+            // MeshRendererにはTerrainの高さ由来の法線テクスチャが自動で渡らない。
+            block.SetVector(s_PatchNormalUvId, record.SurfaceNormalUv);
+            if (record.SurfaceNormalMap != null)
+                block.SetTexture(s_PatchNormalMapId, record.SurfaceNormalMap);
             renderer.SetPropertyBlock(block);
         }
 

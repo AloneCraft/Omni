@@ -144,8 +144,8 @@ GPU が写像へ入れる量は $x = \log_2\lVert\mathbf{m}\rVert + k + \log_2 M
 | 遠い VFX の表 | `Assets/Omni/Core/Runtime/Render/RadialVfxAnchorTable.cs` | `Capacity`(32) |
 | 外部描画経路の入口 | `Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.cs` | `Register` |
 | 保守的な Bounds | `Assets/Omni/Core/Runtime/Render/RadialRendererBoundsRegistry.cs` | クラスの注記 |
-| 曲線の値の成分 | `Docs/Architecture.md` | 「描画経路」 |
-| モジュールの分担とデータの流れ | `Docs/Architecture.md` | 「データフロー」 |
+| 曲線の値の成分 | `DevelopmentDocs/Architecture.md` | 「描画経路」 |
+| モジュールの分担とデータの流れ | `DevelopmentDocs/Architecture.md` | 「データフロー」 |
 
 ## 関連
 

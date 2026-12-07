@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Omni.Converter;
+using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.ShaderLab;
 using Omni.VersionedConversion;
@@ -418,7 +419,9 @@ namespace Omni.Editor.Manager
                     return false;
                 }
 
-                string patched = patch.Text;
+                var annotations = new ShaderConversionAnnotations(patch.Text);
+                string patched = annotations.Source;
+                const string unreleased = ShaderConversionAnnotations.Unreleased;
                 if (string.Equals(spec.SourcePath, TerrainLitSourcePath, StringComparison.Ordinal))
                 {
                     if (!TryEnsureTerrainSceneViewPasses(patched, out patched, out string passError))
@@ -427,6 +430,7 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
+                    annotations.Track(patched, unreleased, "Supply the terrain picking and selection passes for the Scene View.");
 
                     // TerrainLit 自身が生成済み ScenePickingPass を持つため、自分自身への
                     // UsePass は Unity の FallBack chain エラーになります。Native の UsePass を
@@ -441,6 +445,8 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
+                    annotations.Track(withoutNativePicking, unreleased,
+                        "Avoid a self-referencing picking pass when TerrainLit already supplies a local pass.");
 
                     // 地表パッチは描画時に TerrainLayer からキーワードを選びます。
                     // Material アセットにキーワードが保存されていない場合も Player に残します。
@@ -448,6 +454,7 @@ namespace Omni.Editor.Manager
                         withoutNativePicking,
                         @"(?m)^([ \t]*#pragma[ \t]+)shader_feature_local(_fragment)?[ \t]+(_NORMALMAP|_MASKMAP)(?=[ \t]*(?://[^\r\n]*)?\r?$)",
                         "$1multi_compile_local$2 _ $3");
+                    annotations.Track(patched, unreleased, "Keep variants selected by TerrainLayer assets available in player builds.");
                 }
                 else if (string.Equals(spec.SourcePath, TerrainLitBaseSourcePath, StringComparison.Ordinal))
                 {
@@ -459,8 +466,8 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
+                    annotations.Track(patched, unreleased, "Inline the picking and selection passes to avoid a terrain dependency cycle.");
                 }
-
                 IReadOnlyCollection<string> requiredReferences = GetRequiredReferences(spec.SourcePath);
                 if (!TryRewriteReferences(patched, rewrites, requiredReferences, out string rewritten, out string[] missingReferences))
                 {
@@ -470,6 +477,7 @@ namespace Omni.Editor.Manager
                     result = CreateFailure(TerrainShaderClosureStatus.MissingDependency, fingerprint, missing, diagnostics);
                     return false;
                 }
+                annotations.Track(rewritten, unreleased, "Resolve terrain dependencies to their converted shaders.");
 
                 if (string.Equals(spec.SourcePath, TerrainLitSourcePath, StringComparison.Ordinal))
                 {
@@ -479,13 +487,14 @@ namespace Omni.Editor.Manager
                 if (spec.SourcePath == TerrainLitSourcePath || spec.SourcePath == TerrainLitBaseSourcePath)
                 {
                     rewritten = RemoveRedundantTerrainPickingAlphaTestPragma(rewritten);
+                    annotations.Track(rewritten, unreleased, "Use the terrain picking pass's existing alpha-test setup.");
                 }
 
                 artifacts.Add(new StagedArtifact(
                     spec.Id,
                     spec.SourcePath,
                     GetOutputPath(spec.SourcePath),
-                    rewritten,
+                    annotations.Render(),
                     ComputeSha256(source),
                     patch.InjectedCount,
                     true));

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Omni.Asteria{
     /// <summary>
-    /// 線光源の区画の一覧（Docs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」「線光源の届く距離と区画のまとめ」）。通りの局所座標の s（北 = 局所 Z）を一定の長さの区画に分け、
+    /// 線光源の区画の一覧（DevelopmentDocs/Plans/AsteriaNightStreet.md「線光源の区画の一覧」「線光源の届く距離と区画のまとめ」）。通りの局所座標の s（北 = 局所 Z）を一定の長さの区画に分け、
     /// 区画ごとに「その区画の画素に届きうる光源」の番号を持つ。画素は自分の s の区画の一覧だけを回す（全光源を回さない）。
     /// 光源の端点は、通りの原点（天体座標、倍精度）からの差を倍精度で回して通りの局所座標にしてから float にする（Logical が正本。float は描画の境界だけ）。
     /// 光源を入れる区画: 光源の届く範囲の s の区間 [min(sA, sB) − range − margin, max(sA, sB) + range + margin] と重なる区画すべて
