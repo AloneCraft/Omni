@@ -4,8 +4,6 @@ import json
 from pathlib import Path
 import re
 import shutil
-import sys
-from uuid import uuid4
 
 
 CASES = {"zero": (0, "no-match"), "multiple": (2, "multiple-matches"),
@@ -103,79 +101,3 @@ def archive(path, profile, package_sha, representative_sha, expected_sha, destin
     evidence["sourceManifestSha256"] = expected_sha
     manifest.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
-
-
-def assemble(capture, output):
-    from accept import digest_tree, select_profile, source_project
-
-    capture = capture.resolve()
-    output = output.resolve()
-    draft = json.loads(capture.read_text(encoding="utf-8-sig"))
-    profiles = json.loads(Path(__file__).with_name("profiles.json").read_text(encoding="utf-8"))
-    profile = select_profile(profiles, "UnityUpgrade", draft["environment"])
-    package = Path(draft["package"])
-    representative = source_project({"corpus": Path(draft["corpus"])}, profile, profile["representative"])
-    baseline = digest_tree(representative, PROJECT_ROOTS)
-    package_sha = file_hash(package)
-    if package_sha != draft["packageSha256"]:
-        raise ValueError("The selected Omni package changed. Open a new Manager observation for this package.")
-    result = {
-        "schemaVersion": 1, "packageSha256": package_sha,
-        "editor": {"version": profile["unity"], "revision": profile["revision"]},
-        "inputRoute": "OS", "representativeSourceSha256": baseline, "cases": {},
-    }
-    projects = set()
-    artifact_root = output.parent / ("artifacts-" + uuid4().hex)
-    for name, (count, reason) in CASES.items():
-        supplied = draft["cases"][name]
-        observed_count = int(supplied["matchCount"])
-        if observed_count != count and not (name == "multiple" and observed_count > count):
-            raise ValueError(f"Unexpected observed Manager match count: {name}")
-        before = Path(supplied["assetSnapshotBefore"])
-        verify_asset_snapshot(before)
-        project = Path(json.loads(before.read_text(encoding="utf-8-sig"))["project"]).resolve()
-        if project in projects:
-            raise ValueError("Capture the three Manager cases in separate isolated projects")
-        projects.add(project)
-        folder = artifact_root / name
-        folder.mkdir(parents=True, exist_ok=True)
-        artifacts = {}
-        for kind in ARTIFACTS:
-            source = Path(supplied[kind]).resolve(strict=True)
-            target = folder / (kind + source.suffix)
-            if source != target:
-                shutil.copyfile(source, target)
-            artifacts[kind] = {"path": target.relative_to(output.parent).as_posix(), "sha256": file_hash(target)}
-        result["cases"][name] = {
-            "matchCount": count, "reason": reason, "action": "switch-to-logarithmic",
-            "outcome": "BlockedBeforeAssetWrite", "displayedReason": supplied["displayedReason"], "artifacts": artifacts,
-        }
-    staged = output.with_suffix(".pending.json")
-    try:
-        staged.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        load(staged, profile, package_sha, baseline)
-        staged.replace(output)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
-if __name__ == "__main__":
-    import argparse
-    from accept import digest_tree
-
-    if len(sys.argv) == 4 and sys.argv[1] == "assemble":
-        assemble(Path(sys.argv[2]), Path(sys.argv[3]))
-        sys.exit(0)
-
-    parser = argparse.ArgumentParser(description="Capture one read-only asset snapshot around a real Manager UI operation")
-    parser.add_argument("project", type=Path)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    project = args.project.resolve()
-    output = args.output.resolve()
-    if output.is_relative_to(project) or any(not (project / folder).is_dir() for folder in PROJECT_ROOTS):
-        parser.error("Supply an isolated Unity project and an output outside that project")
-    snapshot = {"project": str(project), "roots": list(PROJECT_ROOTS), "treeSha256": digest_tree(project, PROJECT_ROOTS)}
-    with output.open("x", encoding="utf-8") as stream:
-        json.dump(snapshot, stream, indent=2)
-        stream.write("\n")

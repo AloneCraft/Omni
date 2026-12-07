@@ -138,40 +138,6 @@ class ProfileSelectionTests(unittest.TestCase):
 
 
 class CompatibilityUiEvidenceTests(unittest.TestCase):
-    def test_assemble_publishes_only_validated_observations(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder).resolve()
-            package = root / "Omni.tgz"
-            package.write_bytes(b"fixture")
-            draft = {"environment": "6.6.8", "package": str(package), "corpus": str(root),
-                     "packageSha256": ui_compatibility.file_hash(package), "cases": {}}
-            for name, (count, _) in ui_compatibility.CASES.items():
-                case = {"matchCount": count, "displayedReason": "observed"}
-                draft["cases"][name] = case
-                for kind in ui_compatibility.ARTIFACTS:
-                    artifact = root / f"{name}-{kind}.txt"
-                    text = kind
-                    if kind.startswith("assetSnapshot"):
-                        text = json.dumps({"project": str(root / name), "roots": list(ui_compatibility.PROJECT_ROOTS),
-                                           "treeSha256": "b" * 64})
-                    elif kind == "editorLog":
-                        text = f"Initialize engine version: {GRASS_PROFILE['unity']} ({GRASS_PROFILE['revision']})\n"
-                    artifact.write_text(text, encoding="utf-8")
-                    case[kind] = str(artifact)
-            capture = root / "observations.json"
-            output = root / "manager-ui.json"
-            run.write(capture, draft)
-            with (mock.patch.object(accept, "select_profile", return_value={**GRASS_PROFILE, "representative": "grass"}),
-                  mock.patch.object(accept, "source_project", return_value=root),
-                  mock.patch.object(accept, "digest_tree", return_value="c" * 64)):
-                ui_compatibility.assemble(capture, output)
-                original = output.read_bytes()
-                Path(draft["cases"]["zero"]["assetSnapshotAfter"]).write_text("changed", encoding="utf-8")
-                with self.assertRaisesRegex(ValueError, "identical asset state"):
-                    ui_compatibility.assemble(capture, output)
-            self.assertEqual(original, output.read_bytes())
-            ui_compatibility.load(output, GRASS_PROFILE, draft["packageSha256"], "c" * 64)
-
     def test_pinned_evidence_freezes_observations_and_rejects_writes_or_missing_media(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
