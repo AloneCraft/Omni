@@ -1,7 +1,7 @@
 # POM スパイク: Radial 下で視差オクルージョンマッピングは成立するか
 
 Moon.unity の地面に POM を載せる前提の検証(2026-10-19、調査と試作のみ。製品コードは変更していない)。Moon への適用(Cell の座標系、高さの出どころ、実測)は `DevelopmentDocs/Plans/0.1.0/MoonDesign.md` の「地面の POM」。
-実装は `Assets/Omni/Development/PomSpike/`、実行は `Tools/Invoke-PomSpike.ps1`、結果は `TestResults/PomSpike/20261019-041703/`(画像 119 枚、`result.csv`、`report.txt`)。
+実装は `Assets/Developer/Prototypes/PomSpike/`、実行は `Tools/Invoke-PomSpike.ps1`、結果は `TestResults/PomSpike/20261019-041703/`(画像 119 枚、`result.csv`、`report.txt`)。
 
 ## 結論(要約)
 
@@ -84,7 +84,7 @@ Moon.unity の地面に POM を載せる前提の検証(2026-10-19、調査と�
 
 ## Play 用の確認 Scene
 
-`G:\Unity\6.6\Omni\Assets\Omni\Development\PomSpike\PomSpike.unity` を開いて Play すると、左上の IMGUI(`PomSpikeLive`)で方式(平面 / POM 色のみ / POM 色+深度 / 実メッシュ)、Radial(無効 / M=1 / M=1000)、層数(4〜512)、目の高さ、見る先、前進の速さを切り替えられる。FPS・フレーム時間・GPU 時間(FrameTimingManager が取れる場合)を表示し、「層数スイープ」で 8〜512 層を各 2 秒ずつ測って表にする。Vsync と最大フレームレート制限は OnEnable で外している。Play 中の IMGUI の実機確認(実入力)は未実施。
+`G:\Unity\6.6\Omni\Assets\Developer\Prototypes\PomSpike\PomSpike.unity` を開いて Play すると、左上の IMGUI(`PomSpikeLive`)で方式(平面 / POM 色のみ / POM 色+深度 / 実メッシュ)、Radial(無効 / M=1 / M=1000)、層数(4〜512)、目の高さ、見る先、前進の速さを切り替えられる。FPS・フレーム時間・GPU 時間(FrameTimingManager が取れる場合)を表示し、「層数スイープ」で 8〜512 層を各 2 秒ずつ測って表にする。Vsync と最大フレームレート制限は OnEnable で外している。Play 中の IMGUI の実機確認(実入力)は未実施。
 
 ## 必要な補正(実装側が守ること)
 

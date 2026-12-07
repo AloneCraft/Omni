@@ -56,7 +56,7 @@ N=8/16の共有index、混合圧縮pool、GPU高さ生成、slotの差分転送�
 
 ### 2.1.1 段階 1a の実測(2026-10-24、実際の `PlanetCellSelector`、球、Editor の batchmode)
 
-`ClusterGranularityMeasurement`(`Assets/Omni/Development/VirtualGeometry/Tests/World/`。環境変数 `OMNI_VG_GRANULARITY=1` のときだけ動く測定専用。結果は `TestResults/VirtualGeometry/ClusterGranularity.txt`)。`CellQuads` の定数は変えず(変えるとストリーミングの高さ格子 64 quad に波及する)、選択器の `cellQuads` 引数だけを 64 / 16 / 8 にした。bounds は被覆テストと同じ(Cell を囲む小さな球)、上限なし、E1。
+`ClusterGranularityMeasurement`(`Assets/Developer/Prototypes/VirtualGeometry/Tests/World/`。環境変数 `OMNI_VG_GRANULARITY=1` のときだけ動く測定専用。結果は `TestResults/VirtualGeometry/ClusterGranularity.txt`)。`CellQuads` の定数は変えず(変えるとストリーミングの高さ格子 64 quad に波及する)、選択器の `cellQuads` 引数だけを 64 / 16 / 8 にした。bounds は被覆テストと同じ(Cell を囲む小さな球)、上限なし、E1。
 
 - **事実**: 球の実測の node 数は平面模型と 1% 以内(stand8、N=8: 4 px 17,292 対 17,216、1 px 247,664 対 246,918。N=64 は 480 / 1,376 / 4,708 で実測どおり)。**§2.2 の表は球でも成り立つ**。三角形も同じ(stand8 4 px N=8: 2.21 M、1 px 31.7 M)。
 - **事実**: 選択器の CPU 時間は 1 node あたり約 3.5〜10 µs。N=8 の stand8 4 px(17,292 node)で **120 ms/選択**、N=16 で 34 ms、N=64 で 4.2 ms。**CPU の選択は N=8 では WebGPU の 4 ms の予算に入らない**(GPU の選択が要る根拠)。

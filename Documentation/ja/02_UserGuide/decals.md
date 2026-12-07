@@ -36,7 +36,7 @@ URP の Decal Projector を、対数レンダリングで使う方法を説明�
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-次の使い方を、検証用 Scene(`Assets/Omni/Core/Verification/Examples/`)で 1 つずつ並べて比べる作りにしています。
+次の使い方を、検証用 Scene(`Assets/Developer/Verification/Core/Examples/`)で 1 つずつ並べて比べる作りにしています。
 
 | Scene | 見るもの |
 | --- | --- |

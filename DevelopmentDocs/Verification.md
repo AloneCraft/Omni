@@ -26,7 +26,7 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 
 本人確認は、relay だけでなく、relay を起動したチャットの本体（`claude.exe` 約323MB、`codex.exe` 約352MB）の署名も調べます。複数の接続を同時に調べ、その分だけ同時に増えます。増えた分は確認が終わっても、スクリプトの再読み込みの後も Editor に残ります。再読み込みのたびにブリッジが登録し直し、全チャットが再びつなぐので、起動直後に再読み込みが 2〜3 回あると 15〜25GiB まで積み上がります。
 
-`OmniMcpDiscoveryScope`（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、開発プロジェクトだけ）が、画面付きの Editor で登録先を `Library/OmniMcpDiscovery/.unity/mcp/connections` へ移します。共有の登録は無くなるので、起動直後の一斉接続は来ません。画面なしの実行、インポート用の子プロセス、`UNITY_MCP_STATUS_DIR` を明示した起動は対象外で、画面なしの実行は従来どおり `UNITY_MCP_DISABLE_BATCH=1` で接続を止めます。
+`OmniMcpDiscoveryScope`（`Assets/Developer/Editor/ProjectMaintenance`、開発プロジェクトだけ）が、画面付きの Editor で登録先を `Library/OmniMcpDiscovery/.unity/mcp/connections` へ移します。共有の登録は無くなるので、起動直後の一斉接続は来ません。画面なしの実行、インポート用の子プロセス、`UNITY_MCP_STATUS_DIR` を明示した起動は対象外で、画面なしの実行は従来どおり `UNITY_MCP_DISABLE_BATCH=1` で接続を止めます。
 
 この Editor へ MCP でつなぐときだけ、relay を `USERPROFILE=<プロジェクト>/Library/OmniMcpDiscovery` で起動します（relay は `UNITY_MCP_STATUS_DIR` を読まず、ホーム直下の `.unity/mcp/connections` を探します）。共有の EditorPrefs、各クライアントの設定、承認の仕組みは変更しません。つないだ場合は、その接続ぶんの本人確認でメモリが増えます。
 
@@ -99,7 +99,7 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | 手書き Radial の面属性（Cosmic の UV・法線・格子、地形・Ball・Asteria の実描画、補正を外した対照、全 pass の通常／対応する NormalMap・Alpha variant compile と最新 BRG sidecar の全 pass・DOTS variant compile） | `run-editmode-tests:Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests`。Standard と自己中心 Radial の対象面の画素数・色差を検査し、画像と測定値を `Temp/OmniHandwrittenRadialVarying` へ保存する。Graph の補間・恒等経路は `GraphRadialContractTests`、深度／Depth Priming／Player API の compile は `LogDepthGpuTests`。これらは `run-log-depth-tests` にも含める |
 | Shader Graph の変換できる範囲と契約（Cosmic の Graph と深度の確認用 Graph の変換、拒否する SubTarget、標準・DOTS バリアントのコンパイル） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphRadialContractTests` |
 | Shader Graph の視線（View Direction などの差し替え、直せない使い方の判定と Sub Graph、写しの線・冪等・コンパイル、確認済みの表と解除） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphViewDirectionTests` |
-| 自作 Shader の機械判定と AI 変換依頼（Manager の Shaders タブ）。判定器（J1〜J6／G1〜G5）、黙って未ワープになる書き方の検出、生成物のコンパイル検査、確認済みの表、プロンプトの組み立てと正本の目印、結果 JSON の検査、状態の表、退避と戻し、コーディネータと見張り（判定器を差し替えた環境。待ち時間は実際には待たない）、欄の文言、GUI の契約（描画中に判定しない、一覧の位置が動かない） | 名前空間 `Omni.Editor.Manager.Tests` のクラスを、`run-editmode-tests:<完全修飾名>` で1つずつ実行する: `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiPromptSourceTests`、`OmniAiPromptBuilderTests`、`OmniAiConversionResultTests`、`OmniAiConversionStateTests`、`OmniAiConversionStoreTests`、`OmniAiConversionCoordinatorTests`、`OmniAiConversionWatcherTests`、`OmniAiConversionPanelTests`、`OmniAiConversionGuiContractTests`。フィルターは完全一致なので、前方一致では指定できない。`OmniAiConversionGuiContractTests` の2件は実際にウィンドウを描画するので、Editor を前面にして実行する。fixture は `Assets/Omni/Development/Tests/Fixtures/CustomShaders/`。実行件数か結果 XML の完全修飾名で、追加したテストが動いたことを確かめる |
+| 自作 Shader の機械判定と AI 変換依頼（Manager の Shaders タブ）。判定器（J1〜J6／G1〜G5）、黙って未ワープになる書き方の検出、生成物のコンパイル検査、確認済みの表、プロンプトの組み立てと正本の目印、結果 JSON の検査、状態の表、退避と戻し、コーディネータと見張り（判定器を差し替えた環境。待ち時間は実際には待たない）、欄の文言、GUI の契約（描画中に判定しない、一覧の位置が動かない） | 名前空間 `Omni.Editor.Manager.Tests` のクラスを、`run-editmode-tests:<完全修飾名>` で1つずつ実行する: `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiPromptSourceTests`、`OmniAiPromptBuilderTests`、`OmniAiConversionResultTests`、`OmniAiConversionStateTests`、`OmniAiConversionStoreTests`、`OmniAiConversionCoordinatorTests`、`OmniAiConversionWatcherTests`、`OmniAiConversionPanelTests`、`OmniAiConversionGuiContractTests`。フィルターは完全一致なので、前方一致では指定できない。`OmniAiConversionGuiContractTests` の2件は実際にウィンドウを描画するので、Editor を前面にして実行する。fixture は `Assets/Developer/Tests/Fixtures/CustomShaders/`。実行件数か結果 XML の完全修飾名で、追加したテストが動いたことを確かめる |
 | 標準 URP の Module Scene の撮影が、Scene BRG が引き受ける列（Lit 系、Unlit）を取りこぼさないこと（Shader の取り込み直後に撮る。更新を進めない同期版は Omni 列が 0 画素になることも確かめた） | `run-editmode-tests:Omni.Editor.Tests.OmniStandardUrpVerificationCaptureTests` |
 | デモの Shader Graph が手書きシェーダーと同じ絵になること（Moon・Earth・Neptune・Jupiter・Saturn、空 Scene・時間 0・標準描画の画素比較。`Omni.CosmicScale.Tests` 全体と一緒に実行） | `Tools/Invoke-CosmicScale.ps1 test`（`CosmicScaleAutomation` の `test` リクエスト。失敗時の絵は `Temp/CosmicGraphRenderTests`） |
 | Shader Graph の標準とRadialの一致（URP の Graph 5 本の Scene、近い群と遠い群の両方、Legacy の Renderer 経路。Scene BRG は除く） | `run-shader-graph-module-verification`（先に `build-shader-graph-module-verification`）、見本の撮影は `capture-shader-graph-samples` |
@@ -142,7 +142,7 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | BRG resident | `run-brg-resident-regression-tests` |
 | Radial恒等（`RadialIdentityWarp`） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialIdentityWarpTests`（ワープ中のCameraで印のRenderer／Terrainだけが恒等の値・実Transform・native Boundsになり、隣の印の無い対象は対数のままであること。TerrainはpatchではなくTerrain本来の描画。Scene BRGから外れること） |
 | Scene BRG sidecar準備・生成器 | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests`（include先の入力struct、失敗時に先行sidecarを書き換えないこと、実SceneのGUID命名・Shader参照・Pass・Keyword・RenderQueue・Property・全PassのDOTS variant compile）、`run-editmode-tests:Omni.Editor.Manager.Tests.RadialSceneBrgPreparationStatusTests`（準備完了／準備中／失敗／Legacyで不要の分類）。`run-editmode-tests:Omni.Editor.Manager.Tests.RadialBrgTerrainInputRewriterTests`（Terrain入力変換と、Functions検証Scene 13〜16をLegacyとScene BRGで撮影し、03_Litを対照に可視形状・色・マゼンタ・BRG所有・SRP Batcher互換コードを比較。RadialCamera版は同じScene群を標準（RadialCamera無効）・Legacy対数・Scene BRG対数で撮り、BRGとLegacyの一致に加えて対数側で深度が実際に変わったことを確認する。結果は `TestResults/BrgTerrainInput/<時刻>/report.json`（RadialCamera版は `<時刻>-radial`）。検証対象Sceneが既に読み込まれていれば開かずに失敗する）。実Editorの状態は `scene-brg-preparation-status` で読み取り専用に確認し、検証Sceneは `open-scene-single:<path>`／`open-scene-additive:<path>` で開く（Singleは未保存Sceneがあれば中止）。Manager操作の受入はOS入力で行い、状態コマンドの結果と対応付ける。準備完了はBRGの描画受理を示さないため、ConsoleのBatchDrawCommand拒否とGPU画像を別に確認する。 |
-| Scene BRGのObject MotionVectors | `open-scene-single:Assets/Omni/Core/Verification/Fixtures/Shaders/StandardModules/01_BakedLit.unity`、`enter-playmode`、`capture-brg-motion-vectors`、`exit-playmode`。Play中に、Scene BRGと標準URPの対照を、`RenderingRegression_ForwardRenderer` の無効化したCameraで1フレームずつ描く。物体をCameraの横方向へ動かして、URPのMotionVectorsを複製・同期で読み戻す。合格条件は、対照が期待値の±20%に入ること、BRGが所有されたうえで期待値の±20%に入ること、止まって5フレーム後のBRGが0であること。LegacyのRadialは、Play中の二次Cameraに写らないため参考値として記録する（`CurrentWork.md` の RENDER-BRG-MV-001）。検証中は対象以外のRendererを無効にし、対照と対象をLayer 29／30へ移す。Sceneは保存しない。結果は `TestResults/BrgMotionVectors/<時刻>/report.json` と速度画像。 |
+| Scene BRGのObject MotionVectors | `open-scene-single:Assets/Developer/Verification/Core/Fixtures/Shaders/StandardModules/01_BakedLit.unity`、`enter-playmode`、`capture-brg-motion-vectors`、`exit-playmode`。Play中に、Scene BRGと標準URPの対照を、`RenderingRegression_ForwardRenderer` の無効化したCameraで1フレームずつ描く。物体をCameraの横方向へ動かして、URPのMotionVectorsを複製・同期で読み戻す。合格条件は、対照が期待値の±20%に入ること、BRGが所有されたうえで期待値の±20%に入ること、止まって5フレーム後のBRGが0であること。LegacyのRadialは、Play中の二次Cameraに写らないため参考値として記録する（`CurrentWork.md` の RENDER-BRG-MV-001）。検証中は対象以外のRendererを無効にし、対照と対象をLayer 29／30へ移す。Sceneは保存しない。結果は `TestResults/BrgMotionVectors/<時刻>/report.json` と速度画像。 |
 | Play中の標準／対数切替（RadialCameraToggle） | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialCameraToggleTests`（対象解決・enabledの書換え・通知の回数）。画面上のボタンとF8は、対数Sceneを開いて `enter-playmode`、`play-attach-radial-camera-toggle`（Play中だけ付与し、Play終了でSceneへ残らない）の後にOS入力で操作し、`radial-camera-toggle-state` で `radialEnabled`、Panelが受けたPointer操作（`pointerLog`）、ボタン中心で各Panelが拾う要素を確認する。外部入力のクリックがボタンへ届かない回があった（原因は未確定）ため、成否は `radialEnabled` だけでなく `pointerLog` の `down->omni-radial-camera-toggle click` で判定し、届かない場合はカーソルを一度別の位置へ動かしてから押し直す。入力が Game View などの EditorWindow へ届いたかは、汎用の入力到達ログ（「入力の到達ログ（pointer-log）」）でも確かめられる。描画差分はカメラに物体が写るScene（例: `DotsRadialResearchBase`）で撮影して比べる。 |
 | Galaxy相互作用 | `run-galaxy-interaction-regression-tests`（Scene View の操作テスト。Galaxy 本体は2026-10-13に削除済みで、Scene は不要） |
 | Logical 数学（Scalar／Position3／Vector3／Quaternion）の丸め・範囲外・変換を、BigInteger の厳密オラクルと突き合わせる（Unity Editor を使わないオフライン検証） | `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.ps1`。守備範囲、期待値の作り方、失敗検出力の実演は次の「Logical 数学の高精度オラクル」を参照する |
@@ -207,7 +207,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Tools/LogicalMathCheck/Run.p
 
 ### Functions検証Sceneの共通操作と一覧
 
-`Assets/Omni/Core/Verification/Fixtures/` の検証 Scene は単独で開けます。入口は `Fixtures/FunctionsVerification.unity` です。一覧はFixtures を走査して作り（`build-functions-verification-list`）、Scene ViewのOverlayとInspectorからは各Sceneを開き、PlayではSceneをSingleで読み込みます。Sceneを追加・削除したら一覧を作り直します。一覧とフォルダの一致は `FunctionsVerificationLauncherBuilderTests` が検査します。
+`Assets/Developer/Verification/Core/Fixtures/` の検証 Scene は単独で開けます。入口は `Fixtures/FunctionsVerification.unity` です。一覧はFixtures を走査して作り（`build-functions-verification-list`）、Scene ViewのOverlayとInspectorからは各Sceneを開き、PlayではSceneをSingleで読み込みます。Sceneを追加・削除したら一覧を作り直します。一覧とフォルダの一致は `FunctionsVerificationLauncherBuilderTests` が検査します。
 
 各Sceneの主Camera（自由飛行つきのCamera）には `OmniVerificationSceneControls` がちょうど1つあります。
 
@@ -222,7 +222,7 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 ### 床UVの実旧式との比較
 
-`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/FloorUvDemo.unity`（開発環境だけ）を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
+`Decal Octave Demo` ウィンドウ下段の「床 UV デモを開く」は、投影比較とは別の `Assets/Developer/Verification/Integration/Fixtures/RenderingCoverage/FloorUvDemo.unity`（開発環境だけ）を開きます。「現在の床 UV 補正」と「実旧式の床 UV 補間」を選び、`0.01 → 1 → 0.01` を比較します。投影ProjectorはOFF、対数形状・深度はONのままです。同じ橙／青16×16 checkerと粗い2三角形の平面で、実旧式のUV補間誤差を見やすくします。Terminal元meshや旧Projector復元の完全再現ではありません。
 
 配布用の `Examples/Texture_FloorUvAtHighViewScale.unity` は同じ2三角形と市松模様を使い、対数の View Scale M=100 で現行の床 UV を標準・CPU と比べます。旧式との倍率往復は開発用シーンで確認します。
 
@@ -238,9 +238,9 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 | Scene | 場所 | ルート名 | 目的 | 配布 |
 |---|---|---|---|---|
-| `Decal.unity` | `Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/` | `Decal Fixture` | 自動検証の固定fixture。cyan／magenta 64×64 の投影checker（`run-decal-*` が使う） | 配布する |
-| `DecalOctaveDemo.unity` | `Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/` | `Decal Octave Demo` | 目視デモ。Terminal と同じ Decal Graph の橙／青 16×16。`Decal Octave Demo` ウィンドウが操作する | 開発環境だけ |
-| `FloorUvDemo.unity` | `Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/` | `Floor UV Demo` | 床UV補間の新旧比較。`DecalOctaveDemo` の複製で、床と材質だけが違う（Projector は OFF） | 開発環境だけ |
+| `Decal.unity` | `Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/` | `Decal Fixture` | 自動検証の固定fixture。cyan／magenta 64×64 の投影checker（`run-decal-*` が使う） | 配布する |
+| `DecalOctaveDemo.unity` | `Assets/Developer/Verification/Integration/Fixtures/RenderingCoverage/` | `Decal Octave Demo` | 目視デモ。Terminal と同じ Decal Graph の橙／青 16×16。`Decal Octave Demo` ウィンドウが操作する | 開発環境だけ |
+| `FloorUvDemo.unity` | `Assets/Developer/Verification/Integration/Fixtures/RenderingCoverage/` | `Floor UV Demo` | 床UV補間の新旧比較。`DecalOctaveDemo` の複製で、床と材質だけが違う（Projector は OFF） | 開発環境だけ |
 
 `Decal.unity` と `DecalOctaveDemo.unity` は、1つに統合しません。テストが別アセット・別GUIDを要求し（固定fixtureへ目視デモの材質を入れない）、Terminal の Decal Graph は配布物に入れられないためです。
 
@@ -254,9 +254,9 @@ Scene固有の操作（Bake／Captureなど）は、メニューではなく対�
 
 描画順で見え方が変わる場合は、同じ最終条件に戻して画像を比較します。Decal の床・投影の分離、近傍パッチの材質、BRG の再バインド、CPU のプローブ補間点の試験と測定値は[描画状態の所有者と順序回帰](refactoring-designs/20261118-near-patch-material-ownership.md)にあります。
 
-目視確認は `Window > Omni Development > Menu Inventory` の「デカールの距離差デモを開く」 を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Omni/Development/Verification/Fixtures/RenderingCoverage/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 10 / 100`（旧 S = 1 / 0.1 / 0.01 と同じ曲がり始め）と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Fixtures/RenderingCoverage/Decal.unity` の固定64×64 fixtureは変わりません。
+目視確認は `Window > Omni Development > Menu Inventory` の「デカールの距離差デモを開く」 を開きます。「目視デモを開く（DecalOctaveDemo、Terminal 橙／青）」で `Assets/Developer/Verification/Integration/Fixtures/RenderingCoverage/DecalOctaveDemo.unity`（開発環境だけ）を開き、Terminal本体と同じ元Decal Graphを通常変換した橙／青16×16 checkerを表示します。床は赤／緑で、投影範囲には位置比較用の固定枠があります。View Scale M `1 / 10 / 100`（旧 S = 1 / 0.1 / 0.01 と同じ曲がり始め）と投影材質を切り替えます。対数対応OFFは未変換の元Graphによる負例で、旧不具合の完全再現とは異なり、投影領域の変化や消失も起こり得ます。Scene参照だけをUndo付きで変更し、材質assetは変更しません。ウィンドウを閉じてもDemo Sceneの設定は自動復元しません。目視デモを保存しても、自動受入用の `Fixtures/RenderingCoverage/Decal.unity` の固定64×64 fixtureは変わりません。
 
-`build-decal-verification` は配布する `Assets/Omni/Core/Verification/Fixtures/RenderingCoverage/Decal.unity` の固定fixtureと、開発環境の `DecalOctaveDemo.unity`（ルート名 `Decal Octave Demo`）の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
+`build-decal-verification` は配布する `Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/Decal.unity` の固定fixtureと、開発環境の `DecalOctaveDemo.unity`（ルート名 `Decal Octave Demo`）の目視デモを生成します。不透明なcyan／magentaの64×64投影checker、赤／緑の64×64床checker、Terminal Graph用の橙／青16×16 checkerは別資産です。デモが未生成の場合はウィンドウの初回Openでもこの生成を行います。通常のUI切替と異なり、生成操作は両検証Scene・生成材質を更新します。元Sceneを加算生成後に復元し、LightmapSettingsの配列・modeと既存GUIDを保持します。生成対象Sceneが既に開いている場合は保存済みEdit Modeを要求し、他の未保存Sceneはリロードしません。URP Litの床へURP DecalProjectorを投影するfixtureで、VFX Decalとは別の検証です。
 
 `run-decal-verification-tests` は設定済みのDBuffer経路をForward／Forward+、Legacy／BRG、原点／Terminalと同じroot平行移動 `(74, 364, -2419)` で描画します。床checkerと投影checkerを別々に測り、RadialのView Scale M `1 / 10 / 100` の色分類と位置を比較します。M が大きい領域は `Checker_RemainsDrawnWhenViewScaleIsLarge`（M = 2^10 / 2^30 / 2^60 / 2^70、Forward+、原点／Terminal、Legacy／BRG）が、投影checkerが M=1 と同じ位置に描かれ続けることを、床だけの対照（Projector無効）つきで測ります（輝度は床の変化と比べます。床だけでも M が大きいほど輝度が下がるため）。Scene View の客観（視点 E が写像中心 C から離れた比較表示）は、Omni.Manager.Tests の `DecalComparisonSceneViewTests.ObserverEye_KeepsDecalOnItsFootprint`（`run-editmode-tests:<完全修飾名>`）が、E を C から 0 / 1 / 3 / 8 m ずらし（M = 2^7、M = 1）、足跡の境界を C# 側の写像で画素へ写した予測多角形の内側を投影checkerが埋め、外へはみ出さないことを測ります（E = C は予測自体の自己検証）。Legacyの投影checkerにはStandard比較も含みます。GPU ID maskに加えて両色が十分に描かれたことを確認し、結果を `TestResults/DecalSurfaceOctave/<RunId>/` と `TestResults/DecalOctave/<RunId>/` に保存します。
 
@@ -291,16 +291,16 @@ BRG所有Rendererを独立のID／DepthOnly passで測る場合、元Rendererの
 
 ### VG・VirtualObjectのゲート
 
-`run-virtual-object-tests`（`Omni.VirtualObject.Tests`。VO層の表現の契約）と `run-streaming-tests`（ストリーミングのランタイム `Omni.Streaming.Tests`、VG との接続 `Omni.Development.VirtualGeometry.Streaming.Tests`、Moon デモ `Omni.Moon.Tests`。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md`。純 C# の中核と `.otp` 形式は、Unity 無しの `dotnet test` でも同じソースで通せる）、`run-virtual-geometry-tests`（`Omni.Development.VirtualGeometry.Tests` 全体。VO層、Cellの選択・座標、月の接触・平面の精度シーンの配置と画像測定）。ストリーミングの試験台は、シーンの作成が `-executeMethod Omni.StreamingInspector.Editor.StreamingInspectorSceneBuilder.BuildCommandLine`、台本の通し確認が `-executeMethod Omni.StreamingInspector.Editor.StreamingInspectorPlayCheck.RunCommandLine`(結果は `TestResults/Streaming/inspector/`。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md` の「試験台」)。WebGPU 版は `Tools/Build-StreamingInspectorPlayer.ps1`(複製プロジェクトでビルドし pack を出力の隣へ置く)→ `Tools/Serve-MoonWeb.py Build/StreamingInspector <port>` → `Tools/Invoke-StreamingInspectorBrowser.mjs`(台本・自動巡回・再読み込み・背面タブ)/ `Tools/Invoke-StreamingInspectorUi.mjs`(実マウス入力の UI)。結果は `Logs/StreamingInspector/Web/`。精度シーンのPlay確認は `precision-check:moon` / `precision-check:plane` / `precision-check:vo`（VirtualObjectLadder。7つのステーションの距離掃引・準備待ち・Fail Closed・ヒステリシス・画角・VG床・Scriptの開始終了を判定）（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt` と撮影PNG。Play開始でドメインを再読み込みしない設定でも、再読み込みする設定でも動く）。`precision-check:moon-play` / `plane-play` / `vo-play` はPlayのまま残し、`precision-check:state` がHUDのボタンの画面位置を返すので、OS実入力の確認に使う。手順と結果は `Assets/Omni/Development/VirtualGeometry/README.md`。
+`run-virtual-object-tests`（`Omni.VirtualObject.Tests`。VO層の表現の契約）と `run-streaming-tests`（ストリーミングのランタイム `Omni.Streaming.Tests`、VG との接続 `Omni.Development.VirtualGeometry.Streaming.Tests`、Moon デモ `Omni.Moon.Tests`。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md`。純 C# の中核と `.otp` 形式は、Unity 無しの `dotnet test` でも同じソースで通せる）、`run-virtual-geometry-tests`（`Omni.Development.VirtualGeometry.Tests` 全体。VO層、Cellの選択・座標、月の接触・平面の精度シーンの配置と画像測定）。ストリーミングの試験台は、シーンの作成が `-executeMethod Omni.StreamingInspector.Editor.StreamingInspectorSceneBuilder.BuildCommandLine`、台本の通し確認が `-executeMethod Omni.StreamingInspector.Editor.StreamingInspectorPlayCheck.RunCommandLine`(結果は `TestResults/Streaming/inspector/`。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md` の「試験台」)。WebGPU 版は `Tools/Build-StreamingInspectorPlayer.ps1`(複製プロジェクトでビルドし pack を出力の隣へ置く)→ `Tools/Serve-MoonWeb.py Build/StreamingInspector <port>` → `Tools/Invoke-StreamingInspectorBrowser.mjs`(台本・自動巡回・再読み込み・背面タブ)/ `Tools/Invoke-StreamingInspectorUi.mjs`(実マウス入力の UI)。結果は `Logs/StreamingInspector/Web/`。精度シーンのPlay確認は `precision-check:moon` / `precision-check:plane` / `precision-check:vo`（VirtualObjectLadder。7つのステーションの距離掃引・準備待ち・Fail Closed・ヒステリシス・画角・VG床・Scriptの開始終了を判定）（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt` と撮影PNG。Play開始でドメインを再読み込みしない設定でも、再読み込みする設定でも動く）。`precision-check:moon-play` / `plane-play` / `vo-play` はPlayのまま残し、`precision-check:state` がHUDのボタンの画面位置を返すので、OS実入力の確認に使う。手順と結果は `Assets/Developer/Prototypes/VirtualGeometry/README.md`。
 
 ### 視差（POM相当）の測定
 
-`Assets/Omni/Development/ParallaxMeasure/`。地面すれすれ（目の高さ0.1〜2 m）で、視差オフセットを入れたときの地面の見え方の変化を、同じ視点・同じ地面で Off / Single / Pom を切り替えて測る。EarthToMoon の月面シェーダーには、この視差はない（2026-10-18に試作して外した。測定の対象は専用の地面で、月面そのものではない）。
-`run-parallax-measure-tests`（`Omni.Development.ParallaxMeasure.Tests`。式のCPU検算、集計、GPUでの実描画、Sceneの構成）、`parallax-measure:sweep` / `parallax-measure:quick`（Edit Modeで同期実行。結果は `TestResults/ParallaxMeasure/<実行ID>/` の `report.txt`・`result.json`・画像）、`build-parallax-measure-scene`（Sceneの生成。開いているSceneは閉じない）。数値は「描かれていること（camera の絵の地面の色の画素）」を確かめてから出し、確かめられなければ比較は無効と表示する。手順と結果は `Assets/Omni/Development/ParallaxMeasure/README.md`。
+`Assets/Developer/Prototypes/ParallaxMeasure/`。地面すれすれ（目の高さ0.1〜2 m）で、視差オフセットを入れたときの地面の見え方の変化を、同じ視点・同じ地面で Off / Single / Pom を切り替えて測る。EarthToMoon の月面シェーダーには、この視差はない（2026-10-18に試作して外した。測定の対象は専用の地面で、月面そのものではない）。
+`run-parallax-measure-tests`（`Omni.Development.ParallaxMeasure.Tests`。式のCPU検算、集計、GPUでの実描画、Sceneの構成）、`parallax-measure:sweep` / `parallax-measure:quick`（Edit Modeで同期実行。結果は `TestResults/ParallaxMeasure/<実行ID>/` の `report.txt`・`result.json`・画像）、`build-parallax-measure-scene`（Sceneの生成。開いているSceneは閉じない）。数値は「描かれていること（camera の絵の地面の色の画素）」を確かめてから出し、確かめられなければ比較は無効と表示する。手順と結果は `Assets/Developer/Prototypes/ParallaxMeasure/README.md`。
 
 ### 骨格付きの機械・アンドロイドのLogical座標での描画（Fab資産、ローカルのみ）
 
-`LogicalSkinnedAnimationRenderTests`（`Omni.Manager.Tests`）。Sci-fi Mech（骨92本）とRobot 3（骨88本、Mannyのアニメを骨の名前で当てる）を、親は `Logical.Transform` だけ・FBXは素の子・Animatorは骨の親、という構成で Logical 座標 0・1e3・1e12・1e20 m に置き直し、実描画（Radial切替後のカメラ描画）で次を数えます。Fabの元データ（標準ライセンス）はgitに入れないので、`G:\Fab` から `Assets/Omni/Development/LocalAssets/Fab/`（`.gitignore` 済み）へコピーしてください。資産が無ければ `Ignore` で、合格にはなりません。
+`LogicalSkinnedAnimationRenderTests`（`Omni.Manager.Tests`）。Sci-fi Mech（骨92本）とRobot 3（骨88本、Mannyのアニメを骨の名前で当てる）を、親は `Logical.Transform` だけ・FBXは素の子・Animatorは骨の親、という構成で Logical 座標 0・1e3・1e12・1e20 m に置き直し、実描画（Radial切替後のカメラ描画）で次を数えます。Fabの元データ（標準ライセンス）はgitに入れないので、`G:\Fab` から `Assets/Developer/LocalAssets/Fab/`（`.gitignore` 済み）へコピーしてください。資産が無ければ `Ignore` で、合格にはなりません。
 
 - 安全域内（1e4 m 以内。実測は0と1e3）: 対象が描かれる（対象を消した絵との差）、歩きの姿勢で絵が変わる、Logicalを+1 m動かすと画面で動く、原点の絵との差が対象の画素数の2%以内。
 - 安全域外（1e4 m超）: スキンメッシュは有限Proxyに未対応で、`RenderProxyRegistry` が「未対応」として隔離して描かない（`Unsupported=true`）のが現在の仕様です。壊れた絵を出さずに隔離されていることを確かめます。描かれるようになったら、このテストが失敗するので期待を更新します。対照のふつうのMeshRendererは、どの座標でも描かれて、原点の絵と一致します。
@@ -328,7 +328,7 @@ Standard URP ShaderのModule Scene（`Fixtures/Shaders/StandardModules` の手�
 - `remove-active-scene-roots:<名前>[|children]`: アクティブSceneから名前が一致するRootを消します（既定では子を持つRootを残す）。保存済みSceneに残ったテストの残骸の掃除用です。
 - `resave-asset:<path>`: Assetを変更せずに保存し直します。Unity／URPの保存時の自動更新だけで出る差分を、Omniの処理による差分と区別します。
 
-Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（共有のテスト補助asmdef `Omni.TestSupport`（`Assets/Omni/Development/Tests/EditMode/TestSupport/`）にあり、`Omni.Manager.Tests`と`OmniVerification.Tests`が参照します。同じ置き場に `SceneViewTestSupport.CaptureSceneView`／`Find<T>` もあります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
+Radial状態を前提にするテストは、Sceneを開いた直後に `RadialLoadedScenesScope.Enter(scene)` で切り替え、finallyで `Dispose` して標準へ戻します（共有のテスト補助asmdef `Omni.TestSupport`（`Assets/Developer/Tests/EditMode/TestSupport/`）にあり、`Omni.Manager.Tests`と`OmniVerification.Tests`が参照します。同じ置き場に `SceneViewTestSupport.CaptureSceneView`／`Find<T>` もあります）。切替はMaterialのShaderをその場で差し替えるため、戻さないと追跡中のMaterialがRadialのまま残ります。対象Sceneを渡し、テストランナーの既定Scene（Main CameraとDirectional Light）にRadialCameraを足してdirtyにしないようにします。
 
 ## 配布物の書き出しと受入
 
@@ -374,7 +374,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## Omni導入前の状態へ戻す（デバッグ用）
 
-`Window > Omni Development > Menu Inventory` の「Omni 導入前の状態を再現する」は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Omni/Development/Tools/Editor/ProjectMaintenance`、製品には含めない）。
+`Window > Omni Development > Menu Inventory` の「Omni 導入前の状態を再現する」は、購入者が初めて導入する状態を再現するための開発用メニューです（`Assets/Developer/Editor/ProjectMaintenance`、製品には含めない）。
 
 - 「確認」で、戻すMaterialの数（`OmniMaterialShaderSwitchService.RevertAll` のdry run）、URPのCamera MotionVectors resourceの接続状態、削除するパスとサイズ、`Assets/Radial` のGUIDを参照している資産（削除後に参照が切れる）を表示します。確認するまで実行できません。
 - 実行すると、Editor内ではOmniが書き換えた既存資産だけを戻します。MaterialのShaderを `RevertAll` で、URPのresourceを `OmniUniversalRendererResourceInstaller.RestoreDefault` で戻します。どちらかが失敗したら何も消しません。
@@ -426,7 +426,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
 
 ## 段階Sceneと総合受入
 
-`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureは2026-10-13のGalaxy削除で無くなりました。深度fixtureの役割は [Assets/Omni/Core/Verification/README.md](../Assets/Omni/Core/Verification/README.md) を参照してください。
+`Tools/Invoke-OmniInteractionStageAcceptance.ps1` はS00〜S05を順に実行し、Logical、Radial、境界合成、Cache、BRGの最初の失敗層を切り分けます。S06以降のGalaxy累積fixtureは2026-10-13のGalaxy削除で無くなりました。深度fixtureの役割は [Assets/Developer/Verification/Core/README.md](../Assets/Developer/Verification/Core/README.md) を参照してください。
 
 Galaxy本体と総合受入の対象Sceneは2026-10-13に削除されました。`Tools/Invoke-OmniGalaxyFull.ps1`（追跡外のローカル専用）は現在の受入手順ではありません。総合受入の証拠の考え方（1回の実行は1つのRun IDに対応し、結果XML、GPU Capture、Playerログ、性能JSONを同じRun IDへ対応付ける。失敗を同じRun ID内で自動再試行して成功扱いにしない）は、新しい総合受入を作るときにも守ります。
 
@@ -496,7 +496,7 @@ JSONは `succeeded`、`status`、`failure`（理由コード）、`detail`、`fo
 
 毎フレーム・Cell ごとの処理で管理ヒープを確保しないことを確かめる。Unity の Mono では `GC.GetAllocatedBytesForCurrentThread()` が確保しても常に 0 を返す（2026-11-20 に 256 KB を確保しても 0 を確認）ので、「0 だった」という結果は何の証拠にもならない。
 
-- 単体の確認: `Assets/Omni/Development/VirtualGeometry/Tests/World/AllocationProbe.cs` を使う。Unity 自身の `GC.Alloc` 計測器で、数える前に実際の確保を 1 回検出できることを確かめてから回数を読む。使い方は `GeometryCutAllocationTests`（cut の選択）、`PlanetSharedVertexTests`（境界キー・ID）、`ConnectedPlanetMeshTests.RepeatedUnchangedCutIsPreparedWithoutManagedAllocation`（cut の準備）にある。計測の前に、使い回しの入れ物が育つ回数だけ空打ちする。
+- 単体の確認: `Assets/Developer/Prototypes/VirtualGeometry/Tests/World/AllocationProbe.cs` を使う。Unity 自身の `GC.Alloc` 計測器で、数える前に実際の確保を 1 回検出できることを確かめてから回数を読む。使い方は `GeometryCutAllocationTests`（cut の選択）、`PlanetSharedVertexTests`（境界キー・ID）、`ConnectedPlanetMeshTests.RepeatedUnchangedCutIsPreparedWithoutManagedAllocation`（cut の準備）にある。計測の前に、使い回しの入れ物が育つ回数だけ空打ちする。
 - 実際の飛行: `Omni.Earth.Tests.EarthFlightGcMeasurement`（`[Explicit]`。メソッドの完全な名前で動かす）。`run-earth-tests:Omni.Earth.Tests.EarthFlightGcMeasurement.FlightAllocationPerFrame` が、Earth.unity の決まった飛行（約 80 秒）の 1 フレームごとの確保の回数とバイト数と GC の回数を `TestResults/EarthGc/` に書く（プロセス全体。Worker スレッドを含む）。`...FlightAllocationAttribution` は、飛行の 15〜35 秒をプロファイラで記録し、`GC.Alloc` を「どの処理の下の、どの関数か」で集計する（主スレッドだけ。Worker は全体との差で分かる）。Play の前に、共有 Editor で Play 中でないことを確かめる。
 - CPU の時間の内訳: `...FlightCpuBreakdown` が、飛行の 4 区間(A 上空 20〜40 秒、B 降りる 50〜62 秒、D 森の近く 62 秒〜飛行の終わり、C 止まった地上 300 フレーム)を記録し、主スレッドの自分の時間を「プロファイラーの分類ごと」と「関数ごと(上位 30)」に、C だけ確保の出どころも `TestResults/EarthGc/flight-cpu-breakdown.txt` に書く(約 3 分)。グラフの色が似た分類(Scripts と Animation、Others と GarbageCollector)の取り違えを、数で確かめるのに使う。C は確保のコールスタックを取るので、その費用(`Profiler.Callstack` など、試験自身の名前の自分の時間)が上乗せされる。2026-11-21 の記録: Animation は全区間 0 ms、GC は 0〜0.65 ms/フレーム。重いのは Scripts(A 33 ms、B 83 ms、C 60 ms)で、VG の `Placement`・`Publication`・`CutSelect` が止まっていても約 26 ms/フレーム。
   - VG の止まったカメラの使い回し(2026-11-21、`VirtualGeometryGeometryRenderer`): 見え方(`IVirtualGeometryStableView.SameView`。惑星は目の位置・行列・倍率の完全一致)と読み込み状態の版(`VirtualGeometryGeometryPool.ResidencyVersion`、常駐の出入りで増える)が前に全部をやり直したときと同じで、前の選択で細かくした group の履歴が変わらず(`VirtualGeometryGeometryCut.Stable`)、途中の公開も無いなら、選択・公開・配置をやり直さず、前の結果を出して常駐の印(Request・Touch)だけ出し直す(`Cut.Replay`)。選択の結果は見え方・常駐の答え・履歴だけで決まるので、この 3 つが同じなら選び直しても同じになる。条件を「待ちが無い」(`Settled`)にしないのは、GPU の枠が満杯(常駐 3071/3072)で細かい group(階層 22〜23 の約 260 個)が載らずに待ち続け、止まっていても使い回せなかったため。1 フレームの平均は、修正前 A 42.9/B 97.3/C 82.5 ms → 26.2/77.3/27.8 ms。報告に、使い回した回数、Camera の種類ごとの使い回し/やり直し、使い回せなかった理由(`ReuseBlockers`)を出す。
@@ -541,7 +541,7 @@ Light Probe空間診断は、表示Rootに付けた `Omni Light Probe Space` の
 
 ## 3列比較の動き
 
-`Assets/Omni/Core/Verification/Examples/Axes_Motion.unity` は0秒の静止状態で開く。Game View の「時刻（秒）」を動かすと、0.5秒で横移動の終点、1秒で始点を表示する。Edit Mode と Play Mode で同じ時刻を使い、標準と対数の姿勢を設定した後に CPU の見本を更新する。
+`Assets/Developer/Verification/Core/Examples/Axes_Motion.unity` は0秒の静止状態で開く。Game View の「時刻（秒）」を動かすと、0.5秒で横移動の終点、1秒で始点を表示する。Edit Mode と Play Mode で同じ時刻を使い、標準と対数の姿勢を設定した後に CPU の見本を更新する。
 
 `run-comparison-axis-motion` は同じ `OmniComparisonMotion` の時刻定義で、距離3条件を各11フレーム撮る。姿勢の投影位置、同時刻での安定性、初期フレームへの復帰を検査する。`MotionScrubberUpdatesTheThreeDisplayedImagesAndReturnsToRest` は時刻の値を変更し、3列が更新されることと、1秒で初期画像に戻ることを実際の表示先から検査する。
 

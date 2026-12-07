@@ -1,6 +1,6 @@
 # Nanite の技法と VG の対応(2026-10-21)
 
-UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shaders\Private\HZB.usf`。読み取りのみ。コードは写さず、技法だけを参考にした)を読み、VG にある技法・取り入れた技法・試して採用しなかった技法を、計測つきで並べる。計測は特記なき限り、RTX 4060 Ti、DX12、Editor の Game View(1920×1080 との記載だが元 Unity 計測ログ未確認)、`-burn`(GPU の動作周波数の維持を試みた。`Assets/Omni/Development/VirtualGeometry/README.md`)、中央値。
+UE 5.8 の Nanite のシェーダー(`Engine\Shaders\Private\Nanite\` と `Shaders\Private\HZB.usf`。読み取りのみ。コードは写さず、技法だけを参考にした)を読み、VG にある技法・取り入れた技法・試して採用しなかった技法を、計測つきで並べる。計測は特記なき限り、RTX 4060 Ti、DX12、Editor の Game View(1920×1080 との記載だが元 Unity 計測ログ未確認)、`-burn`(GPU の動作周波数の維持を試みた。`Assets/Developer/Prototypes/VirtualGeometry/README.md`)、中央値。
 
 ## 1. 取り入れた技法(計測で効果を確認し、既定で有効)
 

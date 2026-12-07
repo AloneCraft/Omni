@@ -43,7 +43,7 @@ Resources・Addressables・コードからだけ読み込む VFX は、自動で
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-次の出力を、検証用 Scene(`Assets/Omni/Core/Verification/Examples/Vfx_01` 〜 `Vfx_17`)で 1 つずつ確かめる作りにしています。各 Scene は、近い群と遠い群の粒子を、標準・対数・参照の見本と並べて比べます。
+次の出力を、検証用 Scene(`Assets/Developer/Verification/Core/Examples/Vfx_01` 〜 `Vfx_17`)で 1 つずつ確かめる作りにしています。各 Scene は、近い群と遠い群の粒子を、標準・対数・参照の見本と並べて比べます。
 
 | 種類 | 出力(検証用 Scene) |
 | --- | --- |
@@ -104,7 +104,7 @@ VFX と同じ GameObject の Logical Transform が安全域の外にあるとき
 - 代わりの Transform を読む、ほかの部品(音源など)は、位置が合いません。
 - 印を原点の近くに置くので、安全域の中にいて原点から離れたカメラからは、原点が視野に入らないと描かれないことがあります。
 
-検証用の Scene として `Assets/Omni/Core/Verification/Fixtures/Vfx/FarLogicalAccretionDisk.unity` があります(原点から 1e20 m の粒子の円盤。対数を切ると描かれません)。
+検証用の Scene として `Assets/Developer/Verification/Core/Fixtures/Vfx/FarLogicalAccretionDisk.unity` があります(原点から 1e20 m の粒子の円盤。対数を切ると描かれません)。
 
 ## 設定項目
 

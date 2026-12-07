@@ -55,6 +55,27 @@ class DistributionUpdateTests(unittest.TestCase):
         editors = {"6000.6.10f1": Path("Unity10.exe"), "6000.7.0b8": Path("Unity7.exe")}
         self.assertEqual(update.update_plan({}, editors, rebuild_all=True), dict.fromkeys(editors, []))
 
+    def test_selected_editor_keeps_recorded_dependency_variants(self):
+        unity = NEW.split("-URP", 1)[0]
+        paths = {unity: Path("Unity.exe"), "6000.7.0b8": Path("Other.exe")}
+        files = generate(NEW, {"a": b"new"})
+        plan = update.selected_editor_plan(files, paths, unity)
+        self.assertEqual(list(plan), [unity])
+        self.assertEqual([record["profileId"] for record in plan[unity]], [NEW])
+        with self.assertRaisesRegex(ValueError, "is not installed"):
+            update.selected_editor_plan(files, paths, "6000.8.0f1")
+
+    def test_review_token_changes_when_candidate_or_current_bundle_changes(self):
+        old = {"remove": b"old", "change": b"one"}
+        new = {"add": b"new", "change": b"two"}
+        plan = update.candidate_changes(old, new)
+        self.assertEqual((plan["added"], plan["changed"], plan["removed"]),
+                         (["add"], ["change"], ["remove"]))
+        self.assertNotEqual(plan["planToken"],
+                            update.candidate_changes({**old, "remove": b"edited"}, new)["planToken"])
+        self.assertNotEqual(plan["planToken"],
+                            update.candidate_changes(old, {**new, "add": b"edited"})["planToken"])
+
     def test_dependency_variant_cannot_inherit_a_different_rendered_payload(self):
         def generated(body):
             files = generate(NEW, {"a": body})

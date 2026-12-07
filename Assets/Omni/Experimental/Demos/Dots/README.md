@@ -52,14 +52,14 @@ Entities GraphicsとEntity所有adapterが読む`_OmniRadialCamera_*`は、製�
 
 ## 標準からRadialへの変換
 
-開発環境（配布しない`Assets/Omni/Development`がある環境）では、DOTSのコンテンツも非DOTSと同じ操作で切り替えます。Omni Managerの「対数レンダリング」（対象範囲はロード済みScene）を押すと、製品の切替が17個のMaterialのShaderをその場でRadial版へ切り替え、「標準レンダリング」で台帳どおり標準URPへ戻します。サンプルのSceneを開くと、Scene Viewの左下の案内がOmni Managerの場所を示します（製品の案内と同じ）。設計は [DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md](../../../../DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md) です。
+開発環境（配布しない`Assets/Developer`がある環境）では、DOTSのコンテンツも非DOTSと同じ操作で切り替えます。Omni Managerの「対数レンダリング」（対象範囲はロード済みScene）を押すと、製品の切替が17個のMaterialのShaderをその場でRadial版へ切り替え、「標準レンダリング」で台帳どおり標準URPへ戻します。サンプルのSceneを開くと、Scene Viewの左下の案内がOmni Managerの場所を示します（製品の案内と同じ）。設計は [DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md](../../../../DevelopmentDocs/Plans/0.2.0/DotsRadialDevelopmentSwitch.md) です。
 
-- 許可は`Assets/Omni/Development/Tools/Editor/ProjectMaintenance/OmniDevelopmentDotsAllowance.cs`が製品へ登録します。配布パッケージにはこのコードが含まれないため、利用者の環境ではOmni 0.1のとおり拒否されます（`OmniDotsRadialGuard`）。許可がある間、拒否の代わりにOmni Managerへ警告（対数の位置情報を持たないEntityの数、未対応の機能）が出て、Player Buildも警告で通ります。
+- 許可は`Assets/Developer/Editor/ProjectMaintenance/OmniDevelopmentDotsAllowance.cs`が製品へ登録します。配布パッケージにはこのコードが含まれないため、利用者の環境ではOmni 0.1のとおり拒否されます（`OmniDotsRadialGuard`）。許可がある間、拒否の代わりにOmni Managerへ警告（対数の位置情報を持たないEntityの数、未対応の機能）が出て、Player Buildも警告で通ります。
 - サンプルのカタログは、`DotsRadialSampleState`が所有者（`OmniDotsRadialGuard.IMaterialOwner`）として登録します。Rendererを持たない17 Materialを切替の対象に加え、切替後はEditor Worldの展示を作り直します（サンプルのSceneを読み込んでいる間だけ）。
 - 保存とコミットの前に、Omni Managerの「標準レンダリング」で標準URPへ戻します。`GeneratedCatalog_ReferencesEveryShaderAndOwnsDevelopmentMaterials`は、保存された状態が標準であることを検査します。状態は`dots-radial-state`で読めます。切替は自動化の`switch-rendering-radial`／`switch-rendering-standard`（Managerと同じ処理）でも行えます。
 - GPU撮影（`capture-dots-radial-sample`）と経路比較の対数の列（`capture-dots-radial-comparison:*:radial`）は、Radialへ切り替えた状態でだけ撮ります。標準のままでは理由を示して止まります。
 
-`Build Sample`は有効なURP資産（既定では`Assets/Settings/PC/PC_High.asset`）のRenderer一覧へ、開発用の`DotsRadialForwardPlusRenderer`を足します。製品のURP資産に開発用Rendererを残さないため、生成後は`git checkout -- Assets/Settings/PC/PC_High.asset`で戻してからコミットしてください。RadialCameraを含むPlayer Buildは、ビルド対象のURP資産に`Assets/Omni/Development`のRendererがあると、理由を示して停止します（`OmniForwardRenderingPathValidator`）。
+`Build Sample`は有効なURP資産（既定では`Assets/Settings/PC/PC_High.asset`）のRenderer一覧へ、開発用の`DotsRadialForwardPlusRenderer`を足します。製品のURP資産に開発用Rendererを残さないため、生成後は`git checkout -- Assets/Settings/PC/PC_High.asset`で戻してからコミットしてください。RadialCameraを含むPlayer Buildは、ビルド対象のURP資産に`Assets/Developer`のRendererがあると、理由を示して停止します（`OmniForwardRenderingPathValidator`）。
 
 
 ## Coverageの読み方

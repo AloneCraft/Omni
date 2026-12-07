@@ -79,11 +79,11 @@ namespace Omni.Editor.Manager
         // GardenはScene/Binding/Registryを変更しない専用asset-only経路だけから処理します。
         private static readonly string[] MigrationScenePaths =
         {
-            "Assets/Omni/Development/Verification/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity",
-            "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/OriginalTransform/LogicalOriginalTransform.unity",
-            "Assets/Omni/Development/Verification/Fixtures/Geometry/Rendering/Radial/Transform/RadialTransformVerification.unity",
-            "Assets/Omni/Development/Verification/Fixtures/Geometry/Logical/Transform/LogicalTransform.unity",
-            "Assets/Omni/Development/Verification/Fixtures/Geometry/Scale/Scale.unity",
+            "Assets/Developer/Verification/Integration/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity",
+            "Assets/Developer/Verification/Integration/Fixtures/Geometry/Logical/OriginalTransform/LogicalOriginalTransform.unity",
+            "Assets/Developer/Verification/Integration/Fixtures/Geometry/Rendering/Radial/Transform/RadialTransformVerification.unity",
+            "Assets/Developer/Verification/Integration/Fixtures/Geometry/Logical/Transform/LogicalTransform.unity",
+            "Assets/Developer/Verification/Integration/Fixtures/Geometry/Scale/Scale.unity",
         };
 
         public static void BakeActiveSceneMenuItem()

@@ -102,6 +102,6 @@
 
 - `capture-sceneview-window:<.png の絶対パス>`(`Tools/Invoke-OmniOpenEditorCommand.ps1`): Scene View の窓の絵を、利用者が見ているとおりに撮る。比較表示の変形前・変形後・輪郭・対応点の線・Overlay まで写る。Unity 内部の窓の描画の読み出し(`GUIView.GrabPixels`)を使うので、窓が隠れていても、Editor が前面でなくても撮れる。
 - `capture-gameview-window:<.png の絶対パス>`: 同じ仕組みで、Game View の窓を利用者が見ているとおりに撮る。
-- 撮影の部品は `Omni.Development.WindowCapture.OmniWindowCapture`(`Assets/Omni/Development/Tools/Editor/WindowCapture/`、組み立て単位 `Omni.Development.WindowCapture`)。試験からは `Capture(EditorWindow)` で絵(`Texture2D`)のまま画素を調べられる。写るのは窓が最後に描いた絵なので、設定を変えた直後は描き直しを待ってから撮る。Unity の版が変わって内部の関数が無くなると `IsAvailable` が false になり、`OmniWindowCaptureTests` が失敗して知らせる。
+- 撮影の部品は `Omni.Development.WindowCapture.OmniWindowCapture`(`Assets/Developer/Editor/WindowCapture/`、組み立て単位 `Omni.Development.WindowCapture`)。試験からは `Capture(EditorWindow)` で絵(`Texture2D`)のまま画素を調べられる。写るのは窓が最後に描いた絵なので、設定を変えた直後は描き直しを待ってから撮る。Unity の版が変わって内部の関数が無くなると `IsAvailable` が false になり、`OmniWindowCaptureTests` が失敗して知らせる。
 - `capture-sceneview:` は Scene View のカメラだけを描き直すので、重ね描きは写らない。見た目の確認には窓の撮影を使う。
 - 切り分けの実験では、`comparison-set:select=<名前>` で物を名前で選べる。利用者の操作の確認の代わりにはしない。

@@ -795,8 +795,8 @@ namespace Omni.Editor.Manager
         /// プロジェクト全体の切替では、利用者のMaterialではないので、診断を出し続けず対象外にします。
         /// </summary>
         private static readonly string[] DiagnosticFixturePaths={
-            "Assets/Omni/Core/Verification/Fixtures/Shaders/Materials/Unsupported/",
-            "Assets/Omni/Core/Verification/Generated/Materials/RenderingRegression_ECS_BRG.mat",
+            "Assets/Developer/Verification/Core/Fixtures/Shaders/Materials/Unsupported/",
+            "Assets/Developer/Verification/Core/Generated/Materials/RenderingRegression_ECS_BRG.mat",
         };
 
         private static bool IsDiagnosticFixture(string materialPath)

@@ -16,7 +16,7 @@ namespace Omni.SolarSystem.Editor
         internal static string Build()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) { throw new InvalidOperationException("Edit Mode required"); }
-            const string source = "Assets/Omni/Development/VirtualGeometry/Tests/Mesh/Fixtures/SharedIceCandidate.json";
+            const string source = "Assets/Developer/Prototypes/VirtualGeometry/Tests/Mesh/Fixtures/SharedIceCandidate.json";
             const string target = "Assets/Omni/Demos/SolarSystem/Resources/SolarSystem/SaturnRingIcePage.bytes";
             var data = JsonUtility.FromJson<Data>(File.ReadAllText(source));
             int nodes=0,triangles=0;var areas=new float[8];

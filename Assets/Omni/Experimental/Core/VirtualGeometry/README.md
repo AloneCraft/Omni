@@ -30,7 +30,7 @@ GPU描画用の寿命管理は別段階として接続中です。共通のslot/
 - `Shaders/`: VG の pass の頂点入力（`VirtualGeometryVertexInput.hlsl`）、間接描画と cull の共通部
 - `Editor/`（`Omni.VirtualGeometry.Editor`）: `.vgshader`（元の shader に VG の pass を足した shader）の変換、Renderer への Feature の追加
 
-デモ（`ScaleComparison`、`MoonContactPrecision`、`PlanePrecision`）、その Editor の確認、テストは `Assets/Omni/Development/VirtualGeometry/` にあります。VFX の表現のため、Runtime は `Unity.VisualEffectGraph.Runtime` を参照します。
+デモ（`ScaleComparison`、`MoonContactPrecision`、`PlanePrecision`）、その Editor の確認、テストは `Assets/Developer/Prototypes/VirtualGeometry/` にあります。VFX の表現のため、Runtime は `Unity.VisualEffectGraph.Runtime` を参照します。
 
 ## ビルド済みメッシュの経路
 
@@ -40,7 +40,7 @@ GPU描画用の寿命管理は別段階として接続中です。共通のslot/
 - **instance のまとめ**（`VirtualGeometrySelectionBatch`）: 同じ page を同じ camera から描く instance は 1 つの batch を共有し、階層選択は全 instance を 1 回の dispatch（y または z が slot）で処理する。instance ごとの視点の値（行列・視錐台・誤差の閾値・遮蔽の可否・debug 表示）は 272 byte の表（`VirtualGeometryInstanceData`）で渡す。状態（細分化・見え方・出力位置・統計・引数の行）は slot ごとに並ぶ。streaming の要求と touch は page で共有する（最大を取る）。可視 index は instance ごとに全体の容量を持たず、共有の 1 buffer（既定 16M index、1 instance なら全 index。`VirtualGeometryGpuPage.VisibleIndexBudget` で page ごとに広げられる）に詰める。**容量を超えた cluster は黙って捨てられ、画面に穴が開く**（`AssignOutputs`、`_VGTotals[1]`）。惑星・平面の Cell は 1 Cell が 27,648 index なので、描く Cell の数の上限は容量と一緒に決める（`PlanetCellDrawBudget`、`DevelopmentDocs/VirtualGeometryUsage.md`）。以前は instance ごとの記録が約 85 µs で、64 instance で RenderGraph の記録が 5.5 ms、可視 index が instance ごとに全 leaf 分（100 万三角形で 12 MB）あった。
 - **描画**: `VirtualGeometryRenderFeature` の forward の段だけ（material ごとの `DrawProceduralIndirect`）。Depth Priming と ForcePrepass のときは Proxy へ戻す。**遮蔽は 2 パス**: 直前の描画で見えていた cluster は、遮蔽判定なしで 1 パス目に描く。それ以外の見える候補は 2 パス目へ回し、1 パス目の描画を含む今フレームの深度から作った HZB で判定して、見えるものだけを描く（`BeginDeferred`、`SelectDeferred`、material ごとの引数 2 行）。2 パス目に、1 パス目の cluster の「見えているか」も更新する（次のフレームの入力）。このため非 VG の遮蔽物だけでなく、VG 同士・自己遮蔽（球の裏側など）も効く。Radial など配置の差し込み口が遮蔽を許さない instance は 1 パスだけ。HZB は 2 の冪へ切り上げて作るので、画面外の余白は「最も手前」にする（最遠にすると、画面の端の cluster が遮蔽されない）。
 - **streaming**（`VirtualGeometryStreamingController`）: GPU feedback で page を要求し、pool に載せる。状態ごとの件数と作業のある page の集合を保つので、毎フレームの費用は page の数に比例しない。
-- **計測**: `Assets/Omni/Development/VirtualGeometry/README.md` の「メッシュ計測台」。
+- **計測**: `Assets/Developer/Prototypes/VirtualGeometry/README.md` の「メッシュ計測台」。
 
 ## 高さのストリーミング（Cell の高さを外から受け取る）
 

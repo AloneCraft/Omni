@@ -57,7 +57,7 @@ M2 で形にした特徴: リング（トラスの 1 区画）、中央スパイ
 
 ## キットの規約
 
-出力（`Blender~/build_kit.py` → `Assets/Omni/Development/Asteria/Kit/`）:
+出力（`Blender~/build_kit.py` → `Assets/Developer/Prototypes/Asteria/Kit/`）:
 
 | ファイル | 内容 |
 |---|---|
@@ -240,7 +240,7 @@ Blender の LOD0 が持つ部材のうち、実寸の箱に合わせて作れる
 
 - `tier`（識別子・上限・目標・テクスチャ最大・LOD・変種数）、`outputBytes`、`limitBytes`、`withinBudget`
 - `categories`: 包んだ資産（圧縮前）の型による分類（texture・mesh・audio・shader・material・animation・other。0 の分類も出す）
-- `kit`: キット（`Assets/Omni/Development/Asteria/Kit/` 以下）のバイトと分類別の内訳
+- `kit`: キット（`Assets/Developer/Prototypes/Asteria/Kit/` 以下）のバイトと分類別の内訳
 - `outputFiles`: 出力フォルダの実ファイルの拡張子ごとの合計（圧縮後。予算の判定に使う値。`.wasm`・`.data` などの内訳が分かる）
 - `types`、`assets`（上位 80）
 
@@ -261,7 +261,7 @@ Blender の LOD0 が持つ部材のうち、実寸の箱に合わせて作れる
 
 ### ビルド範囲（他のデモの資産を Asteria の公開物へ入れない）
 
-Asteria の WebGPU ビルドは Scene が参照する資産だけでなく、`Resources` と `StreamingAssets` 以下の全部を含む。他のデモの資産がそこにあると、Asteria の公開物が増える。プロジェクト複製でのビルド（`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`）は、複製から次を消してからビルドする（元のプロジェクトは変えない）: `Assets/StreamingAssets/MoonPacks`、`Assets/StreamingAssets/StreamingInspector`、`Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders`（Asteria の地形は自前の `AsteriaTerrain.vgshader` を使い、同梱の .vgshader は読まない）、`Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides`。`Tools/` は追跡しないローカル専用なので、この一覧が正本。
+Asteria の WebGPU ビルドは Scene が参照する資産だけでなく、`Resources` と `StreamingAssets` 以下の全部を含む。他のデモの資産がそこにあると、Asteria の公開物が増える。プロジェクト複製でのビルド（`Tools/Build-AsteriaPlayer.ps1 -ExcludeUnrelated`）は、複製から次を消してからビルドする（元のプロジェクトは変えない）: `Assets/StreamingAssets/MoonPacks`、`Assets/StreamingAssets/StreamingInspector`、`Assets/Omni/Core/VirtualGeometry/Runtime/Resources/VirtualGeometryShaders`（Asteria の地形は自前の `AsteriaTerrain.vgshader` を使い、同梱の .vgshader は読まない）、`Assets/Developer/DemoAuthoring/CosmicScale/Guides`。`Tools/` は追跡しないローカル専用なので、この一覧が正本。
 
 ### 公開の手順（履歴のない 1 コミットを上書き push する案）
 
@@ -305,11 +305,11 @@ git -C $Work remote add origin $Remote
 
 ```powershell
 # Blender でキットを作る（決定論の検証 + FBX の再読込 + Unity へ取り込み）。Blender は CPU 半分・低優先度で動く。
-powershell -ExecutionPolicy Bypass -File Assets/Omni/Development/Asteria/Blender~/Invoke-BuildKit.ps1 -Verify -Reimport -Install
+powershell -ExecutionPolicy Bypass -File Assets/Developer/Prototypes/Asteria/Blender~/Invoke-BuildKit.ps1 -Verify -Reimport -Install
 # プレビュー画像（Cycles。出力は Blender~/out 以下で git の対象外）
-powershell -ExecutionPolicy Bypass -File Assets/Omni/Development/Asteria/Blender~/Invoke-BuildKit.ps1 -Preview <dir> -Samples 64
+powershell -ExecutionPolicy Bypass -File Assets/Developer/Prototypes/Asteria/Blender~/Invoke-BuildKit.ps1 -Preview <dir> -Samples 64
 # look-dev（EEVEE・Standard。Unity で表現できる材質だけの比較の舞台。建物 5 棟・帯の見本の壁・カメラ 4 つ、昼と夜）
-blender --background --factory-startup --python Assets/Omni/Development/Asteria/Blender~/lookdev.py -- --out <dir> [--res 4096] [--render]
+blender --background --factory-startup --python Assets/Developer/Prototypes/Asteria/Blender~/lookdev.py -- --out <dir> [--res 4096] [--render]
 # ティア別の WebGPU ビルド（プロジェクトの複製で行う既存の手順）
 powershell -ExecutionPolicy Bypass -File Tools/Build-AsteriaPlayer.ps1 -Tier web
 # Windows Player（複製 OmniAsteriaWin）と、キットの on/off の自動撮影・フレーム時間（出力は smoke.txt と PNG）

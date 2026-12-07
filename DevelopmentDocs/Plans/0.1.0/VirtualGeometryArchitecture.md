@@ -303,7 +303,7 @@ internal にするときは、それを使っている public なメンバーも
 - 基準（5e638ae7、worktree、batchmode `-force-d3d12`。結果は worktree の `TestResults/VgArchitecture/runs/baseline-*`）:
   - VG・Streaming 系（`Omni.Development.VirtualGeometry.Tests`、`Omni.Streaming.Tests`、`Omni.Development.VirtualGeometry.Streaming.Tests`、`Omni.Moon.Tests`、`Omni.StreamingInspector.Tests`）: 421 件中 418 件合格。失敗 3 件は `PlanarTerrainMeshPathTests` の `Source_*`（「`VirtualGeometry/Universal Render Pipeline/Lit` に VG pass がありません」）。batchmode の描画デバイス（D3D11）を疑ったが、`-force-d3d12` でも同じ失敗だったので否定された。原因は未特定で、HEAD の時点からある失敗として扱う。
   - 方針（`OmniProductSceneLayoutTests`、`OmniEditorPolicyTests`、`OmniRuntimeShaderLookupsTests`、`CosmicSceneLayoutTests`）: 17 件中 16 件合格。失敗 1 件は `ProductCode_DoesNotRegisterDebugMenus`（Asteria の `Omni/Asteria/Kit/Rebuild Catalog`。VG とは無関係）。
-  - Player の受入は、既知の値（平面の境目 Left_embed10 0.002545 mm・Right_embed10 −0.015336 mm、月の全景の画素数 837,702 / 23,680 / 17,730 / 41,455、`Assets/Omni/Development/VirtualGeometry/README.md`）を基準にする。
+  - Player の受入は、既知の値（平面の境目 Left_embed10 0.002545 mm・Right_embed10 −0.015336 mm、月の全景の画素数 837,702 / 23,680 / 17,730 / 41,455、`Assets/Developer/Prototypes/VirtualGeometry/README.md`）を基準にする。
 
 ## 段階 1 の記録（ブランチ `vg-arch-stage1`）
 

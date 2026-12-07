@@ -243,10 +243,10 @@ namespace Omni.Editor.Diagnostics
             OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniNativeFlightStepBridge.cs"),
             OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniSpaceLookDriver.cs"),
             OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniSceneNavigationGestureRouter.cs"),
-            "Assets/Omni/Development/Tests/EditMode/OmniManager/SceneViewRotationContractTests.cs",
+            "Assets/Developer/Tests/EditMode/OmniManager/SceneViewRotationContractTests.cs",
             "Tools/Invoke-OmniGalaxyExternalInput.ps1",
-            "Assets/Omni/Development/Tests/EditMode/OmniManager/OmniSettingsOverlayTests.cs",
-            "Assets/Omni/Development/Tools/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs",
+            "Assets/Developer/Tests/EditMode/OmniManager/OmniSettingsOverlayTests.cs",
+            "Assets/Developer/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs",
         };
 
         internal SceneViewRenderingEvidence(string directory)

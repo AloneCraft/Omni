@@ -1,14 +1,14 @@
 # Asteria（アステリア）デモ 設計
 
-人工惑星アステリアの恒星系を、移民船の到着から地上の施設まで約10分の物語として連続で見せるデモ（`Assets/Omni/Development/Asteria/Asteria.unity`。`Editor/AsteriaSceneBuilder.cs` が生成する）。Scene、Runtime／Editor asmdef、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
+人工惑星アステリアの恒星系を、移民船の到着から地上の施設まで約10分の物語として連続で見せるデモ（`Assets/Developer/Prototypes/Asteria/Asteria.unity`。`Editor/AsteriaSceneBuilder.cs` が生成する）。Scene、Runtime／Editor asmdef、テストが実装状態の根拠であり、本書は構造と運用上の制約だけを記載する。
 
 ## 範囲
 
 2026-10-03 のユーザー判断:
 
-- **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Omni/Development/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（VG のランタイムなど）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
-- 配置はすべて Unity が実行時に手続き生成する（seed から決定論的）。部品は **Blender で基準テクスチャと基礎メッシュを作り、間をプロシージャルで補完する**（2026-10-18 のユーザー判断。それまでは「Blender のメッシュは取り込まない」だった）。キットは `Assets/Omni/Development/Asteria/Kit/`、作り方・容量ティア・予算は `AsteriaBlenderKit.md`。WebGPU 版は容量ティア（既定 web = 200 MB 未満、1 GB、2 GB、任意値）の予算内にする。移民船は従来どおりユーザーのモデルを取り込む（下の「移民船」）。
-- Blender の設計図（`仕様/Asteria/`、git の対象外）は寸法の確認用。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。製品に入るキットを作る Blender のスクリプトは `Assets/Omni/Development/Asteria/Blender~/build_kit.py`（追跡する）。
+- **製品リリース 0.1.0 には含めない開発用のデモ**（2026-10-10 のユーザー判断）。`Assets/Developer/Prototypes/Asteria/` に置き、`Assets/Omni/` の製品側からは参照しない（asmdef・GUID・パスとも）。Asteria から製品側（VG のランタイムなど）への参照は許す。配布ツールは `Assets/Development/` を禁止パスとして止める。
+- 配置はすべて Unity が実行時に手続き生成する（seed から決定論的）。部品は **Blender で基準テクスチャと基礎メッシュを作り、間をプロシージャルで補完する**（2026-10-18 のユーザー判断。それまでは「Blender のメッシュは取り込まない」だった）。キットは `Assets/Developer/Prototypes/Asteria/Kit/`、作り方・容量ティア・予算は `AsteriaBlenderKit.md`。WebGPU 版は容量ティア（既定 web = 200 MB 未満、1 GB、2 GB、任意値）の予算内にする。移民船は従来どおりユーザーのモデルを取り込む（下の「移民船」）。
+- Blender の設計図（`仕様/Asteria/`、git の対象外）は寸法の確認用。寸法の正本は Unity 側の `Data/AsteriaWorld.json` で、Blender の設計図・Unity の生成器・テストが同じ表を読む。製品に入るキットを作る Blender のスクリプトは `Assets/Developer/Prototypes/Asteria/Blender~/build_kit.py`（追跡する）。
 - 衛星は半径と周期（設定画の値）を保ち、軌道半径をケプラーの法則で計算し直す。質量は組成に合う密度から求める。
 - ナレーションは字幕と、VOICEVOX で事前に生成した日本語音声（クレジット表示、台本から再生成できる）。BGM は CC0 の曲を新しく選ぶ。
 - 2026-10-04 のユーザー依頼で、登場人物の台詞を加えた。声は4人（語り手の記録官ミナセ・トウコ、操縦士サエキ・ジン、最年少のナカノ・トワ、管制 AI ハルカ）で、全員 VOICEVOX。人物は映さず（上陸班は静止したシルエット）、台詞は船内・艇内・無線・ヘルメットの声として聞かせる。
@@ -40,7 +40,7 @@ QG0 と QG1 は 2026-10-04 に済んだ。M3 の途中で世界を作り直し�
 
 ## 世界の正本と整合
 
-- `Assets/Omni/Development/Asteria/Data/AsteriaWorld.json` が唯一の正本。値ごとに出所（`art` 設定画、`computed` 計算、`estimated` 推定、`sf` SF の設定）を持つ。
+- `Assets/Developer/Prototypes/Asteria/Data/AsteriaWorld.json` が唯一の正本。値ごとに出所（`art` 設定画、`computed` 計算、`estimated` 推定、`sf` SF の設定）を持つ。
 - 物理的な整合の検査はローカル専用の `仕様/Asteria/tools/check_world.py`（報告は `仕様/Asteria/world-check.md`）。M2 以降は同じ式を Unity の EditMode テストへ移す。
 - 実データは使わない（架空の天体）。物理量はケプラーの法則、密度、黒体放射、大気のスケールハイトで整合させ、構造物の寸法は SF として扱う。
 

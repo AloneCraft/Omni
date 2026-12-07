@@ -37,7 +37,7 @@ To make the projected region and the pattern position the same as in standard UR
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-The following uses are arranged so that each can be compared side by side in a verification Scene (`Assets/Omni/Core/Verification/Examples/`).
+The following uses are arranged so that each can be compared side by side in a verification Scene (`Assets/Developer/Verification/Core/Examples/`).
 
 | Scene | What to look at |
 | --- | --- |

@@ -21,7 +21,7 @@ namespace Omni.CosmicScale{
         }
 
         /// <summary>開発用プロジェクトの資産の場所。</summary>
-        public const string EditorPath="Assets/Omni/Development/DemoAuthoring/CosmicScale/Guides/CosmicGuideLibrary.asset";
+        public const string EditorPath="Assets/Developer/DemoAuthoring/CosmicScale/Guides/CosmicGuideLibrary.asset";
 
         [SerializeField]private Entry[] m_Entries=Array.Empty<Entry>();
 

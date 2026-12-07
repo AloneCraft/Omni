@@ -17,7 +17,7 @@ namespace Omni.Earth.Editor{
         /// <summary>地球の資産(部品・シェーダー・材質・データ・Prefab)の場所。デモ共通(2026-11-20 に Development/Earth から移した)。</summary>
         public const string Folder="Assets/Omni/Demos/Shared/Earth";
         /// <summary>地球だけを確かめる検証用の Scene。デモではないので Development に残す。</summary>
-        public const string ScenePath="Assets/Omni/Development/Earth/Earth.unity";
+        public const string ScenePath="Assets/Developer/Prototypes/Earth/Earth.unity";
         /// <summary>地球の Prefab(デモ共通の地球のもと。落ち着いたら Demos/Shared/Earth へ移す)。</summary>
         public const string PrefabPath=Folder+"/Earth.prefab";
         public const string ShaderPath=Folder+"/Shaders/EarthTerrain.vgshader";

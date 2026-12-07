@@ -20,7 +20,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
-/Assets/Omni/Development/Asteria/Blender~/build_street_kit.log.err
+/Assets/Developer/Prototypes/Asteria/Blender~/build_street_kit.log.err
 *.bak
 *.bak.meta
 
@@ -182,8 +182,8 @@ __pycache__/
 *.py[cod]
 
 # Temporary Unity test assets; keep the test output folder and its .meta local.
-/Assets/Omni/Development/Tests/Temp/
-/Assets/Omni/Development/Tests/Temp.meta
+/Assets/Developer/Tests/Temp/
+/Assets/Developer/Tests/Temp.meta
 
 # Empty root Resources folder created locally; do not hide future assets in it.
 /Assets/Resources.meta
@@ -193,7 +193,11 @@ __pycache__/
 # Local-only files: IDE/agent/QA working state (kept on disk, not versioned).
 /out
 /*.slnx
-/.vscode/
+/.vscode/*
+!/.vscode/launch.json
+/Developer/bin/
+/Developer/obj/
+!/Developer/Omni.Developer.Cli.csproj
 /.claude/
 # GitHub: workflows are versioned; the rest (e.g. local copilot instructions) stays local.
 /.github/*
@@ -202,6 +206,11 @@ __pycache__/
 /QA_WORKFLOW.md
 /ExploratoryDebugging/
 /Tools/*
+!/Tools/OmniIssueRelay/
+/Tools/OmniIssueRelay/.wrangler/
+/Tools/OmniIssueRelay/.dev.vars*
+/Tools/OmniIssueRelay/wrangler.local.json
+/Tools/OmniIssueRelay/wrangler.local.json
 !/Tools/Invoke-OmniAcceptance.ps1
 !/Tools/Restore-OmniUrpProfileFiles.ps1
 !/Tools/Build-MoonWindowsPlayer.ps1
@@ -247,15 +256,15 @@ __pycache__/
 /Assets/StreamingAssets/StreamingInspector.meta
 
 # Content delivery: Player build injects its defaults here for the build only
-/[Aa]ssets/Omni/Development/ContentDelivery/Generated*
+/[Aa]ssets/Developer/ContentDelivery/Generated*
 
 # Fab assets (standard license) copied locally for verification; never versioned. Originals live under G:\Fab.
-/Assets/Omni/Development/LocalAssets/
-/Assets/Omni/Development/LocalAssets.meta
+/Assets/Developer/LocalAssets/
+/Assets/Developer/LocalAssets.meta
 
 # Rebuilt locally from the same owned Fab inputs; do not version copied textures or prepared prefabs.
-/Assets/Omni/Development/Asteria/Generated/StreetActors/
-/Assets/Omni/Development/Asteria/Generated/StreetActors.meta
+/Assets/Developer/Prototypes/Asteria/Generated/StreetActors/
+/Assets/Developer/Prototypes/Asteria/Generated/StreetActors.meta
 
 # Grass 観測08のチャンク別生スナップショットはローカルに保持する。
 /DevelopmentDocs/VerificationArtifacts/GrassIndirect/20261105-culling-observation08/native/grass-before-prototype.json

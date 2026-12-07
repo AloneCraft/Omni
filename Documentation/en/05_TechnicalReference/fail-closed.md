@@ -55,7 +55,7 @@ The support status is in [Requirements](../00_Overview/requirements.md).
 | --- | --- |
 | The current Render Pipeline is not URP | Use a URP asset in the Graphics settings |
 | Any URP asset referenced by a quality level of the build target has a Deferred or Deferred+ Renderer (it stops even if unused) | Change that Renderer to Forward+ or Forward, or remove that quality level from the build target |
-| The Renderer list of a URP asset contains a Renderer from `Assets/Omni/Development` or `Assets/Omni/Experimental` | Remove it from the list |
+| The Renderer list of a URP asset contains a Renderer from `Assets/Developer` or `Assets/Omni/Experimental` | Remove it from the list |
 | The Renderer of a RadialCamera's camera cannot be resolved, is a 2D Renderer, or is not a Universal Renderer | Use a Forward or Forward+ Universal Renderer. Draw 2D with a separate camera that has no RadialCamera |
 | An SSAO is enabled and is not connected to Omni's SSAO | In the "Shaders" tab of Omni Manager, install Omni's SSAO |
 | The Screen Space Shadows Renderer Feature is enabled and is not connected to Omni's version | Connect it in the same way |

@@ -1,0 +1,29 @@
+{
+    "name": "OmniVerification.Runtime",
+    "rootNamespace": "Omni.Verification",
+    "references": [
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipeline.Universal.ShaderLibrary",
+        "Omni.Experimental.DemoCamera"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.visualeffectgraph",
+            "expression": "",
+            "define": "OMNI_VERIFICATION_VFX_GRAPH"
+        }
+    ],
+    "noEngineReferences": false
+}

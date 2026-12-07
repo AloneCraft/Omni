@@ -44,7 +44,7 @@ VFX that are loaded only from Resources, Addressables or code are not re-importe
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-The following outputs are set up to be checked one by one in the verification Scenes (`Assets/Omni/Core/Verification/Examples/Vfx_01` to `Vfx_17`). Each Scene compares a near group and a far group of particles with standard, logarithmic and reference samples side by side.
+The following outputs are set up to be checked one by one in the verification Scenes (`Assets/Developer/Verification/Core/Examples/Vfx_01` to `Vfx_17`). Each Scene compares a near group and a far group of particles with standard, logarithmic and reference samples side by side.
 
 | Kind | Output (verification Scene) |
 | --- | --- |
@@ -105,7 +105,7 @@ When the Logical Transform of the same GameObject as the VFX is outside the safe
 - Other components that read the substitute Transform (such as audio sources) will have the wrong position.
 - Because the mark is placed near the origin, from a camera inside the safe range but away from the origin, it may not be drawn unless the origin is in view.
 
-As a verification Scene there is `Assets/Omni/Core/Verification/Fixtures/Vfx/FarLogicalAccretionDisk.unity` (a disk of particles at 1e20 m from the origin. If you turn logarithmic off, it is not drawn).
+As a verification Scene there is `Assets/Developer/Verification/Core/Fixtures/Vfx/FarLogicalAccretionDisk.unity` (a disk of particles at 1e20 m from the origin. If you turn logarithmic off, it is not drawn).
 
 ## Settings
 

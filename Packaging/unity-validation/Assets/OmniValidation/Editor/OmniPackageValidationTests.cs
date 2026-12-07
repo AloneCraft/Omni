@@ -178,8 +178,7 @@ namespace OmniPackageValidation
                 Assert.Ignore("This project does not install the core package.");
             }
 
-            // 開発用のメニュー（Window/Omni Development/）は、開発プロジェクトが OMNI_DEVELOPMENT を定義したときだけ登録する。
-            // 配布のパッケージを入れた利用者のメニューには出ない。
+            // 配布先では開発ウィンドウの再表示入口も従来の開発メニューも登録されない。
             var registered = new List<string>();
             var inspected = new List<string>();
             foreach (var assembly in CompilationPipeline.GetAssemblies(AssembliesType.Editor))
@@ -206,7 +205,8 @@ namespace OmniPackageValidation
                     {
                         foreach (MenuItem attribute in method.GetCustomAttributes<MenuItem>(false))
                         {
-                            if (attribute.menuItem.StartsWith("Window/Omni Development/", StringComparison.Ordinal))
+                            if (attribute.menuItem == "Window/Omni Developer" ||
+                                attribute.menuItem.StartsWith("Window/Omni Development/", StringComparison.Ordinal))
                             {
                                 registered.Add(attribute.menuItem + " (" + type.FullName + "." + method.Name + ")");
                             }
@@ -217,6 +217,9 @@ namespace OmniPackageValidation
 
             Assert.That(inspected, Does.Contain("Omni.Editor"),
                 "The Omni editor assemblies were not found, so this check would pass without looking at anything.");
+            Assert.That(AppDomain.CurrentDomain.GetAssemblies().Any(assembly =>
+                assembly.GetName().Name == "Omni.MenuInventory"), Is.False,
+                "The developer-only window assembly must not be shipped.");
             Assert.That(registered, Is.Empty,
                 "Development menus must be registered only under OMNI_DEVELOPMENT:\n" + string.Join("\n", registered));
         }

@@ -100,6 +100,28 @@ class FullCandidateTests(unittest.TestCase):
 
 
 class ProfileSelectionTests(unittest.TestCase):
+    def test_standard_corpus_uses_base_id_and_preserves_original_profile(self):
+        profiles = accept.read(accept.HERE / "profiles.json")
+        previous = profiles["OmniRelease"]
+        standard = accept.standard_urp_profile(previous)
+        self.assertEqual(standard["converterProfile"], "6000.6.8f1-URP17.6.0")
+        self.assertIn("@", previous["converterProfile"])
+        self.assertEqual(previous["renderDependencies"][accept.URP_CONFIG_PACKAGE]["version"], "17.0.1")
+        self.assertEqual(standard["renderDependencies"][accept.URP_CONFIG_PACKAGE], accept.STANDARD_URP_CONFIG)
+
+    def test_standard_corpus_rejects_unknown_embedded_config_before_editing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder).resolve()
+            packages = project / "Packages"
+            embedded = packages / accept.URP_CONFIG_PACKAGE
+            embedded.mkdir(parents=True)
+            manifest = packages / "manifest.json"
+            manifest.write_bytes(b'{"dependencies":{}}')
+            with self.assertRaisesRegex(ValueError, "Unknown embedded URP Config"):
+                accept.use_standard_urp_config(project)
+            self.assertTrue(embedded.is_dir())
+            self.assertEqual(manifest.read_bytes(), b'{"dependencies":{}}')
+
     def test_upgrade_selects_the_named_environment_without_changing_defaults(self):
         release = {"environment": "6.6.8"}
         default_upgrade = {"environment": "6.7.0b7"}
@@ -116,6 +138,40 @@ class ProfileSelectionTests(unittest.TestCase):
 
 
 class CompatibilityUiEvidenceTests(unittest.TestCase):
+    def test_assemble_publishes_only_validated_observations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package = root / "Omni.tgz"
+            package.write_bytes(b"fixture")
+            draft = {"environment": "6.6.8", "package": str(package), "corpus": str(root),
+                     "packageSha256": ui_compatibility.file_hash(package), "cases": {}}
+            for name, (count, _) in ui_compatibility.CASES.items():
+                case = {"matchCount": count, "displayedReason": "observed"}
+                draft["cases"][name] = case
+                for kind in ui_compatibility.ARTIFACTS:
+                    artifact = root / f"{name}-{kind}.txt"
+                    text = kind
+                    if kind.startswith("assetSnapshot"):
+                        text = json.dumps({"project": str(root / name), "roots": list(ui_compatibility.PROJECT_ROOTS),
+                                           "treeSha256": "b" * 64})
+                    elif kind == "editorLog":
+                        text = f"Initialize engine version: {GRASS_PROFILE['unity']} ({GRASS_PROFILE['revision']})\n"
+                    artifact.write_text(text, encoding="utf-8")
+                    case[kind] = str(artifact)
+            capture = root / "observations.json"
+            output = root / "manager-ui.json"
+            run.write(capture, draft)
+            with (mock.patch.object(accept, "select_profile", return_value={**GRASS_PROFILE, "representative": "grass"}),
+                  mock.patch.object(accept, "source_project", return_value=root),
+                  mock.patch.object(accept, "digest_tree", return_value="c" * 64)):
+                ui_compatibility.assemble(capture, output)
+                original = output.read_bytes()
+                Path(draft["cases"]["zero"]["assetSnapshotAfter"]).write_text("changed", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "identical asset state"):
+                    ui_compatibility.assemble(capture, output)
+            self.assertEqual(original, output.read_bytes())
+            ui_compatibility.load(output, GRASS_PROFILE, draft["packageSha256"], "c" * 64)
+
     def test_pinned_evidence_freezes_observations_and_rejects_writes_or_missing_media(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
@@ -904,10 +960,15 @@ class EditorPrefsTests(unittest.TestCase):
                      "Omni.RenderingProfile.Enabled_h123"):
             self.assertTrue(accept.is_acceptance_editor_pref(name))
 
-    def test_only_the_automatic_locale_is_default(self):
+    def test_accepts_explicit_defaults_without_allowing_experimental_conversion(self):
         accept.require_default_editor_prefs({})
-        accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": ""})
-        for prefs in ({"Omni.L10n.Locale_h1": "en"}, {"Omni.RenderingModeAutoApply.Enabled_h2": 1}):
+        accept.require_default_editor_prefs({"Omni.L10n.Locale_h1": "",
+                                             "Omni.Manager.ExperimentalDeferredConversion_h3": 0})
+        for name in ("Omni.Editor.Manager.Issues.OmniIssueReportWindowx_h1",
+                     "Omni.Editor.Manager.Tests.OmniInputDeliveryLogTests+DeliveryTestWindoww_h2"):
+            self.assertFalse(accept.is_acceptance_editor_pref(name))
+        for prefs in ({"Omni.L10n.Locale_h1": "en"}, {"Omni.RenderingModeAutoApply.Enabled_h2": 1},
+                      {"Omni.Manager.ExperimentalDeferredConversion_h3": 1}):
             with self.assertRaises(ValueError):
                 accept.require_default_editor_prefs(prefs)
 

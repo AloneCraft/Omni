@@ -154,7 +154,7 @@ node Tools/Invoke-StreamingSpikeBrowser.mjs "run=c3,c4" out3.json --profile $P
 node Tools/Invoke-StreamingSpikeBrowser.mjs "run=c5"    out4.json --profile $P
 ```
 
-- コード: `Assets/Omni/Development/StreamingSpike/`（`Runtime/StreamingSpike.cs`、`Runtime/Plugins/WebGL/StreamingSpike.jslib`、`Editor/StreamingSpikeBuilder.cs`）。Scene は `StreamingSpikeBuilder` がビルド時に生成する（Camera と `StreamingSpike` のみ）。
+- コード: `Assets/Developer/Prototypes/StreamingSpike/`（`Runtime/StreamingSpike.cs`、`Runtime/Plugins/WebGL/StreamingSpike.jslib`、`Editor/StreamingSpikeBuilder.cs`）。Scene は `StreamingSpikeBuilder` がビルド時に生成する（Camera と `StreamingSpike` のみ）。
 - `Tools/` は追跡しないローカル専用のため、スクリプトは git に出ない（`Serve-StreamingSpike.py`、`Build-StreamingSpike.ps1`、`Invoke-StreamingSpikeBrowser.mjs`）。
 - 試験の出力は `Logs/StreamingSpike/results/*.json`（追跡外）。
 - 注意: Claude アプリ内のブラウザペインが非表示だとページの `requestAnimationFrame` が約 1 fps になり、Unity の UnityWebRequest 完了が 1 本約 1 秒に伸びる（上記）。レイテンシを測るときは単独 Chrome（`Invoke-StreamingSpikeBrowser.mjs`）を使う。

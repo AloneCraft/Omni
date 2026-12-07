@@ -69,7 +69,7 @@
 - `Assets/Omni/Demos/Earth2/Runtime/`: `Earth2Surface.cs`(天体に付ける部品。登録と段の受け渡し・標高のデータ)、`Earth2TerrainFrame.cs`(選択・一覧づくり・描画の中身 `Earth2TerrainDraw`)、`Earth2TerrainPass.cs`(薄い描く段)、`Earth2Quadtree.cs`(区画の選び方。値だけの計算)、`Earth2HeightModel.cs`(高さの CPU の写し)、`Earth2Flight.cs`・`Earth2FlightPath.cs`・`Earth2FreeFlight.cs`、asmdef
 - `Assets/Omni/Demos/Earth2/Shaders/`: `Earth2Terrain.shader`、`Earth2Height.hlsl`(高さの式)、`Earth2Surface.hlsl`(色と光)
 - `Assets/Omni/Demos/Earth2/Editor/`: `Earth2SceneBuilder.cs`(場面・材質・ノイズ画像を作る。生成物の正本)、`Earth2Capture`(撮影。今の `EarthCapture` の流れを手本に)
-- `Assets/Omni/Development/Tests/EditMode/Earth2/`: 試験(`Earth2QuadtreeTests`・`Earth2HeightTests` と GPU の高さを計算する `Earth2HeightProbe.compute`)と飛行の測定(`Earth2FlightMeasurement`)
+- `Assets/Developer/Tests/EditMode/Earth2/`: 試験(`Earth2QuadtreeTests`・`Earth2HeightTests` と GPU の高さを計算する `Earth2HeightProbe.compute`)と飛行の測定(`Earth2FlightMeasurement`)
 - 自動化の命令(`OmniOpenEditorAutomation.cs`): `build-earth2-scene`、`run-earth2-tests`、`capture-earth2:<出力>|<姿勢>|<太陽>|<mode=normal|tiles|gaps;size=WxH>`
 - 使い回す既存の物: `EarthSkyRenderer`・`EarthAtmosphere.hlsl`・`EarthClouds.hlsl`・地球の画像と GEBCO(`Assets/Omni/Demos/Shared/Earth`)、`RadialInject.hlsl`、`OmniRadialCull`(VG のアセンブリに `InternalsVisibleTo` を 1 行足す)、`RadialCamera`、`EarthOrbitCamera`
 
@@ -216,7 +216,7 @@
 - Radial のシェーダーの書き方(頂点・奥行き・照明の位置): `Assets/Omni/Demos/Shared/Earth/Shaders/EarthTerrain.shader` と `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl`。シェーダーの Properties に `_RadialGlobal_*` の宣言が要る(無いと MaterialPropertyBlock の上書きが無視される。`Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTreeInstanced.shader` が最小の例)。
 - 継ぎ目なく読める 3D のノイズと、カメラ位置の端数: `EarthSkyRenderer.cs` の `EyeFractionId`・`GridFraction`、`Shaders/Common/EarthGround.hlsl` の `_EarthDetailNoise` の読み方。
 - 光の式(大気の透過率・空の光・雲の影・海): `EarthTerrain.shader` の画素の処理と `Shaders/Common/EarthAtmosphere.hlsl`・`EarthClouds.hlsl`。
-- 場面を作る命令・撮影・測定の手本: `Editor/EarthSceneBuilder.cs`、`Editor/EarthCapture.cs`、`Assets/Omni/Development/Tests/EditMode/Earth/EarthFlightGcMeasurement.cs`(`FlightCpuBreakdown`。GPU の段ごとの時間は `Recorder.Get(段の名前).gpuElapsedNanoseconds` で取れる)。
+- 場面を作る命令・撮影・測定の手本: `Editor/EarthSceneBuilder.cs`、`Editor/EarthCapture.cs`、`Assets/Developer/Tests/EditMode/Earth/EarthFlightGcMeasurement.cs`(`FlightCpuBreakdown`。GPU の段ごとの時間は `Recorder.Get(段の名前).gpuElapsedNanoseconds` で取れる)。
 
 ### 描画の設定(確かめた事実)
 - 使われる描画の資産は `Assets/Settings/PC/PC_High_Renderer.asset`: Forward+、depth priming は常に有効、SSAO が有効(奥行きと法線の段が要る)。

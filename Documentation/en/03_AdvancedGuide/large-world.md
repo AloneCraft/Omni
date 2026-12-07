@@ -20,7 +20,7 @@ Hold object size fixed and increase its distance from the origin. When the stand
 
 [Open the interactive example on its own](../../Shared/Interactive/far-small-object/index.html)
 
-This example has the same structure as Omni's verification Scene `Precision_FarFromOrigin` (under `Assets/Omni/Core/Verification/Examples` in the development project). In standard Unity, at a position 10 million m from the origin the float step is about 1 m, so the vertices of the desk, cup and book are rounded to 1 m steps. Omni draws the same room at its Logical position.
+This example has the same structure as Omni's verification Scene `Precision_FarFromOrigin` (under `Assets/Developer/Verification/Core/Examples` in the development project). In standard Unity, at a position 10 million m from the origin the float step is about 1 m, so the vertices of the desk, cup and book are rounded to 1 m steps. Omni draws the same room at its Logical position.
 
 ## Prerequisites
 

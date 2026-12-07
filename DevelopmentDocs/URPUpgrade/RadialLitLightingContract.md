@@ -13,7 +13,7 @@ URP 標準 Shader の生成結果だけを修正して対応してはならな�
 | 生成ルール | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslRewriteRules.cs`、`HlslRadialDepthRewrite.cs`、`HlslSidecarMaterializer.cs` | `Assets/Radial/Hlsl/Packages/.../LitForwardPass.hlsl`、`Assets/Radial/User/...` | URP の構造変更にはこの規則を更新し、anchor 不一致は Fail Closed にする。 |
 | 共通 HLSL 注入 | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | 生成 Lit pass に含まれる `OmniRadial*` 関数 | 物理位置、Logical 方向、深度の変換規約はここを正本とする。 |
 | 直接保守する設定 | `ProjectSettings/QualitySettings.asset`、`Assets/Settings/PC/PC_High.asset`、`Assets/Settings/PC/PC_High_Renderer.asset` | 実行時に Camera が選ぶ URP Renderer | Quality level の URP Asset 参照を空にしない。設定復旧を生成処理で代替しない。 |
-| 直接保守する検証 fixture | `Assets/Omni/Core/Verification/Editor/LightingVerificationSceneBuilder.cs`、`Assets/Omni/Core/Verification/Runtime/LightingVerificationCaptureService.cs` | Lighting Verification Scene、capture PNG、metrics | テスト fixture の変更は製品描画の修正と混同せず、何を観測するかを維持する。 |
+| 直接保守する検証 fixture | `Assets/Developer/Verification/Core/Editor/LightingVerificationSceneBuilder.cs`、`Assets/Developer/Verification/Core/Runtime/LightingVerificationCaptureService.cs` | Lighting Verification Scene、capture PNG、metrics | テスト fixture の変更は製品描画の修正と混同せず、何を観測するかを維持する。 |
 
 `Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl`（`OmniGeneratedAssetPaths.UserHlslRoot` の下。追跡しない生成物）は、URP 標準 source に生成ルールを適用した結果である。照明不具合の仮説検証では、この生成 HLSL など、症状が出ている生成物を一時的に直接編集する。変換器への反映と再生成後の再検証は [Radial Shader Generator](../RadialGenerator.md#正本と生成物) の手順に従う。
 

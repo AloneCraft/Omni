@@ -22,7 +22,7 @@ Unity Editor と Python の各書き出し物の対象を照合する。利用�
 - 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
 - 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
 - デモの資産を使う検証 Scene を、Core では代わりの Scene に差し替える仕組み（`packages.json` の `standIns`）は、いまは差し替える Scene が無く空。
-- 開発メニュー: Core とデモの `Window/Omni Development/...` の `[MenuItem]` は `#if OMNI_DEVELOPMENT` の中で登録する。シンボルは開発プロジェクトの ProjectSettings（Scripting Define Symbols の `Standalone` と `WebGL`）だけが定義するので、配布の Core とデモのプロジェクトでは利用者のメニューに出ない（コードは配布に残る）。`validate_packages.py` が配布物の C# を、`Packaging/tests` が `Assets/Omni` の元ソースを検査し、Unity での検査が導入したプロジェクトの登録を確かめる。
+- 開発ウィンドウは配布範囲外の `Assets/Developer/Editor` に置く。`Window → Omni Developer` は開発プロジェクトでの再表示用。個別の開発操作はウィンドウの各タブから呼び出す。導入試験では配布先の Editor に開発メニューが登録されていないことを確認する。
 - 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
 
 ## ローカルで作る
@@ -34,12 +34,13 @@ python Packaging/validate_packages.py --dir dist --version 0.1.0
 python -m unittest discover -s Packaging/tests
 ```
 
-`--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity エディターの中から作る場合は、メニュー `Window > Omni Development > Export Omni Package (UPM + Demos)` が同じ収録範囲を書き出す（Unity の AssetDatabase で依存の閉包も検査する。`Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`）。
+`--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity から作る場合は **Window → Omni Developer → 配布 → Omni 本体とデモを書き出す** を使う。Unity の AssetDatabase で依存の閉包も検査する。
 
 ## 署名（Package Manager の「Signature Missing」を消す）
 
-Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確認する。署名の無い `.tgz` には警告（Signature Missing）が出る。本体だけが必要な場合は `Window > Omni Development > Export Omni Core (Signed UPM)`、デモも必要な場合は `Export Omni Package (UPM + Demos)` を使う。どちらも本体に同じ方法で署名する（`Client.Pack`）。
+Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確認する。署名の無い `.tgz` には警告（Signature Missing）が出る。**Omni Developer → 配布** で本体だけが必要な場合は「Omni 本体のみを書き出す」、デモも必要な場合は「Omni 本体とデモを書き出す」を使う。どちらも `Client.Pack` で本体に署名する。
 
+- 配布タブには、検査中、署名中、完了、停止理由を表示する。「出力先を開く」で `TestResults/Distribution` を開く。
 - **組織ID**: このディレクトリの `packages.json` の `signingOrganizationId`（Unity Cloud Dashboard の Organization ID）。署名する組織を変えるときは、この1行だけを変える。メニューは、毎回その値と置き場所をログに出し、前回の署名と組織が違うときは確認する。
 - **前提**: Unity Hub から起動した Editor に、その組織のメンバーとしてサインインしていること。Hub を使わないバッチの Editor には、署名に要る UPM のトークンが無いので署名できない（自動化コマンド `export-omni-package` は、これまでどおり**署名しない**。結果の末尾が `signed=false`）。
 - **CLI で Core のみ署名**: Hub から対象プロジェクトを開き、同じチェックアウトで `pwsh -File .\Packaging\Export-OmniSignedCore.ps1` を実行する。認証済み Editor が署名し、署名済み tgz・マニフェストのパスと SHA-256 を CLI に返す。出力は `TestResults/Distribution/cli/<要求ID>/` に分離する。認証がない場合、既定出力先に保存された前回の署名組織と異なる場合、署名中の場合はエラーで返る。CLI は既定で900秒応答を待つ。待ち時間を超えても Editor が受理した署名は継続し得るため、再実行前にエラーに示される要求IDの応答と出力を確認する。
@@ -88,5 +89,6 @@ Unity のライセンスは Secrets に置く（コミットしない）。`UNIT
 ## Asset Store へ移すとき
 
 - `Packaging/packages.json` の `core` の収録範囲が、そのまま Asset Store 用の `.unitypackage` の元になる（パッケージ名・`package.json` の形はそのまま使える）。
+- 「不具合を報告する」のメール受付と公開窓口の設定・着信確認は [Cloudflare の報告受付手順](../Tools/OmniIssueRelay/README.md) に従う。Asset Store の製品ページを公開したら、`AssetStoreProductUrl` に商品 URL を設定し、Publisher Portal の Customer Support には公開用の `support@alonecraft.com` を案内する。
 - Asset Store 用と別配布サンプルを分ける場合は、`samples`／`demo` の収録定義に加え、コード・アセンブリ・素材・ライセンスの依存関係を整理する。`Samples~` に置くだけではパッケージから分離されない。別配布サンプルは Omni 導入済みプロジェクトへの追加と実動作を確認する。現行 Demo の切り分けと依存関係の検証は未完了である（[配布方針](../Distribution/README.md)）。
 - Asset Store の審査は、外部由来の資産と Unity の同梱サンプルを嫌う。`validate_packages.py` と `OmniDistributionPackageBuilder` は、取り込んだサンプルの複製・個人名・外部の資産を検査している。

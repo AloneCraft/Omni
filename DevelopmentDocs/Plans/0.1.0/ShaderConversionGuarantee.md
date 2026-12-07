@@ -24,7 +24,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
   - URP、Shader Graph、VFX Graph はいずれも 17.6.0 で、エディタに固定されます。
   - TMP の Shader は、ugui 2.6.0 が配る `TMP Essential Resources.unitypackage` を利用者が Assets へ取り込んだ写しです。取り込んだ時点で版が止まります。
 - 追跡済みの資産に、カタログの Shader を参照するものが 159 件あります。
-  - `Assets/Scenes` 87、`Assets/Omni/Core/Verification` 29、`Assets/Omni/Development` 25、`Assets/Omni/Demos` 17
+  - `Assets/Scenes` 87、`Assets/Developer/Verification/Core` 29、`Assets/Developer` 25、`Assets/Omni/Demos` 17
   - `Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` 1（SSAO）
 - 比較の根拠となる Scene:
   - 手書き Shader: `Fixtures/Shaders/StandardModules`
@@ -38,7 +38,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 2. 指紋が合わなくても、アンカーと契約検査が全部通るものは、警告を出して使わせます。
 3. 生成は、対数レンダリングへの切替時だけです。インポート時や起動時に先に作りません。
 4. デモの資産は標準状態で保存します。開いた直後は「対数への切替が必要」と案内し、自動では切り替えません。
-5. `Assets/Omni/Development` の Scene と Material、`Assets/Omni/Core/Verification` の比較列も、既定は標準状態（元の Material）で保存します。
+5. `Assets/Developer` の Scene と Material、`Assets/Developer/Verification/Core` の比較列も、既定は標準状態（元の Material）で保存します。
 6. （2026-10-18 に「追跡済み資産の Radial 生成物への参照は 0 件」から置き換え）追跡済み資産が Radial の生成物を参照してよいのは、参照先の GUID が追跡された GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）に載っているときだけです。
    - 対数へ切り替えて書き換わった `.mat` と `.unity` は、コミットしてかまいません。台帳も同じコミットに含めます。
    - 台帳があれば、別の clone でも再生成した Shader と Material に同じ GUID が与えられ、参照は切れません（`OmniGuidManifest.PinGuidIfKnown`）。生成した Shader 自体は追跡しません。

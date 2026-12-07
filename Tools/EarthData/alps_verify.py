@@ -24,7 +24,7 @@ import shapefile_reader as sr  # noqa: E402
 DATA = r'D:\CodexTemp\earth-vo\data'
 DEM_DIR = DATA + r'\dem'
 LAKES_ZIP = DATA + r'\lakes\HydroLAKES_polys_v10_shp.zip'
-BAKED = str(Path(__file__).resolve().parents[2] / 'Assets/Omni/Development/Earth/Data/Alps')
+BAKED = str(Path(__file__).resolve().parents[2] / 'Assets/Developer/Prototypes/Earth/Data/Alps')
 OUT = DATA + r'\alps\bake-verify.txt'
 BBOX = (6.0, 45.0, 12.0, 48.0)
 

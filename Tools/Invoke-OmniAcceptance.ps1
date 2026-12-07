@@ -13,6 +13,7 @@ param(
     [switch]$Resume,
     [switch]$Full,
     [switch]$QualifyConverter,
+    [switch]$StandardUrpConfig,
     [switch]$WithPlayer,
     [ValidateSet('environment','shaders','render','samples','player')][string]$StopAfter,
     [string]$Python = 'python.exe',
@@ -53,6 +54,7 @@ if ($PriorityTable) { $arguments += @('--priority-table', $PriorityTable) }
 if ($Resume) { $arguments += '--resume' }
 if ($Full) { $arguments += '--full' }
 if ($QualifyConverter) { $arguments += '--qualify-converter' }
+if ($StandardUrpConfig) { $arguments += '--standard-urp-config' }
 if ($WithPlayer) { $arguments += '--with-player' }
 if ($StopAfter) { $arguments += @('--stop-after', $StopAfter) }
 & $Python @arguments

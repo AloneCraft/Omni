@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | `Assets/Omni/Experimental/Core` | 仕組み（VirtualGeometry、Streaming、VirtualObject、PcgWfc、ProceduralTree、Exploration） | 配ります |
 | `Assets/Omni/Experimental/Demos` | 仕組みを使ったデモ（VoidMegastructure、VoidDebris、Dots）。入口のSceneは各デモのフォルダの直下にあります | 配ります |
-| `Assets/Omni/Experimental/Development` | 開発用の自動テスト | 配りません |
+| `Assets/Developer/Tests/Experimental` | 開発用の自動テスト | 配りません |
 
 ### 入れ方
 

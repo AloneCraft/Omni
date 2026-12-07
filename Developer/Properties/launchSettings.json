@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Omni Developer CLI": {
+      "commandName": "Project",
+      "commandLineArgs": "--help",
+      "workingDirectory": ".."
+    }
+  }
+}

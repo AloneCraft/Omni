@@ -21,7 +21,7 @@ It checks, with real images and numbers, whether Omni renders correctly in your 
 ## Steps
 
 1. Set the project's Render Pipeline Asset to URP.
-2. Open `Assets/Omni/Core/Verification/Hub.unity`.
+2. Open `Assets/Developer/Verification/Core/Hub.unity`.
 3. Enter Play Mode.
 4. In the panel at the top left of the screen, choose the Case, the Preset, the Execution Path and the Renderer.
 5. With A and B, compare at the same time the picture with all the needed features enabled and the picture with only the chosen diagnostic feature disabled.
@@ -82,7 +82,7 @@ In a Player, you operate from the panel at the top left of the screen.
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-Scenes for narrowing a Hub result down to a small setup are in `Assets/Omni/Core/Verification/Examples`. Each Scene can be opened on its own and checked in both the Scene View and Play. Start the overall check from the Hub, and use these when you narrow down the cause.
+Scenes for narrowing a Hub result down to a small setup are in `Assets/Developer/Verification/Core/Examples`. Each Scene can be opened on its own and checked in both the Scene View and Play. Start the overall check from the Hub, and use these when you narrow down the cause.
 
 The first part of the name is what it checks.
 

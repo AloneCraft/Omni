@@ -33,7 +33,7 @@
 
 ### S3 四分木の選択を GPU にする: 試作で測り、採用しない(得は小さく、CPU が選んだ結果を必要とする)
 
-- **試作(2026-10-21)**: `Assets/Omni/Development/VirtualGeometry/Tests/World/QuadtreeSelectPrototype.compute` と `QuadtreeSelectPrototypeTests.cs`。平面の四分木の選択の中核(5 面の視錐台の外・画面上の大きさ)を、階層ごとの indirect dispatch(frontier を階層ごとの領域に積む。階層ごとに Prepare と Expand の 2 dispatch、21 階層で 42 回)で GPU に行わせ、倍精度の CPU 参照と選んだ Cell の集合を比べた(`run-virtual-geometry-tests` に含まれる)。階層の均し(Balance)・常駐・ヒステリシス・予算・球・接地の領域は含まない。
+- **試作(2026-10-21)**: `Assets/Developer/Prototypes/VirtualGeometry/Tests/World/QuadtreeSelectPrototype.compute` と `QuadtreeSelectPrototypeTests.cs`。平面の四分木の選択の中核(5 面の視錐台の外・画面上の大きさ)を、階層ごとの indirect dispatch(frontier を階層ごとの領域に積む。階層ごとに Prepare と Expand の 2 dispatch、21 階層で 42 回)で GPU に行わせ、倍精度の CPU 参照と選んだ Cell の集合を比べた(`run-virtual-geometry-tests` に含まれる)。階層の均し(Balance)・常駐・ヒステリシス・予算・球・接地の領域は含まない。
 - **精度**: Cell の相対位置を、カメラの Cell 座標を階層ごとの整数と端数(CPU が倍精度または Logical から作る表)で受け取り、`(x − 整数 + 0.5 − 端数) × 大きさ` で求める方式は、一辺 2^25 m の平面で、カメラが原点付近・500 万 m・1200 万 m(float の ulp が 1 m の位置、端数 0.12345 m など)のどの場合も、**倍精度の参照と選んだ Cell が完全に一致**した(参照 2,059〜2,289 Cell)。絶対位置を float で求めてからカメラを引く方式も、Cell の位置が 2 の冪の倍数で float で正確なため、ほぼ一致した(カメラが地面から 0.5 m の場合だけ 1 Cell の違い)。**以前の記述「GPU では Cell の相対位置の精度を保てない」は、平面については誤りだった**(整数と端数の表を渡せば足りる)。球の Cell(立方体の面への写像と、持ち上げた原点)での精度は、この試作では確かめていない。
 - **時間**: 実行して結果を待つまでの往復で 0.2〜1.0 ms(基準の消去と読み戻しだけが 0.14〜0.23 ms。Editor で、回ごとに GPU の状態が違う)。CPU の `PlanetCellSelector`(最悪の構成 244 Cell で選択 1.8〜2.2 ms)より短い見込みだが、比べたのは中核の判定だけで、Balance・常駐・予算を含む本体ではない。
 - **採用しない理由**: (1) CPU は選んだ Cell の一覧を、常駐の要求・Cell の生成・配置(`PlanetCellDrawSet`)に必要とする。GPU の結果を CPU へ戻すと同期か 1 frame の遅れが入り、Cell が揃っていない frame の扱い(親を描いて子を要求する)も CPU 側に残る。(2) Balance(隣との階層差)・常駐の確認・接地の領域・予算を GPU へ移すには、隣接と常駐表の GPU 版が要り、得られるのは CPU の 1〜2 ms(Editor の Mono。IL2CPP の Player ではこれより小さい)。(3) 球は面の写像と持ち上げた原点があり、精度の確認が別に要る。
@@ -48,7 +48,7 @@
 
 ### group の分け方の品質: 改善済み(重心の再帰二分割、BuilderVersion 13)
 
-- 内容と数値は `Assets/Omni/Development/VirtualGeometry/README.md`。leaf の cluster と、簡略化した出力の cluster を、三角形の重心の再帰二分割で作るようにした。固定した頂点(group の外周)の割合が 1 段目で 35% → 26%、4 段目で 58% → 31% になり、同じ画面誤差の閾値で描く三角形が約半分、常駐 page の GPU 量が約 55% 減った。meshoptimizer の空間 cluster 化と同等のものを C# で作ったので、ネイティブ DLL の更新は要らなかった。
+- 内容と数値は `Assets/Developer/Prototypes/VirtualGeometry/README.md`。leaf の cluster と、簡略化した出力の cluster を、三角形の重心の再帰二分割で作るようにした。固定した頂点(group の外周)の割合が 1 段目で 35% → 26%、4 段目で 58% → 31% になり、同じ画面誤差の閾値で描く三角形が約半分、常駐 page の GPU 量が約 55% 減った。meshoptimizer の空間 cluster 化と同等のものを C# で作ったので、ネイティブ DLL の更新は要らなかった。
 
 ### ready の再計算の費用
 

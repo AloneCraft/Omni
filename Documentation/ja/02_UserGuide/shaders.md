@@ -24,7 +24,7 @@ description: "対数レンダリングに対応する標準の URP の Shader �
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 1. 対応の一覧(下の表)で、使っている Shader を探します。
-2. 検証用の Scene を見たいときは、`Assets/Omni/Core/Verification/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。
+2. 検証用の Scene を見たいときは、`Assets/Developer/Verification/Core/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。
 3. 状態は、Omni Manager の「シェーダー」のタブで確かめます([Shaders タブ](omni-manager-shaders.md))。
 
 ## 設定項目

@@ -221,7 +221,7 @@ namespace Omni.Moon.Editor{
             AssetDatabase.SaveAssets();
         }
 
-        // 検証器(OmniForwardRenderingPathValidator)は、ビルドに入る URP 資産の Renderer が Assets/Omni/Development・Experimental にあると拒否する。
+        // 検証器(OmniForwardRenderingPathValidator)は、ビルドに入る URP 資産の Renderer が Assets/Developer・Experimental にあると拒否する。
         // 同じ設定の資産を一時の場所へ作ってビルドに使う(終了時に消す)。
         private const string TemporaryFolder="Assets/MoonBuildTemp";
         private static UniversalRenderPipelineAsset CreateBuildPipeline(){

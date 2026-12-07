@@ -37,7 +37,7 @@
 
 ## 目標の画（Blender）
 
-- 生成: `Assets/Omni/Development/Asteria/Blender~/street_lookdev.py`（`build` → `render`。出力は `Blender~/out/street/`、git の対象外）。Cycles・体積の霞・手続きの濡れた床を使う「目標の画」で、Unity で同じ方式は使えない。
+- 生成: `Assets/Developer/Prototypes/Asteria/Blender~/street_lookdev.py`（`build` → `render`。出力は `Blender~/out/street/`、git の対象外）。Cycles・体積の霞・手続きの濡れた床を使う「目標の画」で、Unity で同じ方式は使えない。
 - 建物は都市キットの型とトリムシート。夜は外装の色を 0.35 倍に沈める（トリムシートは昼の見えている明るさで描いてあるため）。
 - 外部の資産: Fab の Robot 3（SDKwarrior、標準ライセンス）を `G:\Fab\Robot3\` に置き、元のデータはリポジトリに入れない。骨格（UE の標準骨格）で 3 つの姿勢（立つ・歩く・荷を運ぶ）を作り、骨格を適用した静止メッシュを共有して置く（BRG はスキンを描かないので Unity でも同じ扱い）。Sci-fi Mech（Dspazio、約 3.7 m・95,631 三角形）は UE の形式だけなので、空の UE 5.8 プロジェクト `G:\UE\5.8\AsteriaFabExport` に Launcher で追加し、`Blender~/ue_export_fab.py`（UnrealEditor-Cmd の pythonscript。`-AllowCommandletRendering` が必須）で `G:\Fab\SciFiMech` に FBX と PNG を書き出した。UE の法線マップは DirectX（Y−）なので、Blender では緑を反転する。BC は灰色（UE では材質の値で色を付ける）なので、マスクで工業の黄色と暗い金属に塗り分ける。現在のローカルUnity配置・アニメーションは [AsteriaStreetActors.md](AsteriaStreetActors.md) の契約に従う。公開配信の判断は「Fab の資産（Robot 3・Sci-fi Mech）の置き場とライセンス」を別途確認する。
 - **規則的な設備（2026-10-23、`final5`。関数 `regular_equipment`）**: 乱数の配置（壁の動力の箱、建物ごとに変わるキャットウォーク、乱数の半径のダクト、斜めの誘導線の分岐、不規則なケーブル、建物間の 0/6 m の隙間）をやめ、通りを **24 m の区画（`BAY`。y = −24〜504 の 22 区画、両側の壁）の繰り返し**に整理した。区画内の位置は区画の始点（`y_b`）からの距離で固定。足した設備（Unity へ移すときの対象一覧）:
@@ -709,7 +709,7 @@ Windows、D3D12、Editor の Play、Game View 1920x1080、post off、`sun:night`
 
 **確かめた事実**:
 - 元のデータ: Robot 3 は `G:\Fab\Robot3` に 217 MB（download/・fbx_separate/・unity/ が重複。Blender が読むのは `unity/Assets/Robot3/` の `Base Mesh/SKM_Robot3_Full.fbx` 約 2 MB と `Texture/T_Robot3_Body_*.png` 4096²）。Sci-fi Mech は `G:\Fab\SciFiMech\MPMECH` に 534 MB（Blender が読むのは `MESHES/SK_MPMECH_LOD0.fbx` 4.5 MB と `TEXTURES/TX_MAT1_*`・`TX_MAT2_*`・`TX_MASKS`）。Manny/Quinn・アニメ・BULLPUP・ENVIRONMENT・PLATFORM・`TX_*_DETAIL` は未使用。
-- リポジトリは `github.com/AloneCraft/Omni`（`gh repo view` で PRIVATE）。`.gitattributes` は `*.fbx`・`*.png` を LFS にしており、一度コミットすると履歴と LFS に残る（消すには履歴の書き換え）。`.gitignore` に Fab 用の規則は無い（`/Assets/Radial/` と `.meta`、`/ExternalData/EarthToMoon/NASA/Originals/` は前例）。`EarthToMoonDesign.md` の `Assets/Omni/Development/LocalOnly/Fab/` は文書だけでフォルダも規則も実在しない。
+- リポジトリは `github.com/AloneCraft/Omni`（`gh repo view` で PRIVATE）。`.gitattributes` は `*.fbx`・`*.png` を LFS にしており、一度コミットすると履歴と LFS に残る（消すには履歴の書き換え）。`.gitignore` に Fab 用の規則は無い（`/Assets/Radial/` と `.meta`、`/ExternalData/EarthToMoon/NASA/Originals/` は前例）。`EarthToMoonDesign.md` の `Assets/Developer/LocalOnly/Fab/` は文書だけでフォルダも規則も実在しない。
 - `ExternalData` の前例（EarthToMoon・SolarSystem）は、`sources.json`（URL・ライセンス・帰属・sha256）と `derived.manifest.json` だけを追跡し、原本は ignore する。配布パッケージの roots は Core と QuickStart で、`Development/Asteria` は入らない。
 - ContentDelivery: Addressables 2.9.1。声 69 本だけがバンドル化済みで、キット・船・Scene は未。設計判断は「Scene に直接参照されない資産から」。Editor の Play は従来どおり Embedded。検証は複製 `G:\Unity\6.6\OmniAsteriaWeb`。
 - Blender 側（`street_lookdev.py`）は、Robot 3 の Base_color・Mixed_AO・Metallic・Roughness・Normal_Unity（OpenGL）・Emissive の 6 枚と、Mech の MAT1/MAT2 の BC・ORM・NMR（緑反転）・EM と `TX_MASKS`（塗り分け）を読み、無ければ箱の仮形に落とす。Unity のキットの取り込みは `materialImportMode=None`・`importAnimation=false`・`meshCompression=Off`・`useFileScale=true`、テクスチャは `AsteriaQualityBudget.TextureMaxSize`（web 1024、1gb 2048、2gb 4096）。
@@ -717,9 +717,9 @@ Windows、D3D12、Editor の Play、Game View 1920x1080、post off、`sun:night`
 **案 C（多層。推奨）**:
 1. 原本は `G:\Fab\` のまま（リポジトリ外）。
 2. Blender の新しい書き出しスクリプト（`Blender~/` に追跡）が、姿勢を焼いた静止メッシュ（Robot 3: stand/walk/carry、Mech: rest。LOD 付き）と、縮小・チャンネルパック済みのテクスチャを `G:\Fab\Derived\` へ出す。
-3. それを Unity の `Assets/Omni/Development/Asteria/Street/FabLocal/`（git の対象外）へ取り込み、Addressables のグループ `Asteria.Street`（ラベル `asteria-street`）で配る。バンドルは **Mesh と Texture2D だけ**（材質とシェーダーは Player 側。別コピーのシェーダー（Radial 変換前後・Keyword・RenderQueue）の混入を避ける）。
+3. それを Unity の `Assets/Developer/Prototypes/Asteria/Street/FabLocal/`（git の対象外）へ取り込み、Addressables のグループ `Asteria.Street`（ラベル `asteria-street`）で配る。バンドルは **Mesh と Texture2D だけ**（材質とシェーダーは Player 側。別コピーのシェーダー（Radial 変換前後・Keyword・RenderQueue）の混入を避ける）。
 4. 実行時は `ContentService` 経由で読む。Scene には直接参照を置かない（追跡する Scene が管理外の GUID を指して壊れる）。読み込み前・失敗時は箱の仮形のままで、状態に理由（`StreetMachines=Unavailable`）を記録する（Fail Closed）。
-5. `.gitignore` へ**最初の取り込みより前に** `/Assets/Omni/Development/Asteria/Street/FabLocal/`・`/Assets/Omni/Development/Asteria/Street/FabLocal.meta`・`/ExternalData/Asteria/Fab/Originals/` を足す（`.meta` を ignore しないと他のクローンで孤立 meta が警告・削除される）。`EarthToMoonDesign.md` の `LocalOnly/Fab` の記述は実在する置き場に合わせて直す。
+5. `.gitignore` へ**最初の取り込みより前に** `/Assets/Developer/Prototypes/Asteria/Street/FabLocal/`・`/Assets/Developer/Prototypes/Asteria/Street/FabLocal.meta`・`/ExternalData/Asteria/Fab/Originals/` を足す（`.meta` を ignore しないと他のクローンで孤立 meta が警告・削除される）。`EarthToMoonDesign.md` の `LocalOnly/Fab` の記述は実在する置き場に合わせて直す。
 6. 追跡するのは `ExternalData/Asteria/Fab/sources.json`（資産名・出品者・URL・購入日・ライセンス種別・原本の sha256）と `derived.manifest.json`（焼いた姿勢・縮小の寸法・sha256・生成スクリプトのコミット）だけ。
 
 他の案: A（`FabLocal` を ignore しただけ。単純だが Resources や Scene 参照で Player に紛れ、公開リポジトリに載る危険）、B（Fab 専用の別プロジェクトでバンドルだけ作る。誤コミットは起きないが Editor で見るのに配信の読み込みが要り、別シェーダーのずれの危険）、D（派生データを非公開リポジトリへ LFS でコミット。履歴に残り約款上の可否が未確認）、E（自作に置き換える。ライセンス問題の逃げ道だが工数が大きい）。

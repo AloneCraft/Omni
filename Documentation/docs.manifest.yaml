@@ -78,7 +78,7 @@ sections:
         media: [shot.standard-vs-radial-quickstart, diag.standard-vs-omni-table]
         sources:
           - Assets/Omni/Core/Documentation/README.md
-          - Assets/Omni/Core/Verification/README.md
+          - Assets/Developer/Verification/Core/README.md
           - DevelopmentDocs/Architecture.md
         brief: "同じ Scene を標準描画と対数描画で並べた実画面で違いを示す。変わるもの(遠くの見え方、扱える距離)と変わらないもの(近くの見え方、Unity の Material・Light の使い方)を表にする。"
       - id: overview.radial-log-rendering
@@ -98,8 +98,8 @@ sections:
         editor: true
         media: [interactive.far-small-object, shot.scale-nanometres-and-metres, video.cosmic-scale-teaser, shot.nanometres-metres]
         sources:
-          - Assets/Omni/Core/Verification/Examples/Scale_NanometresAndMetres.unity
-          - Assets/Omni/Core/Verification/Examples/Scale_EightMetresToPlanetSize.unity
+          - Assets/Developer/Verification/Core/Examples/Scale_NanometresAndMetres.unity
+          - Assets/Developer/Verification/Core/Examples/Scale_EightMetresToPlanetSize.unity
           - Assets/Omni/Core/Runtime/RadialCamera.cs
         brief: "ナノメートルの物体と惑星を同じ Scene に置ける理由を、検証用 Scene の実画面で示す。扱える範囲(±3.96×10^28 m、分解能 2^-96 m)は数字だけを紹介する。"
       - id: overview.use-cases
@@ -167,7 +167,7 @@ sections:
         tier: B
         sources:
           - Assets/Omni/Core/Documentation/README.md
-          - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
+          - Assets/Omni/Samples/QuickStart/README.md
         brief: "全体の流れ(確認 → 導入 → サンプルを開く → 対数へ切替 → 自分の物体を置く)と、それぞれの所要の目安、最後に得られる画面を示す。"
       - id: quickstart.check-environment
         file: check-environment
@@ -210,8 +210,8 @@ sections:
         editor: true
         media: [shot.quickstart-scene-standard, shot.quickstart-hierarchy]
         sources:
-          - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
-          - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/QuickStart.unity
+          - Assets/Omni/Samples/QuickStart/README.md
+          - Assets/Omni/Samples/QuickStart/QuickStart.unity
         brief: "Samples タブから Quick Start を取り込み、QuickStart.unity を開く。開いた直後(標準描画)の画面を示す。"
       - id: quickstart.omni-manager
         file: omni-manager
@@ -275,7 +275,7 @@ sections:
         editor: true
         media: [shot.quickstart-result-game-view]
         sources:
-          - Assets/Omni/Core/Verification/README.md
+          - Assets/Developer/Verification/Core/README.md
           - Assets/Omni/Core/Documentation/README.md
         brief: "Play して近くと遠くが同時に見えることを確かめる。期待と違うときに Verification Hub とトラブルシューティングへ進む道を書く。"
       - id: quickstart.next-steps
@@ -330,7 +330,7 @@ sections:
         editor: true
         media: [shot.verification-hub]
         sources:
-          - Assets/Omni/Core/Verification/README.md
+          - Assets/Developer/Verification/Core/README.md
           - Assets/Omni/Core/Documentation/README.md
           - "website:src/content/docs/ja/omni/docs/getting-started/verification.md"
         brief: "Hub.unity の開き方、Case・Preset・Execution Path の切替、A/B 比較、Capture の保存先、機能別 Scene(Examples)の見方を書く。"
@@ -473,7 +473,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Converter/Guarantees
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
         brief: "標準の URP シェーダーの対応状況(検証用 Scene の Shader_01〜17 と対応)と、保証の 3 段階(保証済み、検査のみ合格、変換不能)を表にする。"
       - id: guide.shader-conversion
         file: shader-conversion
@@ -508,7 +508,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - DevelopmentDocs/RadialGenerator.md
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
           - "website:src/content/docs/ja/omni/docs/guides/vfx.md"
         brief: "VFX Graph の対応する出力(検証用 Scene の Vfx_01〜17 と対応)と、取り込み時に行われる処理、制限を書く。"
       - id: guide.lighting
@@ -521,7 +521,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - Assets/Omni/Core/Runtime/Lighting/OmniLightingSpace.cs
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
           - "document:Omni/docs/basics/lighting.md"
         brief: "照明は写像の前の物理の位置で計算すること、Forward と Forward+ での点光源・スポットライトの違い、照明を正しく出せないときに止まること(Fail Closed)を書く。"
       - id: guide.shadows
@@ -535,7 +535,7 @@ sections:
           - Assets/Omni/Core/Runtime/Sharders/RadialShadowSpace.hlsl
           - Assets/Omni/Core/Runtime/Render
           - DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
         brief: "リアルタイムの影がどの距離まで出るか、Virtual Shadows の部品(Dynamic Caster、Scene Switch)の役割と設定を、実装と検証用 Scene(Lighting_RealTimeShadow、Lighting_VirtualShadowDistance)で確かめて書く。"
       - id: guide.light-probes
         file: light-probes
@@ -572,7 +572,7 @@ sections:
         tier: B
         editor: true
         sources:
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
           - Assets/Omni/Core/Runtime/Sharders/RadialBrgParticle.hlsl
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Particle System のシェーダー(Particles Lit、Simple Lit、Unlit)の対応を、検証用 Scene(Shader_07〜09)で確かめて書く。"
@@ -584,7 +584,7 @@ sections:
         tier: A
         editor: true
         sources:
-          - Assets/Omni/Core/Verification/Examples/Vfx_10_SoftParticle.unity
+          - Assets/Developer/Verification/Core/Examples/Vfx_10_SoftParticle.unity
           - Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl
           - DevelopmentDocs/RadialGenerator.md
         brief: "Soft Particle が読む深度が物理の深度へ戻されることを実装で確かめ、設定と制限を書く。"
@@ -608,7 +608,7 @@ sections:
         tier: B
         editor: true
         sources:
-          - Assets/Omni/Core/Verification/Examples
+          - Assets/Developer/Verification/Core/Examples
           - DevelopmentDocs/VerificationArtifacts/DecalHypotheses.md
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Decal の対応する使い方を、検証用 Scene(Decal_*)で確かめて書く。描画されないときの確かめ方も書く。"
@@ -621,7 +621,7 @@ sections:
         editor: true
         sources:
           - DevelopmentDocs/Architecture.md
-          - Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity
+          - Assets/Developer/Verification/Core/Examples/Terrain_Vegetation.unity
           - Assets/Omni/Core/Runtime/Sharders/RadialTerrainGrass.shader
           - "website:src/content/docs/ja/omni/docs/guides/terrain.md"
         brief: "Unity の Terrain が対数でどう描かれるか、4 レイヤーまでの制限、5 レイヤー以上のときの表示、草と木の扱いを書く。"
@@ -643,8 +643,8 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - Assets/Omni/Core/Editor/Build
-          - Assets/Omni/Core/Verification/Examples/Lighting_Forward.unity
-          - Assets/Omni/Core/Verification/Examples/Lighting_ForwardPlus.unity
+          - Assets/Developer/Verification/Core/Examples/Lighting_Forward.unity
+          - Assets/Developer/Verification/Core/Examples/Lighting_ForwardPlus.unity
         brief: "2 つの Rendering Path の違い(追加ライトの扱い)と選び方、Deferred を使うとビルドが止まることを書く。"
       - id: guide.post-processing
         media: [interactive.shader-conversion]
@@ -848,7 +848,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/ScalarField.cs
           - Assets/Omni/Core/Runtime/Units
           - DevelopmentDocs/論理数値の式入力と共通Math.md
-          - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
+          - Assets/Omni/Samples/QuickStart/README.md
         brief: "光年や天文単位の距離を Inspector とコードで扱う方法(Inspector は m の数値と科学表記、Scene View の Overlay は単位付き、コードは Scalar の作り方)を、Quick Start のサンプルを広げながら説明する。"
       - id: advanced.giant-and-tiny
         file: giant-and-tiny
@@ -858,8 +858,8 @@ sections:
         editor: true
         media: [shot.scale-nanometres-and-metres, shot.nanometres-metres]
         sources:
-          - Assets/Omni/Core/Verification/Examples/Scale_NanometresAndMetres.unity
-          - Assets/Omni/Core/Verification/Examples/Scale_MillimetresAndMetres.unity
+          - Assets/Developer/Verification/Core/Examples/Scale_NanometresAndMetres.unity
+          - Assets/Developer/Verification/Core/Examples/Scale_MillimetresAndMetres.unity
           - Assets/Omni/Core/Runtime/RadialCamera.cs
         brief: "ナノメートルの物体とメートルの物体を同じ画面に出す手順。論理 Near を小さくして View Scale を上げる理由を説明する。"
       - id: advanced.large-world
@@ -873,7 +873,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/TransformHierarchy.cs
           - DevelopmentDocs/Architecture.md
           - DevelopmentDocs/OmniUniversalInvariants.md
-          - Assets/Omni/Core/Verification/Examples/Precision_FarFromOrigin.unity
+          - Assets/Developer/Verification/Core/Examples/Precision_FarFromOrigin.unity
         brief: "原点から遠い場所でも精度が落ちない構成(Logical の階層の組み方、Scene BRG、ベイク)と、やってはいけない組み方を書く。"
       - id: advanced.lod
         media: [interactive.radial-world-explorer]
@@ -1422,7 +1422,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - Assets/Omni/Core/Documentation/IssueReporting.md
-          - Assets/Omni/Core/Verification/README.md
+          - Assets/Developer/Verification/Core/README.md
         brief: "症状から原因へたどる診断の流れ(何も映らない、斜線が出る、光が当たらない、ビルドが止まる)を図にし、各症状のページへつなぐ。"
       - id: support.troubleshooting-rendering
         media: [interactive.lighting-space]

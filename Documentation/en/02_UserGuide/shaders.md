@@ -25,7 +25,7 @@ It lets you find out in advance whether the Shader of your Material can be used 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 1. Find the Shader you use in the support list (the table below).
-2. To see a verification Scene, open `Shader_NN_Name.unity` in `Assets/Omni/Core/Verification/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).
+2. To see a verification Scene, open `Shader_NN_Name.unity` in `Assets/Developer/Verification/Core/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).
 3. Check the state in the "Shaders" tab of the Omni Manager ([Shaders tab](omni-manager-shaders.md)).
 
 ## Settings

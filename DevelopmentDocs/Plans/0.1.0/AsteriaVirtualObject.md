@@ -94,7 +94,7 @@ VO は、Logical 精度の位置と大きさを持ち、**画面上の大きさ�
 
 ## VirtualObjectLadder（VO 層の検証 Scene、2026-10-18）
 
-場所は `Assets/Omni/Development/VirtualGeometry/Demo/VirtualObjectLadder.unity`（生成は `VirtualObjectLadderSceneBuilder`、デモは `VirtualObjectLadderDemo`、配置と色の判定は `VirtualObjectLadderLayout`）。7 つのステーション（GameObject、VFX、ProceduralMesh、Script、VgCell、Fail Closed、ヒステリシス）を、上がる画素 40 / 160 / 480・ヒステリシス ×1.25 の同じ選択器で動かし、不変条件を画面と数値で通しで見る。
+場所は `Assets/Developer/Prototypes/VirtualGeometry/Demo/VirtualObjectLadder.unity`（生成は `VirtualObjectLadderSceneBuilder`、デモは `VirtualObjectLadderDemo`、配置と色の判定は `VirtualObjectLadderLayout`）。7 つのステーション（GameObject、VFX、ProceduralMesh、Script、VgCell、Fail Closed、ヒステリシス）を、上がる画素 40 / 160 / 480・ヒステリシス ×1.25 の同じ選択器で動かし、不変条件を画面と数値で通しで見る。
 
 - 画素基準: 距離の掃引（遠 150 m → 近 2.5 m → 遠）で、全ステーションの段が `0→1→2→3→2→1→0`（上りは非減少、下りは非増加、遷移は上り 3 回・下り 3 回）。画角 50° と 30° で、上がる距離は 11.6 m と 19.3 m に変わるが、同じ画素で段が替わる。
 - 描く表現は常に 1 つ（段 ≥ 1）または 0（段 0）。全フレーム（1,268 フレーム）で違反 0。段の色の画素が、画面中央の切り出しに実際に出ていることを、段 0 では出ていないことも含めて確認する（色相で判定。撮影の色空間に左右されない）。
@@ -203,7 +203,7 @@ Asteria を WebGPU（単独）の Player として作り、Chrome で最後ま�
 ## 移民船（M4、2026-10-15）— R2 の表現の梯子の実例
 
 移民船ハルカ（全長 197 m。ユーザーのモデル `G:/Blender/AI/Claude/相対論的移民船Blenderモデリング`、FBX の SHA-256 `16b7911c…`）を、待機軌道（惑星の中心から 16,000 km、北緯 8°・東経 14°、機首は東向き）に置いた。
-- 取り込み: FBX とテクスチャ（`Assets/Omni/Development/Asteria/Ship/`、出所は `ExternalData/Asteria/ColonyShip/`）。`AsteriaShipImport` が Legacy・読み書き可能で読み、テクスチャは 1024 px 以下にする。
+- 取り込み: FBX とテクスチャ（`Assets/Developer/Prototypes/Asteria/Ship/`、出所は `ExternalData/Asteria/ColonyShip/`）。`AsteriaShipImport` が Legacy・読み書き可能で読み、テクスチャは 1024 px 以下にする。
 - 焼く: `AsteriaShipBaker`（`Tools/Asteria/Bake Colony Ship`）が、FBX のアニメーションの最後（減速の姿勢）に固定して、LOD2（40,312 三角形）と LOD1（93,960）を材質ごとに結合する（8 材質。噴射の Exhaust、プラズマシールドの Plasma、前方レーザーの Laser を含む）。LOD0（236,804）は WebGPU の容量に合わないので焼かない。含めないもの: 居住区の内部と備品。
 - 描く: `AsteriaColonyShip` が結合したメッシュを BRG へ登録する。表現の段は `VirtualObjectSelector` で選ぶ: 船の外接球（半径 102 m）が 6 画素未満なら描かない（段 0）、6〜240 画素は LOD2、240 画素以上は LOD1。新しい段を登録してから古い段を外す。実測: 3 km で段 1（84 画素）、600 m で段 2（423 画素）。Windows の Player（D3D12）でも、船の右 300 m から LOD1 で描かれ、その場面のフレーム時間は平均 2.0 ms（p99 5.1 ms）。
 - 材質: `AsteriaStructure` シェーダーの Kind = 3（BaseColor・ORM・発光のテクスチャ。UV 1 = 8 m のタイルと、色見本のパレット）。軌道の照明（惑星の影と星明かり）。タイルの 4 材質は法線マップ（`_ShipNormalMap`、接空間・OpenGL の +Y）を読み、接線を持つ頂点だけ法線を揺らす（DepthNormals のパスは頂点の法線のまま）。環境の映り込みは未。

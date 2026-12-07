@@ -107,7 +107,7 @@ Custom Function(Type = File)は、重い処理に使います。入口は `Asset
 
 ## 見本
 
-`Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/` に、5 つの見本の Scene があります。
+`Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples/` に、5 つの見本の Scene があります。
 
 | Scene | 内容 |
 | --- | --- |

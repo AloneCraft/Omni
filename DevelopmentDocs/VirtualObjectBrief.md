@@ -83,7 +83,7 @@
 - 遠くから急に近づいても、準備できた最も高い段へ一気に上がれる。
 - `Show()` が例外でも、今の表現が消えない。`LastFailure` に残る。
 - 不正な入力（昇順でない閾値、段数の不一致）は例外で拒否する。
-- 参照テスト: `Assets/Omni/Development/VirtualGeometry/Tests/VirtualObject/`（`VirtualObjectSelectorTests`、`VirtualObjectControllerTests`、`RepresentationContractTests` ほか）。見本 Scene: `Assets/Omni/Development/VirtualGeometry/Demo/VirtualObjectLadder.unity`。
+- 参照テスト: `Assets/Developer/Prototypes/VirtualGeometry/Tests/VirtualObject/`（`VirtualObjectSelectorTests`、`VirtualObjectControllerTests`、`RepresentationContractTests` ほか）。見本 Scene: `Assets/Developer/Prototypes/VirtualGeometry/Demo/VirtualObjectLadder.unity`。
 
 ## 6. 未了・やらないこと
 

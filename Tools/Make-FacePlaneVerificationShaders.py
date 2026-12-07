@@ -5,7 +5,7 @@
 import os
 root=os.path.abspath(os.path.join(os.path.dirname(__file__),'..')).replace('\\','/')+'/'
 gen=root+'Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/'
-out=root+'Assets/Omni/Core/Verification/Shaders/FacePlaneBrg/'
+out=root+'Assets/Developer/Verification/Core/Shaders/FacePlaneBrg/'
 os.makedirs(out,exist_ok=True)
 header='''// 検証用(段階 1)の写し: Assets/Radial の生成済み HLSL を元に、奥行き・照明の位置・模様を「面と視線の交点」から作る形へ書き換えたもの。
 // 生成器の出力ではありません。元の生成物が変わったら Tools/Make-FacePlaneVerificationShaders.py で作り直します。
@@ -151,7 +151,7 @@ s=rep(s,'Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit"',
 // BRG で描くときは、BRG の生成器がこの Shader から BRG 用の版を作ります。作り直し: Tools/Make-FacePlaneVerificationShaders.py
 Shader "Hidden/OmniVerification/FacePlaneLit"''')
 P='Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/'
-V='Assets/Omni/Core/Verification/Shaders/FacePlaneBrg/'
+V='Assets/Developer/Verification/Core/Shaders/FacePlaneBrg/'
 for name in ['LitForwardPass.hlsl','DepthOnlyPass.hlsl','LitDepthNormalsPass.hlsl']:
     n=s.count('#include "'+P+name+'"')
     assert n==1,(name,n)

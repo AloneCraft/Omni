@@ -32,7 +32,7 @@ Terrain を、標準の URP と同じ見た目のまま、対数レンダリン�
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-検証用の Scene として `Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity` と、Terrain のシェーダーごとの Scene(`Shader_13_TerrainLit`、`Shader_14_TerrainLitAdd`、`Shader_15_TerrainLitBase`、`Shader_16_TerrainLitBasemapGen`)があります。この Scene で見た結果の数値は、このページには載せていません。
+検証用の Scene として `Assets/Developer/Verification/Core/Examples/Terrain_Vegetation.unity` と、Terrain のシェーダーごとの Scene(`Shader_13_TerrainLit`、`Shader_14_TerrainLitAdd`、`Shader_15_TerrainLitBase`、`Shader_16_TerrainLitBasemapGen`)があります。この Scene で見た結果の数値は、このページには載せていません。
 
 ## 地表(patch)
 

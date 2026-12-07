@@ -33,7 +33,7 @@ To draw a Terrain with a Logarithmic Rendering camera while keeping the same loo
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-As verification Scenes, there are `Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity` and a Scene for each Terrain shader (`Shader_13_TerrainLit`, `Shader_14_TerrainLitAdd`, `Shader_15_TerrainLitBase`, `Shader_16_TerrainLitBasemapGen`). The numbers of the results seen in these Scenes are not given on this page.
+As verification Scenes, there are `Assets/Developer/Verification/Core/Examples/Terrain_Vegetation.unity` and a Scene for each Terrain shader (`Shader_13_TerrainLit`, `Shader_14_TerrainLitAdd`, `Shader_15_TerrainLitBase`, `Shader_16_TerrainLitBasemapGen`). The numbers of the results seen in these Scenes are not given on this page.
 
 ## The ground surface (patches)
 

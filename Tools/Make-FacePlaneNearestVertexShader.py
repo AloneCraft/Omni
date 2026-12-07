@@ -11,7 +11,7 @@
 # 使い方: python -B Tools/Make-FacePlaneNearestVertexShader.py [--force]
 import os, re, sys
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')).replace('\\', '/') + '/'
-out_dir = root + 'Assets/Omni/Core/Verification/Shaders/FacePlaneNearestVertex/'
+out_dir = root + 'Assets/Developer/Verification/Core/Shaders/FacePlaneNearestVertex/'
 out = out_dir + 'Lit.shader'
 if os.path.exists(out) and '--force' not in sys.argv:
     print('skip (固定済み。作り直すには --force)')

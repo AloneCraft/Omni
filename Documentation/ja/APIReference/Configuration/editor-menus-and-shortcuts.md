@@ -171,14 +171,14 @@ Moon のデモには、`Omni/Moon/Streaming Settings` も入っています(デ�
 
 | 内容 | ファイル | 属性や関数 |
 | --- | --- | --- |
-| Overlay | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs`、`Assets/Omni/Core/Verification/Editor/OmniVerificationSceneControlsEditor.cs`、`Assets/Omni/Demos/SolarSystem/Editor/SolarCatalogSceneViewHost.cs` | `[Overlay]` |
+| Overlay | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs`、`Assets/Developer/Verification/Core/Editor/OmniVerificationSceneControlsEditor.cs`、`Assets/Omni/Demos/SolarSystem/Editor/SolarCatalogSceneViewHost.cs` | `[Overlay]` |
 | Omni Manager のチェックと折りたたみ | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs` | `ManagerToggleName`、`DebugFoldoutName`、`SettingsFoldoutName` |
 | 観察カメラを置くボタン | `Assets/Omni/Core/Editor/Manager/OmniManagerWindow.cs`、`Assets/Omni/Core/Editor/OmniRadialObserverMenu.cs` | `DrawTabActions`、`CreateRig` |
 | ショートカット | `Assets/Omni/Core/Editor/SceneViewNavigation/OmniEditingShortcuts.cs`、`Assets/Omni/Core/Editor/Viewport/Logical/SceneViewViewportController.cs` | `[Shortcut]`、`Execute`、`FrameSelectionShortcut` |
 | 視点の操作の量 | `Assets/Omni/Core/Editor/Viewport/Logical/SceneViewEditingNavigation.cs` | `StepEditingDistance`、`RotateEditingView`、`RestoreEditingView` |
 | Add Component | `Assets/Omni/Core/Runtime` の各部品 | `[AddComponentMenu]` |
 | Cinemachine を要する部品 | `Assets/Omni/Core/Runtime/Observer/Cinemachine/Omni.RadialObserver.Cinemachine.asmdef` | `defineConstraints` |
-| Create | `Assets/Omni/Core/Converter`、`Assets/Omni/Core/Runtime/Celestial/Runtime/CelestialCatalogAsset.cs`、`Assets/Omni/Core/Verification` | `[CreateAssetMenu]` |
+| Create | `Assets/Omni/Core/Converter`、`Assets/Omni/Core/Runtime/Celestial/Runtime/CelestialCatalogAsset.cs`、`Assets/Developer/Verification/Core` | `[CreateAssetMenu]` |
 | 実験的機能のメニュー | `Assets/Omni/Experimental/Core/Nature`、`Assets/Omni/Experimental/Core/VirtualGeometry/Editor/Shaders/VirtualGeometryShaderImporter.cs`、`Assets/Omni/Experimental/Core/PcgWfc/Preview/PcgWfcPreview.cs` | `[MenuItem]`、`[CreateAssetMenu]`、`[AddComponentMenu]` |
 
 ## 関連

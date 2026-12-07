@@ -54,7 +54,7 @@ Radial のシェーダーは Shader Model 4.5(OpenGL ES 3.1 相当)を必要と�
 | --- | --- |
 | 現在の Render Pipeline が URP でない | Graphics の設定で URP の資産を使う |
 | ビルド対象の品質レベルが参照する URP 資産のどれかに、Deferred または Deferred+ の Renderer がある(使っていなくても止まる) | その Renderer を Forward+ か Forward にする。またはその品質レベルをビルド対象から外す |
-| URP 資産の Renderer の一覧に、`Assets/Omni/Development` か `Assets/Omni/Experimental` の Renderer がある | 一覧から外す |
+| URP 資産の Renderer の一覧に、`Assets/Developer` か `Assets/Omni/Experimental` の Renderer がある | 一覧から外す |
 | RadialCamera のカメラの Renderer を解決できない、2D Renderer である、Universal Renderer でない | Forward か Forward+ の Universal Renderer を使う。2D は RadialCamera の無い別のカメラで描く |
 | 有効な SSAO があり、Omni 版の SSAO につながっていない | Omni Manager の「シェーダー」タブで Omni の SSAO を導入する |
 | Screen Space Shadows の Renderer Feature が有効で、Omni 版につながっていない | 同じく接続する |

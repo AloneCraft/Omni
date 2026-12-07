@@ -108,7 +108,7 @@ The following nodes have **no static check and no warning**. If you use them, al
 
 ## Samples
 
-There are five sample scenes in `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/`.
+There are five sample scenes in `Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples/`.
 
 | Scene | Content |
 | --- | --- |

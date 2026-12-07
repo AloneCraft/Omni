@@ -141,16 +141,16 @@ namespace Omni.Editor.Diagnostics
                 scene.path.StartsWith(
                     "Assets/Scenes/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
-                    "Assets/Omni/Development/Verification/Examples/", StringComparison.Ordinal) ||
+                    "Assets/Developer/Verification/Integration/Examples/", StringComparison.Ordinal) ||
                 scene.path.StartsWith(
                     OmniProductPaths.Combine("Verification/Fixtures/Lighting/"), StringComparison.Ordinal) ||
                 scene.path.StartsWith(
-                    "Assets/Omni/Development/Verification/Fixtures/", StringComparison.Ordinal);
+                    "Assets/Developer/Verification/Integration/Fixtures/", StringComparison.Ordinal);
             bool interactionStage = scene.path.StartsWith(
-                "Assets/Omni/Development/Tests/Fixtures/OmniInteractionStages/Scenes/",
+                "Assets/Developer/Tests/Fixtures/OmniInteractionStages/Scenes/",
                 StringComparison.Ordinal);
             bool tmpRadialDiagnostic = scene.path.StartsWith(
-                "Assets/Omni/Development/Tests/Fixtures/TmpRadialDiagnostics/",
+                "Assets/Developer/Tests/Fixtures/TmpRadialDiagnostics/",
                 StringComparison.Ordinal);
             if (!productScene && !interactionStage && !tmpRadialDiagnostic)
             {

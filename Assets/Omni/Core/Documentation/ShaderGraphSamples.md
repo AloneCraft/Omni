@@ -14,9 +14,9 @@ Omni は Shader Graph（URP の Lit／Unlit、Fullscreen、Decal）を、利用�
 | `Planet.unity` | `OmniGraphPlanet`（Unlit、不透明） | 月。UV を求める Custom Function → Sample Texture 2D → 照明の Custom Function | 月（`CosmicPlanetLit.shader`） |
 | `DepthMarch.unity` | `OmniGraphDepthMarch`（Fullscreen、Depth Write） | 全画面の光線追跡で描いた球と輪が、床・柱・箱のメッシュと深度で交わる | なし（全画面で深度を書く見本） |
 
-- Scene: `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/`
-- Graph と Custom Function の HLSL: `Assets/Omni/Core/Verification/Shaders/GraphSamples/`
-- 見本の Material: `Assets/Omni/Core/Verification/Generated/Materials/GraphSamples/`
+- Scene: `Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples/`
+- Graph と Custom Function の HLSL: `Assets/Developer/Verification/Core/Shaders/GraphSamples/`
+- 見本の Material: `Assets/Developer/Verification/Core/Generated/Materials/GraphSamples/`
 - 手本の手書きのシェーダー（別配布のデモ。Scene には並べません）: `Assets/Omni/Demos/CosmicScale/Shaders/`
 
 ## Scene の見方

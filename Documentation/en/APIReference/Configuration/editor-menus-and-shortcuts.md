@@ -172,14 +172,14 @@ The Moon demo also includes `Omni/Moon/Streaming Settings` (it is only in the de
 
 | Content | File | Attribute or function |
 | --- | --- | --- |
-| Overlay | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs`, `Assets/Omni/Core/Verification/Editor/OmniVerificationSceneControlsEditor.cs`, `Assets/Omni/Demos/SolarSystem/Editor/SolarCatalogSceneViewHost.cs` | `[Overlay]` |
+| Overlay | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs`, `Assets/Developer/Verification/Core/Editor/OmniVerificationSceneControlsEditor.cs`, `Assets/Omni/Demos/SolarSystem/Editor/SolarCatalogSceneViewHost.cs` | `[Overlay]` |
 | Omni Manager checkbox and foldouts | `Assets/Omni/Core/Editor/Overlay/OmniSceneOverlay.cs` | `ManagerToggleName`, `DebugFoldoutName`, `SettingsFoldoutName` |
 | Place Observer Camera button | `Assets/Omni/Core/Editor/Manager/OmniManagerWindow.cs`, `Assets/Omni/Core/Editor/OmniRadialObserverMenu.cs` | `DrawTabActions`, `CreateRig` |
 | Shortcuts | `Assets/Omni/Core/Editor/SceneViewNavigation/OmniEditingShortcuts.cs`, `Assets/Omni/Core/Editor/Viewport/Logical/SceneViewViewportController.cs` | `[Shortcut]`, `Execute`, `FrameSelectionShortcut` |
 | Amount of viewpoint operations | `Assets/Omni/Core/Editor/Viewport/Logical/SceneViewEditingNavigation.cs` | `StepEditingDistance`, `RotateEditingView`, `RestoreEditingView` |
 | Add Component | Each part in `Assets/Omni/Core/Runtime` | `[AddComponentMenu]` |
 | Parts that need Cinemachine | `Assets/Omni/Core/Runtime/Observer/Cinemachine/Omni.RadialObserver.Cinemachine.asmdef` | `defineConstraints` |
-| Create | `Assets/Omni/Core/Converter`, `Assets/Omni/Core/Runtime/Celestial/Runtime/CelestialCatalogAsset.cs`, `Assets/Omni/Core/Verification` | `[CreateAssetMenu]` |
+| Create | `Assets/Omni/Core/Converter`, `Assets/Omni/Core/Runtime/Celestial/Runtime/CelestialCatalogAsset.cs`, `Assets/Developer/Verification/Core` | `[CreateAssetMenu]` |
 | Experimental feature menus | `Assets/Omni/Experimental/Core/Nature`, `Assets/Omni/Experimental/Core/VirtualGeometry/Editor/Shaders/VirtualGeometryShaderImporter.cs`, `Assets/Omni/Experimental/Core/PcgWfc/Preview/PcgWfcPreview.cs` | `[MenuItem]`, `[CreateAssetMenu]`, `[AddComponentMenu]` |
 
 ## Related

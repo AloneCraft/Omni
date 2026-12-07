@@ -1,20 +1,20 @@
 # 3カメ比較テスト
 
-Unity の `Window > Omni Development > 3カメ比較テスト` で軸と値を選び、生成方式を指定します。生成したケースの件数と網羅数を確認し、選択したケースまたは全件を実行します。`選択ケースを表示` は同じ条件を一時シーンへ適用します。
+Unity の **Window → Omni Developer → 配布前のテスト → 3カメ比較テスト** で軸と値を選び、生成方式を指定します。生成したケースの件数と網羅数を確認し、選択したケースまたは全件を実行します。`選択ケースを表示` は同じ条件を一時シーンへ適用します。
 
 ## 軸のシーン
 
 | シーン | 観測する条件 |
 | --- | --- |
-| [Axes_Cameras.unity](../Assets/Omni/Core/Verification/Examples/Axes_Cameras.unity) | 標準 Unity、Omni 対数、CPU で10 m先の対象を表示 |
-| [Axes_Distance.unity](../Assets/Omni/Core/Verification/Examples/Axes_Distance.unity) | 1,000 m先の対象が標準列のクリップ範囲外にある状態 |
-| [Axes_Size.unity](../Assets/Omni/Core/Verification/Examples/Axes_Size.unity) | 25 mmの幅と位置を3列で比較 |
-| [Axes_Length.unity](../Assets/Omni/Core/Verification/Examples/Axes_Length.unity) | 1 mの縦寸法と位置を3列で比較 |
-| [Axes_RenderingFeature.unity](../Assets/Omni/Core/Verification/Examples/Axes_RenderingFeature.unity) | 青い対象と背後の受け面に落ちる影 |
-| [Axes_ShadowMethod.unity](../Assets/Omni/Core/Verification/Examples/Axes_ShadowMethod.unity) | 仮想シャドウマップが青い対象から受け面に落とす影 |
-| [Axes_Motion.unity](../Assets/Omni/Core/Verification/Examples/Axes_Motion.unity) | 青い対象の横移動と、初期位置に戻ったときの3列の一致 |
-| [Axes_Placement.unity](../Assets/Omni/Core/Verification/Examples/Axes_Placement.unity) | 視点を固定したまま、右へずらした青い対象の位置と輪郭を3列で比較 |
-| [Axes_AdaptiveProbeVolumes.unity](../Assets/Omni/Development/Verification/Examples/Axes_AdaptiveProbeVolumes.unity) | ベイク済み APV による暖色・寒色の間接光と球の輪郭 |
+| [Axes_Cameras.unity](../Assets/Developer/Verification/Core/Examples/Axes_Cameras.unity) | 標準 Unity、Omni 対数、CPU で10 m先の対象を表示 |
+| [Axes_Distance.unity](../Assets/Developer/Verification/Core/Examples/Axes_Distance.unity) | 1,000 m先の対象が標準列のクリップ範囲外にある状態 |
+| [Axes_Size.unity](../Assets/Developer/Verification/Core/Examples/Axes_Size.unity) | 25 mmの幅と位置を3列で比較 |
+| [Axes_Length.unity](../Assets/Developer/Verification/Core/Examples/Axes_Length.unity) | 1 mの縦寸法と位置を3列で比較 |
+| [Axes_RenderingFeature.unity](../Assets/Developer/Verification/Core/Examples/Axes_RenderingFeature.unity) | 青い対象と背後の受け面に落ちる影 |
+| [Axes_ShadowMethod.unity](../Assets/Developer/Verification/Core/Examples/Axes_ShadowMethod.unity) | 仮想シャドウマップが青い対象から受け面に落とす影 |
+| [Axes_Motion.unity](../Assets/Developer/Verification/Core/Examples/Axes_Motion.unity) | 青い対象の横移動と、初期位置に戻ったときの3列の一致 |
+| [Axes_Placement.unity](../Assets/Developer/Verification/Core/Examples/Axes_Placement.unity) | 視点を固定したまま、右へずらした青い対象の位置と輪郭を3列で比較 |
+| [Axes_AdaptiveProbeVolumes.unity](../Assets/Developer/Verification/Integration/Examples/Axes_AdaptiveProbeVolumes.unity) | ベイク済み APV による暖色・寒色の間接光と球の輪郭 |
 
 シーンを開くと `3Cameras` と接続し、Play 前の Game View に表示します。別の値は比較テストウィンドウで選びます。軸を固定する場合は、値を1つ選びます。
 
@@ -58,7 +58,7 @@ Unity 6000.6.8f1 の Pairwise 実行では7ケースが合格し、36組をす�
 
 `Create > Omni > Comparison Test Axis` で軸アセットを作り、軸 ID、値 ID、既定値、設定項目と単体シーンを指定します。特定の値と併用できない選択肢は除外条件に設定します。追加の処理は `ComparisonAxisApplicator` を実装し、カメラの接続前に両列の対象へ適用します。必要な環境シーンは依存一覧に追加します。
 
-APV はベイク済みセルが元シーンの GUID に対応するため、元の開発シーンを加算ロードします。「描画機能」の APV は単体、または「横方向の配置」と組み合わせて選べます。焼成範囲内の2球を、固定した視点からの前方距離の1.5%だけ左右に動かします。現行の13 m配置では移動量は左右とも19.5 cmです。距離・サイズ・長さの軸は、ベイク済みの対象と寸法を使うこの構成では選択対象から外してください。 [元の APV シーン](../Assets/Omni/Development/Verification/Fixtures/Lighting/AdaptiveProbeVolumes.unity)
+APV はベイク済みセルが元シーンの GUID に対応するため、元の開発シーンを加算ロードします。「描画機能」の APV は単体、または「横方向の配置」と組み合わせて選べます。焼成範囲内の2球を、固定した視点からの前方距離の1.5%だけ左右に動かします。現行の13 m配置では移動量は左右とも19.5 cmです。距離・サイズ・長さの軸は、ベイク済みの対象と寸法を使うこの構成では選択対象から外してください。 [元の APV シーン](../Assets/Developer/Verification/Integration/Fixtures/Lighting/AdaptiveProbeVolumes.unity)
 
 標準と対数で実際に読み込まれた Baking Set、セル、`worldOffset` を確認します。CPU は同じベイクの L1 係数を、球の表面位置と法線から評価します。採点は3列の輪郭と暖色・寒色の向きに加え、輪郭から1画素を除いた領域の CIEDE2000 色差を測ります。平均 ΔE が2以下で、ΔE が5以上の画素が2%以下なら色差は合格です。CPU はこのベイクの単一シナリオ・1セル1チャンク・L1 に対応します。GPU のサンプリングノイズ、特殊描画の深度判定、連続再生全体のちらつきは測定対象外です。
 
@@ -118,7 +118,7 @@ VSM の影ページが成立しない場合や、影方式の Renderer で GPU �
 
 距離と長さを固定して両方式を実行する代表コマンドは `run-comparison-axis-shadow-method` です。
 
-影の縁や接地部を詳しく調べるときは、[カスケード影の3列サンプル](../Assets/Omni/Core/Verification/Examples/Lighting_VirtualShadowDistance.unity) と [VSM の距離別測定](Plans/0.1.0/VirtualShadowMaps.md) を利用できます。CPU 列は光線で遮蔽を判定します。距離別測定の「縁のずれ」は、壁の上辺が落とす影の境界から求めた直線に対する最大偏差です。
+影の縁や接地部を詳しく調べるときは、[カスケード影の3列サンプル](../Assets/Developer/Verification/Core/Examples/Lighting_VirtualShadowDistance.unity) と [VSM の距離別測定](Plans/0.1.0/VirtualShadowMaps.md) を利用できます。CPU 列は光線で遮蔽を判定します。距離別測定の「縁のずれ」は、壁の上辺が落とす影の境界から求めた直線に対する最大偏差です。
 
 保存済みの結果を開くと、結果一覧の「全件を記録順で再実行」から、前のケースの状態が後のケースに影響する条件を再現できます。「失敗を再実行」は元の順序を保って失敗・エラーだけを選びます。いずれも新しい結果に元の `results.json` を `ReplayOf` として記録します。全件の再実行では、元のケース入力、並び順、網羅対象を引き継ぎます。
 

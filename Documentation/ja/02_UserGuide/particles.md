@@ -36,7 +36,7 @@ URP の Particle 用シェーダーの Material を、対数レンダリング�
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-| シェーダー | 検証用 Scene(`Assets/Omni/Core/Verification/Examples/`) | 状態 |
+| シェーダー | 検証用 Scene(`Assets/Developer/Verification/Core/Examples/`) | 状態 |
 | --- | --- | --- |
 | Particles Lit | `Shader_07_ParticlesLit` | 変換の対象。検証 Scene あり。結果の数値は未記載 |
 | Particles Simple Lit | `Shader_08_ParticlesSimpleLit` | 変換の対象。検証 Scene あり。結果の数値は未記載 |

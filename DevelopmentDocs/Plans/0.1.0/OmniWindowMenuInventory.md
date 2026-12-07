@@ -41,7 +41,7 @@ Unity の Window メニューから Omni の開発ツールを探せるように
 | `Solar Catalog > Status` | 棚卸し画面の SolarSystem 診断に集約し、既存の `Status()` の結果を Console に出す。`sceneview-catalog-status` も維持する |
 | `SolarSystem > Author Mars Dust`、`SolarSystem > Capture Dust Scale Comparison` | 棚卸し画面の SolarSystem 開発ツールに集約する。既存の `AuthorMenu()`、`CaptureMenu()` を呼ぶ |
 
-開発プロジェクトの `Window > Omni Development > Menu Inventory` から UI Toolkit の EditorWindow を開く。実装は `Assets/Omni/Development/Tools/Editor/MenuInventory` の Editor 専用アセンブリに置き、`OMNI_DEVELOPMENT` を定義条件にする。SolarSystem の3操作は既存の `Omni.SolarSystem.Editor` を参照して明示的に接続する。Core やデモから棚卸し画面への参照は追加しない。
+開発プロジェクトの `Window > Omni Development > Menu Inventory` から UI Toolkit の EditorWindow を開く。実装は `Assets/Developer/Editor/MenuInventory` の Editor 専用アセンブリに置き、`OMNI_DEVELOPMENT` を定義条件にする。SolarSystem の3操作は既存の `Omni.SolarSystem.Editor` を参照して明示的に接続する。Core やデモから棚卸し画面への参照は追加しない。
 
 現行項目の一覧は、コンパイル済みの `MenuItem` 属性を対象の2接頭辞で抽出する。同じパスの実行と有効判定は1行にまとめ、有効判定のみの項目は実行項目に数えない。移動した4項目は旧パス、用途、現行の入口を持つ明示的な項目として加える。パス、用途、移動先で検索し、「現行メニュー」「統合済み」で絞り込む。統合した開発ツールは既存処理に接続する。単一シーンの初期化は確認画面に保存先を列挙する。
 

@@ -20,7 +20,7 @@ description: "Verification Hub(Hub.unity)で、導入した環境の描画を確
 ## 操作
 
 1. プロジェクトの Render Pipeline Asset を URP にします。
-2. `Assets/Omni/Core/Verification/Hub.unity` を開きます。
+2. `Assets/Developer/Verification/Core/Hub.unity` を開きます。
 3. Play Mode へ入ります。
 4. 画面左上のパネルで、ケース(Case)、プリセット(Preset)、実行経路(Execution Path)、レンダラー(Renderer)を選びます。
 5. A と B で、必要な機能をすべて有効にした絵と、選んだ診断の機能だけを無効にした絵を、同じ時刻で比べます。
@@ -81,7 +81,7 @@ Player では、画面左上のパネルから操作します。
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-Hub の結果を小さい構成に切り分けるための Scene が `Assets/Omni/Core/Verification/Examples` にあります。各 Scene は、単独で開いて、Scene View と Play の両方で確かめられます。総合の確認は Hub から始め、原因を絞るときにこれを使います。
+Hub の結果を小さい構成に切り分けるための Scene が `Assets/Developer/Verification/Core/Examples` にあります。各 Scene は、単独で開いて、Scene View と Play の両方で確かめられます。総合の確認は Hub から始め、原因を絞るときにこれを使います。
 
 名前の前の部分が、確かめる内容です。
 

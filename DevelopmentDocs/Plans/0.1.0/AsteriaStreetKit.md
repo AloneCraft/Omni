@@ -2,8 +2,8 @@
 
 状態: 契約の案（2026-10-24 作成）。Blender 担当と Unity 担当が、この文書だけを読んで並行して作業できるように、部品・寸法・LOD・頂点・発光・動き・ファイル・受け皿・配信・検証を決める。数値の正本は次の 2 つで、食い違いは「1.3 食い違い」に表で示す。
 
-- 目標の画の形: `Assets/Omni/Development/Asteria/Blender~/street_lookdev.py`（`regular_equipment` と動くものの関数。`final5`）。
-- 本番の配置: `Assets/Omni/Development/Asteria/Runtime/Street/AsteriaStreetLayout.cs`（区画の始点 s = −12 m、27 区画、`WallX` = 12.5 m など。作業ツリーの版）。
+- 目標の画の形: `Assets/Developer/Prototypes/Asteria/Blender~/street_lookdev.py`（`regular_equipment` と動くものの関数。`final5`）。
+- 本番の配置: `Assets/Developer/Prototypes/Asteria/Runtime/Street/AsteriaStreetLayout.cs`（区画の始点 s = −12 m、27 区画、`WallX` = 12.5 m など。作業ツリーの版）。
 
 関連: `DevelopmentDocs/Plans/0.1.0/AsteriaNightStreet.md`（夜の通りの計画）、`DevelopmentDocs/Plans/0.1.0/AsteriaBlenderKit.md`（都市キット）、`DevelopmentDocs/Plans/0.1.0/AsteriaContentDelivery.md`（配信）。承認済みの計画（部品はすべて Blender、C# は配置と床・発光の帯だけ、スキンメッシュを使わない、WebGPU は VO で段ごとに読む）に従う。
 
@@ -409,7 +409,7 @@
   - 変種の名前: 既定は `V0`。`CargoBot` は `V0`〜`V2`、`WorkAndroid` は `Stand`・`Carry`・`Inspect`。
   - ほかのオブジェクト（光源・カメラ・骨格・空の追加の子）を入れない。
 - **`AxisProbe_V0.fbx`**（最初に出す）: `AxisProbe_V0_Static_T1` に、x 方向 1.0 m（finish `emit_red`）、y 方向 2.0 m（`emit_cyan`）、z 方向 3.0 m（`emit_orange`）の細い角柱（断面 0.1 m）を原点から伸ばしたもの。Unity は finish ごとの頂点の境界から H1 を確かめる。
-- `Invoke-BuildKit.ps1` に `-Kit street` を足す（スクリプト `build_street_kit.py`、既定の出力 `Blender~/out/street_kit`、`-Reimport` は `verify_kit.py -- --dir <dir> --kit street`、`-Install` の先 `Assets/Omni/Development/Asteria/Street/Kit/`（`Models/` と `street_kit.json`））。メモリ 80% 以上で始めない検査・CPU 半分・低優先度は既存のまま。
+- `Invoke-BuildKit.ps1` に `-Kit street` を足す（スクリプト `build_street_kit.py`、既定の出力 `Blender~/out/street_kit`、`-Reimport` は `verify_kit.py -- --dir <dir> --kit street`、`-Install` の先 `Assets/Developer/Prototypes/Asteria/Street/Kit/`（`Models/` と `street_kit.json`））。メモリ 80% 以上で始めない検査・CPU 半分・低優先度は既存のまま。
 
 ### 6.2 `street_kit.json` の形
 
@@ -481,7 +481,7 @@ JsonUtility で読めるように、辞書を使わず配列と固定のキー�
 ## 7. Unity の受け皿
 
 ### 7.1 取り込み
-- `AsteriaStreetKitImport`（`AssetPostprocessor`、`Assets/Omni/Development/Asteria/Street/Kit/` 以下だけ）: `AsteriaKitImport` と同じ設定（材質を持ち込まない・アニメーション・カメラ・光源・ブレンドシェイプなし・`meshCompression=Off`・`importNormals=Import`・`importTangents=CalculateMikk`・`useFileScale=true`）。`isReadable=true`（結合で頂点を読む）。
+- `AsteriaStreetKitImport`（`AssetPostprocessor`、`Assets/Developer/Prototypes/Asteria/Street/Kit/` 以下だけ）: `AsteriaKitImport` と同じ設定（材質を持ち込まない・アニメーション・カメラ・光源・ブレンドシェイプなし・`meshCompression=Off`・`importNormals=Import`・`importTangents=CalculateMikk`・`useFileScale=true`）。`isReadable=true`（結合で頂点を読む）。
 - `AsteriaStreetKitManifest`（Editor。`street_kit.json` を JsonUtility で読む）。読めない・SHA-256 が合わない・finish の番号が表に無いときは例外（黙って既定に落とさない）。
 
 ### 7.2 カタログ

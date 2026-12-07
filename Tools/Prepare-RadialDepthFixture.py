@@ -25,7 +25,7 @@ def main():
         return subprocess.check_output(["git", *arguments], cwd=repo)
 
     revision = git("rev-parse", "--verify", "--end-of-options", args.revision + "^{tree}").decode().strip()
-    fixture = "Assets/Omni/Development/Verification/DepthAcceptance"
+    fixture = "Assets/Developer/Verification/Integration/DepthAcceptance"
     shader_roots = [
         "Assets/Omni/Core/Runtime/Sharders",
         "Assets/Omni/Core/Editor/Sharders",
@@ -34,7 +34,7 @@ def main():
     ]
     mimas = "Assets/Omni/Demos/SolarSystem/Meshes/Mimas.asset"
     picker = shader_roots[1] + "/RadialGpuPicker.shader"
-    plane = "Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader"
+    plane = "Assets/Developer/Prototypes/VirtualGeometry/Shaders/RadialScaledPlane.shader"
     contract = fixture + "/Runtime/RadialDepthContract.shader"
     paths = git("ls-tree", "-r", "--name-only", revision, "--", *shader_roots).decode().splitlines()
     shaders = [path for path in paths if path.endswith((".hlsl", "/SolarBodyLit.shader"))]

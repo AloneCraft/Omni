@@ -27,8 +27,8 @@ Assets 配下の shader、HLSL、Shader Graph、template を hidden/ignored を�
 |`Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl`|用途外|深度の比較/復元/写像。object fragment深度の重複ではない|
 |`Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Core/Verification/Shaders/DepthHistory.shader`|用途外|既存深度のコピー/履歴。object位置から再計算しない|
-|`Assets/Omni/Core/Verification/Shaders/GraphSamples/OmniGraphBlackHole.hlsl`|用途外|Custom Functionの色・scene depth合成。境界meshの深度はGraph wrapperが所有|
+|`Assets/Developer/Verification/Core/Shaders/DepthHistory.shader`|用途外|既存深度のコピー/履歴。object位置から再計算しない|
+|`Assets/Developer/Verification/Core/Shaders/GraphSamples/OmniGraphBlackHole.hlsl`|用途外|Custom Functionの色・scene depth合成。境界meshの深度はGraph wrapperが所有|
 |`Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicDepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|
 |`Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicHierarchyShading.hlsl`|特殊交点+Core|POM/raymarch/点中心などの交点位置は保持しCoreで符号化|
 |`Assets/Omni/Demos/CosmicScale/Shaders/Common/CosmicLensingBlackHoleShading.hlsl`|特殊交点+Core|POM/raymarch/点中心などの交点位置は保持しCoreで符号化|
@@ -48,19 +48,19 @@ Assets 配下の shader、HLSL、Shader Graph、template を hidden/ignored を�
 |`Assets/Omni/Demos/SolarSystem/Shaders/Common/SolarTerrainPass.hlsl`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Demos/SolarSystem/Shaders/SolarBodyLit.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Omni/Demos/SolarSystem/Shaders/SolarRing.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|
-|`Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStreetDepthGate.hlsl`|用途外|深度の比較/復元/写像。object fragment深度の重複ではない|
-|`Assets/Omni/Development/Asteria/Shaders/Common/AsteriaStructurePass.hlsl`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/PomSpike/Shaders/PomSpike.hlsl`|用途外|POM方式比較用の物理描画fixture|
-|`Assets/Omni/Development/PomSpike/Shaders/PomSpikeGround.shader`|用途外|POM方式比較用の物理描画fixture|
-|`Assets/Omni/Development/Verification/DepthAcceptance/Runtime/RadialDepthContract.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
-|`Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
-|`Assets/Omni/Development/Verification/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
-|`Assets/Omni/Development/VirtualGeometry/Demo/Shaders/Ball/CosmicOpaquePass.hlsl`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/VirtualGeometry/Shaders/RadialMoonGrid.shader`|Core共通|単一のCore深度符号化|
-|`Assets/Omni/Development/VirtualGeometry/Shaders/RadialScaledPlane.shader`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Prototypes/Asteria/Shaders/Common/AsteriaDepthInvariance.hlsl`|互換|旧名はCoreへの薄い委譲|
+|`Assets/Developer/Prototypes/Asteria/Shaders/Common/AsteriaStreetDepthGate.hlsl`|用途外|深度の比較/復元/写像。object fragment深度の重複ではない|
+|`Assets/Developer/Prototypes/Asteria/Shaders/Common/AsteriaStructurePass.hlsl`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Prototypes/Asteria/Shaders/Common/AsteriaSurfacePass.hlsl`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Prototypes/PomSpike/Shaders/PomSpike.hlsl`|用途外|POM方式比較用の物理描画fixture|
+|`Assets/Developer/Prototypes/PomSpike/Shaders/PomSpikeGround.shader`|用途外|POM方式比較用の物理描画fixture|
+|`Assets/Developer/Verification/Integration/DepthAcceptance/Runtime/RadialDepthContract.shader`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
+|`Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
+|`Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl`|生成物|正規生成器の入力とCore includeから更新。負例fixtureは意図的に維持|
+|`Assets/Developer/Prototypes/VirtualGeometry/Demo/Shaders/Ball/CosmicOpaquePass.hlsl`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Prototypes/VirtualGeometry/Shaders/RadialMoonGrid.shader`|Core共通|単一のCore深度符号化|
+|`Assets/Developer/Prototypes/VirtualGeometry/Shaders/RadialScaledPlane.shader`|Core共通|単一のCore深度符号化|
 |`Assets/Radial/BRG/Shaders/247e98c0c1d666c4b89e6c36af57c2e7_BRG.shader`|生成物|URP/Graph/BRGの正規生成器で更新。原本とGUIDを維持|
 |`Assets/Radial/BRG/Shaders/70b9a823c80fb7b49b39b79066278efe_BRG.shader`|生成物|URP/Graph/BRGの正規生成器で更新。原本とGUIDを維持|
 |`Assets/Radial/BRG/Shaders/71700ee76415ba44d82a823d6ee22279_BRG.shader`|生成物|URP/Graph/BRGの正規生成器で更新。原本とGUIDを維持|

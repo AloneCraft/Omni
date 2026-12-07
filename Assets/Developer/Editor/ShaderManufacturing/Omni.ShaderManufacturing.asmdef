@@ -1,0 +1,29 @@
+{
+    "name": "Omni.ShaderManufacturing",
+    "rootNamespace": "Omni.Development.ShaderManufacturing",
+    "references": [
+        "Omni.Manager",
+        "Omni.Converter",
+        "Omni.VersionedConversion",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Editor",
+        "Radial.Runtime",
+        "OmniVerification.Runtime",
+        "OmniVerification.Editor",
+        "Omni.EarthToMoon.Editor",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.TextMeshPro",
+        "Omni.Experimental.DemoCamera"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

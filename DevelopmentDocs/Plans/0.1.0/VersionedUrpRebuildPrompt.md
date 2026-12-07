@@ -15,7 +15,7 @@
 - 束は `de5047843`(2026-11-21)で 1 回だけ入りました。加工の手順を残した記録やスクリプトは、見つかっていません。
 - 束の構成は、`Compatibility/6000.6.8f1-URP17.6.0.json`、`Converter/6000.6.8f1-URP17.6.0/`(変換器の `.cs` と `manifest.json`)、`Shaders/URP/6000.6.8f1-URP17.6.0/`(生成した Shader と `manifest.json`)です。全部で約 200 ファイルあります。
 - `manifest.json` は、ファイルごとのハッシュと `resolvedHash` を持ちます。`Compatibility/*.json` は、その `resolvedHash` と、`injectionSha256`(`Runtime/Sharders` の内容のハッシュ)を持ちます。手で書き換えず、道具で作ってください。
-- 作る道具は `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniUrpProfileCandidateBuilder.cs` の `Run()` です。コマンドライン引数 `-omniUrpCandidateOutput <存在しないフォルダ>` を取り、バッチ実行の入口です。有効なプロファイル(`Assets/OmniActiveShaderConverter`)が無いことが条件です(今は無い)。
+- 作る道具は `Assets/Developer/Editor/ShaderManufacturing/OmniUrpProfileCandidateBuilder.cs` の `Run()` です。コマンドライン引数 `-omniUrpCandidateOutput <存在しないフォルダ>` を取り、バッチ実行の入口です。有効なプロファイル(`Assets/OmniActiveShaderConverter`)が無いことが条件です(今は無い)。
 - 今の束の `Shaders` は、`Packages/com.omni.rendering/Runtime/Sharders/...` を include しています。道具の出力は、開発用の置き場(`Assets/Omni/Core/...`)を指すはずです。
 - 配布物を作る `OmniDistributionPackageBuilder.CollectVersionedUrp` は、次を要求します。
   1. 束の `.shader`・`.shadergraph`・`.hlsl` に `Assets/Omni/Core/` が含まれないこと。
@@ -35,7 +35,7 @@
 
 ### 手順
 
-1. 候補を出す入口を用意します。`Run()` は、コマンドライン引数を読むだけです。Editor を開いたまま使えるように、`Run()` の引数を読む部分の後ろを `public static void Build(string outputPath)` へ切り出してください。`Assets/Omni/Development/Tools/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs`(`smallscale-live:` の直前)に命令 `build-urp-profile-candidate:<出力先>` を足し、`Tools/Invoke-OmniOpenEditorCommand.ps1` の `$prefixes` へ登録します。バッチで出す方法のほうが簡単なら、そちらでも構いません。ただし、バッチ実行では `UNITY_MCP_DISABLE_BATCH=1` を付けてください。
+1. 候補を出す入口を用意します。`Run()` は、コマンドライン引数を読むだけです。Editor を開いたまま使えるように、`Run()` の引数を読む部分の後ろを `public static void Build(string outputPath)` へ切り出してください。`Assets/Developer/Editor/ProjectAutomation/OmniOpenEditorAutomation.cs`(`smallscale-live:` の直前)に命令 `build-urp-profile-candidate:<出力先>` を足し、`Tools/Invoke-OmniOpenEditorCommand.ps1` の `$prefixes` へ登録します。バッチで出す方法のほうが簡単なら、そちらでも構いません。ただし、バッチ実行では `UNITY_MCP_DISABLE_BATCH=1` を付けてください。
 2. 候補を、存在しない新しいフォルダ(例: `D:\CodexTemp\UrpBundleCandidate`)へ出します。`Assets/Radial` が古い場合は、先に `generate-radial-shaders` で作り直してください。`generate-stale-radial-shaders` は、独自の Shader 3 つ(`EarthTerrainVG`、`RadialMoonGrid`、`RadialScaledPlane`)で、前から止まります。
 3. 今の束と候補を比べます。ファイルの一覧、`HlslForwardFamilyRewrite.cs` の差、include のパス、`injectionSha256`、`converterSettings`、`sourceCommit` を見ます。上の仮説のとおりか、確かめてください。
 4. 仮説のとおりなら、候補に加工をして、束を置き換えます。加工は、手で行わず、再現できるスクリプトにして `Tools/` へ残してください(次に作り直すときに使えるように)。

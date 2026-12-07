@@ -15,12 +15,12 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | `Assets/Omni/Core/` | Logical、Radial、URP 変換と Editor。開発ツリーにある `Runtime/Sequencer` は Omni Timeline に、`Verification` は開発用検証に属する | Core は `com.omni.rendering`、Timeline は `com.omni.rendering.timeline` |
 | `Assets/Omni/Demos/` | EarthToMoon、SolarSystem、CosmicScale、Moon などのデモと共有資産 | 配布方針は UPM または Package Manager の Samples。現行の書き出し形式は `.unitypackage` |
 | `Assets/Omni/Experimental/` | `Core/` は再利用可能な実験機能、`Demos/` は Dots、VoidDebris、VoidMegastructure、`Development/Tests/` は開発用試験 | 実験機能と利用例を公開する。開発用試験は内部用。製品化まで API や挙動は変わり得る |
-| `Assets/Omni/Development/` | 開発専用。利用者に見せない | しない |
+| `Assets/Developer/` | 開発専用。利用者に見せない | しない |
 | `Assets/Radial/` | 利用プロジェクトごとに再生成する生成物（git 管理外） | しない |
 | `Assets/Scenes/`、`SharedAssets/`、`Tutorials/`、`Tree*` | URP 3D Sample 由来の取り込みテスト用（提供元の構造のまま） | しない |
 | `Assets/Samples/`、`Assets/Settings/` | Package Manager の取り込みと URP 設定（動かさない） | しない |
 
-`Assets/Omni/Development/` の中:
+`Assets/Developer/` の中:
 
 | フォルダ | 内容 |
 | --- | --- |
@@ -45,10 +45,10 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Batch Rendering | `Assets/Omni/Core/Runtime/BatchRendering/`、`Editor/BatchRendering/` | BRG resident、culling、GPU buffer、Camera Component Entity ID単位のpacket。 |
 | Editor | `Assets/Omni/Core/Editor/` | Scene View viewport、Overlay、入力、Picking、診断、生成・検証ツール。 |
 | Generator | `Assets/Omni/Core/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
-| Verification | `Assets/Omni/Core/Verification/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
+| Verification | `Assets/Developer/Verification/Core/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
 | Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
-| Distribution | `Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Development/Distribution/PackageSamples/`、`Assets/Omni/Development/Distribution/PackageStandIns/` | 現行の書き出し元は、UPM の `.tgz`（`com.omni.rendering`）が `Assets/Omni/Core`、デモの `.unitypackage` が `Assets/Omni/Demos`。Samples タブの例と代わりの Scene の元は `Assets/Omni/Development` に置く。詳細は「配布物の書き出しと受入」を参照する。 [Verification](Verification.md) |
-| Development | `Assets/Omni/Development/`、`Tools/` | 内部テスト、Shader製造、検証自動化。開発専用の比較 Scene は `Verification/Examples/`、診断・計測 Scene は `Verification/Fixtures/`、月と星空の共用資産は `Verification/Shared/`。Asset Store配布対象外。 |
+| Distribution | `Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Samples/`、`Assets/Developer/Distribution/PackageStandIns/` | 現行の書き出し元は、UPM の `.tgz`（`com.omni.rendering`）が `Assets/Omni/Core`、デモの `.unitypackage` が `Assets/Omni/Demos`。Samples タブの例と代わりの Scene の元は `Assets/Developer` に置く。詳細は「配布物の書き出しと受入」を参照する。 [Verification](Verification.md) |
+| Development | `Assets/Developer/`、`Tools/` | 内部テスト、Shader製造、検証自動化。開発専用の比較 Scene は `Verification/Examples/`、診断・計測 Scene は `Verification/Fixtures/`、月と星空の共用資産は `Verification/Shared/`。Asset Store配布対象外。 |
 | VirtualGeometry | `Assets/Omni/Experimental/Core/VirtualGeometry/` | 試験段階（2026-11-17 に Core から分けた）。実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地、ビルド済みメッシュ（`Omni.VirtualGeometry.*`）。全てのデモが使う。`Streaming/Common` の Streaming（`Omni.Streaming.*`。取得元・カタログ・保存先・展開器を差し替えられる、データのストリーミングの長期ランタイム。純 C# の中核 + `.otp` 形式 + Unity 接続。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md`）は、使うのが VG の Cell の高さの供給（`Omni.VirtualGeometry.Streaming`）と Moon デモだけなので VG の中に置く。VG は本体の `Radial.Runtime` だけを参照する。 |
 | VirtualObject | `Assets/Omni/Experimental/Core/VirtualObject/` | 試験段階。物を画面上の大きさで表現の段に切り替える（`Omni.VirtualObject.Runtime`）。VG を参照しない（画面の大きさの式は VG と同じ式の写しを持ち、同じ値になることを試験で守る）。VG の地形の Cell を VO の段にする橋渡しは `Experimental/Core/VirtualGeometry/VirtualObjectBridge`（`Omni.VirtualGeometry.VirtualObjectBridge`。VG と VO の両方を参照する唯一のまとまり）。 |
 | Nature | `Assets/Omni/Experimental/Core/Nature/` | 試験段階。木と草を値（ScriptableObject）から手続きで作る（`Omni.ProceduralTree.*`）。メニューは「Omni Experimental」。仕様は [ProceduralTreeDesign](Plans/0.1.0/ProceduralTreeDesign.md)。 |
@@ -135,4 +135,4 @@ Earth to Moonは惑星表面（地球・月ともVG（Virtual Geometry）の地�
 - 説明の文言は部品の外で言語を決める（各デモの文言表。SolarSystem は `tip.<ボタンの題の ID>` と `SolarSystemStrings.TooltipFor`、CosmicScale は `tip.*`、EarthToMoon は `T(英, 日)`、Core の部品は `OmniL10n`）。デモの言語規則（Editor は Editor の言語、Player は OS の言語、Web は英語のみ）に従う。
 - マウスを自分で読んでいる HUD（CosmicHierarchy・CosmicEvents のシークバー）は、`OmniHudTooltip.Hover(owner)` で持ち主を直接指す。
 - 検証用のパネル（`OmniVerificationUiText.AttachHelp`）は、これより前から独自の説明（`PointerEnter` で出す）を持つので、そのまま。
-- 検証: テストは `Assets/Omni/Development/Tests/EditMode/OmniRuntime/HudTooltip/OmniHudTooltipTests.cs`（板の部品）と `Assets/Omni/Development/Tests/EditMode/SolarSystem/SolarSystemTooltipTests.cs`（SolarSystem の文言表）の `Omni.HudTooltip.Tests` で、Unity の Test Runner から実行する。`run-editmode-tests:` は Manager のテスト専用で、この名前空間は 0 件になるため使えない（専用の自動化コマンドは今は無い）。実際のホバーは Play と OS 実入力（`Tools/Invoke-OmniUserQaInput.ps1`）で撮影して確かめる。
+- 検証: テストは `Assets/Developer/Tests/EditMode/OmniRuntime/HudTooltip/OmniHudTooltipTests.cs`（板の部品）と `Assets/Developer/Tests/EditMode/SolarSystem/SolarSystemTooltipTests.cs`（SolarSystem の文言表）の `Omni.HudTooltip.Tests` で、Unity の Test Runner から実行する。`run-editmode-tests:` は Manager のテスト専用で、この名前空間は 0 件になるため使えない（専用の自動化コマンドは今は無い）。実際のホバーは Play と OS 実入力（`Tools/Invoke-OmniUserQaInput.ps1`）で撮影して確かめる。

@@ -69,7 +69,7 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
-これらは、`Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples` にあります。`Assets/Omni/Core/Verification/Examples` の `GraphEffect_BlackHole`、`GraphEffect_Nebula`、`GraphEffect_Star`、`GraphEffect_Planet`、`GraphEffect_FullscreenDepth` は、同じ種類の効果を、標準と対数で並べて比べる Scene です(中身は上の見本とは別です)。物体の見本は、3 列(左から、変換前の Shader Graph、Radial の恒等、Radial の対数)に並びます。
+これらは、`Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples` にあります。`Assets/Developer/Verification/Core/Examples` の `GraphEffect_BlackHole`、`GraphEffect_Nebula`、`GraphEffect_Star`、`GraphEffect_Planet`、`GraphEffect_FullscreenDepth` は、同じ種類の効果を、標準と対数で並べて比べる Scene です(中身は上の見本とは別です)。物体の見本は、3 列(左から、変換前の Shader Graph、Radial の恒等、Radial の対数)に並びます。
 
 - Shader Graph と Radial の恒等が同じに見えれば、変換は、見た目を変えていません。
 - Radial の恒等と Radial の対数の違いは、対数の写像だけの影響です。写像は、カメラから見た向きを変えずに、距離だけを縮めます。

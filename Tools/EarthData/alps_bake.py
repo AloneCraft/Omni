@@ -32,7 +32,7 @@ DATA = r'D:\CodexTemp\earth-vo\data'
 DEM_DIR = DATA + r'\dem'
 RIVERS_ZIP = DATA + r'\rivers\HydroRIVERS_v10_eu_shp.zip'
 LAKES_ZIP = DATA + r'\lakes\HydroLAKES_polys_v10_shp.zip'
-OUT_DIR = str(Path(__file__).resolve().parents[2] / 'Assets/Omni/Development/Earth/Data/Alps')
+OUT_DIR = str(Path(__file__).resolve().parents[2] / 'Assets/Developer/Prototypes/Earth/Data/Alps')
 
 BBOX = (6.0, 45.0, 12.0, 48.0)  # 経度最小, 緯度最小, 経度最大, 緯度最大（粗い標高・川・湖の範囲）
 OFFSET, SCALE = -100.0, 0.1  # 高さ m = OFFSET + SCALE * 値

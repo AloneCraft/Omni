@@ -449,7 +449,7 @@ param(
         if ($commandText -cmatch '^comparison-set:(?:(?:explore=(?:objective|subjective)|standard=(?:None|Wireframe|Shading)|radial=(?:None|Wireframe|Shading)|connection=(?:true|false)|move=-?[0-9.]+,-?[0-9.]+,-?[0-9.]+|turn=-?[0-9.]+|align=(?:true|false)|fit=(?:true|false)|select=[A-Za-z0-9 _-]{1,64}|follow=(?:true|false));?)+$') {
             return $true
         }
-        if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Omni/Core/Verification/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {
+        if ($commandText -cmatch '^vfx-shader-state:(?:reimport:)?Assets/Developer/Verification/Core/Generated/VFX/(?:Modules/)?[A-Za-z0-9_]+\.vfx$') {
             return $true
         }
         $profilerPrefix = 'export-profiler:'

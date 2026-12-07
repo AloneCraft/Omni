@@ -60,6 +60,8 @@ def worker_arguments(args):
         arguments += ["--full"]
     if getattr(args, "qualify_converter", False):
         arguments += ["--qualify-converter"]
+    if getattr(args, "standard_urp_config", False):
+        arguments += ["--standard-urp-config"]
     if args.resume:
         arguments += ["--resume"]
     if args.stop_after:
@@ -100,6 +102,43 @@ def select_profile(profiles, name, environment=None):
     raise ValueError(f"No registered {name} environment: {environment}")
 
 
+URP_CONFIG_PACKAGE = "com.unity.render-pipelines.universal-config"
+LEGACY_URP_CONFIG_SHA = "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+STANDARD_URP_CONFIG = {
+    "version": "17.6.0",
+    "sha256": "be4fc72198e7883db3ad68b0680b64e01f3abcb4dcb50a3ba62378bdda640a96",
+}
+
+
+def standard_urp_profile(profile):
+    dependencies = profile.get("renderDependencies", {})
+    expected = dependencies.get(URP_CONFIG_PACKAGE, {})
+    base, separator, alias = profile.get("converterProfile", "").partition("@")
+    if not separator or alias != LEGACY_URP_CONFIG_SHA or expected.get("sha256") != alias:
+        raise ValueError("Standard URP Config migration is registered for the Unity 6.6.8–6.6.12 corpus")
+    return {**profile, "converterProfile": base,
+            "renderDependencies": {**dependencies, URP_CONFIG_PACKAGE: STANDARD_URP_CONFIG},
+            "replaceLegacyUrpConfig": True}
+
+
+def use_standard_urp_config(project):
+    packages = project / "Packages"
+    embedded = packages / URP_CONFIG_PACKAGE
+    if embedded.exists():
+        if embedded.is_symlink() or not embedded.is_dir() or digest_tree(embedded) != LEGACY_URP_CONFIG_SHA:
+            raise ValueError(f"Unknown embedded URP Config in the sample copy: {embedded}")
+        embedded.rename(project / "LegacyUrpConfig~")
+    manifest_path = packages / "manifest.json"
+    manifest = read(manifest_path)
+    manifest["dependencies"][URP_CONFIG_PACKAGE] = STANDARD_URP_CONFIG["version"]
+    harness.write(manifest_path, manifest)
+    lock_path = packages / "packages-lock.json"
+    if lock_path.is_file():
+        lock = read(lock_path)
+        if lock["dependencies"].pop(URP_CONFIG_PACKAGE, None) is not None:
+            harness.write(lock_path, lock)
+
+
 def inspect_visual_safely(runner, directory, check):
     """Report a missing image dependency without converting it into a pass."""
     try:
@@ -120,6 +159,8 @@ NO_CAMERA_NOTE = "Unavailable: no active Game camera"
 NON_BEHAVIOR_EDITOR_PREF = re.compile(
     r"Omni\.Editor\.Manager\.OmniManagerWindow[xywhz]_h[0-9]+"
     r"|Omni\.Development\.MenuInventory\.OmniMenuInventoryWindow[xywhz]_h[0-9]+"
+    r"|Omni\.Editor\.Manager\.Issues\.OmniIssueReportWindow[xywhz]_h[0-9]+"
+    r"|Omni\.Editor\.Manager\.Tests\.OmniInputDeliveryLogTests\+DeliveryTestWindow[xywhz]_h[0-9]+"
     r"|Omni\.Editor\.BatchRendering\.OmniLightProbeSpaceValidationWindow[xywhz]_h[0-9]+"
     r"|Omni\.Issue\.[0-9a-f]{32}_h[0-9]+"
     r"|Omni\.RenderingProfile\.Approved\.[0-9a-f]{64}_h[0-9]+")
@@ -156,9 +197,10 @@ def omni_editor_prefs():
 
 
 def require_default_editor_prefs(prefs):
-    """Only the automatic (empty) Omni locale is the default; any other saved Omni preference changes behaviour."""
+    """Allow explicitly saved values when they match the product defaults."""
     changed = {name: value for name, value in prefs.items()
-               if not (name.startswith("Omni.L10n.Locale_") and value == "")}
+               if not (name.startswith("Omni.L10n.Locale_") and value == "")
+               and not (re.fullmatch(r"Omni\.Manager\.ExperimentalDeferredConversion_h[0-9]+", name) and value == 0)}
     if changed:
         raise ValueError("Non-default Omni EditorPrefs for this Windows user: " + json.dumps(changed, ensure_ascii=False))
 
@@ -976,6 +1018,8 @@ class Execution:
             project = create_project(self.sources[name], self.temp / run.name / name,
                                      self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
         harness.normalize_owned_sample(project, run, name, source=self.sources[name])
+        if self.profile.get("replaceLegacyUrpConfig"):
+            use_standard_urp_config(project)
         if name in self.names:
             dependencies = inspect_sample_dependencies({name: project}, [name], self.profile)
             report = run / "results" / name / "sample-dependencies.json"
@@ -1533,7 +1577,7 @@ def prepare_priority(path, inputs, run, config, names, selected, sources, plan=N
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("profile", choices=PROFILE_NAMES)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--environment", help="Select a registered environment for this acceptance profile")
@@ -1543,6 +1587,8 @@ def main(argv=None):
     parser.add_argument("--first-samples", nargs="+", default=[])
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--qualify-converter", action="store_true")
+    parser.add_argument("--standard-urp-config", action="store_true",
+                        help="Use Editor-standard URP Config in disposable copies of the 6.6.8–6.6.12 corpus")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--plan-only", action="store_true")
@@ -1593,6 +1639,8 @@ def main(argv=None):
             return 0
     try:
         profile = select_profile(read(HERE / "profiles.json"), args.profile, args.environment)
+        if args.standard_urp_config:
+            profile = standard_urp_profile(profile)
     except ValueError as error:
         parser.error(str(error))
     sources, names = preflight(config, profile, args)

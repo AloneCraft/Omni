@@ -25,8 +25,8 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
 HARNESS = REPO / "Tools/SampleProjectAcceptance"
-SOURCE_PATHS = ("Assets/Omni/Core", "Assets/Omni/Development/Distribution/PackageSamples/QuickStart",
-                "Assets/Omni/Development/Tools/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+SOURCE_PATHS = ("Assets/Omni/Core", "Assets/Omni/Samples/QuickStart",
+                "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
                 "Packaging/packages.json")  # same as provenance.SOURCE_PATHS
 
 

@@ -21,7 +21,7 @@
 
 ## 実装済み(未コミット。作業ツリーにある)
 1. 誤差の定義 E1/E2: `PlanetCellSelector.ErrorMetric`・`MinimumGrazingSine`、`PlanetLayerSource.ErrorMetric`(既定 `ProjectedArea`、起動引数 `-vgErrorMetric quad|area`)。テスト: `PlanetCellSelectorErrorMetricTests`、`PlanetCellSelectorInvariantTests`(被覆・生成の遅れ・上限・2:1)、測定専用 `ClusterGranularityMeasurement`(環境変数 `OMNI_VG_GRANULARITY=1`)。
-2. 周回カメラが経由点で止まる件の修正: `Assets/Omni/Demos/Moon/Runtime/MoonOrbitTour.cs` の `MoonTourMath.Evaluate` を、速度が連続する単調な 3 次エルミート補間に変更(原因: 区間ごとの smoothstep で全経由点の速度が 0)。テスト `Assets/Omni/Development/Tests/EditMode/Moon/MoonRouteSmoothnessTests.cs`(16 件全通。複製の Editor)。Web 版の実機確認は未了。`MoonDesign.md` に記録済み。
+2. 周回カメラが経由点で止まる件の修正: `Assets/Omni/Demos/Moon/Runtime/MoonOrbitTour.cs` の `MoonTourMath.Evaluate` を、速度が連続する単調な 3 次エルミート補間に変更(原因: 区間ごとの smoothstep で全経由点の速度が 0)。テスト `Assets/Developer/Tests/EditMode/Moon/MoonRouteSmoothnessTests.cs`(16 件全通。複製の Editor)。Web 版の実機確認は未了。`MoonDesign.md` に記録済み。
 3. geomorph(階層の境目で頂点を親の面へ連続的に寄せる。既定 off、起動引数 `-vgGeomorph on|off`):
    - `Runtime/World/PlanetCellMorph.cs`(寄せる割合 `Amount`、隅の強制 `CornerAmounts`、親の頂点への対応 `ParentReference`)
    - `Runtime/World/PlanetLayerSource.Morph.cs`(partial。`PrepareMorph`・`WriteMorph`。`PlanetLayerSource.cs` を `partial` にし、`CollectDrawables` に 2 行追記)、`PlanetCellSelector.OriginFromCamera`
@@ -47,7 +47,7 @@
 - メモリ使用率 80% 以上で Editor を起動しない。90% で停止・解放。Editor を同時に 2 つ以上立ち上げない。共有 Editor(`G:\Unity\6.6\Omni` を開いたもの)はユーザーのもの。閉じていることが多い(ユーザーが誤って閉じたことがある)。
 - 共有 Editor が開いているときは、同じプロジェクトを batchmode で開けない(終了コード 1)。`-nographics` では GPU のテストが失敗する。Editor 経由のテスト実行 `Tools/Invoke-OmniOpenEditorCommand.ps1`(PowerShell ツールから実行)は、`run-editmode-tests:<名前>` が `Omni.Manager.Tests` 系だけで、VG のテストには使えない(`run-virtual-geometry-tests` は全体)。
 - Moon の確認用の複製 `G:\Unity\6.6\OmniMoon` は他のセッションも使う。使う前に `Unity.exe` が複製を開いていないか確認する(`Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"` の `-projectPath`)。同期は `robocopy`(`Assets`・`Packages`・`ProjectSettings`、`StreamingAssets` を除く)。過去のセッションのスクリプト `C:\Users\kazuh\AppData\Local\Temp\claude\G--Unity-6-6-Omni\df00a1cc-277a-4ff4-93da-6a97793106c3\scratchpad\Run-MoonClone.ps1`(`-WorkingTreeVg -Method 'tests:<アセンブリ>|<フィルター>' -LogName <名>` でテスト、`-Method Omni.Moon.Editor.MoonPlayCheck.RunCommandLine` で Moon の撮影)が参考になる(消えている可能性あり)。CosmicScale・EarthToMoon の撮影は、複製で Editor を対話起動し、`Tools/Invoke-CosmicScale.ps1`・`Invoke-EarthToMoon.ps1` に `open` → `play` → `status` で Play に入ったのを確かめてから `shot:7.55`(EarthToMoon は `shot:S8`)を送る。複製は起動に 4〜5 分かかる。
-- **他セッションの作業中のファイルにコンパイルエラーがあると、複製の Editor が起動しない**(2026-10-25 の例: `Assets/Omni/Development/Tests/EditMode/SolarSystem/SolarSurfaceTests.cs` の CS1009)。複製の中だけ、そのファイルを `git show HEAD:<path>` の版に差し替える(メインのツリーは触らない)。
+- **他セッションの作業中のファイルにコンパイルエラーがあると、複製の Editor が起動しない**(2026-10-25 の例: `Assets/Developer/Tests/EditMode/SolarSystem/SolarSurfaceTests.cs` の CS1009)。複製の中だけ、そのファイルを `git show HEAD:<path>` の版に差し替える(メインのツリーは触らない)。
 - 他セッションの未コミット差分(Moon の `MoonPom*`・`MoonStreamingSetup`・`MoonDefinition`、`Moon.unity`、SolarSystem、`PlanetNoiseLattice`・`PlanetGradientNoise.hlsl` など)は書き換えない。`vg-subpixel` の修正はコミット `dc3c2303`(`PlanetCellDrawBudget`、描画の容量の連動)で確定済み。`PlanetCellSelector`/`ErrorMetric` を変えるとき、`PlanetCellDrawBudget.MaximumSelectableCells`(上限 × 1.25 + 4 + 接地の領域)が選択の最大数であることを保つ(保たないと穴が再発する。被覆テストと `PlanetCellDrawBudgetTests` が検査)。
 - C# を外部から複数ファイル変えるときは、Unity のコンパイル成功を「最新の `Tundra build success` が最新の `error CS` より後」で判定する(`isCompiling == false` だけで判定しない)。
 

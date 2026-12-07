@@ -1,7 +1,7 @@
 # Virtual Geometry（VG）と Virtual Object（VO）の使い方・引き継ぎ
 
 別のチャット（別の Claude Code セッション）が、VG と VO を **使う側として組み込む**、または **開発を続ける** ための入口です。
-作業ツリーは `G:\Unity\6.6\Omni`（ブランチ `0.1.0`。正本は `origin/0.1.0`）。コードの詳しい構成は `Assets/Omni/Experimental/Core/VirtualGeometry/README.md`、試験と計測は `Assets/Omni/Development/VirtualGeometry/README.md`。
+作業ツリーは `G:\Unity\6.6\Omni`（ブランチ `0.1.0`。正本は `origin/0.1.0`）。コードの詳しい構成は `Assets/Omni/Experimental/Core/VirtualGeometry/README.md`、試験と計測は `Assets/Developer/Prototypes/VirtualGeometry/README.md`。
 実験段階（Experimental）の機能で、API と動作環境は保証しません。
 
 地形のクラスタ移行は進行中です。`PlanetHeightTerrainSource.GridQuads` は8/16/64（既定64）、`PlanetLayerSource.IndexedTerrain` は共有index描画への明示的な切替（既定OFF）です。共有indexには `.vgshader` のImporter側の `IndexedTerrain` も必要で、アンカー共通の材質プロパティ契約を満たさないLayerは従来描画を使います。同じ頂点間隔には64→8で最大・接地LODを3段深くします。`CellHeights` の従来の固定67×67格子は64用です。8/16で使用する供給元は `IPlanetGridHeightSource` を実装し、正本のframeと指定の格子数に対応するhaloを返します。`StreamedCellHeightSource` はこの契約に対応しています。Moonは担当との調整まで切り替えません。コードの適用・コンパイルと一部のネイティブ描画は確認済みですが、画像・性能・WebGPUの受入は継続中です（[実装設計](Plans/0.1.0/VirtualGeometryIndexedTerrain.md)）。
@@ -61,7 +61,7 @@ VirtualizedGeometry.Editor.VirtualGeometryRendererSetup.EnsureFeature(universalR
 
 ### 見本
 
-`Assets/Omni/Development/VirtualGeometry/Demo/MeshPlayer.unity`（起伏のある球 30 万三角形。OBJ は `precision-check:build-mesh-player` で作り直す）。
+`Assets/Developer/Prototypes/VirtualGeometry/Demo/MeshPlayer.unity`（起伏のある球 30 万三角形。OBJ は `precision-check:build-mesh-player` で作り直す）。
 
 | Editor（Game View） | Player（Windows D3D12 / WebGPU の受入の画像） |
 |---|---|
@@ -155,7 +155,7 @@ VO は「物体単位の表現」を決める層。VG はその中の cluster LO
 
 ![VO の距離掃引](Images/VirtualGeometry/vo-sweep-sheet.png)
 
-見本は `Assets/Omni/Development/VirtualGeometry/Demo/VirtualObjectLadder.unity`（7 台: GameObject、VFX、ProceduralMesh、Script、VgCell、Fail Closed、ヒステリシス）。段の列の合格基準は「上りは非減少、下りは非増加」。
+見本は `Assets/Developer/Prototypes/VirtualGeometry/Demo/VirtualObjectLadder.unity`（7 台: GameObject、VFX、ProceduralMesh、Script、VgCell、Fail Closed、ヒステリシス）。段の列の合格基準は「上りは非減少、下りは非増加」。
 
 ## 5. 動作確認のコマンド（Editor は前面）
 
@@ -167,7 +167,7 @@ VO は「物体単位の表現」を決める層。VG はその中の cluster LO
 | VO のテスト | `run-virtual-object-tests` |
 | 平面・月・VO の Play 検証 | `precision-check:plane` / `precision-check:moon` / `precision-check:vo`（結果は `TestResults/VirtualGeometry/PrecisionScenes/<名前>/result.txt`） |
 | Player の受入（Windows / WebGPU） | `Tools/Build-PrecisionPlayer.ps1 -Target windows|webgpu`（隔離クローンでビルド）→ `-precision-acceptance moon|plane|mesh` |
-| ビルド済みメッシュの計測台 | `Development/VirtualGeometry/Editor/MeshBench.cs`（`Assets/Omni/Development/VirtualGeometry/README.md`） |
+| ビルド済みメッシュの計測台 | `Development/VirtualGeometry/Editor/MeshBench.cs`（`Assets/Developer/Prototypes/VirtualGeometry/README.md`） |
 
 C# を共有 Editor へ入れる前に `python Tools/offline_compile.py <csproj> [新規 .cs …]` で `errors=0` を確かめる。`Tundra build success` が最新の `error CS` より後にあることを確認する。
 

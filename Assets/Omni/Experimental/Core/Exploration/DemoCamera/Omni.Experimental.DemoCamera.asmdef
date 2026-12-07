@@ -1,0 +1,9 @@
+{
+    "name": "Omni.Experimental.DemoCamera",
+    "rootNamespace": "Omni.Verification",
+    "references": [
+        "Radial.Runtime",
+        "Unity.InputSystem"
+    ],
+    "autoReferenced": true
+}

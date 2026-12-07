@@ -62,7 +62,7 @@ PMTiles v3(先頭の目録・Hilbert 順の ID・同一内容の run-length 共�
 - 記録の寿命: 関心から外れたキーの記録は `RecordRetentionTicks` の後に消える(常駐中・取得中・展開待ちを除く。目録の答え待ちのまま外れたキーも消える)。非同期 cache(`IAsyncContentStore`)の読込は、関心から外れた次の tick で取り消して読込枠と I/O 予約を返す(枠は取得の同時数と共有し、受け取られない読込が残ると全キーの cache 読込が止まる)。再び欲しがられたら読み直す。統計の pending は「いま作業中」の数を表す。
 - 擬似回線: `ImpairedByteSource`(遅延・帯域・失敗率・必ず失敗させる回数)と `ManualClock` で、降下の再現を決定的にできる。デモの回線制限にも使える。
 
-## 試験台(Streaming Inspector、`Assets/Omni/Development/StreamingInspector/`)
+## 試験台(Streaming Inspector、`Assets/Developer/Prototypes/StreamingInspector/`)
 
 Moon に依存せず、`Omni.Streaming` の状態を見て、条件を変えて試すシーン(`StreamingInspector.unity`、`Menu Inventory` の「ストリーミングの検証シーンとパックを生成」)。製品には入らない(Development 配下)。
 

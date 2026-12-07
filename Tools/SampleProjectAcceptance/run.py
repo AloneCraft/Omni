@@ -479,7 +479,7 @@ def main():
                 tests = project / 'Assets/OmniAcceptance/Tests/Editor'
                 tests.mkdir(parents=True, exist_ok=True)
                 fixture = 'OmniAiConversionStoreTests' if args.only_step == 'store-tests' else 'RadialVfxPhysicalLightingContractTests'
-                shutil.copyfile(REPO / ('Assets/Omni/Development/Tests/EditMode/OmniManager/' + fixture + '.cs'),
+                shutil.copyfile(REPO / ('Assets/Developer/Tests/EditMode/OmniManager/' + fixture + '.cs'),
                                 tests / (fixture + '.cs'))
                 write(tests / 'Omni.SampleAcceptance.Tests.asmdef', {'name': 'Omni.SampleAcceptance.Tests',
                     'references': ['Omni.Manager'], 'includePlatforms': ['Editor'],

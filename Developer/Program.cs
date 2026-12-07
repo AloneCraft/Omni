@@ -1,0 +1,152 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Omni.Developer;
+
+/// <summary>Unity と端末で開発コマンドの引数・結果・ログの扱いを共有します。</summary>
+internal static class Program
+{
+    private const string Usage = """
+        Omni Developer
+        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>]
+        urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
+        urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
+        acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
+        各コマンドに --log <path> を指定すると実行ログを保存します。
+        """;
+
+    private static async Task<int> Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        if (args.Length == 0 || args is ["--help"] or ["help"])
+        {
+            Console.WriteLine(Usage);
+            return 0;
+        }
+
+        try
+        {
+            var arguments = args.ToList();
+            string? log = TakeLogPath(arguments);
+            using var receipt = log == null ? null : new StreamWriter(
+                new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false))
+            { AutoFlush = true };
+            try
+            {
+                string project = FindProject();
+                var command = Resolve(arguments);
+                int result = await RunPython(project, command.Script, command.Arguments, receipt);
+                receipt?.WriteLine($"Exit code: {result}");
+                return result;
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or
+                ArgumentException or System.ComponentModel.Win32Exception)
+            {
+                receipt?.WriteLine(error.Message);
+                receipt?.WriteLine("Exit code: 2");
+                throw;
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or
+            ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 2;
+        }
+    }
+
+    private static (string Script, string[] Arguments) Resolve(List<string> args)
+    {
+        if (args.Count >= 2 && args[0] == "urp")
+        {
+            string[] options = args.Skip(2).ToArray();
+            string[] arguments = args[1] switch
+            {
+                "generate" => ["--rebuild-all", .. options],
+                "plan" => ["--plan-only", .. options],
+                "apply" => options,
+                _ => throw new ArgumentException(Usage),
+            };
+            if (options.Any(option => option.StartsWith("--worker", StringComparison.Ordinal)))
+                throw new ArgumentException("ワーカーは隔離ハーネスから起動してください。");
+            return ("update_urp_distribution.py", arguments);
+        }
+        if (args.Count >= 2 && args[0] == "acceptance" && args[1] is "OmniRelease" or "UnityUpgrade")
+        {
+            if (args.Any(option => option.StartsWith("--direct", StringComparison.Ordinal) ||
+                option.StartsWith("--worker", StringComparison.Ordinal)))
+                throw new ArgumentException("受入は隔離ハーネスを通してください。");
+            return ("accept.py", args.Skip(1).ToArray());
+        }
+        if (args.Count >= 2 && args[0] == "manager-evidence" && args[1] is "snapshot" or "assemble")
+            return ("ui_compatibility.py", args[1] == "snapshot" ? args.Skip(2).ToArray() : args.Skip(1).ToArray());
+        throw new ArgumentException(Usage);
+    }
+
+    private static string? TakeLogPath(List<string> args)
+    {
+        int index = args.IndexOf("--log");
+        if (index < 0)
+            return null;
+        if (index + 1 == args.Count || args[index + 1].StartsWith("--", StringComparison.Ordinal))
+            throw new ArgumentException("--log に出力ファイルを指定してください。");
+        string path = Path.GetFullPath(args[index + 1]);
+        args.RemoveRange(index, 2);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path;
+    }
+
+    private static string FindProject()
+    {
+        for (DirectoryInfo? root = new(Environment.CurrentDirectory); root != null; root = root.Parent)
+        {
+            if (File.Exists(Path.Combine(root.FullName, "ProjectSettings", "ProjectVersion.txt")) &&
+                Directory.Exists(Path.Combine(root.FullName, "Tools", "SampleProjectAcceptance")))
+                return root.FullName;
+        }
+        throw new InvalidOperationException("Omni の開発プロジェクト内で実行してください。");
+    }
+
+    private static async Task<int> RunPython(string project, string script, string[] arguments, StreamWriter? receipt)
+    {
+        string? python = Environment.GetEnvironmentVariable("OMNI_URP_PYTHON");
+        if (string.IsNullOrWhiteSpace(python))
+            python = OperatingSystem.IsWindows()
+                ? (File.Exists(@"C:\Python314\python.exe") ? @"C:\Python314\python.exe" : "python.exe")
+                : "python3";
+
+        // 既存の正規ハーネスが隔離・排他・取消を担う。引数はシェルを経由させない。
+        var start = new ProcessStartInfo(python)
+        {
+            WorkingDirectory = project,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        start.Environment["PYTHONIOENCODING"] = "utf-8";
+        start.ArgumentList.Add("-B");
+        start.ArgumentList.Add(Path.Combine(project, "Tools", "SampleProjectAcceptance", script));
+        foreach (string argument in arguments)
+            start.ArgumentList.Add(argument);
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("開発コマンドを起動できませんでした。");
+        var logLock = new object();
+        async Task Relay(StreamReader reader, TextWriter writer)
+        {
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                lock (logLock)
+                {
+                    writer.WriteLine(line);
+                    receipt?.WriteLine(line);
+                }
+            }
+        }
+        await Task.WhenAll(Relay(process.StandardOutput, Console.Out),
+            Relay(process.StandardError, Console.Error), process.WaitForExitAsync());
+        return process.ExitCode;
+    }
+}

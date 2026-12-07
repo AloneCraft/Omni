@@ -22,7 +22,7 @@ import urp_profile_layers as layers
 
 
 SOURCE = REPO / "Assets/Omni/Core/VersionedUrp~"
-GENERATED_SHADER_FIXTURE = Path("Assets/Omni/Core/Verification/Shaders/FacePlaneNearestVertex")
+GENERATED_SHADER_FIXTURE = Path("Assets/Developer/Verification/Core/Shaders/FacePlaneNearestVertex")
 URP = "com.unity.render-pipelines.universal"
 DEPENDENCIES = (URP, "com.unity.render-pipelines.core", URP + "-config", "com.unity.shadergraph")
 EDITOR_NAME = re.compile(r"[0-9]{4}\.\d+\.\d+[abfp]\d+")
@@ -119,6 +119,22 @@ def update_plan(files, editors, rebuild_all=False):
             raise ValueError(f"Missing dependency identities for {profile}")
         plan.setdefault(unity, []).extend(expected)
     return plan
+
+
+def selected_editor_plan(files, editors, unity):
+    if unity not in editors:
+        raise ValueError(f"Unity {unity} is not installed under the specified Hub folder")
+    return {unity: [record for record in records(files).values() if record["unityVersion"] == unity]}
+
+
+def candidate_changes(original, output):
+    changes = {
+        "added": sorted(output.keys() - original.keys()),
+        "changed": sorted(path for path in original.keys() & output.keys() if original[path] != output[path]),
+        "removed": sorted(original.keys() - output.keys()),
+    }
+    token = layers.digest(layers.json_bytes([layers.resolved_hash(original), layers.resolved_hash(output)]))
+    return {**changes, "planToken": token}
 
 
 def package_fingerprint(root):
@@ -388,12 +404,15 @@ def rename_into_vacated_path(source, target):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--editor-root", type=Path, default=Path(r"C:\Program Files\Unity\Hub\Editor"))
     parser.add_argument("--package-root", type=Path, action="append", default=[])
     parser.add_argument("--candidate", type=Path, action="append", default=[])
     parser.add_argument("--plan-only", action="store_true")
     parser.add_argument("--rebuild-all", action="store_true")
+    parser.add_argument("--unity", help="Build only this installed Unity Editor")
+    parser.add_argument("--replace", action="store_true", help="Replace an existing complete profile")
+    parser.add_argument("--require-plan", help="Require the same source and output as the confirmed plan")
     parser.add_argument("--worker", type=Path)
     args = parser.parse_args()
     if args.worker:
@@ -406,6 +425,10 @@ def main():
             return run_worker(config, run, accept.read(run / "request.json"), lease)
     if args.rebuild_all and args.candidate:
         parser.error("--rebuild-all examines installed Editors; apply complete candidates through normal update")
+    if args.unity and not args.rebuild_all:
+        parser.error("--unity requires --rebuild-all")
+    if args.replace and not args.candidate:
+        parser.error("--replace requires a complete --candidate")
 
     editors = installed_editors(args.editor_root.resolve())
     package_roots = [path.resolve(strict=True) for path in args.package_root]
@@ -416,15 +439,29 @@ def main():
     original = observe_tree(SOURCE, strict=not args.rebuild_all)
     files = original
     for path in args.candidate:
-        files = replace_candidate(files, observe_tree(path.resolve(strict=True)))
-    requested = update_plan(files, editors, args.rebuild_all)
+        candidate = observe_tree(path.resolve(strict=True))
+        if args.replace:
+            profile = complete_candidate(candidate)
+            retained = {record["profileId"] for record in records(files).values()
+                        if record["profileId"].split("@", 1)[0] == profile}
+            replacement = {record["profileId"] for record in records(candidate).values()}
+            if retained - replacement:
+                raise ValueError(f"Candidate omits existing environments: {sorted(retained - replacement)}")
+        files = replace_candidate(files, candidate, replacing=args.replace)
+    requested = (selected_editor_plan(files, editors, args.unity) if args.unity
+                 else update_plan(files, editors, args.rebuild_all))
     baseline = {} if args.rebuild_all else layers.bases_for(layers.inventories(files)["Converter"])
     if not args.rebuild_all and not baseline:
         parser.error("No profile folders remain; use -RebuildAll to manufacture fresh candidates")
     output = None if requested else layers.build_layers(files)
+    changes = {}
     if output is not None:
         layers.validate(output, require_profiles=True)
-    print(json.dumps({"baselines": baseline, "manufacture": list(requested)}, ensure_ascii=False), flush=True)
+        changes = candidate_changes(original, output)
+    if args.require_plan and changes.get("planToken") != args.require_plan:
+        raise ValueError("URP distribution or candidate changed after preview. Preview the changes again.")
+    print(json.dumps({"baselines": baseline, "manufacture": list(requested), **changes},
+                     ensure_ascii=False), flush=True)
     if args.plan_only:
         return 0
     run = REPO / "TestResults/UrpDistribution" / uuid4().hex
@@ -436,6 +473,10 @@ def main():
             failed = launch_manufacturing(run, files, requested, editors, package_roots)
             print(f"Generation receipts: {run}", flush=True)
             if args.rebuild_all:
+                if args.unity and not failed:
+                    for entry in json.loads((run / "generation.json").read_text(encoding="utf-8")):
+                        for profile in entry["profiles"]:
+                            print(f"Generated candidate: {run / profile}", flush=True)
                 return int(failed)
             if failed:
                 return 1

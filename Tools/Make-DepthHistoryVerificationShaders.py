@@ -14,7 +14,7 @@ import os, re, sys
 root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')).replace('\\', '/') + '/'
 gen = root + 'Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/'
 P = 'Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/'
-base = 'Assets/Omni/Core/Verification/Shaders/DepthHistoryBrg/'
+base = 'Assets/Developer/Verification/Core/Shaders/DepthHistoryBrg/'
 force = '--force' in sys.argv
 NAMES = ['LitForwardPass.hlsl', 'DepthOnlyPass.hlsl', 'LitDepthNormalsPass.hlsl']
 

@@ -1,46 +1,45 @@
 {
-  "name": "Omni.DotsRadial.Sample.Editor",
-  "rootNamespace": "Omni.Development.DotsRadial.Editor",
-  "references": [
-    "Omni.DotsRadial.Sample",
-    "Omni.BatchRendering.Runtime",
-    "Omni.Converter",
-    "Omni.Editor",
-    "OmniVerification.Runtime",
-    "Radial.Runtime",
-    "Unity.Collections",
-    "Unity.Entities",
-    "Unity.Entities.Graphics",
-    "Unity.Mathematics",
-    "Unity.Mathematics.Extensions",
-    "Unity.Transforms",
-    "Unity.RenderPipelines.Core.Runtime",
-    "Unity.RenderPipelines.Universal.2D.Runtime",
-    "Unity.RenderPipelines.Universal.Runtime"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": true,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": true,
-  "defineConstraints": [
-      "OMNI_EXP_ENTITIES",
-      "OMNI_EXP_ENTITIES_GRAPHICS"
-  ],
-  "versionDefines": [
-      {
-          "name": "com.unity.entities",
-          "expression": "",
-          "define": "OMNI_EXP_ENTITIES"
-      },
-      {
-          "name": "com.unity.entities.graphics",
-          "expression": "",
-          "define": "OMNI_EXP_ENTITIES_GRAPHICS"
-      }
-  ],
-  "noEngineReferences": false
+    "name": "Omni.DotsRadial.Sample.Editor",
+    "rootNamespace": "Omni.Development.DotsRadial.Editor",
+    "references": [
+        "Omni.DotsRadial.Sample",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Converter",
+        "Omni.Editor",
+        "Radial.Runtime",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Entities.Graphics",
+        "Unity.Mathematics",
+        "Unity.Mathematics.Extensions",
+        "Unity.Transforms",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.2D.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "OMNI_EXP_ENTITIES",
+        "OMNI_EXP_ENTITIES_GRAPHICS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "",
+            "define": "OMNI_EXP_ENTITIES"
+        },
+        {
+            "name": "com.unity.entities.graphics",
+            "expression": "",
+            "define": "OMNI_EXP_ENTITIES_GRAPHICS"
+        }
+    ],
+    "noEngineReferences": false
 }

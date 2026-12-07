@@ -87,7 +87,7 @@ namespace Omni.Editor.Build
         /// URP は対象資産の Renderer に 1 つでも Deferred があると、使わなくても全 Shader の GBuffer パスと
         /// Deferred 用 Shader を Player に入れます。Omni は Deferred 非対応なので、Shader variant の
         /// コンパイル時間を増やすだけの設定を、Radial Camera を含む Player build で fail-closed にします。
-        /// 同じ理由で、Assets/Omni/Development の開発用 Renderer が製品の URP 資産の Renderer 一覧に入っていることも拒否します。
+        /// 同じ理由で、Assets/Developer の開発用 Renderer が製品の URP 資産の Renderer 一覧に入っていることも拒否します。
         /// </summary>
         internal static bool TryValidateBuildTargetRenderers(BuildTarget target, out string reason)
         {
@@ -225,7 +225,7 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// Assets/Omni/Development と Assets/Omni/Experimental の Renderer を列挙した文言を返します。無ければ空文字列です。
+        /// Assets/Developer と Assets/Omni/Experimental の Renderer を列挙した文言を返します。無ければ空文字列です。
         /// URP は資産内の全 Renderer の和で Shader variant を残すため、サンプル用 Renderer が製品の URP 資産に
         /// あると、使わない Shader までコンパイルされ、variant の上限も超えます。
         /// </summary>
@@ -236,7 +236,7 @@ namespace Omni.Editor.Build
             foreach ((string label, string path) in renderers)
             {
                 if (path != null &&
-                    (path.StartsWith("Assets/Omni/Development/", StringComparison.Ordinal) ||
+                    (path.StartsWith("Assets/Developer/", StringComparison.Ordinal) ||
                      path.StartsWith("Assets/Omni/Experimental/", StringComparison.Ordinal)))
                 {
                     found.Append(found.Length == 0 ? string.Empty : ", ")

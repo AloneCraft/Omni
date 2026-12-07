@@ -37,7 +37,7 @@ Of the 17 hand-written URP shaders for which Omni makes logarithmic variants, th
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-| Shader | Verification Scene (`Assets/Omni/Core/Verification/Examples/`) | State |
+| Shader | Verification Scene (`Assets/Developer/Verification/Core/Examples/`) | State |
 | --- | --- | --- |
 | Particles Lit | `Shader_07_ParticlesLit` | A conversion target. Has a verification Scene. No result numbers recorded |
 | Particles Simple Lit | `Shader_08_ParticlesSimpleLit` | A conversion target. Has a verification Scene. No result numbers recorded |

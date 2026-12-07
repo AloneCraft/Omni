@@ -4,13 +4,13 @@
     "references": [
         "Omni.PcgWfc.Dots",
         "Omni.PcgWfc.VirtualObject",
-        "OmniVerification.Runtime",
         "Radial.Runtime",
         "Omni.Editor",
         "Omni.Converter",
         "PcgWfc.Core",
         "PcgWfc.Pcg",
-        "Unity.Mathematics"
+        "Unity.Mathematics",
+        "Omni.Experimental.DemoCamera"
     ],
     "includePlatforms": [
         "Editor"

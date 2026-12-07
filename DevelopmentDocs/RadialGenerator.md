@@ -65,7 +65,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
   - Six-Way: 物理位置・法線・接線と Logical 視線の共通境界に接続し、Forward の表裏入力を元 pass へ渡します。専用の diffuseGIData 3組も物理 clip-W の重みで Pack／Unpack し、画面座標・ID・ローブの式は変更しません。2枚の RGB ローブ、異なる方向の実光源、表裏、深度の検証シーンで実描画の受入を行います。
   - 専用の経路: Fullscreen と Decal。
   - Decal: URP Decal Target が 1 つの Graph では、構成に応じて実際に生成される `Alpha`、`MAOSAlpha`、`NormalAlpha`、または `NormalTS` の出力へ、型に合う恒等 Custom Function を接続します。元の式・既定値と BaseColor／Emission／Normal／MAOS の有効設定を維持し、未接続 Normal の入力型・座標空間も保持します。色・発光を使わない構成でも既存の Projector 深度復元へ接続します。有効出力がない・参照や型が壊れている場合は書き換え前に停止します。実効果と Scene／Player の受入は RenderingCoverage の検証で確認します。
-  - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻し、物理の基準（手前の面は論理の Near Clip、遠くの面は論理の Far Clip。`RadialScenePhysicalDepth.hlsl`）の深度として返します。`RadialWarpNode.hlsl` の後ろでは `_ZBufferParams` もこの基準に差し替わるので、URP 標準の `LinearEyeDepth(raw, _ZBufferParams)` が物理の距離を返し、何も描かれていない画素は論理の Far Clip の距離（いちばん奥）になります（Camera の描画上の far を基準にすると、far より遠い天体の深度が範囲の外になり、空のほうが手前と読まれた）。Custom Function（File）は、変換器が `RadialWarpNode.hlsl` を先に読み込む包むファイル（`Assets/Radial/Hlsl/GraphFunctions/<元の GUID>.hlsl`）へ付け替えるので、HLSL の中の `SampleSceneDepth` と `_ZBufferParams` も同じ基準になります（Shader Graph は注入した恒等のノードの HLSL を利用者の HLSL より後ろに置くため）。見本は SolarSystem のモーションブラーの Graph（`Assets/Omni/Demos/SolarSystem/Shaders/Graphs/SolarMotionBlur.shadergraph`）。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
+  - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻し、物理の基準（手前の面は論理の Near Clip、遠くの面は論理の Far Clip。`RadialScenePhysicalDepth.hlsl`）の深度として返します。`RadialWarpNode.hlsl` の後ろでは `_ZBufferParams` もこの基準に差し替わるので、URP 標準の `LinearEyeDepth(raw, _ZBufferParams)` が物理の距離を返し、何も描かれていない画素は論理の Far Clip の距離（いちばん奥）になります（Camera の描画上の far を基準にすると、far より遠い天体の深度が範囲の外になり、空のほうが手前と読まれた）。Custom Function（File）は、変換器が `RadialWarpNode.hlsl` を先に読み込む包むファイル（`Assets/Radial/Hlsl/GraphFunctions/<元の GUID>.hlsl`）へ付け替えるので、HLSL の中の `SampleSceneDepth` と `_ZBufferParams` も同じ基準になります（Shader Graph は注入した恒等のノードの HLSL を利用者の HLSL より後ろに置くため）。見本は SolarSystem のモーションブラーの Graph（`Assets/Omni/Demos/SolarSystem/Shaders/Graphs/SolarMotionBlur.shadergraph`）。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
 - URP 同梱の全シェーダーが「変換の一覧（`OmniStandardUrpSources`）・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
 
@@ -204,7 +204,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 - 見張り（`OmniAiWatcherCore`、取り付けは `OmniAiConversionWatcher`）: `AssetPostprocessor` で依頼の見張る対象の変更を積み、依頼中だけ約1秒ごとに `result.json` と更新時刻を見ます。最後の変更から3秒（`OmniAiWatcherRules.QuietSeconds`）静かになったら完全な判定を順番待ちへ積みます（`OmniManagerSceneRefreshState` が更新回数で数えるのに対し、秒で数える `OmniAiDebounce`）。`Assets/Radial` は無視します。コンパイル中、更新中、Play 中は待機を保ち、Unity が背面のときは更新時刻が変わった見張る対象を `ImportAsset` で1つずつ取り込みます。
 - 保存: 個人の作業記録は Git の外の `UserSettings/Omni/AiConversion/<元の Shader の GUID>/`（`request.json`、`judge.json`、`result.json`、`snapshots/<試行回数>/`）。確認済みと承認した検出は、上のアセット（Git で共有）。
 - 実験的機能: Deferred 専用の URP 自作 Shader に UniversalForward の Pass を足す振り分け I は、`OmniManagerUserSettings.ExperimentalDeferredConversion`（EditorPrefs、既定は無効）が有効な依頼にだけ、プロンプトと結果 JSON の検査に現れます。アイコンに「β」が付きます。
-- 自作 Shader の検証用の fixture は `Assets/Omni/Development/Tests/Fixtures/CustomShaders/`（配布物に含めない）。
+- 自作 Shader の検証用の fixture は `Assets/Developer/Tests/Fixtures/CustomShaders/`（配布物に含めない）。
 
 ## 描画・深度・照明
 
@@ -264,7 +264,7 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 
 URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMaterialを保存し、Radialの列は比較スコープだけが差し替えます（追跡する資産はRadialの生成物もカタログのforkも参照しない）。
 
-- 列の印: `RadialComparisonColumn`（`Assets/Omni/Core/Verification/Runtime`、`Urp`／`RadialIdentity`／`RadialLog`／`RadialLogBrg`）。印の無いRadialの列は、`RadialComparisonAssets`（`Assets/Omni/Core/Verification/Editor`）に登録したRadial版の候補のMaterial（Lightingの検証の`Omni*.mat`、保存はURP Lit）で示します。
+- 列の印: `RadialComparisonColumn`（`Assets/Developer/Verification/Core/Runtime`、`Urp`／`RadialIdentity`／`RadialLog`／`RadialLogBrg`）。印の無いRadialの列は、`RadialComparisonAssets`（`Assets/Developer/Verification/Core/Editor`）に登録したRadial版の候補のMaterial（Lightingの検証の`Omni*.mat`、保存はURP Lit）で示します。
 - 比較スコープ: `RadialComparisonScope.Apply(scene)`が、印の下のRenderer、Terrainの`materialTemplate`、`StandardUrpShaderExplicitPassFixture`のRadialの列、候補のMaterialの枠、`LightingVerificationController`の対数側の見本を、`RadialMaterialPreparationService.TryEnsure`の生成物へ差し替え、Disposeで戻します。開始時に未保存の変更が無かったSceneは、戻した後も未保存の変更なしに戻します。Lightingの撮影は`Apply`だけを使います。BRGの準備と消化（`PrepareLoadedSceneSidecarsForAutomation`と`ProcessPendingChanges`）を挟むとScene BRGが有効になり、標準側のCameraにも部屋が写らなくなって、APVと反射の撮影が壊れました（2026-10-07、別セッションが隔離環境で二分探索して確定）。Scene BRGの列を撮るModuleのビルダーとTerminalの影の分離は、それぞれ自分で準備を呼びます。
 - Play／Player Build: `RadialComparisonPlayAndBuild`が、Playの開始時とPlay中に読み込まれた比較Scene、Build用の比較Sceneの写しへスコープを当てます（戻しません）。Buildの前に候補のRadial版を作り、用意できなければBuildを止めます。
 - 全体切替との関係: `OmniComparisonAssets`（Converter）に検証側が判定を登録し、ロード済みScene範囲の対数切替は比較Sceneがあれば止め、Project範囲では比較用のMaterialを対象外にします。テストが比較Sceneを全体切替の題材にするときは`OmniComparisonAssets.SuspendForTests()`の間だけ保護を止めます。
@@ -295,7 +295,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
     - 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、Soft Particle では元の値を使います。
     - 頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、Soft Particle の縁（受け面との交線）で色が少しずれます（採点の許容は Module ごとに `NearErrorP95`、10_SoftParticle は 0.10）。
   - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
-  - 確認の Scene: `Assets/Omni/Core/Verification/Fixtures/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
+  - 確認の Scene: `Assets/Developer/Verification/Core/Fixtures/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
     - 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
     - 遠い群で、同じ場所の参照メッシュと形・明るさが一致すること。
 - 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
@@ -312,7 +312,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
   - 印を動かすのは、カリングが VFX 自身の Bounds を使うためです。描画中に有限の物理原点へ移る Radial カメラでは、印もカメラの視錐台内へ移し、`_OmniVfxAnchorTagFrame` の原点と倍率で復号します。描画後は通常の印へ戻し、次のカメラで再評価します。物理原点の代理を使わない Radial カメラでは通常の印を使うため、原点付近が錐台の外にあるとカリングされる場合があります。
   - 対応しないもの: VFX の GameObject 自身に Logical Transform が無い場合（親だけにある場合を含む）、33 個目以降、World 空間のシステムの重力など Unity の座標を使う計算、カメラの位置を向く向き（VFXCommon の中の関数が使うもの）。代理の Unity Transform を使うほかの部品（音源など）も位置が合いません。
   - Radial でないカメラでは、表の値を配らないので描かれません（Fail Closed）。
-  - 確認の Scene: `Assets/Omni/Core/Verification/Fixtures/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
+  - 確認の Scene: `Assets/Developer/Verification/Core/Fixtures/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
 - コードからの組み立て（Editor）: `VfxGraphAuthoring.Author(path, build)` が空のグラフから `.vfx` を作り直し（既存の GUID は保つ）、`VfxGraphBuilder` で Context・Block・Custom HLSL・公開パラメーターを組みます。VFX Graph の編集 API は internal なので反射で使い、必要な型が無い版では `CheckEnvironment` が理由を返して組み立てを始めません。取り込みのたびに上のパッチが当たります。公開プロパティの型の確認（`RequireExposedProperties`）は互換な型を一致とみなします（VFX Graph はテクスチャを基底の `Texture` で報告します）。
 
 ## 検証

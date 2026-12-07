@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $bridge = Join-Path $PSScriptRoot 'Invoke-OmniOpenEditorCommand.ps1'
-$examples = 'Assets/Omni/Core/Verification/Examples'
+$examples = 'Assets/Developer/Verification/Core/Examples'
 $destination = Join-Path $project ('TestResults/DecalRendererSwitch/' +
     [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $destination)
@@ -174,7 +174,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Replay') {
 }
 
 $snapshotPath = Join-Path $destination 'editor-before.json'
-$sharedScene = 'Assets/Omni/Core/Verification/SharedScenes/3Cameras.unity'
+$sharedScene = 'Assets/Developer/Verification/Core/SharedScenes/3Cameras.unity'
 $runScenes = @('Decal_ProjectedChecker', 'Texture_FloorUvAtHighViewScale', 'Decal_CheckerFootprint', 'Lighting_SixWay') |
     ForEach-Object { "$examples/$_.unity" }
 $enteredPlay = $false

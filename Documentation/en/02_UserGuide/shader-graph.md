@@ -70,7 +70,7 @@ Samples to follow when you make your own effects are in the verification Scenes.
 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
-These are in `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples`. `GraphEffect_BlackHole`, `GraphEffect_Nebula`, `GraphEffect_Star`, `GraphEffect_Planet` and `GraphEffect_FullscreenDepth` in `Assets/Omni/Core/Verification/Examples` are Scenes that line up the same kinds of effects in Standard and Logarithmic for comparison (their contents are separate from the samples above). Object samples are lined up in three columns (from the left: the Shader Graph before conversion, Radial identity, Radial logarithmic).
+These are in `Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples`. `GraphEffect_BlackHole`, `GraphEffect_Nebula`, `GraphEffect_Star`, `GraphEffect_Planet` and `GraphEffect_FullscreenDepth` in `Assets/Developer/Verification/Core/Examples` are Scenes that line up the same kinds of effects in Standard and Logarithmic for comparison (their contents are separate from the samples above). Object samples are lined up in three columns (from the left: the Shader Graph before conversion, Radial identity, Radial logarithmic).
 
 - If the Shader Graph and Radial identity look the same, conversion has not changed the appearance.
 - The difference between Radial identity and Radial logarithmic is the effect of the logarithmic mapping alone. The mapping compresses only the distance, without changing the direction seen from the camera.

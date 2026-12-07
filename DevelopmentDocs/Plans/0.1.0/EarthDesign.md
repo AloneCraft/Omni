@@ -1,6 +1,6 @@
 # Earth（地球を VO で描くデモ）
 
-宇宙から地表まで通して見られる地球を、VO（Virtual Object）で組む。資産（部品・シェーダー・材質・データ・Prefab・作る道具）は `Assets/Omni/Demos/Shared/Earth`（2026-11-20 に `Development/Earth` から移した。デモは Shared だけを参照できる）。地球だけを確かめる検証用の Scene は `Assets/Omni/Development/Earth/Earth.unity`、試験は `Development/Tests/EditMode/Earth`。EarthToMoon・CosmicScale・SolarSystem の地球は、順にこの Prefab へ置き換える（SolarSystem は地表へ降りる所から）。
+宇宙から地表まで通して見られる地球を、VO（Virtual Object）で組む。資産（部品・シェーダー・材質・データ・Prefab・作る道具）は `Assets/Omni/Demos/Shared/Earth`（2026-11-20 に `Development/Earth` から移した。デモは Shared だけを参照できる）。地球だけを確かめる検証用の Scene は `Assets/Developer/Prototypes/Earth/Earth.unity`、試験は `Development/Tests/EditMode/Earth`。EarthToMoon・CosmicScale・SolarSystem の地球は、順にこの Prefab へ置き換える（SolarSystem は地表へ降りる所から）。
 
 この文書には、現在有効な仕様と、実装済みの範囲だけを書く。
 

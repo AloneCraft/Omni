@@ -19,7 +19,7 @@ Unity の標準の Transform は、位置を float で持つので、原点か�
 
 [図を別のタブで開く](../../Shared/Interactive/far-small-object/index.html)
 
-この例は、Omni の検証用の Scene `Precision_FarFromOrigin`(開発プロジェクトの `Assets/Omni/Core/Verification/Examples`)と同じ構成です。標準の Unity では、原点から 1,000 万 m の位置は、float の刻みが約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まります。Omni は、同じ部屋を、Logical の位置で描きます。
+この例は、Omni の検証用の Scene `Precision_FarFromOrigin`(開発プロジェクトの `Assets/Developer/Verification/Core/Examples`)と同じ構成です。標準の Unity では、原点から 1,000 万 m の位置は、float の刻みが約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まります。Omni は、同じ部屋を、Logical の位置で描きます。
 
 ## 前提
 

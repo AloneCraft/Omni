@@ -18,7 +18,7 @@ The two discs have different camera distances, so their apparent sizes alone do 
 
 ![The two spheres in the verification capture](../../Shared/Images/nanometres-metres.webp)
 
-The values on this page are taken from Omni's verification Scenes `Scale_NanometresAndMetres` and `Scale_MillimetresAndMetres` (under `Assets/Omni/Core/Verification/Examples` in the development project). These Scenes are for verification, to compare standard rendering and logarithmic rendering side by side.
+The values on this page are taken from Omni's verification Scenes `Scale_NanometresAndMetres` and `Scale_MillimetresAndMetres` (under `Assets/Developer/Verification/Core/Examples` in the development project). These Scenes are for verification, to compare standard rendering and logarithmic rendering side by side.
 
 ## Prerequisites
 

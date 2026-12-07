@@ -26,7 +26,7 @@ Cosmic Hierarchy は Cosmic Scale デモの 2 つ目の Scene（`Assets/Omni/Dem
 
 ## 構成
 
-- コードは CosmicScale の asmdef に入る。Runtime は `Runtime/Hierarchy/`、Editor は `CosmicHierarchySceneBuilder`（Scene の差分生成、点群のメッシュの生成）と `CosmicHierarchyAutomation`（`Temp/CosmicHierarchy/request.txt` の要求ブリッジ。CosmicScale のブリッジとは別のファイル）。テストは `Assets/Omni/Development/Tests/EditMode/CosmicScale/CosmicHierarchyTests.cs`。
+- コードは CosmicScale の asmdef に入る。Runtime は `Runtime/Hierarchy/`、Editor は `CosmicHierarchySceneBuilder`（Scene の差分生成、点群のメッシュの生成）と `CosmicHierarchyAutomation`（`Temp/CosmicHierarchy/request.txt` の要求ブリッジ。CosmicScale のブリッジとは別のファイル）。テストは `Assets/Developer/Tests/EditMode/CosmicScale/CosmicHierarchyTests.cs`。
 - 見た目の定数は CosmicScale の `CosmicScaleLooks` を読み、シードと一部の値だけ変える。共有シェーダー（惑星・恒星・コロナ・体積・空）はそのまま使い、新しいシェーダーは軌道線 `CosmicOrbitLine`、光点 `CosmicPointGlow`、境界の殻 `CosmicBoundaryShell`、重力レンズのブラックホール `CosmicLensingBlackHole`、点群 `CosmicPointCloud`、突入の全画面 `CosmicPlunge` の 6 本。
 - Unity の親子 = Logical の親子。各ノードは向きを持たない枠（ワールドの軸のまま）で、子の位置は親の中心からの相対ベクトルを Logical へ書く。ワールド位置は親から順に Logical で足すだけなので、観測可能な宇宙（4e26 m）の中でも月の位置は Logical の分解能のまま決まる（回転を合成しないため誤差が積み上がらない）。本体（球・恒星・ブラックホール・体積）、光点、軌道線、境界の殻、点群はノードの子に置く。
 - `CosmicHierarchyCatalog`（ノードと出典）、`CosmicFrames`（座標系）、`CosmicOrbit`（軌道）、`CosmicHierarchyCatalogData`（カタログのバイナリの読み込みと点の変換、純関数）、`CosmicHierarchyModel`（時刻 T の配置、純関数）、`CosmicHierarchyShot`（再生位置 u・時刻 T・ドラッグの純関数）、`CosmicPlungeTrajectory` と `CosmicPlungeOptics`（突入の測地線と影の縁、純関数）、`CosmicFlybyModel`（通過天体の生成、純関数）、`CosmicHierarchyDirector`（T の積分、入力、突入、Logical と global の書き込み、露出、BGM）、`CosmicHierarchyHud`、`CosmicLensPass`。

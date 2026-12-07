@@ -103,9 +103,6 @@ namespace Omni.PcgWfc.VirtualObject.Editor{
             }
         }
 
-        [MenuItem("Omni/PcgWfc/見本: 虚空の巨大構造物の Scene を作る")]
-        private static void BuildMenu(){Debug.Log("[VoidMegastructure] "+Build());}
-
         /// <summary>見本の Scene と材料を作って保存する(あれば作り直す)。</summary>
         public static string Build(){
             if(EditorApplication.isPlaying){throw new InvalidOperationException("Play 中は作れません。");}

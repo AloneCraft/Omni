@@ -1,7 +1,7 @@
 # Scene BRG が Material の変更に追従しない件(調査)
 
 2026-10-19。調査と実測のみ。製品コードは変更していない。
-実験コード: `G:\Unity\6.6\Omni\Assets\Omni\Development\PomSpike\Editor\PomSpikeBrgFollow.cs`(実行: `G:\Unity\6.6\Omni\Tools\Invoke-PomSpike.ps1 -Method PomSpike.Editor.PomSpikeRunner.RunBrgFollowCommandLine`)。結果: `G:\Unity\6.6\Omni\TestResults\PomSpike\20261019-203921\report.txt`。
+実験コード: `G:\Unity\6.6\Omni\Assets\Developer\Prototypes\PomSpike\Editor\PomSpikeBrgFollow.cs`(実行: `G:\Unity\6.6\Omni\Tools\Invoke-PomSpike.ps1 -Method PomSpike.Editor.PomSpikeRunner.RunBrgFollowCommandLine`)。結果: `G:\Unity\6.6\Omni\TestResults\PomSpike\20261019-203921\report.txt`。
 
 ## 結論(要約)
 
