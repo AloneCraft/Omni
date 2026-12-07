@@ -4,7 +4,7 @@
 
 新しい Unity・URP 系列の正式対応は UnityUpgrade の受入後に対応表へ載せる。新機能は最新系列を優先し、一つ前の正式対応系列には導入不能・描画破綻・データ破損などの重要修正を届ける。バックポートはその系列のプロファイルと対象操作で再検証する。
 
-本体単独の導入は `Packaging/make_validation_project.py core` の `--urp-template` に対象 Editor 同梱の空 URP テンプレートを指定してプロジェクトを用意し、配布された Core の Quick Start を取り込む。Timeline・Cinemachine・Entities の不在、コンパイル、Missing Script、標準 Camera、対象物の描画を確認する。任意連携の追加、従来資産の更新、Player 描画は別々に記録する。
+本体単独の導入プロジェクトは Developer CLI の `release prepare-validation core` で用意する。`--urp-template` に対象 Editor 同梱の空 URP テンプレート、`--out` に新しいフォルダーを指定する。配布された Core の Quick Start を取り込み、Timeline・Cinemachine・Entities の不在、コンパイル、Missing Script、標準 Camera、対象物の描画を確認する。任意連携の追加、従来資産の更新、Player 描画は別々に記録する。
 
 ## 反復の台帳と実行前の計画
 

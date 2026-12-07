@@ -15,6 +15,7 @@ internal static class Program
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
+        release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
         depth-fixture prepare <新規プロジェクトフォルダー> [--revision <Git のリビジョン>]
@@ -50,6 +51,7 @@ internal static class Program
                         ["urp", "plan" or "apply", ..] => UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt),
                         ["release", "check", ..] => ReleaseCheck.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "notes", ..] => ReleaseNotes.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["release", "prepare-validation", ..] => PackageValidationProject.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
                         ["manager-evidence", "assemble", var observations, var output] =>
                             ManagerEvidence.Assemble(project, observations, output),

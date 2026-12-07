@@ -13,6 +13,7 @@
     <Compile Include="UrpLayers.cs" />
     <Compile Include="ReleaseCheck.cs" />
     <Compile Include="ReleaseNotes.cs" />
+    <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
   </ItemGroup>

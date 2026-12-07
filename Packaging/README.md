@@ -1,12 +1,12 @@
 # Packaging
 
-Omni の配布物（GitHub Releases 用）を作り、検査するスクリプトです。Release は手元で `publish_accepted_release.py` が作り、CI（`.github/workflows/release.yml`）はタグなどの検査だけを行います。Python 3.9 以降の標準ライブラリだけで動きます（Windows、Linux）。
+Omni の配布物（GitHub Releases 用）を作り、検査するツールです。Release は手元で `publish_accepted_release.py` が作ります。パッケージの生成・検査には Python、タグ検査・リリース説明文・Unity 検証プロジェクトの準備には .NET 10 の Developer CLI を使います。
 
 ## 配布物
 
 | ファイル | 用途 |
 | --- | --- |
-| `Omni-<ver>.tgz` | 標準 Camera 用 Core と Quick Start。本体単独の検証プロジェクトは `make_validation_project.py core` で作る。 |
+| `Omni-<ver>.tgz` | 標準 Camera 用 Core と Quick Start。本体単独の検証プロジェクトは `release prepare-validation core` で作る。 |
 | `Omni.Timeline-<ver>.tgz` | 同じ版の Core と Unity Timeline に依存する正式な任意連携。 |
 | `Omni-Demos-<ver>.unitypackage` | 既存プロジェクトへ大型シーンを追加する。配布元の GUID と非商用ライセンスを保持。 |
 | `Omni.Experimental-<ver>.tgz` | 任意の実験的機能。 |
@@ -55,10 +55,12 @@ Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確
 Unity を使う検査は、配布物を実際にプロジェクトへ入れて、`Packaging/unity-validation` の EditMode テストを走らせる。
 
 ```bash
-python Packaging/make_validation_project.py packages --dist dist --version 0.1.0 --out work/validate-packages
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- release prepare-validation packages --dist dist --version 0.1.0 --out work/validate-packages
 Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform EditMode \
       -assemblyNames Omni.PackageValidation.Tests -testResults work/result.xml
 ```
+
+`--out` には新しいフォルダーを指定します。コマンドは、Unity で開くプロジェクトの絶対パスを表示します。
 
 - `core` は `--urp-template` に Editor 同梱の `com.unity.template.urp-blank-*.tgz` を指定します。URP の描画設定を使い、本体と Test Framework だけを追加します。GPU を有効にして、Quick Start の標準 Camera で手前の球を表示した画像と隠した画像を比較し、Missing Script と任意パッケージの有無も確認します。
 - `packages` は Core、Timeline、Experimental、旧 Samples を追加し、アセンブリの読み込みとサンプルの取り込みを検査します。

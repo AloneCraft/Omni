@@ -18,7 +18,7 @@ namespace OmniPackageValidation
 {
     /// <summary>
     /// 配布物を実際に Unity へ入れたプロジェクトで、Package Manager から使えることを確かめる検査です。
-    /// プロジェクトの直下の <c>OmniExpected.json</c>（make_validation_project.py が書く）に期待値があります。
+    /// Developer CLI の <c>release prepare-validation</c> がプロジェクトの直下に <c>OmniExpected.json</c> を書きます。
     /// このテストが走ること自体が「配布物が正しくコンパイルできた」ことの証拠です（コンパイルできなければテストが読み込めません）。
     /// </summary>
     public sealed class OmniPackageValidationTests
