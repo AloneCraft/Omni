@@ -104,8 +104,10 @@ def assemble(tag, archive, work, repo=REPO, ref=None):
         (dist / "SHA256SUMS.txt").write_text("".join(f"{item['sha256']}  {item['name']}\n" for item in manifest["files"]),
                                              encoding="utf-8", newline="\n")
         run(python, "-B", "Packaging/validate_packages.py", "--dir", str(dist), "--tag", tag, cwd=tree)
-        run(python, "-B", "Packaging/release_notes.py", "--tag", tag, "--dist", str(dist), "--out",
-            str(dist / "release-notes.md"), "--unity-validation", "skipped", cwd=tree)
+        run("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
+            "--configuration", "Release", "--no-launch-profile", "--", "release", "notes",
+            "--root", str(tree), "--tag", tag, "--dist", str(dist), "--out", str(dist / "release-notes.md"),
+            "--unity-validation", "skipped", cwd=repo)
         if sha(core) != sha(archive):
             raise ReleaseError("Core archive changed while assembling")
         return dist, files

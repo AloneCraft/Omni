@@ -12,6 +12,7 @@
     <Compile Include="UrpDistribution.cs" />
     <Compile Include="UrpLayers.cs" />
     <Compile Include="ReleaseCheck.cs" />
+    <Compile Include="ReleaseNotes.cs" />
     <Compile Include="ManagerEvidence.cs" />
   </ItemGroup>
 </Project>

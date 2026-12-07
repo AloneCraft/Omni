@@ -14,6 +14,7 @@ internal static class Program
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
+        release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
         各コマンドに --log <path> を指定すると実行ログを保存します。
@@ -47,6 +48,7 @@ internal static class Program
                     {
                         ["urp", "plan" or "apply", ..] => UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt),
                         ["release", "check", ..] => ReleaseCheck.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["release", "notes", ..] => ReleaseNotes.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
                         ["manager-evidence", "assemble", var observations, var output] =>
                             ManagerEvidence.Assemble(project, observations, output),

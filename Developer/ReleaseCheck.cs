@@ -35,26 +35,11 @@ internal static partial class ReleaseCheck
 
     private static string Check(string project, string? tag)
     {
-        if (string.IsNullOrEmpty(tag))
-            throw new InvalidDataException("The Git tag is empty. Pass --tag vX.Y.Z or set GITHUB_REF_NAME.");
-        string name = tag.StartsWith("refs/tags/", StringComparison.Ordinal) ? tag[10..] : tag;
-        if (!name.StartsWith('v'))
-            throw new InvalidDataException($"Tag \"{name}\" does not start with \"v\".");
-        string version = name[1..];
-        if (!SemanticVersion().IsMatch(version))
-            throw new InvalidDataException($"Tag \"{name}\" is not a semantic version (vMAJOR.MINOR.PATCH[-prerelease]).");
-        string versionPath = Path.Combine(project, "ProjectSettings", "ProjectVersion.txt");
-        if (!File.Exists(versionPath))
-            throw new InvalidDataException("ProjectSettings/ProjectVersion.txt was not found.");
-        Match editor = ProjectVersion().Match(File.ReadAllText(versionPath));
-        if (!editor.Success)
-            throw new InvalidDataException("m_EditorVersion was not found in ProjectVersion.txt.");
-        string unity = editor.Groups[1].Value;
+        string version = ParseTag(tag);
+        string unity = ReadUnityVersion(project);
         using var configFile = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "Packaging", "packages.json")));
         JsonElement config = configFile.RootElement;
-        if (!config.TryGetProperty("minimumUnity", out var minimumSetting))
-            throw new InvalidDataException("packages.json has no \"minimumUnity\" (the oldest Unity the packages support, e.g. \"6000.6.0f1\").");
-        string? minimum = minimumSetting.ValueKind == JsonValueKind.String ? minimumSetting.GetString() : null;
+        string? minimum = ReadMinimumUnity(config);
         if (VersionKey(minimum, "packages.json minimumUnity").CompareTo(VersionKey(unity, "ProjectVersion.txt")) > 0)
             throw new InvalidDataException($"packages.json minimumUnity {minimum} is newer than ProjectVersion.txt {unity}.");
         foreach (string key in new[] { "core", "samples" })
@@ -64,19 +49,56 @@ internal static partial class ReleaseCheck
                 throw new InvalidDataException($"Invalid package name in packages.json: {package}");
         }
         bool preview = version.Contains('-');
-        string changelog = Path.Combine(project, "CHANGELOG.md");
-        Match? section = File.Exists(changelog)
-            ? Regex.Match(File.ReadAllText(changelog), $@"^##\s*\[?v?{Regex.Escape(version)}\]?[^\n]*\n(.*?)(?=^##\s|\z)",
-                RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)
-            : null;
-        if (!preview && section?.Success != true)
+        string? section = ReadChangelog(project, version);
+        if (!preview && section == null)
             throw new InvalidDataException($"CHANGELOG.md has no \"## [{version}]\" section for this release.");
         string prerelease = preview ? "true" : "false";
         string? output = Environment.GetEnvironmentVariable("GITHUB_OUTPUT");
         if (!string.IsNullOrEmpty(output))
             File.AppendAllText(output, $"version={version}\nunity={unity}\nprerelease={prerelease}\n", new UTF8Encoding(false));
-        string hasChangelog = section?.Success == true && !string.IsNullOrWhiteSpace(section.Groups[1].Value) ? "yes" : "no";
+        string hasChangelog = string.IsNullOrEmpty(section) ? "no" : "yes";
         return $"tag={tag} version={version} unity={unity} minimumUnity={minimum} prerelease={prerelease} changelog={hasChangelog}";
+    }
+
+    internal static string ParseTag(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag))
+            throw new InvalidDataException("The Git tag is empty. Pass --tag vX.Y.Z or set GITHUB_REF_NAME.");
+        string name = tag.StartsWith("refs/tags/", StringComparison.Ordinal) ? tag[10..] : tag;
+        if (!name.StartsWith('v'))
+            throw new InvalidDataException($"Tag \"{name}\" does not start with \"v\".");
+        string version = name[1..];
+        if (!SemanticVersion().IsMatch(version))
+            throw new InvalidDataException($"Tag \"{name}\" is not a semantic version (vMAJOR.MINOR.PATCH[-prerelease]).");
+        return version;
+    }
+
+    internal static string ReadUnityVersion(string project)
+    {
+        string versionPath = Path.Combine(project, "ProjectSettings", "ProjectVersion.txt");
+        if (!File.Exists(versionPath))
+            throw new InvalidDataException("ProjectSettings/ProjectVersion.txt was not found.");
+        Match editor = ProjectVersion().Match(File.ReadAllText(versionPath));
+        if (!editor.Success)
+            throw new InvalidDataException("m_EditorVersion was not found in ProjectVersion.txt.");
+        return editor.Groups[1].Value;
+    }
+
+    internal static string? ReadMinimumUnity(JsonElement config)
+    {
+        if (!config.TryGetProperty("minimumUnity", out var minimumSetting))
+            throw new InvalidDataException("packages.json has no \"minimumUnity\" (the oldest Unity the packages support, e.g. \"6000.6.0f1\").");
+        return minimumSetting.ValueKind == JsonValueKind.String ? minimumSetting.GetString() : null;
+    }
+
+    internal static string? ReadChangelog(string project, string version)
+    {
+        string changelog = Path.Combine(project, "CHANGELOG.md");
+        Match? section = File.Exists(changelog)
+            ? Regex.Match(File.ReadAllText(changelog).ReplaceLineEndings("\n"), $@"^##\s*\[?v?{Regex.Escape(version)}\]?[^\n]*\n(.*?)(?=^##\s|\z)",
+                RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)
+            : null;
+        return section?.Success == true ? section.Groups[1].Value.Trim() : null;
     }
 
     private static (BigInteger Major, BigInteger Minor, BigInteger Patch, int Stage, BigInteger Revision) VersionKey(
@@ -91,7 +113,7 @@ internal static partial class ReleaseCheck
         return (Number(1), Number(2), Number(3), stage, Number(5));
     }
 
-    private static string? GetEnvironmentTag()
+    internal static string? GetEnvironmentTag()
     {
         string? tag = Environment.GetEnvironmentVariable("GITHUB_REF_NAME");
         return string.IsNullOrEmpty(tag) ? Environment.GetEnvironmentVariable("OMNI_TAG") : tag;
@@ -102,7 +124,7 @@ internal static partial class ReleaseCheck
     [GeneratedRegex(@"m_EditorVersion:\s*(\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex ProjectVersion();
     [GeneratedRegex(@"\A([0-9]+)\.([0-9]+)\.([0-9]+)([a-z])([0-9]+)\z", RegexOptions.CultureInvariant)]
-    private static partial Regex UnityVersion();
+    internal static partial Regex UnityVersion();
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+\z", RegexOptions.CultureInvariant)]
     private static partial Regex PackageName();
 }

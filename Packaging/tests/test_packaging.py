@@ -1,7 +1,10 @@
 import contextlib
+import functools
 import io
 import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -12,10 +15,25 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import omni_pkg as op  # noqa: E402
 import build_packages  # noqa: E402
-import check_release  # noqa: E402
-import release_notes  # noqa: E402
 import validate_packages as vp  # noqa: E402
 import validate_demo_sample  # noqa: E402
+
+
+@functools.lru_cache(maxsize=1)
+def developer_cli():
+    developer = Path(op.repo_root()) / 'Developer'
+    environment = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1')
+    subprocess.run(['dotnet', 'build', str(developer / 'Omni.Developer.Cli.csproj'),
+                    '--configuration', 'Release', '--nologo'], env=environment, check=True, capture_output=True, text=True)
+    return developer / 'bin/Release/net10.0/Omni.Developer.Cli.dll'
+
+
+def run_developer(repo, *arguments):
+    repo._write('Developer/Omni.Developer.Cli.csproj', '')
+    environment = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1')
+    environment.pop('GITHUB_OUTPUT', None)
+    return subprocess.run(['dotnet', str(developer_cli()), *arguments], cwd=repo.root, env=environment,
+                          capture_output=True, encoding='utf-8')
 
 
 class VersionTests(unittest.TestCase):
@@ -195,9 +213,8 @@ class MinimumUnityBuildTests(unittest.TestCase):
         for index, (minimum, expected) in enumerate(cases):
             repo = FakeRepository(os.path.join(self.folder, 'repo%d' % index), project_unity='6000.6.4f1',
                                   minimum_unity=minimum)
-            with repo.patch_root(), quiet():
-                code = check_release.main(['--tag', 'v0.1.0-test'])
-            self.assertEqual(code, expected, minimum)
+            result = run_developer(repo, 'release', 'check', '--tag', 'v0.1.0-test')
+            self.assertEqual(result.returncode, expected, (minimum, result.stderr))
 
     def test_release_notes_name_the_minimum_for_install_and_the_development_editor_for_the_demo(self):
         repo = FakeRepository(os.path.join(self.folder, 'repo'), project_unity='6000.6.4f1', minimum_unity='6000.6.0f1')
@@ -205,9 +222,8 @@ class MinimumUnityBuildTests(unittest.TestCase):
         with open(os.path.join(self.out, 'release-manifest.json'), 'w', encoding='utf-8') as handle:
             json.dump({'files': []}, handle)
         notes_path = os.path.join(self.folder, 'notes.md')
-        with repo.patch_root(), quiet():
-            code = release_notes.main(['--tag', 'v0.1.0', '--dist', self.out, '--repo', 'o/r', '--out', notes_path])
-        self.assertEqual(code, 0)
+        result = run_developer(repo, 'release', 'notes', '--tag', 'v0.1.0', '--dist', self.out, '--repo', 'o/r', '--out', notes_path)
+        self.assertEqual(result.returncode, 0, result.stderr)
         with open(notes_path, encoding='utf-8') as handle:
             notes = handle.read()
         self.assertIn('In Unity 6000.6.0f1 or later', notes)
@@ -505,13 +521,16 @@ class ChangelogTests(unittest.TestCase):
     TEXT = '# Changelog\n\n## [0.2.0]\n\n- b\n\n## [0.1.0]\n\n- a\n- c\n'
 
     def test_section(self):
-        self.assertEqual(check_release.changelog_section(self.TEXT, '0.1.0'), '- a\n- c')
-        self.assertEqual(check_release.changelog_section(self.TEXT, '0.2.0'), '- b')
-        self.assertIsNone(check_release.changelog_section(self.TEXT, '0.3.0'))
-
-    def test_url_is_built_from_repo_tag_and_name(self):
-        self.assertEqual(release_notes.asset_url('o/r', 'v0.1.0', 'Omni-0.1.0.tgz'),
-                         'https://github.com/o/r/releases/download/v0.1.0/Omni-0.1.0.tgz')
+        with tempfile.TemporaryDirectory() as folder:
+            repo = FakeRepository(folder)
+            repo._write('CHANGELOG.md', self.TEXT)
+            repo._write('dist/release-manifest.json', json.dumps({'files': [{'name': 'Omni.tgz', 'sha256': 'a' * 64}]}))
+            for version, expected in [('0.1.0', '- a\n- c'), ('0.2.0', '- b'), ('0.3.0', 'See the commit history for this release.')]:
+                result = run_developer(repo, 'release', 'notes', '--tag', 'v' + version, '--repo', 'o/r')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                notes = (Path(folder) / 'release-notes.md').read_text(encoding='utf-8')
+                self.assertIn('## Changes\n\n' + expected + '\n\n## Packages', notes)
+                self.assertIn(f'https://github.com/o/r/releases/download/v{version}/Omni.tgz', notes)
 
 
 class ValidatorTests(unittest.TestCase):
