@@ -13,6 +13,7 @@ internal static class Program
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         recording validate <standard/recording.json> <radial/recording.json>
+        release check [--tag vX.Y.Z]
         各コマンドに --log <path> を指定すると実行ログを保存します。
         """;
 
@@ -39,9 +40,13 @@ internal static class Program
                     result = RecordingValidation.Run(standard, radial, receipt);
                 else
                 {
-                    string project = FindProject();
-                    int? nativeResult = arguments.Count >= 2 && arguments[0] == "urp" && arguments[1] is "plan" or "apply"
-                        ? UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt) : null;
+                    string project = FindProject(requireUnity: arguments[0] != "release");
+                    int? nativeResult = arguments switch
+                    {
+                        ["urp", "plan" or "apply", ..] => UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt),
+                        ["release", "check", ..] => ReleaseCheck.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        _ => null
+                    };
                     if (nativeResult.HasValue)
                         result = nativeResult.Value;
                     else
@@ -112,11 +117,12 @@ internal static class Program
         return path;
     }
 
-    private static string FindProject()
+    private static string FindProject(bool requireUnity)
     {
         for (DirectoryInfo? root = new(Environment.CurrentDirectory); root != null; root = root.Parent)
         {
-            if (File.Exists(Path.Combine(root.FullName, "ProjectSettings", "ProjectVersion.txt")) &&
+            string marker = requireUnity ? "ProjectSettings/ProjectVersion.txt" : "Packaging/packages.json";
+            if (File.Exists(Path.Combine(root.FullName, marker)) &&
                 File.Exists(Path.Combine(root.FullName, "Developer", "Omni.Developer.Cli.csproj")))
                 return root.FullName;
         }

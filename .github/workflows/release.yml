@@ -40,9 +40,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
       - name: Check tag, Unity version and changelog
         id: check
-        run: python Packaging/check_release.py --tag "$OMNI_TAG"
+        run: dotnet run --project Developer/Omni.Developer.Cli.csproj --no-launch-profile --configuration Release -- release check --tag "$OMNI_TAG"
       - name: Packaging unit tests
         run: python -m unittest discover -s Packaging/tests -v
       # 同じタグの Release が既にあるなら、上書きや削除をしないよう、ここで止める。

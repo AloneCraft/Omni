@@ -11,5 +11,6 @@
     <Compile Include="RecordingValidation.cs" />
     <Compile Include="UrpDistribution.cs" />
     <Compile Include="UrpLayers.cs" />
+    <Compile Include="ReleaseCheck.cs" />
   </ItemGroup>
 </Project>
