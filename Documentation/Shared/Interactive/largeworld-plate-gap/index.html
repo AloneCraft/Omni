@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LargeWorld</title>
+</head>
+<body>
+<section id="omni-depth-preview">
+  <h2><span data-label="title"></span></h2>
+  <p class="text-small text-muted"><span data-label="authored"></span></p>
+  <output class="camera-projection tabular-nums" for="omni-gap-logical-near omni-gap-logical-far" aria-live="polite"></output>
+  <div class="viz-controls clip-inputs">
+    <label class="form-label"><span data-label="format"></span><select class="form-select" id="omni-demo-format"><option>D24</option><option>D32</option></select></label>
+  </div>
+  <svg class="depth-scene" role="img" data-aria="scene" viewBox="0 0 320 148">
+    <text x="10" y="19"><tspan data-label="layout"></tspan></text>
+    <text x="210" y="19"><tspan data-label="cameraView"></tspan></text>
+    <path d="M28 107 L179 66 M28 107 L179 87" fill="none" stroke="currentColor" opacity=".4" />
+    <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+      <rect x="5" y="99" width="14" height="15" rx="2" />
+      <path d="M19 104l7-4v13l-7-4z" />
+    </g>
+    <text x="4" y="88" class="text-small"><tspan data-label="camera"></tspan></text>
+    <polygon class="back-plate" fill="var(--blue)" fill-opacity=".32" stroke="var(--blue)" stroke-width="2" />
+    <polygon class="front-plate" points="37,75 89,87 89,118 37,106" fill="var(--red)" fill-opacity=".32" stroke="var(--red)" stroke-width="2" />
+    <text x="10" y="137"><tspan data-label="plateLabels"></tspan></text>
+    <rect class="camera-face" x="220" y="44" width="70" height="70" rx="2" />
+    <clipPath id="omni-preview-camera-clip"><rect x="220" y="44" width="70" height="70" rx="2" /></clipPath>
+    <path class="camera-noise" clip-path="url(#omni-preview-camera-clip)" pointer-events="none" />
+    <text class="camera-label" x="255" y="137" text-anchor="middle" />
+  </svg>
+  <output class="demo-result tabular-nums" aria-live="polite">
+    <span class="demo-step"><span data-label="noStep"></span></span>
+    <span class="demo-status"><span class="demo-status-text"></span></span>
+  </output>
+  <div class="viz-row depth-legend" aria-hidden="true">
+    <span><i class="depth-d24"></i><span data-label="d24"></span></span><span><i class="depth-d32"></i><span data-label="d32"></span></span>
+  </div>
+  <p class="text-small"><strong><span data-label="drag"></span></strong><span data-label="dragAxes"></span></p>
+  <svg class="depth-plot" role="group" data-aria="plot">
+    <g class="plot-axes"></g>
+    <path class="series24 depth-line" fill="none" />
+    <path class="series32 depth-line" fill="none" />
+    <g class="demo-handle">
+      <circle r="10.5" class="demo-handle-ring" aria-hidden="true" />
+      <text class="demo-handle-arrows" text-anchor="middle" dominant-baseline="central" aria-hidden="true">↔</text>
+      <text class="demo-handle-arrows" text-anchor="middle" dominant-baseline="central" aria-hidden="true">↕</text>
+      <foreignObject x="-22" y="-22" width="44" height="44">
+        <button type="button" class="demo-marker cursor-interaction" data-aria="handle"></button>
+      </foreignObject>
+    </g>
+  </svg>
+  <div class="axis-editors" role="group" data-aria="range">
+    <div class="axis-editor">
+      <label class="form-label" for="omni-gap-logical-near"><span data-label="near"></span></label>
+      <input class="form-control tabular-nums" id="omni-gap-logical-near" type="text" value="0.3" spellcheck="false" autocomplete="off" aria-describedby="omni-gap-scrub-hint omni-gap-near-error">
+      <p class="text-small text-destructive axis-error" id="omni-gap-near-error" role="alert"></p>
+    </div>
+    <div class="axis-editor">
+      <label class="form-label" for="omni-gap-logical-far"><span data-label="far"></span></label>
+      <input class="form-control tabular-nums" id="omni-gap-logical-far" type="text" value="3.961408125713217e28" spellcheck="false" autocomplete="off" aria-describedby="omni-gap-scrub-hint omni-gap-far-error">
+      <p class="text-small text-destructive axis-error" id="omni-gap-far-error" role="alert"></p>
+    </div>
+  </div>
+  <p class="axis-title text-small"><span data-label="axis"></span></p>
+  <p class="axis-title text-small text-muted" id="omni-gap-scrub-hint"><span data-label="scrub"></span></p>
+  <p class="demo-selection tabular-nums"></p>
+</section>
+<style>
+:root {
+  color-scheme: light dark;
+  --font-size-base: 16px;
+  --background: light-dark(#fff, #18212b);
+  --foreground: light-dark(#1c2b3a, #eaf0f6);
+  --muted: light-dark(#e7edf3, #2c3a49);
+  --muted-foreground: light-dark(#485c70, #bac9d9);
+  --border: light-dark(#c7d3df, #586a7b);
+  --destructive: light-dark(#a32734, #ff9da7);
+  --red: light-dark(#d82540, #ff7386);
+  --blue: light-dark(#1764c4, #62a9ff);
+  --viz-series-1: light-dark(#145ab4, #79baff);
+  --viz-series-2: light-dark(#a44e0b, #ffaf69);
+}
+* {box-sizing:border-box}
+body {margin:0; padding:12px; background:var(--background); color:var(--foreground); font:16px/1.42 system-ui,sans-serif}
+#omni-depth-preview {max-width:55rem; margin:auto}
+h2,p {margin:0}
+h2 {font-size:1.16em}
+.text-small {font-size:.8125rem}
+.text-muted {color:var(--muted-foreground)}
+.text-destructive {color:var(--destructive)}
+.tabular-nums {font-variant-numeric:tabular-nums}
+.viz-row {display:flex; flex-wrap:wrap; gap:.6rem}
+.form-label {display:block}
+.form-control,.form-select {font:inherit; color:inherit; background:var(--background); border:1px solid var(--border); border-radius:5px; padding:.24em .4em}
+.form-control {min-height:36px}
+:focus-visible {outline:2px solid var(--viz-series-1); outline-offset:2px}
+#omni-depth-preview .depth-legend,#omni-depth-preview .axis-editor label {font-size:.875rem}
+@media (pointer:coarse) {.form-control,.form-select {min-height:44px}}
+
+  #omni-depth-preview {display:grid; gap:calc(var(--font-size-base) * .55)}
+  #omni-depth-preview .clip-inputs {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:calc(var(--font-size-base) * .75); max-width:32rem}
+  #omni-depth-preview .clip-inputs label {min-width:0}
+  #omni-depth-preview .depth-scene {width:100%; max-width:400px; display:block; color:var(--foreground)}
+  #omni-depth-preview .depth-scene text {fill:currentColor; font-size:12px}
+  #omni-depth-preview .demo-result:not([hidden]) {display:grid; min-width:0}
+  #omni-depth-preview .demo-step {white-space:nowrap}
+  #omni-depth-preview .demo-status {display:grid; grid-template-columns:minmax(0,1fr)}
+  #omni-depth-preview .demo-status > span {grid-area:1 / 1}
+  #omni-depth-preview .demo-status-measure {visibility:hidden; pointer-events:none}
+  #omni-depth-preview .depth-legend {justify-content:flex-start}
+  #omni-depth-preview .depth-legend span {display:inline-flex; align-items:center; gap:.35em}
+  #omni-depth-preview .depth-legend i {display:inline-block; width:1.35em; border-top:2px solid var(--viz-series-1)}
+  #omni-depth-preview .depth-legend .depth-d32 {border-top:2px dashed var(--viz-series-2)}
+  #omni-depth-preview .depth-plot {display:block; width:100%; height:252px; overflow:visible; color:var(--foreground)}
+  #omni-depth-preview .axis-editors {display:grid; grid-template-columns:repeat(2,minmax(0,12rem)); justify-content:space-between; gap:8px; margin-inline:59px 27px}
+  #omni-depth-preview .axis-editor {min-width:0}
+  #omni-depth-preview .axis-editor:last-child {text-align:right}
+  #omni-depth-preview .axis-editor input {width:100%; min-width:0; box-sizing:border-box; touch-action:pan-y}
+  #omni-depth-preview .axis-editor input:not(:focus),
+  #omni-depth-preview .axis-editor input.is-scrubbing {cursor:ew-resize}
+  #omni-depth-preview .axis-editor input.is-scrubbing {user-select:none}
+  #omni-depth-preview .axis-editor input[aria-invalid="true"] {border-color:var(--destructive)}
+  #omni-depth-preview .axis-error:empty {display:none}
+  #omni-depth-preview .axis-title {text-align:center; margin-inline:59px 27px}
+  #omni-depth-preview .depth-plot text {fill:currentColor}
+  #omni-depth-preview .depth-plot .gridline {stroke:var(--border); pointer-events:none}
+  #omni-depth-preview .depth-plot .series24 {stroke:var(--viz-series-1)}
+  #omni-depth-preview .depth-plot .series32 {stroke:var(--viz-series-2); stroke-dasharray:5 4}
+  #omni-depth-preview .depth-plot .depth-line {stroke-width:2; opacity:.63; pointer-events:none}
+  #omni-depth-preview .depth-plot .depth-line.is-selected {stroke-width:3.2; opacity:1; animation:omni-depth-preview-pulse 1.15s ease-in-out 3}
+  @keyframes omni-depth-preview-pulse {50% {opacity:.38}}
+  @media (prefers-reduced-motion:reduce) {
+    #omni-depth-preview .depth-plot .depth-line.is-selected {animation:none}
+  }
+  #omni-depth-preview .depth-plot .demo-handle-ring {fill:var(--background); stroke:currentColor; stroke-width:2; pointer-events:none}
+  #omni-depth-preview .depth-plot .demo-handle:hover .demo-handle-ring,
+  #omni-depth-preview .depth-plot.is-dragging .demo-handle-ring {stroke-width:3}
+  #omni-depth-preview .depth-plot .demo-handle-arrows {pointer-events:none}
+  #omni-depth-preview .depth-plot .demo-marker {touch-action:none; display:block; width:100%; height:100%; padding:0; border:0; background:transparent}
+  #omni-depth-preview .depth-plot.is-dragging {user-select:none}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('omni-depth-preview');
+  const labels = {
+    "title": [
+      "LargeWorld の薄板間隔と深度精度",
+      "Thin-plate spacing and depth precision in LargeWorld"
+    ],
+    "authored": [
+      "Camera 保存値　Near 0.1 m ／ Far 100,000 m",
+      "Authored Camera · Near 0.1 m / Far 100,000 m"
+    ],
+    "format": [
+      "深度形式",
+      "Depth format"
+    ],
+    "scene": [
+      "左のカメラから視線が伸び、手前の赤い板と奥の青い板に重なる配置図。右はそのカメラの見え方。",
+      "The camera at left looks through the near red plate toward the far blue plate. Its view is at right."
+    ],
+    "layout": [
+      "3D 配置（間隔を拡大）",
+      "3D layout (gap enlarged)"
+    ],
+    "cameraView": [
+      "カメラの見え方",
+      "Camera view"
+    ],
+    "camera": [
+      "カメラ",
+      "Camera"
+    ],
+    "plateLabels": [
+      "手前＝赤 ／ 奥＝青",
+      "Near: red / Far: blue"
+    ],
+    "noStep": [
+      "深度の1刻み　—",
+      "One depth step · —"
+    ],
+    "d24": [
+      "D24 直線",
+      "D24 linear"
+    ],
+    "d32": [
+      "D32 透視",
+      "D32 perspective"
+    ],
+    "drag": [
+      "矢印付きの丸をドラッグ",
+      "Drag the round handle"
+    ],
+    "dragAxes": [
+      "　横で距離、縦で板間隔を変更できます。",
+      " horizontally for distance and vertically for the gap."
+    ],
+    "plot": [
+      "カメラ前方距離と、深度値1刻みに相当する板間隔。両軸とも対数。",
+      "Camera-forward distance and plate gap equivalent to one depth step. Both axes are logarithmic."
+    ],
+    "handle": [
+      "前方距離と板の隙間。矢印キーでも操作できます。",
+      "Adjust distance and plate gap using the arrow keys."
+    ],
+    "range": [
+      "RadialCamera の論理距離の範囲",
+      "RadialCamera logical-distance range"
+    ],
+    "near": [
+      "論理 Near（m）",
+      "Logical Near (m)"
+    ],
+    "far": [
+      "論理 Far（m）",
+      "Logical Far (m)"
+    ],
+    "axis": [
+      "RadialCamera の論理距離（対数）",
+      "RadialCamera logical distance (log scale)"
+    ],
+    "scrub": [
+      "数値欄を左右にドラッグして調整できます。",
+      "Drag the number fields left or right to adjust them."
+    ],
+    "clipped": [
+      "板が論理距離または描画クリップの範囲外です。",
+      "A plate is outside the logical or render clipping range."
+    ],
+    "tie": [
+      "中央は同じ深度です。描画順によって奥の青が残ります。",
+      "The center depths tie. Draw order can leave the far blue plate visible."
+    ],
+    "separated": [
+      "中央で深度を区別でき、手前の赤が残ります。",
+      "The center depths differ and the near red plate remains visible."
+    ],
+    "noisyTie": [
+      "中央は同じ深度で、描画順によって奥の青が残ります。ノイズは前後の不安定さを示します。",
+      "The center depths tie. Draw order can leave the far blue plate visible. The noise illustrates unstable depth order."
+    ],
+    "noisySeparated": [
+      "中央では前後を区別できます。赤青のノイズは前後が不安定になる範囲を示します。",
+      "The center depths differ. The red and blue noise illustrates where depth order can be unstable."
+    ],
+    "noisyView": [
+      "赤青のノイズ（模式表示）",
+      "Red/blue noise (illustration)"
+    ],
+    "red": [
+      "赤（手前）が表示",
+      "Near red plate visible"
+    ],
+    "blue": [
+      "青（奥）が表示",
+      "Far blue plate visible"
+    ],
+    "empty": [
+      "板の表示なし",
+      "No plate visible"
+    ],
+    "gapAxis": [
+      "板間隔（cm・対数）",
+      "Plate gap (cm, log scale)"
+    ],
+    "invalid": [
+      "数値を入力してください。",
+      "Enter a number."
+    ],
+    "outside": [
+      "論理距離の範囲外です。",
+      "Outside the logical distance range."
+    ],
+    "nearOrder": [
+      "Far 未満にしてください。",
+      "Must be less than Far."
+    ],
+    "farOrder": [
+      "Near より大きくしてください。",
+      "Must be greater than Near."
+    ]
+  };
+  const requestedLanguage = new URLSearchParams(location.search).get('lang');
+  const referrerLanguage = document.referrer.match(/\/(ja|en)\//)?.[1];
+  let parentLanguage;
+  try {
+    if (window.parent !== window) parentLanguage = window.parent.document.documentElement.lang;
+  } catch {
+    // A cross-origin embed can still use the URL argument or its referrer.
+  }
+  const ja = (requestedLanguage || referrerLanguage || parentLanguage || navigator.language).startsWith('ja');
+  const locale = ja ? 'ja-JP' : 'en-US';
+  const copy = key => labels[key][ja ? 0 : 1];
+  document.documentElement.lang = ja ? 'ja' : 'en';
+  document.title = copy('title');
+  for (const label of root.querySelectorAll('[data-label]')) label.textContent = copy(label.dataset.label);
+  for (const label of root.querySelectorAll('[data-aria]')) label.setAttribute('aria-label', copy(label.dataset.aria));
+  const plot = root.querySelector('.depth-plot');
+  const axes = root.querySelector('.plot-axes');
+  const lines = [root.querySelector('.series24'), root.querySelector('.series32')];
+  const handle = root.querySelector('.demo-handle');
+  const ring = root.querySelector('.demo-handle-ring');
+  const marker = root.querySelector('.demo-marker');
+  const selectionText = root.querySelector('.demo-selection');
+  const nearInput = root.querySelector('#omni-gap-logical-near');
+  const farInput = root.querySelector('#omni-gap-logical-far');
+  const projection = root.querySelector('output');
+  const formatInput = root.querySelector('#omni-demo-format');
+  const backPlate = root.querySelector('.back-plate');
+  const face = root.querySelector('.camera-face');
+  const noise = root.querySelector('.camera-noise');
+  const faceLabel = root.querySelector('.camera-label');
+  const stepOutput = root.querySelector('.demo-step');
+  const status = root.querySelector('.demo-status');
+  const statusText = root.querySelector('.demo-status-text');
+  const ns = 'http://www.w3.org/2000/svg';
+  const log = Math.log10;
+  const precision = new Intl.NumberFormat(locale, {maximumSignificantDigits: 3});
+  const clipPrecision = new Intl.NumberFormat(locale, {maximumSignificantDigits: 7});
+  function distanceLabel(distance) {
+    if (distance < .001 || distance >= 1e9) return `${Number(distance.toPrecision(5)).toExponential()} m`;
+    if (distance < 1000) return `${Number(distance.toPrecision(7))} m`;
+    return `${Number((distance / 1000).toPrecision(7))} km`;
+  }
+  const authoredNear = .1, authoredFar = 100000, shadowDistance = 50;
+  const tanVertical = Math.tan(Math.PI / 6);
+  const cosCorner = 1 / Math.hypot(1, tanVertical, tanVertical * 16 / 9);
+  const scalarQuantum = 2 ** -96;
+  const scalarMax = 2 ** 95;
+  const near = {input:nearInput, error:root.querySelector('#omni-gap-near-error'), text:nearInput.value, value:Number(nearInput.value)};
+  const far = {input:farInput, error:root.querySelector('#omni-gap-far-error'), text:farInput.value, value:Number(farInput.value)};
+  const f32 = Math.fround;
+  const mapDistance = (distance, scale) => Math.log1p(distance * scale) / Math.LN2;
+  const demoStatus = {
+    clipped: copy('clipped'),
+    tie: copy('tie'),
+    separated: copy('separated'),
+    noisyTie: copy('noisyTie'),
+    noisySeparated: copy('noisySeparated')
+  };
+  // Measure every status at the current width so the chart keeps its position during dragging.
+  for (const copy of Object.values(demoStatus)) {
+    const measure = document.createElement('span');
+    measure.className = 'demo-status-measure';
+    measure.setAttribute('aria-hidden', 'true');
+    measure.textContent = copy;
+    status.append(measure);
+  }
+  let chartScale;
+  let markerPoint;
+  let drag;
+  let rangeDrag;
+  let selection = {distance:4000, spacing:1};
+
+  function distanceAt(fraction, {logicalNear, logicalFar, logSpan}) {
+    if (fraction === 0) return logicalNear;
+    if (fraction === 1) return logicalFar;
+    return Math.min(logicalFar, logicalNear + logicalNear * Math.expm1(logSpan * fraction));
+  }
+
+  function drawRange(logicalNear, logicalFar) {
+    const scale = authoredNear / logicalNear;
+    const renderNear = f32(mapDistance(1 / cosCorner, authoredNear) * cosCorner * (1 - 1e-6));
+    const mappedFar = mapDistance(logicalFar, scale) * 1.05;
+    const shadowFar = Math.min(shadowDistance, authoredFar);
+    const renderFar = f32(Math.min(Math.max(mappedFar, shadowFar), 1e6, renderNear * 2 ** 20));
+
+    // Recover the attachment range from the float32 reversed-Z projection row.
+    const span = renderFar - renderNear;
+    const rowZ = (f32((renderFar + renderNear) / span) - 1) / 2;
+    const rowW = f32(renderFar * renderNear / span);
+    const near = f32(rowW / (1 + rowZ));
+    const far = f32(rowW / rowZ);
+    return {near, far, rowZ, rowW, scale, logicalNear, logicalFar};
+  }
+
+  function gap(distance, camera) {
+    const {near, far, rowZ, rowW, scale, logicalNear, logicalFar} = camera;
+    if (distance < logicalNear || distance > logicalFar) return null;
+    const z = mapDistance(distance, scale);
+    if (z < near || z >= far) return null;
+    const range = far - near;
+    const depth32 = rowW / z - rowZ;
+    const step32 = 2 ** Math.max(-149, Math.floor(Math.log2(depth32)) - 23);
+    const cmPerMappedMetre = 100 * Math.LN2 * (distance + 1 / scale);
+    return [range / (2 ** 24 - 1) * cmPerMappedMetre,
+      step32 * z * z / rowW * cmPerMappedMetre];
+  }
+
+  function mark(tag, attributes, label) {
+    const node = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (label !== undefined) node.textContent = label;
+    axes.append(node);
+  }
+
+  function evaluateDemo(camera) {
+    const {distance, spacing} = selection;
+    const series = formatInput.value === 'D24' ? 0 : 1;
+    const gaps = gap(distance, camera);
+    const backDistance = distance + spacing / 100;
+    const frontVisible = gaps !== null;
+    const backVisible = gap(backDistance, camera) !== null;
+    const stored = d => {
+      const z = mapDistance(d, camera.scale);
+      return series === 0
+        ? Math.round((camera.far - z) / (camera.far - camera.near) * (2 ** 24 - 1))
+        : f32(camera.rowW / z - camera.rowZ);
+    };
+    const tie = frontVisible && backVisible && stored(distance) === stored(backDistance);
+    const color = frontVisible && !tie ? 'red' : backVisible ? 'blue' : null;
+    return {distance, spacing, localStep: gaps?.[series], frontVisible, backVisible, tie, color};
+  }
+
+  function renderDemo(demo) {
+    const offset = 18 + Math.min(62, 17 * Math.log1p(demo.spacing));
+    backPlate.setAttribute('points', [[37,75], [89,87], [89,118], [37,106]]
+      .map(([x,y]) => `${x + offset},${y - .45 * offset}`).join(' '));
+    const color = demo.color;
+    face.setAttribute('fill', color ? `var(--${color})` : 'var(--muted)');
+    const showNoise = demo.frontVisible && demo.backVisible && demo.spacing < demo.localStep;
+    noise.setAttribute('d', showNoise ? noisePattern(demo.spacing / demo.localStep) : '');
+    noise.setAttribute('fill', color === 'blue' ? 'var(--red)' : 'var(--blue)');
+    faceLabel.textContent = showNoise ? copy('noisyView')
+      : color === 'red' ? copy('red') : color === 'blue' ? copy('blue') : copy('empty');
+    let state = 'clipped';
+    if (demo.frontVisible && demo.backVisible) {
+      if (showNoise) state = demo.tie ? 'noisyTie' : 'noisySeparated';
+      else state = demo.tie ? 'tie' : 'separated';
+    }
+    const step = demo.localStep;
+    let stepLabel = copy('noStep');
+    if (step > 0) {
+      const formatted = step >= .0001 && step < 100000 ? precision.format(step) : step.toExponential(2);
+      stepLabel = ja ? `深度の1刻み　約 ${formatted} cm` : `One depth step · approx. ${formatted} cm`;
+    }
+    if (stepOutput.textContent !== stepLabel) stepOutput.textContent = stepLabel;
+    if (statusText.textContent !== demoStatus[state]) statusText.textContent = demoStatus[state];
+  }
+
+  function noisePattern(ratio) {
+    const density = .12 + .4 * (1 - ratio);
+    let cells = '';
+    for (let row = 0; row < 14; row++) {
+      for (let col = 0; col < 14; col++) {
+        const hash = ((row * 1973) ^ (col * 9277) ^ (row * col * 26699)) >>> 0;
+        if (hash % 101 / 101 < density) cells += `M${220 + 5 * col} ${44 + 5 * row}h5v5h-5z`;
+      }
+    }
+    return cells;
+  }
+
+  function render() {
+    const logicalNear = rangeDrag?.field === near ? rangeDrag.preview ?? near.value : near.value;
+    const logicalFar = rangeDrag?.field === far ? rangeDrag.preview ?? far.value : far.value;
+    const camera = drawRange(logicalNear, logicalFar);
+    const demo = evaluateDemo(camera);
+    renderDemo(demo);
+    const projectionText = `${ja ? "Camera 描画時" : "Render Camera"} · Near ${clipPrecision.format(camera.near)} m / Far ${clipPrecision.format(camera.far)} m / View Scale ${clipPrecision.format(camera.scale)}`;
+    if (projection.textContent !== projectionText) projection.textContent = projectionText;
+    const logSpan = Math.log1p((logicalFar - logicalNear) / logicalNear);
+    const horizontalRange = {logicalNear, logicalFar, logSpan};
+    const samples = Array.from({length: 801}, (_, i) => {
+      const d = distanceAt(i / 800, horizontalRange);
+      return [d, gap(d, camera)];
+    });
+    const width = Math.round(plot.getBoundingClientRect().width);
+    if (!width) return;
+    const values = samples.flatMap(([, pair]) => pair || []).filter(value => value > 0 && Number.isFinite(value));
+    if (demo.spacing > 0) values.push(demo.spacing);
+    const low = drag?.scale.low ?? Math.max(-323, Math.min(-3, Math.floor(log(Math.min(...values, .001)))));
+    const high = drag?.scale.high ?? Math.max(1, Math.ceil(log(Math.max(...values, 5))));
+    const left = 59, right = width - 27, top = 29, bottom = 225;
+    chartScale = {left, right, top, bottom, low, high, ...horizontalRange};
+    const x = d => left + Math.log1p((d - logicalNear) / logicalNear) / logSpan * (right - left);
+    const y = cm => bottom - (Math.max(low, log(cm)) - low) * (bottom - top) / (high - low);
+    axes.replaceChildren();
+    plot.setAttribute('viewBox', `0 0 ${width} 252`);
+    mark('text', {x: 0, y: 15, class: 'text-small'}, copy('gapAxis'));
+
+    const tickStep = Math.max(1, Math.ceil((high - low) / 7));
+    for (let exponent = low; exponent <= high; exponent += tickStep) {
+      const value = 10 ** exponent;
+      const tick = y(value);
+      mark('line', {x1: left, x2: right, y1: tick, y2: tick, class: 'gridline'});
+      const label = exponent >= -5 && exponent <= 4 ? String(value) : `1e${exponent}`;
+      mark('text', {x: left - 7, y: tick + 4, 'text-anchor': 'end', class: 'text-small'}, label);
+    }
+    function distanceTick(tick, label, anchor) {
+      mark('line', {x1: tick, x2: tick, y1: top, y2: bottom, class: 'gridline'});
+      mark('text', {x: tick, y: 244, 'text-anchor': anchor, class: 'text-small'}, label);
+    }
+    for (const edge of [left, right]) {
+      mark('line', {x1: edge, x2: edge, y1: top, y2: 252, class: 'gridline'});
+    }
+    const firstDecade = Math.ceil(log(logicalNear));
+    const lastDecade = Math.floor(log(logicalFar));
+    let lastTick = left + 40;
+    for (let exponent = firstDecade; exponent <= lastDecade; exponent++) {
+      const distance = 10 ** exponent;
+      const tick = x(distance);
+      if (tick - lastTick < 68 || right - tick < 108) continue;
+      distanceTick(tick, distanceLabel(distance), 'middle');
+      lastTick = tick;
+    }
+
+    for (const series of [0, 1]) {
+      let path = '', move = true;
+      for (const [distance, pair] of samples) {
+        const value = pair?.[series];
+        if (!(value > 0) || !Number.isFinite(value)) {
+          move = true;
+          continue;
+        }
+        path += `${move ? 'M' : 'L'}${x(distance).toFixed(2)} ${y(value).toFixed(2)} `;
+        move = false;
+      }
+      lines[series].setAttribute('d', path);
+      lines[series].classList.toggle('is-selected', formatInput.value === (series === 0 ? 'D24' : 'D32'));
+    }
+    const outside = demo.distance < logicalNear || demo.distance > logicalFar;
+    const spacing = demo.spacing < .0001 || demo.spacing >= 100000 ? demo.spacing.toExponential(2) : precision.format(demo.spacing);
+    const label = ja ? `前方距離 ${distanceLabel(demo.distance)} ／ 板の隙間 ${spacing} cm` : `Distance ${distanceLabel(demo.distance)} / Plate gap ${spacing} cm`;
+    markerPoint = {
+      x:x(Math.min(logicalFar, Math.max(logicalNear, demo.distance))),
+      y:demo.spacing > 0 ? y(demo.spacing) : bottom
+    };
+    handle.setAttribute('transform', `translate(${markerPoint.x},${markerPoint.y})`);
+    ring.setAttribute('stroke-dasharray', outside ? '3 2' : 'none');
+    marker.setAttribute('aria-label', `${label}. ${copy('handle')}`);
+    if (selectionText.textContent !== label) selectionText.textContent = label;
+  }
+
+  function plotPoint(event) {
+    return new DOMPoint(event.clientX, event.clientY).matrixTransform(plot.getScreenCTM().inverse());
+  }
+
+  const clampUnit = value => Math.min(1, Math.max(0, value));
+  plot.addEventListener('pointerdown', event => {
+    if (drag || !chartScale || event.button !== 0 || event.target !== marker) return;
+    const point = plotPoint(event);
+    drag = {
+      pointer: event.pointerId,
+      scale: chartScale,
+      offsetX: point.x - markerPoint.x,
+      offsetY: point.y - markerPoint.y
+    };
+    plot.setPointerCapture(event.pointerId);
+    plot.classList.add('is-dragging');
+    event.preventDefault();
+  });
+  function selectPoint(point, scale) {
+    const {left, right, top, bottom, low, high, logicalNear, logicalFar} = scale;
+    const horizontal = clampUnit((point.x - left) / (right - left));
+    const vertical = clampUnit((bottom - point.y) / (bottom - top));
+    const distance = distanceAt(horizontal, scale);
+    const rounded = Number(distance.toPrecision(5));
+    selection = {
+      distance:horizontal > 0 && horizontal < 1 && rounded > logicalNear && rounded < logicalFar ? rounded : distance,
+      spacing:Math.min(scalarMax * 100, Number((10 ** (low + (high - low) * vertical)).toPrecision(5)))
+    };
+    render();
+  }
+  plot.addEventListener('pointermove', event => {
+    if (event.pointerId !== drag?.pointer) return;
+    const point = plotPoint(event);
+    selectPoint({x:point.x-drag.offsetX, y:point.y-drag.offsetY}, drag.scale);
+  });
+  const nudges = new Map([['ArrowLeft',[-6,0]], ['ArrowRight',[6,0]], ['ArrowUp',[0,-6]], ['ArrowDown',[0,6]]]);
+  marker.addEventListener('keydown', event => {
+    const nudge = nudges.get(event.key);
+    if (!nudge || drag || !chartScale) return;
+    event.preventDefault();
+    selectPoint({x:markerPoint.x+nudge[0], y:markerPoint.y+nudge[1]}, chartScale);
+  });
+  function endDrag(event) {
+    if (event.pointerId !== drag?.pointer) return;
+    drag = undefined;
+    plot.classList.remove('is-dragging');
+    render();
+  }
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(event, endDrag);
+
+  function reportRangeError(field, message) {
+    if (message) field.input.setAttribute('aria-invalid', 'true');
+    else field.input.removeAttribute('aria-invalid');
+    if (field.error.textContent !== message) field.error.textContent = message;
+  }
+
+  function parseDistance(value) {
+    const text = value.trim();
+    return /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i.test(text) ? Number(text) : NaN;
+  }
+
+  function rangeError(field, value) {
+    if (!Number.isFinite(value)) return copy('invalid');
+    if (value < scalarQuantum || value > scalarMax) return copy('outside');
+    if (field === near && value >= far.value) return copy('nearOrder');
+    if (field === far && value <= near.value) return copy('farOrder');
+    return '';
+  }
+
+  function commitRange(field) {
+    const value = parseDistance(field.input.value);
+    const error = rangeError(field, value);
+    reportRangeError(field, error);
+    if (error) return;
+    field.text = field.input.value;
+    if (field.value === value) return;
+    field.value = value;
+    const other = field === near ? far : near;
+    if (other.error.textContent) reportRangeError(other, rangeError(other, parseDistance(other.input.value)));
+    render();
+  }
+
+  function finishRangeDrag(commit) {
+    if (!rangeDrag) return;
+    const {field, pointer, preview} = rangeDrag;
+    rangeDrag = undefined;
+    field.input.classList.remove('is-scrubbing');
+    if (field.input.hasPointerCapture(pointer)) field.input.releasePointerCapture(pointer);
+    if (preview === undefined) return;
+    if (commit && preview !== field.value) {
+      commitRange(field);
+      return;
+    }
+    field.input.value = field.text;
+    reportRangeError(field, '');
+    render();
+  }
+
+  for (const field of [near, far]) {
+    field.input.addEventListener('input', () => reportRangeError(field, ''));
+    field.input.addEventListener('pointerdown', event => {
+      if (rangeDrag || drag || event.button !== 0) return;
+      rangeDrag = {field, pointer:event.pointerId, startX:event.clientX, startY:event.clientY};
+      field.input.setPointerCapture(event.pointerId);
+    });
+    field.input.addEventListener('pointermove', event => {
+      if (rangeDrag?.field !== field || event.pointerId !== rangeDrag.pointer) return;
+      const dx = event.clientX - rangeDrag.startX;
+      if (rangeDrag.preview === undefined) {
+        if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(event.clientY - rangeDrag.startY)) return;
+        reportRangeError(field, '');
+        field.input.classList.add('is-scrubbing');
+      }
+      event.preventDefault();
+      const lower = field === near ? scalarQuantum : Math.min(field.value, near.value * (1 + Number.EPSILON));
+      const upper = field === far ? scalarMax : Math.max(field.value, far.value * (1 - Number.EPSILON));
+      const movement = Math.sign(dx) * Math.max(0, Math.abs(dx) - 5);
+      const factor = event.shiftKey ? 360 : 36;
+      const estimate = field.value * 10 ** (movement / factor);
+      const rounded = movement === 0 ? field.value : Number(estimate.toPrecision(9));
+      rangeDrag.preview = Math.max(lower, Math.min(upper, rounded));
+      field.input.value = rangeDrag.preview === field.value ? field.text : String(rangeDrag.preview);
+      render();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      field.input.addEventListener(type, event => {
+        if (rangeDrag?.field === field && rangeDrag.pointer === event.pointerId) finishRangeDrag(type === 'pointerup');
+      });
+    }
+    field.input.addEventListener('blur', () => {
+      if (rangeDrag?.field === field) finishRangeDrag(false);
+      commitRange(field);
+    });
+    field.input.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (rangeDrag?.field === field) finishRangeDrag(true);
+        else commitRange(field);
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (rangeDrag?.field === field) finishRangeDrag(false);
+        field.input.value = field.text;
+        reportRangeError(field, '');
+      }
+    });
+  }
+  formatInput.addEventListener('input', render);
+  new ResizeObserver(render).observe(plot);
+  render();
+})();
+</script>
+</body>
+</html>

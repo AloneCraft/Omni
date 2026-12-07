@@ -1158,7 +1158,7 @@ sections:
         file: depth
         title: { ja: "深度バッファと深度の精度", en: "Depth buffer and depth precision" }
         tier: A
-        media: [interactive.depth-precision, diag.depth-pipeline]
+        media: [interactive.largeworld-plate-gap, interactive.depth-precision, diag.depth-pipeline]
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialConservativeDepth.hlsl
@@ -1565,3 +1565,4 @@ media:
   - { id: shot.lighting-forward-vs-forward-plus, kind: screenshot, file: "Shared/Images/lighting-forward-vs-forward-plus.png", method: capture, tier: B, editor: true, status: planned, purpose: "Forward と Forward+ で点光源の当たり方が違う実画面。" }
   - { id: shot.light-probe-space-inspector, kind: screenshot, file: "Shared/Images/light-probe-space-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "OmniLightProbeSpace の Inspector(旧入門リファレンスの画像を再利用できる)。" }
   - { id: shot.solar-eclipse, kind: screenshot, file: "Shared/Images/solar-eclipse.png", method: capture, tier: B, editor: true, status: planned, purpose: "SolarSystem デモの日食の実画面。" }
+  - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の論理 Near・Far と D24・D32 の深度精度から、薄板の間隔の目安を調べる。" }

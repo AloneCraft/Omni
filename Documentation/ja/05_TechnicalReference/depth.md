@@ -13,6 +13,20 @@ Omni の対数描画は、画素ごとに面上の点を写像し、描画空間
 - 深度を書くすべての Pass(DepthOnly、DepthNormals、色の Pass、Picking)は、同じ式を同じ順で計算し、ビット単位で同じ値を書きます。URP の Depth Priming(深度を先に描き、色の Pass で `ZTest Equal` にする)で画素が欠けないためです。
 - 直線深度の D24 は、描画空間の奥行きを等間隔に保存します。D32 float の刻みは深度値によって変わります。論理空間で区別できる距離は、対数写像と深度形式の両方で決まります。
 
+## LargeWorld.unity で薄板の前後が入れ替わる理由
+
+`LargeWorld.unity` では、手前の赤い板と奥の青い板が同じ画素を覆います。二枚が同じ値に丸められると、Reversed-Z の `GreaterEqual` では後に描いた板の色が残ります。前方約 50 km、間隔 5 cm の組では、原点移動後の GPU 計測でも赤と青の入れ替わりが見つかりました。一部の画素では、深度バッファへの保存前に、対数写像した座標の単精度計算で奥行きの差が消えたり逆転したりしました。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/largeworld-plate-gap/index.html" title="RadialCamera の論理 Near・Far と薄板の深度分解能" loading="lazy" height="940"></iframe>
+
+[チャートを別のタブで開く](../../Shared/Interactive/largeworld-plate-gap/index.html)
+
+### 板の隙間の目安
+
+横軸は RadialCamera の論理 Near から Far までの距離、縦軸は板の隙間（cm）です。軸の両端で論理 Near・Far を入力するか、数値欄を左右にドラッグすると、描画時の Camera Near・Far と曲線が更新されます。丸を横に動かすと板までの距離、縦に動かすと隙間が変わります。赤青のノイズは、隙間が選択した深度形式の 1 刻みより小さく、画素によって二枚が同じ深度に丸まり得る状態を模式的に示します。
+
+曲線は、画面中央で深度バッファの 1 刻みに相当する板間隔です。LargeWorld の初期設定で前方 50 km なら、D24 の直線深度は約 **20.2 cm**、D32 float の透視 Reversed-Z は約 **4.73 cm** です。両形式で試すなら、曲線を上回る **25 cm** を検証の出発点にできます。これは保存精度から求めた計算上の目安です。保存前の単精度演算や画面中央から外れた視線の影響もあるため、実際に使うカメラと深度形式で、描画順を入れ替えても手前の板が残ることを確認します。
+
 ## 記号
 
 | 記号 | 意味 | 空間 |
