@@ -2,11 +2,11 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: afc7088eeb98f5c9
+translationOf: e061f25bba983f3c
 ---
 # Using the editor API
 
-There are three public APIs you can call from editor scripts: `OmniRadialBuildPreparation`, which prepares the logarithmic variants before a build; `OmniRenderingModeSettings`, which reads and writes the rendering mode; and `OmniIssueReport`, which automates the capture for an issue report. This page shows how to use each with code examples.
+This guide illustrates three public APIs commonly used from editor scripts: `OmniRadialBuildPreparation`, which prepares the logarithmic variants before a build; `OmniRenderingModeSettings`, which reads and writes the rendering mode; and `OmniIssueReport`, which automates the capture for an issue report. This page shows how to use each with code examples.
 
 ## Key points
 

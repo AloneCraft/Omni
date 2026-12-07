@@ -38,6 +38,8 @@ else
 While the asset and its `Revision` stay the same, the previous result (a successful snapshot or a failure's error) is returned as is. After changing the asset's values in the Editor, increase `Revision` or call `InvalidateCacheForEditor`.
 :::
 
+[Change diameter and revision](../../../../02_UserGuide/celestial-catalog.md) to observe reuse of both a successful snapshot and a failed validation at the same revision.
+
 ## Constants
 
 ### ResourcePath

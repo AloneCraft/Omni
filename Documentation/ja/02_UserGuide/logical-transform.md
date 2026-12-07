@@ -9,6 +9,8 @@ Logical Transform は、物の位置・回転・Scale の正本を、高い精�
 
 ![Logical Transform が正本で、Unity の Transform は表示用の写し。1 は 192 bit の固定小数点の正本、2 は 32 bit の float の写し。右の目盛りは、写しが正本として扱える範囲(10 の 4 乗 m)を表す。](../../Shared/Diagrams/logical-and-proxy.svg)
 
+**親子の例。** 回転なし、Scaleが1の親をX = 100 mに置き、子のローカルXを2 mにすると、子のワールドXは102 mです。親だけを101 mへ動かすと子は103 mです。子に保存した2 mは変わりません。
+
 ## 目的
 
 Unity の Transform は、位置を 32 bit の `float` で持ちます。原点から遠くなるほど、表せる位置の間隔が粗くなり、物が震えたり、置けなくなったりします。たとえば、原点から 10 km で約 1 mm、1,000 km で約 6 cm、1 天文単位で約 16 km の間隔です。

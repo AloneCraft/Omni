@@ -1,13 +1,13 @@
 ---
 id: "api.page.HLSL.includes"
 generated: true
-description: "Assets/Omni/Runtime/Sharders の公開の include ファイルと、どれをどこで使うかです。"
+description: "Packages/com.omni.rendering/Runtime/Sharders の公開の include ファイルと、どれをどこで使うかです。"
 ---
 # include ファイル
 
 <!-- 自動生成(Documentation/Tools/ApiGenerator)。手で直さない。説明は _notes/page.HLSL.includes.md に書く。 -->
 
-`Assets/Omni/Runtime/Sharders` の公開の include ファイルです。通常の URP の Shader と Shader Graph は、対数描画への切替が変換するので、自分で include する必要はありません（[Shader Graph と独自の Shader](../../02_UserGuide/shader-graph.md)）。Radial に直接対応する Shader を手で書くときだけ、次のように使い分けます。
+`Packages/com.omni.rendering/Runtime/Sharders` の公開の include ファイルです。通常の URP の Shader と Shader Graph は、対数描画への切替が変換するので、自分で include する必要はありません（[Shader Graph と独自の Shader](../../02_UserGuide/shader-graph.md)）。Radial に直接対応する Shader を手で書くときだけ、次のように使い分けます。
 
 | 用途 | include |
 | --- | --- |
@@ -18,7 +18,7 @@ description: "Assets/Omni/Runtime/Sharders の公開の include ファイルと�
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
 // この後に Pass の実装を include する
 ```
 

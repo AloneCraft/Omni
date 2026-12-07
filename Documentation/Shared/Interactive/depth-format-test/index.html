@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D24 / D32</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f8f8;color:#163640;font:16px/1.55 system-ui,sans-serif}main{margin:auto;max-width:860px;padding:clamp(13px,3vw,26px)}header,.row,nav{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}header{justify-content:space-between}h1{margin:0;font-size:clamp(20px,4vw,29px)}h2{font-size:1.1rem;margin:.8em 0 .25em}p{margin:.5em 0}button,select{font:inherit;padding:.3em .65em;border:1px solid #658187;border-radius:.4rem;background:white;color:inherit}button[aria-pressed=true]{background:#174956;color:white}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c45d14}nav{margin:1em 0}label{display:block}input[type=range]{accent-color:#07645f;width:100%}svg{width:100%;height:auto;display:block}.plot{background:#122d37;color:white;border-radius:8px;padding:8px}svg text{font:13px system-ui,sans-serif;fill:#eaf4f6}.legend{display:flex;gap:1em;flex-wrap:wrap;font-size:.9em;padding-left:7px}.legend b:first-child{color:#ffd075}.legend b:last-child{color:#7ae5de}output{display:block;font-weight:650;font-variant-numeric:tabular-nums}.photos{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.crop{position:relative;flex:1 1 210px;max-width:330px}.crop img{display:block;width:100%;image-rendering:pixelated}.marker{position:absolute;width:.85rem;height:.85rem;border:2px solid #fff;border-radius:50%;outline:1px solid #121212;transform:translate(-50%,-50%)}.photos>div:last-child{flex:1 1 175px}small{color:#47656a}.facts{padding:.6em .8em;margin:.7em 0;background:#e3edeb;border-radius:6px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:.2em .4em;text-align:start;border-bottom:1px solid #a9c0bf}tr.selected{background:#d9eae6}button{cursor:pointer}[hidden]{display:none!important}@media(max-width:440px){.row{gap:.4em}label{font-size:15px}.crop{max-width:210px}}
+</style></head><body><main><header><h1 id="title"></h1><button id="lang" type="button"></button></header>
+<nav><button id="theory"></button><button id="trial"></button></nav>
+<section id="model"><p id="intro"></p><div class="row"><label><span id="farLabel"></span> <select id="far"><option>20</option><option>100</option><option>101</option></select> m</label><label><span id="modeLabel"></span> <select id="encoding"></select></label></div>
+<label><span id="zLabel"></span> <strong id="zValue"></strong><input type="range" id="z" min="0.1" max="19.95" step="0.05" value="11.75"></label>
+<div class="plot"><div class="legend"><b>━ D24_UNorm</b><b>┄ D32_SFloat</b></div><svg id="plot" viewBox="0 0 620 240" role="img"></svg></div><output class="facts" id="numbers" aria-live="polite"></output><p id="read"></p><p id="float"></p><small id="logical"></small></section>
+<section id="experiment" hidden><p id="trialIntro"></p><div class="row"><label><span id="formatLabel"></span> <select id="format"><option>D32</option><option>D24</option></select></label><label><span id="assign"></span> <select id="testEncoding"></select></label><label><span id="imageLabel"></span> <select id="order"></select></label><label><span id="pointLabel"></span> <select id="point"><option>B</option><option>A</option></select></label></div>
+<div class="photos"><div class="crop"><img id="capture" alt=""><span class="marker" id="marker"></span></div><div><output id="result" aria-live="polite"></output><p id="samples"></p></div></div>
+<table><caption id="tableTitle"></caption><thead><tr><th></th><th id="persp"></th><th id="linear"></th></tr></thead><tbody id="rows"></tbody></table><p id="lesson"></p><small id="conditions"></small></section></main>
+<script src="observations.js"></script><script>
+'use strict';
+const el=id=>document.getElementById(id), q=new URLSearchParams(location.search);
+let locale=navigator.language;
+try{if(parent!==window)locale=parent.document.documentElement.lang;else if(document.referrer)locale=new URL(document.referrer).pathname.match(/\/(ja|en)\//)?.[1]||locale;}catch{}
+let ja=(q.get('lang')||locale).startsWith('ja'), test=q.get('view')==='test';
+const l=(a,b)=>ja?a:b, put=(id,s)=>el(id).textContent=s;
+function options(id,items){const old=el(id).value;el(id).replaceChildren(...items.map(([key,label])=>new Option(label,key)));if(items.some(([key])=>key===old))el(id).value=old;}
+function labels(){
+ document.documentElement.lang=ja?'ja':'en';document.title=put('title',l('二枚の板の前後を見分ける','Can the depth buffer tell two plates apart?'));put('lang',ja?'English':'日本語');
+ put('theory',l('距離と目盛り','Explore depth spacing'));put('trial',l('GPU の撮影結果','Inspect GPU captures'));
+ put('intro',l('薄い板をカメラの前後に動かしてみましょう。横軸は対数圧縮後のカメラ前方の距離、縦軸は深度の目盛り一つに相当する長さです。低い線ほど細かい差を記録できます。','Move a thin plate toward or away from the camera. The horizontal axis is forward distance after compression. The vertical axis shows the length of one depth step. A lower line means finer spacing.'));
+ put('farLabel',l('描画 Far','Render Far'));put('zLabel',l('板の描画奥行き','Plate distance'));put('modeLabel',l('割り当て','Encoding'));put('assign',el('modeLabel').textContent);
+ const enc=[['linear',l('直線','Linear')],['perspective',l('透視','Perspective')]];options('encoding',enc);options('testEncoding',[enc[1],enc[0]]);
+ put('read',l('Near は 0.1 m。逆 Z では手前に 1、奥に 0 を割り当てます。直線にして板を 11.75 m に置き、Far を 20 m と 100 m で切り替えてみてください。板を動かさなくても目盛りが変わります。','Near is 0.1 m. Reversed Z assigns 1 at Near and 0 at Far. Select Linear, leave the plate at 11.75 m, and switch Far between 20 and 100 m. The spacing changes even though the plate stays still.'));
+ put('float',l('D24 は 0 と 1 の間に 16,777,216 個の値を等間隔に置きます。D32 float は通常の値に有効桁 24 ビットを使い、指数が変わるたびに目盛りの幅が変わります。0 に近い側ほど細かくなります。線は保存の局所的な刻みを示します。二枚が別の値に丸まるかは目盛りの境界との位置関係でも変わります。','D24 has 16,777,216 evenly spaced values including 0 and 1. For normal values, D32 float has 24 significant bits. Its exponent changes the spacing, making it finer toward zero. The curves show local storage spacing. Whether two plates round differently also depends on where each falls relative to the rounding boundary.'));
+ put('logical',l('描画上の 100 m を論理距離に戻すときは View Scale が要ります。例として M = 1 の中心視線では、465 億光年が描画上の約 88.5 m に収まります。','Converting 100 render metres back to logical distance requires the view scale. For example, with M = 1 along the central ray, 46.5 billion light-years map to about 88.5 render metres.'));
+ put('trialIntro',l('同じカメラから、ほぼ重なる赤と青の板を撮影しました。「後に描く板」を交換してください。順番だけで色が変わる場所では、奥行きで前後を安定して決められていません。','Two nearly overlapping plates were captured from one fixed camera. Swap which plate is drawn last. Wherever the colour flips, depth did not resolve a stable front surface.'));
+ put('formatLabel',l('保存形式','Format'));put('imageLabel',l('表示する撮影','Show'));put('pointLabel',l('調べる画素','Probe pixel'));
+ options('order',[['red',l('赤を後に描く','Red drawn last')],['blue',l('青を後に描く','Blue drawn last')],['diff',l('色が変わった画素を白で示す','Changed pixels in white')]]);
+ put('tableTitle',l('描画順を逆にして色が変わった画素数','Pixels that changed when draw order was reversed'));put('persp',enc[1][1]);put('linear',enc[0][1]);
+ put('lesson',l('B を選び、D32 の透視と直線を比べてください。透視では青が 1 刻みだけ手前です。直線にすると 2 枚は同じ深度に丸まります。保存する数値の刻みは約 0.0101 と約 0.8849 で 64 倍違い、割り当て式によって板の差が深度値に写る倍率も変わります。圧縮の途中ですでに消えた差は、保存形式を変えても戻りません。','Select B and compare both D32 encodings. With perspective, blue is closer by one stored step. With linear encoding the two depths round to the same value. Numerical spacing differs by a factor of 64 near 0.0101 and 0.8849, and the encoding also changes how a plate separation maps to a depth difference. A separation already lost during compression cannot be recovered by changing storage format.'));
+ put('conditions',l('実測条件は Unity 6000.6.8f1、URP 17.6.0、D3D12、逆 Z、保存した Near 0.1、診断用 Far 101。640 × 360 の同じ領域を拡大しています。画素数はこの二枚板とカメラ条件での結果です。','Recorded with Unity 6000.6.8f1, URP 17.6.0, D3D12, reversed Z, saved Near 0.1 and diagnostic Far 101. The view enlarges the same crop of each 640 × 360 capture. Counts describe this plate pair and camera setup.'));
+ refresh();
+}
+function spacing(z,far,linear){
+ const near=.1, range=far-near, d=linear?(far-z)/range:near*(far-z)/(z*range);
+ const step32=Math.pow(2,Math.max(-149,Math.floor(Math.log2(d===1?1-Number.EPSILON:d))-23));
+ const metres=linear?range:z*z*range/(near*far);
+ return {d,d24:metres*1e6/(2**24-1),d32:metres*1e6*step32};
+}
+function plot(){
+ const f=Number(el('far').value),lin=el('encoding').value==='linear';el('z').max=f-.05;
+ const z=Number(el('z').value),r=spacing(z,f,lin);put('zValue',z.toFixed(2)+' m');
+ const fmt=v=>v<.01?v.toExponential(2):v.toFixed(2);
+ put('numbers',l('保存する深度 ','Stored depth ')+r.d.toFixed(5)+'　·　D24 '+fmt(r.d24)+' µm　·　D32 '+fmt(r.d32)+' µm');
+ const svg=el('plot'), ns='http://www.w3.org/2000/svg';svg.replaceChildren();svg.setAttribute('aria-label',el('intro').textContent);
+ const width=Math.max(250,Math.min(620,svg.clientWidth)), left=56, right=width-12;
+ svg.setAttribute('viewBox','0 0 '+width+' 240');
+ function draw(tag,attrs,text){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(text!=null)node.textContent=text;svg.append(node);}
+ const lo=.1,hi=f-.05, samples=Array.from({length:481},(_,i)=>spacing(lo+(hi-lo)*i/480,f,lin));
+ const min=Math.floor(Math.log10(Math.min(...samples.map(a=>Math.min(a.d32,a.d24))))), max=Math.ceil(Math.log10(Math.max(...samples.map(a=>Math.max(a.d32,a.d24)))));
+ const y=v=>190-155*(Math.log10(v)-min)/(max-min), x=i=>left+(right-left)*i;
+ draw('text',{x:8,y:17},l('深度 1 刻みの長さ (µm・対数目盛)','Length of one depth step (µm, log scale)'));
+ for(let p=min;p<=max;p+=Math.max(1,Math.ceil((max-min)/5))){const at=y(10**p);draw('line',{x1:left,x2:right,y1:at,y2:at,stroke:'#577078'});draw('text',{x:left-5,y:at+4,'text-anchor':'end'},p < -3?'1e'+p:String(10**p));}
+ for(const [key,color,dash] of [['d24','#ffd075','none'],['d32','#7ae5de','6 4']])draw('polyline',{points:samples.map((a,i)=>x(i/480)+','+y(a[key])).join(' '),fill:'none',stroke:color,'stroke-width':3,'stroke-dasharray':dash});
+ const cursor=x((z-lo)/(hi-lo));draw('line',{x1:cursor,x2:cursor,y1:27,y2:193,stroke:'white','stroke-dasharray':'2 4'});for(const [v,c] of [[r.d24,'#ffd075'],[r.d32,'#7ae5de']])draw('circle',{cx:cursor,cy:y(v),r:4,fill:c});
+ draw('text',{x:left,y:210},'0.1 m');draw('text',{x:width/2,y:232,'text-anchor':'middle'},l('板の描画奥行き (m)','Plate distance in render space (m)'));draw('text',{x:right,y:210,'text-anchor':'end'},f+' m');
+}
+function trial(){
+ const fmt=el('format').value.toLowerCase(),enc=el('testEncoding').value,key=fmt+'-'+enc,pt=el('point').value,order=el('order').value,o=observations[key];
+ el('capture').src=key+'-'+order+'.png';el('capture').alt=el('format').value+' / '+el('testEncoding').selectedOptions[0].text+' / '+el('order').selectedOptions[0].text;
+ el('marker').style.left='49.5%';el('marker').style.top=((pt==='A'?46.5:51.5)/85*100)+'%';
+ put('result',l('順番で色が変わった範囲 ','Draw-order changes: ')+o.count+l(' 画素',' pixels'));
+ const red=o.depths.red[pt], blue=o.depths.blue[pt];put('samples',l('丸印は画素 ','The circle marks pixel ')+pt+l('。単板で測った深度は、赤 ',' . Single-plate depth: red ')+red.toPrecision(10)+l('、青 ',' and blue ')+blue.toPrecision(10)+l('。','.')+' '+(red===blue?l('同じ値です。','The values tie.'):l('逆 Z では値の大きい青が手前です。','With reversed Z the larger blue value is closer.')));
+ el('rows').replaceChildren();for(const f of ['d32','d24']){const tr=document.createElement('tr');if(f===fmt)tr.className='selected';for(const v of [f.toUpperCase(),observations[f+'-perspective'].count,observations[f+'-linear'].count]){const cell=document.createElement(typeof v==='string'?'th':'td');cell.textContent=v;tr.append(cell);}el('rows').append(tr);}
+}
+function refresh(){el('model').hidden=test;el('experiment').hidden=!test;el('theory').setAttribute('aria-pressed',String(!test));el('trial').setAttribute('aria-pressed',String(test));if(test)trial();else plot();}
+el('theory').onclick=()=>{test=false;refresh()};el('trial').onclick=()=>{test=true;refresh()};el('lang').onclick=()=>{ja=!ja;labels()};
+for(const id of ['far','encoding','z','format','testEncoding','order','point'])el(id).addEventListener('input',refresh);
+new ResizeObserver(()=>{try{if(frameElement)frameElement.style.height=Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)+'px';}catch{}}).observe(document.querySelector('main'));
+let plottedWidth=0;
+new ResizeObserver(()=>{const w=el('plot').clientWidth;if(!test&&w>0&&w!==plottedWidth){plottedWidth=w;plot();}}).observe(el('plot'));
+labels();
+</script></body></html>

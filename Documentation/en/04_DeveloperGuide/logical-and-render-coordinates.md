@@ -2,7 +2,7 @@
 id: developer.logical-and-render-coordinates
 status: draft
 description: How to map a Logical position to a render position and back (RadialSettings.TryMap, TryUnmap), and how to read the information of the camera being rendered (RadialViewRegistry), shown with code examples and the rule of not converting to float early.
-translationOf: 35b571b6d30e95c7
+translationOf: dec00b8edd2f1f7d
 ---
 # Working with logical and render coordinates
 
@@ -16,9 +16,33 @@ Omni has two kinds of coordinates. **Logical coordinates** (unmapped) are positi
 - Read the center of the mapping, the settings, and the near and far of the camera being rendered with `RadialViewRegistry.TryGetCurrent`.
 - Do not convert huge absolute coordinates to `float` early. Find the difference in Logical form first, and then convert.
 
-## The two kinds of coordinates
+### View the same grid from the side to compare deformation
 
-![Logical space (unmapped) and render space (mapped). On the left, the relative position p from the eye E to the object P is held in Q95.96. On the right, p′, which keeps the same direction and maps only the distance to F(d), is held as a float.](../../Shared/Diagrams/coordinate-spaces.svg)
+![A square grid in logical space, mapped per vertex, and mapped with one scale at its origin](../../Shared/Diagrams/rigid-anchor-grid.svg)
+
+All three panels show a schematic side view. The Radial Camera eye is to the left, and the bottom arrow runs from nearer to farther away. The orange diamond marks **the grid object's local origin**. The two mapped grids are aligned at that point and shown at the same magnification.
+
+| Diagram label | What the panel shows |
+| --- | --- |
+| **Logical** | The square grid before mapping. |
+| **Per vertex** | The result of mapping each vertex by its own distance from the camera. The near and far edges compress by different amounts. The label describes the vertex mapping method. The diagram shows the deformation from the side. In Unity an observer camera can also show the mapped shape from outside. |
+| **Rigid anchor** | The object origin is mapped once, and the scale computed at that origin is applied to every vertex. The grid keeps its shape. [RadialRigidAnchor](../APIReference/CSharp/Runtime/components/radial-rigid-anchor.md) selects this approximation for a Renderer. |
+
+## View the same point in logical space and render space
+
+**`E` is the eye position and `P` is the position of a point on the object.** On the left, both are absolute coordinates measured from the logical world origin. `p = P − E` is the displacement from eye to point, and `d = |p|` is its length, the distance. On the right the eye is the origin `(0, 0, 0)` of the mapped space. The mapped displacement `p′` keeps the direction, while its length changes from `d` to `F(d)`.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/coordinate-notation/index.html" title="Match logical and render coordinate symbols to the diagram" loading="lazy" height="640"></iframe>
+
+[Open the coordinate diagram on its own](../../Shared/Diagrams/coordinate-spaces.svg)
+
+For example, an eye at `E = (1000, 0, 0) m` and an object point at `P = (1003, 4, 0) m` give `p = (3, 4, 0) m` and a distance `d = 5 m`. The unit vector `û = (0.6, 0.8, 0)` gives the direction. The mapped point `p′` lies `F(5)` units along that direction. In this example the eye is also the mapping center. See [Coordinate spaces](../05_TechnicalReference/coordinate-spaces.md) for observer cameras, where these positions can differ.
+
+The bottom row follows the same calculation from CPU to GPU.
+
+1. **CPU: `P`, `E`, and `p`.** Each `Q95.96 × 3` represents one fixed-point number for each of X, Y and Z, with 1 sign bit, 95 integer bits and 96 fractional bits per component. The CPU subtracts `P − E` at that precision.
+2. **GPU input: `m · 2ᵉ`.** The displacement is encoded as a three-component floating-point mantissa `m` and one shared base-2 exponent `e`. In this example `m = (0.75, 1, 0)` and `e = 2`. Multiplying each component by 4 gives the original displacement.
+3. **GPU: `p′` and `SV_Position`.** The GPU applies the camera rotation `R` and projection matrix `P_proj` to the mapped position `p′` to obtain the clip coordinates `SV_Position`. The separate lighting branch uses the unmapped displacement to obtain the physical position `p_phys`.
 
 | | Logical coordinates (unmapped) | Render coordinates (mapped) |
 | --- | --- | --- |

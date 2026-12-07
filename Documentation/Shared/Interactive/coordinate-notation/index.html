@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omni</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;color:#203640;background:#f4f8f7}
+main{position:relative;padding:10px;max-width:980px;margin:auto}
+#definitions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+button{min-height:48px;padding:5px;border:1px solid #789196;border-radius:7px;background:#fff;color:#203640;font:inherit;cursor:pointer;display:grid;place-content:center}
+button:focus-visible{outline:3px solid #b95717;outline-offset:2px}
+button[aria-pressed="true"]{border-color:#8c4517;background:#fff0da}
+code{font-size:1.14em;font-weight:bold}
+#diagram{position:relative;margin-top:44px}
+#diagram svg{display:block;width:100%;height:auto}
+#leaders{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#leaders path{fill:none;stroke:#346e78;stroke-width:1.5;stroke-dasharray:4 3}
+#leaders path.active{stroke:#bc5118;stroke-width:2.5;stroke-dasharray:none}
+#leaders circle{fill:none;stroke:#346e78;stroke-width:1.5}
+#leaders circle.active{stroke:#bc5118;stroke-width:2.5}
+p{margin:.6em 0 .1em}
+@media(max-width:430px){button{font-size:13px}#diagram{margin-top:36px}}
+</style>
+<main>
+ <div id="definitions">
+  <button type="button" aria-pressed="false" data-symbol="eye"><code>E</code><span></span></button>
+  <button type="button" aria-pressed="false" data-symbol="point"><code>P</code><span></span></button>
+  <button type="button" aria-pressed="false" data-symbol="mapped"><code>p′</code><span></span></button>
+ </div>
+ <div id="diagram"></div>
+ <svg id="leaders" aria-hidden="true"></svg>
+ <p id="caption"></p>
+</main>
+<script>
+'use strict';
+const main=document.querySelector('main');
+const diagram=document.getElementById('diagram');
+const leaders=document.getElementById('leaders');
+const buttons=[...document.querySelectorAll('[data-symbol]')];
+let language=navigator.language;
+try { if(parent!==window)language=parent.document.documentElement.lang||language; } catch {}
+const ja=language.startsWith('ja');
+document.documentElement.lang=ja?'ja':'en';
+document.title=ja?'図で確認する座標の記号':'Match the notation to the diagram';
+const definitions=ja?['視点の位置','物体上の点の位置','写像後の相対位置']:['Eye position','Point on the object','Mapped relative position'];
+const targets={eye:['eye-logical','eye-render'],point:['object-point'],mapped:['mapped-point']};
+let active='';
+buttons.forEach((button,index)=>{
+  button.querySelector('span').textContent=definitions[index];
+  button.addEventListener('click',()=>{
+    active=active===button.dataset.symbol?'':button.dataset.symbol;
+    buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.symbol===active)));
+    drawLeaders();
+  });
+});
+document.getElementById('caption').textContent=ja
+  ? '①は論理空間、②は描画空間です。記号を押すと図の対応する点が強調されます。視点 E が写像の中心 C と一致する例なので、②では視点が原点にあります。'
+  : '① shows logical space and ② shows render space. Select a symbol to highlight its points. In this example the eye E is also the mapping centre C, so the eye is at the origin in ②.';
+function lineElement(tag,attributes,selected){
+  const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [name,value] of Object.entries(attributes))item.setAttribute(name,value);
+  if(selected)item.classList.add('active');
+  leaders.append(item);
+}
+function drawLeaders(){
+  leaders.replaceChildren();
+  const bounds=main.getBoundingClientRect();
+  leaders.setAttribute('viewBox','0 0 '+bounds.width+' '+bounds.height);
+  const diagramTop=diagram.getBoundingClientRect().top-bounds.top;
+  for(const button of buttons){
+    const key=button.dataset.symbol;
+    const source=button.getBoundingClientRect();
+    const startX=source.left+source.width/2-bounds.left;
+    const startY=source.bottom-bounds.top;
+    for(const [index,id] of targets[key].entries()){
+      const pin=diagram.querySelector('#'+id);
+      if(!pin)continue;
+      const point=pin.getBoundingClientRect();
+      const x=point.left+point.width/2-bounds.left;
+      const y=point.top+point.height/2-bounds.top;
+      const radius=point.width/2+4;
+      const bendY=diagramTop-5-index*15;
+      lineElement('path',{d:'M'+startX+','+startY+' V'+bendY+' L'+x+','+(y-radius)},key===active);
+      lineElement('circle',{cx:x,cy:y,r:radius},key===active);
+    }
+  }
+}
+new ResizeObserver(()=>{
+  drawLeaders();
+  try { if(frameElement)frameElement.style.height=Math.ceil(main.getBoundingClientRect().height+3)+'px'; } catch {}
+}).observe(main);
+(async()=>{
+  try{
+    const response=await fetch('../../Diagrams/coordinate-spaces.svg');
+    if(!response.ok)throw Error(response.status);
+    const graphic=new DOMParser().parseFromString(await response.text(),'image/svg+xml').documentElement;
+    if(graphic.localName!=='svg')throw Error('Invalid diagram');
+    graphic.removeAttribute('aria-labelledby');
+    graphic.setAttribute('aria-label',document.title);
+    diagram.append(document.importNode(graphic,true));
+    drawLeaders();
+  }catch{
+    const link=document.createElement('a');
+    link.href='../../Diagrams/coordinate-spaces.svg';
+    link.textContent=ja?'座標図を開く':'Open the coordinate diagram';
+    diagram.append(link);
+  }
+})();
+</script>
+</html>

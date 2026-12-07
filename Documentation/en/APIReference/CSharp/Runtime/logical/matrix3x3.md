@@ -23,6 +23,8 @@ A 3×3 matrix of nine [Scalar](./scalar.md) (Q95.96) values. Components are in r
 
 Matrix-vector and matrix-matrix products add up the three products of each component and then round once. They return `false` when a result is out of range.
 
+**Read the columns as directions.** Start with identity and set only `M01` to 1. Unit X remains (1, 0, 0), while unit Y becomes (1, 1, 0). The top edge of a unit square moves sideways by one unit: a shear.
+
 ## Static fields
 
 ### Identity

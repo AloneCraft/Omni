@@ -2,11 +2,17 @@
 id: guide.celestial-catalog
 status: draft
 description: How to make a CelestialCatalogAsset, which keeps the physical constants of celestial bodies (diameter, mass, axial tilt, orbit) in one place, its fields, how to read validation results, and how it is loaded at run time.
-translationOf: 0cd403116f1974dc
+translationOf: ba70c07f64933078
 ---
 # Celestial catalog
 
 The celestial catalog (`CelestialCatalogAsset`) is the only asset that holds the physical constants of celestial bodies. Radius, mass, orbit and the like are not copied into Prefabs, Scenes or rendering data; they are placed only in this asset.
+
+## Change the diameter used at runtime
+
+Editing a diameter in the Inspector updates the asset field immediately. If running code has already loaded validated data from the asset, also increase **Revision** and save the asset. The revision number signals that the contents changed. The next time code requests the catalog, it loads the new diameter.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/authoring-examples/index.html?case=catalog" title="Change the diameter used at runtime" loading="lazy" height="570"></iframe>
 
 ## Purpose
 

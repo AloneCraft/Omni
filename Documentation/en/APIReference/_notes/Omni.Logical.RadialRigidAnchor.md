@@ -14,4 +14,8 @@ It applies the mapping of one central point to the whole shape. It is valid only
 
 For all the components that change the mapping, see [The Radial mapping and View Scale](doc:technical.radial-mapping).
 
+![Side view of one square grid. Per-vertex mapping narrows it along the radial direction; a single anchor preserves the square.](../../../../../Shared/Diagrams/rigid-anchor-grid.svg)
+
+The arrows point away from the eye and the dot is the object origin. The input grid is centred at distance 8. The middle maps each vertex at its own distance. The right uses one scale at the origin for every vertex. The two mapped diagrams share a magnification and are centred for comparison.
+
 <!-- members -->

@@ -38,6 +38,8 @@ if (L.PoseBakeSampler.TryResolveSample(bake, time, out int i, out int next, out 
 
 `float` の比率を取る関数（画角、クリップの範囲、光）には、`t` を `float` にして（`t.TryToFloat(out float f)`）渡します。焼いた範囲の外の時刻は棄却せず、端のサンプルで止まります。範囲の端や丸めでわずかに外へ出た瞬間だけ別の経路に切り替わると、絵が跳ねるためです。詳しくは [Sequencer と Pose Bake](../../../../02_UserGuide/sequencer.md) を見てください。
 
+**2点だけで試す。** 時刻0秒と1秒の位置Xをそれぞれ2 mと6 mにした等間隔の記録なら、0.5秒の位置は4 mです。最後より後を読むと6 mのままです。
+
 ## 静的メソッド
 
 ### TryResolveSample

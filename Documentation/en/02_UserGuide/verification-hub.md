@@ -2,7 +2,7 @@
 id: guide.verification-hub
 status: draft
 description: "How to use the Verification Hub (Hub.unity) to check rendering in your environment: switching Case, Preset and Execution Path, A/B comparison, where Captures are saved, and how to read the per-feature Scenes."
-translationOf: b7feb1a2b787dd25
+translationOf: 911325cda72e2a01
 ---
 # Verify rendering with the Verification Hub
 
@@ -79,6 +79,8 @@ Before building, do the following.
 In a Player, you operate from the panel at the top left of the screen.
 
 ## Per-feature Scenes (Examples)
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 Scenes for narrowing a Hub result down to a small setup are in `Assets/Omni/Core/Verification/Examples`. Each Scene can be opened on its own and checked in both the Scene View and Play. Start the overall check from the Hub, and use these when you narrow down the cause.
 

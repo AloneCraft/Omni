@@ -3,6 +3,11 @@ description: "Flags that say what an external drawing path needs from Omni's per
 ---
 The value returned by the function you pass to [ExternalDrawPaths.Register](api:Omni.ExternalDrawPaths). It is a `[Flags]` enum, so values can be combined. `SceneViewContent` includes what `CameraPacket` does. For usage, see [Connecting your own GPU drawing](doc:developer.external-draw-paths).
 
+| What your draw path needs | Return value |
+| --- | --- |
+| Prepare camera drawing data | `CameraPacket` |
+| Also prepare Scene View content | `SceneViewContent` (includes camera packet preparation) |
+
 <!-- members -->
 
 ### None

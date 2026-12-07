@@ -2,7 +2,7 @@
 id: guide.light-probes
 status: draft
 description: How to attach and check the components (OmniLightProbeSpace, OmniAdaptiveProbeVolumeSpace and others) that let Light Probes and APV baked near the origin be read correctly even where the display Root has been moved.
-translationOf: da4a961e932036f4
+translationOf: ba0b0d0998737bcf
 ---
 # Light Probes, APV and lightmaps
 
@@ -11,6 +11,12 @@ This page explains the components that let the brightness of Light Probes and AP
 ## Purpose
 
 Light Probes and APV are notes of brightness placed in space. A note is looked up at the position of the **place where it was baked**. In a Scene that uses logarithmic rendering, however, you may move objects together with their Root for display. If the lookup is made with the objects moved, they read the notes for a place other than the one that was baked, and their brightness changes. The components put the display position back to the baked position before the lookup.
+
+## Move a room and look up its lighting
+
+The upper room shows where the light was baked. The lower room shows what gets displayed. Move the slider to shift the lower room and its sphere together. An 8 m shift puts the sphere at 10 m, and the arrow still points to the probe at 2 m in the baked room. Choose “Only the display root turns” to see why a translation alone can no longer align the sample positions.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/authoring-examples/index.html?case=probe" title="Move a room and look up its lighting" loading="lazy" height="570"></iframe>
 
 ## When to use
 

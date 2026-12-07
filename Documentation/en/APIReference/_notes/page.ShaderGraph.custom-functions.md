@@ -1,7 +1,7 @@
 ---
 description: "The Shader Graph Custom Functions in RadialWarpNode.hlsl: inputs and outputs, spaces, and where the converter adds them."
 ---
-The Shader Graph Custom Function (Type = File) functions in `Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl`. Every function has a `_float` and a `_half` version. The converter adds these nodes to graphs when you switch to logarithmic rendering; you do not need to place them yourself.
+The Shader Graph Custom Function (Type = File) functions in `Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl`. Every function has a `_float` and a `_half` version. The converter adds these nodes to graphs when you switch to logarithmic rendering; you do not need to place them yourself.
 
 | Graph | Nodes the converter adds |
 | --- | --- |

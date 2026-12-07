@@ -27,6 +27,25 @@ Omni の対数描画は、画素ごとに面上の点を写像し、描画空間
 
 曲線は、画面中央で深度バッファの 1 刻みに相当する板間隔です。LargeWorld の初期設定で前方 50 km なら、D24 の直線深度は約 **20.2 cm**、D32 float の透視 Reversed-Z は約 **4.73 cm** です。両形式で試すなら、曲線を上回る **25 cm** を検証の出発点にできます。これは保存精度から求めた計算上の目安です。保存前の単精度演算や画面中央から外れた視線の影響もあるため、実際に使うカメラと深度形式で、描画順を入れ替えても手前の板が残ることを確認します。
 
+## 赤と青の薄板の GPU 撮影を比べる
+
+2 枚の板を画面の同じ位置に重ねたとします。手前だけを表示するには、GPU に渡る奥行きに違いが残っていなければなりません。まず板の位置を固定して Far を変え、そのあと「GPU の撮影結果」で赤と青の描画順を逆にしてください。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/depth-format-test/index.html" title="赤と青の薄板をどこまで見分けられるか" loading="lazy" height="940"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/depth-format-test/index.html)
+
+描画 Near を 0.1 m、板を圧縮後の 11.75 m に固定し、逆 Z の直線深度で比べた計算例です。長さは描画空間の値です。
+
+| 描画 Far | 板を割り当てる深度 | D24 の 1 刻み | D32 float の 1 刻み |
+| --- | ---: | ---: | ---: |
+| 20 m | 0.4146 | 1.19 µm | 0.59 µm |
+| 100 m | 0.8834 | 5.95 µm | 5.95 µm |
+
+Far が 20 m なら、D24 は 19.9 m を 16,777,215 等分します。D32 は深度 0.4146 の付近で数値の刻みが `2⁻²⁵` なので、長さはその刻みに 19.9 m を掛けた値です。Far を 100 m に広げると板の深度が 0.5 を越え、両形式の刻みはほぼ並びます。
+
+GPU の二枚板試験では診断用 Far を 101 に固定しました。描画順を逆にして色が変わった画素は、D32 で透視 238 → 直線 911、D24 で透視 1,070 → 直線 911 でした。薄板を別々に描いたとき、画素 B の D32 透視深度では青が赤より 1 刻み手前にあり、直線深度では同値でした。自作の Pass が深度を読むときも書くときも、同じカメラの符号化を使ってください。
+
 ## 記号
 
 | 記号 | 意味 | 空間 |
@@ -199,7 +218,7 @@ $$
 | Fullscreen Graph の物理の深度 | `Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl` | `OmniRadialPhysicalZBufferParams`、`OMNI_RADIAL_PHYSICAL_FAR` |
 | Shader Graph の深度と Decal の戻し方 | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `OmniRadialGraphFragmentDepth`、`OmniRadialDecalComputeWorldSpacePosition` |
 | 深度の契約(全 Pass で同じ深度) | `Assets/Omni/Core/Documentation/ShaderApi.md` | 「Fragment深度」の行 |
-| 深度の計算を Core の 1 つへまとめた設計 | `Docs/Plans/0.1.0/RadialDepthUnification.md` | 「提案設計」 |
+| 深度の計算を Core の 1 つへまとめた設計 | `DevelopmentDocs/Plans/0.1.0/RadialDepthUnification.md` | 「提案設計」 |
 
 ## 関連
 

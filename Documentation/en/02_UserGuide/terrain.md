@@ -2,11 +2,17 @@
 id: guide.terrain
 status: draft
 description: How Unity Terrain is drawn with Logarithmic Rendering (patches that are not saved), the limit of 4 layers, what is shown with 5 or more layers, how trees and grass (detail) are handled, and how to check when it is not displayed well.
-translationOf: 8133eeb2eba47770
+translationOf: 8d841207c9d598b8
 ---
 # Terrain and vegetation
 
 This page explains how to draw the ground surface of Unity Terrain with Logarithmic Rendering, and how trees and grass are handled.
+
+## Inspect terrain and tree coverage separately
+
+Seeing terrain patches does not establish that trees or their shadows are present. Identify the surface and vegetation separately, then check patches, trees and details in your scene.
+
+![Inspect terrain and tree coverage separately](../../Shared/Images/terrain-near.webp)
 
 ## Purpose
 
@@ -24,6 +30,8 @@ To draw a Terrain with a Logarithmic Rendering camera while keeping the same loo
 2. In the Omni Manager, choose "Logarithmic Rendering" and apply it. The Terrain Material is switched to the logarithmic variant. The default Terrain Material that standard Unity has cannot be rewritten, so a managed copy is made in `Assets/Radial`.
 3. A vegetation mapping table (`RadialTerrainVegetationBinding`) is attached automatically to a Terrain that has trees or grass (detail). Logarithmic variants of the Materials used by tree Prefabs and Mesh grass are made in `Assets/Radial/TerrainVegetation`. The original Terrain Data, Prefabs and Materials do not change.
 4. Check with a camera that has `RadialCamera`.
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 As verification Scenes, there are `Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity` and a Scene for each Terrain shader (`Shader_13_TerrainLit`, `Shader_14_TerrainLitAdd`, `Shader_15_TerrainLitBase`, `Shader_16_TerrainLitBasemapGen`). The numbers of the results seen in these Scenes are not given on this page.
 

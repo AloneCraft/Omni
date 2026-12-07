@@ -2,13 +2,19 @@
 id: support.report-issue
 status: draft
 description: Steps for capturing a rendering bug with comparison images and environment information, checking it in an independent project, and submitting it to the developers.
-translationOf: 7f294ffbc6bc733b
+translationOf: dd0e8fa3c3b925f6
 ---
 # Report an issue
 
 Capture a rendering bug with **Report Issue** in the Omni Manager, and then submit it. Comparison images and environment information are saved locally. The first capture does not need an AI account or credentials. Omni does not send anything over the network or create an issue.
 
 They are saved in `Library/OmniIssueReports/<report ID>/` in the project. You can open this folder with "Show local investigation folder" on the report screen.
+
+| Local action | What you get | What to decide |
+| --- | --- | --- |
+| Run comparison capture from one viewpoint | The visual difference and environment information | Do the images show the symptom? |
+| Try an isolated candidate if needed | Evidence of whether the symptom survives replacing original assets | Record the conditions that reproduced it |
+| Export the selected contents | A local folder for submission | Inspect the contents and choose files to share |
 
 ## Capture
 

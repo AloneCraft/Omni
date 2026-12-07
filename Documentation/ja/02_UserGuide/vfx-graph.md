@@ -7,6 +7,14 @@ description: "VFX Graph の出力のうち対数レンダリングで描ける�
 
 Omni は、VFX Graph の表示用シェーダーに対数(Radial)の処理を足して、VFX を対数レンダリングで描きます。足す作業は VFX の取り込みのたびに自動で行われます。操作は要りません。
 
+## Lit Quad の出力を追う
+
+生成側のフックで Clip と World を切り替えてください。前者は粒子を画面に置くために、後者は光源までの距離を求めるために使います。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=VFX%20URP%20Lit%20Quad" title="Lit Quad の出力を追う" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=VFX%20URP%20Lit%20Quad)
+
 ## 目的
 
 VFX Graph の粒子や線や帯を、対数レンダリングのカメラ(`RadialCamera`)で、標準のカメラと同じ位置・形・明るさで描くことです。写像は目からの向きを変えないので、近くの VFX は標準と同じ画像になります。違いが出るのは奥行きだけです。
@@ -32,6 +40,8 @@ Resources・Addressables・コードからだけ読み込む VFX は、自動で
 3. 「パッチの無い VFX を全部取り込み直す…」を押し、確認の画面で進めます。結果はタブ内のログに出ます。
 
 ## 対応している出力
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 次の出力を、検証用 Scene(`Assets/Omni/Core/Verification/Examples/Vfx_01` 〜 `Vfx_17`)で 1 つずつ確かめる作りにしています。各 Scene は、近い群と遠い群の粒子を、標準・対数・参照の見本と並べて比べます。
 

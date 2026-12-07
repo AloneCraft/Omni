@@ -7,6 +7,12 @@ description: "Quick Start のサンプルを開き、標準の描画の状態で
 
 取り込んだ Quick Start の `QuickStart.unity` を開きます。この Scene は、標準の描画の状態で保存されています。次のページで対数レンダリングへ切り替えるので、先に、切り替える前の画面を見ておきます。
 
+## Hierarchy で探す QuickStart と Bodies
+
+Hierarchy で `Bodies` の左の三角を押すと、サンプルにある4つの球が表示されます。
+
+![開いた直後の QuickStart の Hierarchy。Bodies の下にサンプルの4つの球が並ぶ。](../../Shared/Images/quickstart-hierarchy.png)
+
 ## 前提
 
 - [インストール](install.md)で、`Omni` を入れ、`Quick Start` を取り込んでいます。

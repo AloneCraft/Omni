@@ -38,6 +38,8 @@ The conditions for applying the worldOffset are:
 
 To set all of this up at once, use the Editor API `Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring.TryEnsureContract`. For details, see [Lighting spaces](../../../../02_UserGuide/light-probes.md).
 
+[Move the example room](../../../../02_UserGuide/light-probes.md) to check the sign of an 8 m world offset and try a mismatch between the root orientations.
+
 ## Constants
 
 ### DedicatedVolumePriority

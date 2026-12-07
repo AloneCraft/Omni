@@ -2,7 +2,7 @@
 id: technical.coordinate-spaces
 status: draft
 description: Definitions of logical space (unmapped) and render space (mapped), camera-relative values, the mantissa-and-exponent representation, and which values change when the camera moves. The rule that huge absolute coordinates are never turned into float.
-translationOf: 1c35fa7844cf8582
+translationOf: 93f8177b16a03341
 ---
 # Coordinate spaces
 
@@ -33,7 +33,9 @@ For an ordinary Camera, $\mathbf{C} = \mathbf{E}$ (egocentric). With the observe
 
 ### The flow through the spaces
 
-![Top: logical space (unmapped) and render space (mapped). On the left, the relative position p from the eye E to the object P is held in Q95.96. On the right, p′, with the same direction but only the distance mapped to F(d), is held in float. Bottom: the flow in which the CPU takes the difference, splits it into mantissa and exponent and passes it to the GPU, and the GPU maps, rotates and projects it, together with the physical position passed to lighting.](../../Shared/Diagrams/coordinate-spaces.svg)
+<iframe class="omni-interactive" src="../../Shared/Interactive/coordinate-notation/index.html" title="Match the coordinate-space symbols to the diagram" loading="lazy" height="640"></iframe>
+
+[Open the coordinate diagram on its own](../../Shared/Diagrams/coordinate-spaces.svg)
 
 $$
 \mathbf{p} = \mathbf{P} - \mathbf{C} \quad(\text{CPU, Q95.96})
@@ -165,7 +167,7 @@ An object 1 astronomical unit ($1.496\times10^{11}$ m) from the origin, seen fro
 | Splitting into mantissa and exponent | `Assets/Omni/Core/Runtime/Rendering/Radial/DrawTransform.cs` | `TryCreate`, `TryEncodeVector`, `TryEncodeMatrix`, `ExponentFor`, `ZeroExponent` |
 | Safe zone | `Assets/Omni/Core/Runtime/Render/Logical/PhysicalSafety.cs` | `DefaultLimit` (10 000 m) |
 | Camera position outside the safe zone | `Assets/Omni/Core/Runtime/Render/RadialCameraPhysicalOrigin.cs` | `OriginGridSize` ($2^{16}$ m), `TryResolveOrigin` |
-| Data flow and responsibilities | `Docs/Architecture.md` | "Data flow" |
+| Data flow and responsibilities | `DevelopmentDocs/Architecture.md` | "Data flow" |
 
 ## Related
 

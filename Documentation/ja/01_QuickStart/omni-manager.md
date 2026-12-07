@@ -36,7 +36,9 @@ Omni Manager は、Omni の設定を 1 か所にまとめたウィンドウで�
 
 ## 開いた直後の画面
 
-![QuickStart を開いた状態で、Omni Manager を最初に開いた画面。上に描画方式の切り替えと通知、下にマテリアルのタブがあり、4 つの Material が「標準」と表示されている。](../../Shared/Images/omni-manager-first-open.png)
+![QuickStart を開いたOmni Manager。左上に「対数レンダリングへ切り替える」と「標準レンダリングへ戻す」のボタンが並び、右上に通知がある。マテリアルのタブには標準の4つのMaterialが表示される。](../../Shared/Images/omni-manager-first-open.png)
+
+Unity 6000.6.8f1・URP 17.6.0での撮影例です。撮影用の環境には確認の記録がないため、画像では切り替えボタンが無効です。自分の環境での状態は「今できること」と通知で確かめます。
 
 ウィンドウの上部に、描画方式の切り替えがあります。
 

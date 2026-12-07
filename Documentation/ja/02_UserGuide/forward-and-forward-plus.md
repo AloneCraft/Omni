@@ -68,7 +68,12 @@ Forward を使っているときは、デモの HUD と Omni Manager に、次�
 
 ## 検証用 Scene
 
-`Assets/Omni/Core/Verification/Examples/` の `Lighting_Forward` と `Lighting_ForwardPlus` で、同じ配置を 2 つの Renderer 経路で見比べられます。主光源と追加ライトが作る陰影を比べます。
+開発プロジェクトの `Lighting_Forward` と `Lighting_ForwardPlus` は同じ配置を比較する検証Sceneです。配布版では、自分のSceneに点光源と照らす物体を1個ずつ置き、使用中のRenderer Dataで次を試せます。
+
+| 操作 | 観察するところ |
+| --- | --- |
+| Forward+を選ぶ | Scene BRGを有効にした対応物体に、点光源が当たる |
+| 同じ配置でForwardに変える | Omni Managerの通常描画への切替注記を見る。通常のRendererでも点光源は当たる |
 
 ## ほかの機能との関係
 

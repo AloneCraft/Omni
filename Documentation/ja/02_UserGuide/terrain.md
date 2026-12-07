@@ -7,6 +7,12 @@ description: "Unity の Terrain を対数レンダリングで描く仕組み(�
 
 Unity の Terrain(地形)の地表を対数レンダリングで描く方法と、木・草の扱いを説明します。
 
+## 地表と木を別々に確認する
+
+手前の地形が描けていても、その上の木や影まで変換できたとは限りません。撮影例で見る対象を分け、地表・樹木・detail の順に確認します。
+
+![地表と木を別々に確認する](../../Shared/Images/terrain-near.webp)
+
 ## 目的
 
 Terrain を、標準の URP と同じ見た目のまま、対数レンダリングのカメラで描くことです。標準の Terrain の地表は、頂点の写像を解釈できません。そこで Omni は、地表を「保存しない Mesh の小片(patch)」で描きます。
@@ -23,6 +29,8 @@ Terrain を、標準の URP と同じ見た目のまま、対数レンダリン�
 2. Omni Manager で「対数レンダリング」を選び、適用します。Terrain の Material が対数版へ切り替わります。標準の Unity が持つ既定の Terrain の Material は書き換えられないので、`Assets/Radial` に管理用の写しが作られます。
 3. 木や草(detail)を持つ Terrain には、植生用の対応表(`RadialTerrainVegetationBinding`)が自動で付きます。木の Prefab と Mesh の草が使う Material の対数版が、`Assets/Radial/TerrainVegetation` に作られます。元の Terrain Data・Prefab・Material は変わりません。
 4. `RadialCamera` のあるカメラで確かめます。
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 検証用の Scene として `Assets/Omni/Core/Verification/Examples/Terrain_Vegetation.unity` と、Terrain のシェーダーごとの Scene(`Shader_13_TerrainLit`、`Shader_14_TerrainLitAdd`、`Shader_15_TerrainLitBase`、`Shader_16_TerrainLitBasemapGen`)があります。この Scene で見た結果の数値は、このページには載せていません。
 

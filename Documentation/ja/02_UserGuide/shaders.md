@@ -7,6 +7,8 @@ description: "対数レンダリングに対応する標準の URP の Shader �
 
 対数レンダリングで描くには、Material の Shader が、対数の写像に対応している必要があります。このページは、標準の URP の Shader のうち、Omni が対数版を作る物の一覧と、変換の保証の 3 段階を説明します。
 
+**Litを1つ追ってみる。** [変換前後を操作する](../../Shared/Interactive/shader-conversion/index.html)でLitを選び、ForwardLitとShadowCasterを切り替えます。表を読むときは「画面に描く位置」「照明の入力」「影に描く位置」のどれを扱うPassかを確かめてください。
+
 ## 目的
 
 自分の Material の Shader が、対数レンダリングで使えるか、使えないときはどうなるかを、先に知れるようにします。
@@ -18,6 +20,8 @@ description: "対数レンダリングに対応する標準の URP の Shader �
 - 検証用の Scene で、Shader ごとの見え方を見たいとき。
 
 ## 操作
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 1. 対応の一覧(下の表)で、使っている Shader を探します。
 2. 検証用の Scene を見たいときは、`Assets/Omni/Core/Verification/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。

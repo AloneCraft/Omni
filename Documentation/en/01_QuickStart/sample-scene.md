@@ -2,11 +2,17 @@
 id: quickstart.sample-scene
 status: draft
 description: Open the Quick Start sample and check what is in the Scene, in the standard rendering state.
-translationOf: dce30d7101b1c9b1
+translationOf: 028db57894f29c4f
 ---
 # Open the sample scene
 
 Open `QuickStart.unity`, the Quick Start Scene that you imported. This Scene is saved in the standard rendering state. You will switch it to logarithmic rendering on the next page, so first look at the screen before the switch.
+
+## Locate QuickStart and Bodies in the Hierarchy
+
+In the Hierarchy, click the arrow next to `Bodies` to reveal the four sample spheres.
+
+![The initial QuickStart Hierarchy with the four sample spheres listed under Bodies.](../../Shared/Images/quickstart-hierarchy.png)
 
 ## Prerequisites
 

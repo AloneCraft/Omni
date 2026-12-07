@@ -7,6 +7,14 @@ description: "URP の Decal Projector を対数レンダリングで使う方法
 
 URP の Decal Projector を、対数レンダリングで使う方法を説明します。Decal は、立方体の範囲へ模様を投影して、受ける面に貼る機能です。
 
+## 受け面は Projector の箱の中にあるか
+
+床の点を 5〜9 m の箱に出し入れします。模様が出る境界と、深度から復元した位置を照合できます。「Unity の固定条件で見比べる」には実際の市松模様があります。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Decal" title="受け面は Projector の箱の中にあるか" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Decal)
+
 ## 目的
 
 投影する範囲と模様の位置を、標準の URP と同じにして、対数レンダリングでも床や壁へ模様が貼れるようにすることです。
@@ -25,6 +33,8 @@ URP の Decal Projector を、対数レンダリングで使う方法を説明�
 4. `RadialCamera` のあるカメラで確かめます。
 
 ## 対応している使い方
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 次の使い方を、検証用 Scene(`Assets/Omni/Core/Verification/Examples/`)で 1 つずつ並べて比べる作りにしています。
 

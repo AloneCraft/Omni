@@ -7,7 +7,7 @@ description: "`Omni/RadialGlobalLit` が宣言しているキーワードの一�
 
 <!-- 自動生成(Documentation/Tools/ApiGenerator)。手で直さない。説明は _notes/page.ShaderKeywords.radial-global-lit.md に書く。 -->
 
-`shader_feature_local` のキーワードは、Material で使っている組み合わせだけが Build に入ります。`multi_compile` のキーワードは、すべての組み合わせが Build に入ります。`_` は「どのキーワードも有効にしない」選択肢です。Material のキーワードは、Inspector の操作で Unity が切り替えるので、手で書き換えないでください。
+通常、`shader_feature_local` ではMaterialが使用する組み合わせが選ばれます。`multi_compile` は宣言した組み合わせを候補にします。最終的にPlayerへ残るものは、ビルド対象やURPの設定、ビルド時の[バリアントの削除](https://docs.unity3d.com/6000.0/Documentation/Manual/shader-variant-stripping.html)で変わります。`_` は「どのキーワードも有効にしない」選択肢です。Material のキーワードは、Inspector の操作で Unity が切り替えるので、手で書き換えないでください。
 
 Shader のファイル: `Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader`
 

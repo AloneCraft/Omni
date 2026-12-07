@@ -1,7 +1,7 @@
 ---
-description: "The public include files in Assets/Omni/Runtime/Sharders, and which one to use where."
+description: "The public include files in Packages/com.omni.rendering/Runtime/Sharders, and which one to use where."
 ---
-The public include files in `Assets/Omni/Runtime/Sharders`. Ordinary URP shaders and Shader Graphs are converted when you switch to logarithmic rendering, so you do not need to include anything yourself ([Shader Graph and custom shaders](doc:guide.shader-graph)). Only when you hand-write a shader that supports Radial directly, use them as follows:
+The public include files in `Packages/com.omni.rendering/Runtime/Sharders`. Ordinary URP shaders and Shader Graphs are converted when you switch to logarithmic rendering, so you do not need to include anything yourself ([Shader Graph and custom shaders](doc:guide.shader-graph)). Only when you hand-write a shader that supports Radial directly, use them as follows:
 
 | Purpose | Include |
 | --- | --- |
@@ -12,7 +12,7 @@ The public include files in `Assets/Omni/Runtime/Sharders`. Ordinary URP shaders
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1
-#include "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
 // include the pass implementation after this
 ```
 

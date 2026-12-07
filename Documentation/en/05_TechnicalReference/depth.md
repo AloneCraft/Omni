@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: Why the mapped depth is written per pixel (SV_Depth), the rule that every pass that writes depth writes the same value, the relation to Depth Priming, how code that reads depth converts it back, and depth precision compared with standard perspective projection.
-translationOf: f69f17bb92e73f94
+translationOf: 44e0f6d33fda9e1f
 ---
 # Depth buffer and depth precision
 
@@ -27,6 +27,25 @@ In `LargeWorld.unity`, a nearer red plate and a farther blue plate cover the sam
 The horizontal axis spans RadialCamera's logical Near and Far distances. The vertical axis shows the gap between the plates in centimeters. Enter logical Near and Far at the ends of the axis or drag the fields left and right to update the render-time Camera Near and Far and both curves. Move the round handle horizontally for distance and vertically for the gap. The red and blue noise illustrates the region below one depth step for the selected format, where the two depths can round to the same value in some pixels.
 
 Each curve shows the plate gap equivalent to one depth-buffer step at the center of the screen. At 50 km with the initial LargeWorld settings, the step is about **20.2 cm** for D24 linear depth and **4.73 cm** for D32 float perspective Reversed-Z. If you target both formats, **25 cm** is a starting point for testing above both curves. This estimate accounts for storage precision. Single-precision calculations before storage and off-center viewing rays can also affect the result. Test with your actual camera and depth format and check that the nearer plate remains visible when you swap the draw order.
+
+## Compare GPU captures of the red and blue plates
+
+Imagine two plates covering the same pixel. To keep the nearer one visible, the GPU needs distinct depths. First hold the plate still and change Far, then open the GPU captures and swap which plate was drawn last.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/depth-format-test/index.html" title="How close can two plates be before they tie?" loading="lazy" height="940"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/depth-format-test/index.html)
+
+This worked example fixes render Near at 0.1 m and the plate at a compressed view depth of 11.75 m. Lengths are in render space, with linear reversed Z.
+
+| Render Far | Encoded depth | One D24 step | One D32 float step |
+| --- | ---: | ---: | ---: |
+| 20 m | 0.4146 | 1.19 µm | 0.59 µm |
+| 100 m | 0.8834 | 5.95 µm | 5.95 µm |
+
+At Far 20 m, D24 divides 19.9 m into 16,777,215 equal intervals. D32 has numerical spacing `2⁻²⁵` around 0.4146, so multiply that step by 19.9 m. Extending Far to 100 m moves the same plate above 0.5 in depth and the two formats have almost identical spacing there.
+
+The GPU plate test held diagnostic Far at 101. Swapping draw order changed 238 pixels with D32 perspective and 911 with D32 linear, versus 1,070 with D24 perspective and 911 with D24 linear. When the plates were drawn individually, blue was one D32 step closer at pixel B under perspective and tied with red under linear encoding. In custom passes, use the same camera encoding when reading and writing depth.
 
 ## Symbols
 
@@ -200,7 +219,7 @@ If the tool does not appear, [open it on its own](../../Shared/Interactive/depth
 | Physical depth for Fullscreen Graph | `Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl` | `OmniRadialPhysicalZBufferParams`, `OMNI_RADIAL_PHYSICAL_FAR` |
 | Shader Graph depth and how Decals convert back | `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl` | `OmniRadialGraphFragmentDepth`, `OmniRadialDecalComputeWorldSpacePosition` |
 | The depth contract (the same depth in every pass) | `Assets/Omni/Core/Documentation/ShaderApi.md` | The "Fragment depth" row |
-| The design that gathers depth computation into one place in Core | `Docs/Plans/0.1.0/RadialDepthUnification.md` | "Proposed design" |
+| The design that gathers depth computation into one place in Core | `DevelopmentDocs/Plans/0.1.0/RadialDepthUnification.md` | "Proposed design" |
 
 ## Related
 

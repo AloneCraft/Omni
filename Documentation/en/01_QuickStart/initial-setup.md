@@ -2,7 +2,7 @@
 id: quickstart.initial-setup
 status: draft
 description: "The settings you need before you start using Omni: set the URP Renderer to Forward+, and check the Graphics API for builds."
-translationOf: a9a2c1956b87b3f4
+translationOf: 24f6628847d1b65c
 ---
 # Initial setup
 
@@ -27,6 +27,11 @@ For details, see [Forward and Forward+](../02_UserGuide/forward-and-forward-plus
 1. Open `Edit > Project Settings`, and select `Graphics`.
 2. Look at the render pipeline asset field. This is the URP asset you checked in [Check your environment](check-environment.md).
 3. Click the asset in the field, and the asset is highlighted in the Project window.
+
+| Render Pipeline Asset for the active Quality level | Asset to open |
+| --- | --- |
+| An asset is assigned | That Quality override → its Renderer Data |
+| Empty | The default URP asset in Graphics → its Renderer Data |
 
 ### 2. Set the Renderer's Rendering Path to Forward+
 

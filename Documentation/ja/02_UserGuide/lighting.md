@@ -7,6 +7,14 @@ description: "対数レンダリングでの照明の考え方。光・影・反
 
 対数レンダリングでは、画面に描く位置と、光を計算する位置が違います。Omni は、この 2 つを混ぜません。光・影・反射は**写像前の物理の位置**(論理空間)で計算し、正しく照らせない描き方では**絵を出さずに止めます**(Fail Closed)。
 
+## カメラだけを動かして光の減衰を確かめる
+
+球が同じ光源に照らされたまま遠ざかるとき、光源までの距離は一定です。変換のどこでその距離が保たれるか、図と実際の生成コードを照合できます。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="カメラだけを動かして光の減衰を確かめる" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
+
 ## 目的
 
 遠くの物を縮めて描いても、標準の Unity と同じ明るさ・影・反射で見えるようにすることです。
@@ -43,6 +51,8 @@ Forward は追加ライトを「物体ごとのライト一覧」で渡します
 Omni は、Forward のカメラがあるあいだ、一括描画を止めて通常の描画で描きます。通常の描画では追加ライトが当たるので、間違った照明は出しません。ただし、通常の描画は反射と Light Probe の選び方が標準とずれることがあります。詳しい選び方は [Forward と Forward+](forward-and-forward-plus.md) を見てください。
 
 ## 検証用 Scene
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 `Assets/Omni/Core/Verification/Examples/` に、標準・対数・CPU の参照を並べて比べる Scene があります。
 

@@ -3,6 +3,10 @@ description: "How the observer slots are arranged."
 ---
 How the observer slots are arranged. Chosen with `Layout` on [RadialObserverRig](api:Omni.Observer.RadialObserverRig). The slots stay inside the screen and never overlap. The Cameras of slots that are not shown are disabled.
 
+For example, requesting 100% in Combined gives the orbit view 80% of the width and the fixed column 20%.
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/authoring-examples/index.html?case=observer" title="Arrange the observer slots in the viewport" loading="lazy" height="570"></iframe>
+
 <!-- members -->
 
 ### OrbitWipe

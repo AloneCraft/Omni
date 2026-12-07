@@ -23,6 +23,8 @@ public readonly struct Matrix3x3 : IEquatable<Omni.Logical.Matrix3x3>
 
 ベクトルとの積と行列どうしの積は、各成分の 3 つの積を足してから 1 回だけ丸めます。範囲を超えると `false` を返します。
 
+**列を図形として読む例。** 単位行列の `M01` だけを1にすると、単位Xは (1, 0, 0) のまま、単位Yは (1, 1, 0) へ移ります。正方形の上辺が横へ1ずれる形がShearです。
+
 ## 静的フィールド
 
 ### Identity

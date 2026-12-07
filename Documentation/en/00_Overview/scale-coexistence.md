@@ -1,8 +1,8 @@
 ---
 id: overview.scale-coexistence
 status: draft
-description: This page explains why a nanometre-sized object and a planet can be placed in the same Scene, and gives the usable range (about ±3.96×10²⁸ m, position precision about 1.26×10⁻²⁹ m). It also points to verification Scenes you can check yourself.
-translationOf: 8a1a2ed2d3158504
+description: This page explains why a nanometre-sized object and a planet can be placed in the same Scene, and gives the usable range (about ±3.96×10²⁸ m, position precision about 1.26×10⁻²⁹ m). It includes a development capture and a sample you can open in the distributed package.
+translationOf: 924ecb2b9dd923e8
 ---
 # Huge and tiny scales in one scene
 
@@ -36,7 +36,9 @@ Calculations that might overflow do not silently round or stop at a limit. They 
 
 ## Checking with verification Scenes
 
-The Omni package has Scenes in `Verification/Examples` that compare objects of different sizes. Open `Omni` under `Packages` in the Project window to find them. When you double-click one, you can see standard rendering, Omni's logarithmic rendering, and the CPU reference side by side from the same viewpoint.
+The image shows the development verification scene. The table lists scale comparisons from that project. To switch rendering modes in the distributed package, [import the Quick Start sample](../01_QuickStart/sample-scene.md) and open `QuickStart.unity`.
+
+![Verification scene containing spheres at nanometre and metre scales](../../Shared/Images/nanometres-metres.webp)
 
 | Scene | What you see |
 | --- | --- |

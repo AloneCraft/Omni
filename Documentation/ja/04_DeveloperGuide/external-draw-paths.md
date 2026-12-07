@@ -20,6 +20,11 @@ Omni は、Scene の Renderer、Terrain、BRG(Batch Renderer Group)を集めて�
 - 外部の経路の物体には、対数に対応したシェーダーが要ります。物体ごとの値(`RadialInject.hlsl` の非 DOTS の経路)から、写像・深度・物理の照明の値を解きます。シェーダーの対応は [独自のシェーダーを対応させる](custom-shaders.md) を見てください。
 - 写像する Camera には `RadialCamera` が付いている必要があります([C# から Omni を制御する](csharp-control.md))。
 
+| 誰が実際の描画を呼ぶか | 有効化時に登録するもの | 無効化時 |
+| --- | --- | --- |
+| 自分の描画経路 | カメラに必要な条件を返す関数 | 返された登録を `Dispose()` |
+| Omniに描画段階を選んでもらう | 描画設定と `Draw(context)` | 返された登録を `Dispose()` |
+
 ## 方法 1: 条件を登録して、描画は自分で積む
 
 `ExternalDrawPaths.Register(Func<ExternalDrawRequirements>)` は、カメラごとの準備への参加を登録します。戻り値の `IDisposable` を `Dispose` すると、解除されます(何度 `Dispose` しても問題ありません)。

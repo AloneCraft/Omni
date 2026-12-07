@@ -10,6 +10,8 @@ A rig that lets you pull back and view the "warped world" that a `RadialCamera` 
 
 For slot placement see [ObserverLayoutPreset](api:Omni.Observer.ObserverLayoutPreset) and [ObserverCorner](api:Omni.Observer.ObserverCorner); for per-slot settings see [RadialObserverSlot](api:Omni.Observer.RadialObserverSlot).
 
+[Try the slot layout](api:Omni.Observer.ObserverLayoutPreset) to see how the orbit view and fixed views extend from the selected corner.
+
 <!-- members -->
 
 ### m_Source

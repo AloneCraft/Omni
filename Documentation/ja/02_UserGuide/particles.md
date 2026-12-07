@@ -7,6 +7,14 @@ description: "Particle System が使う URP のシェーダー(Particles Lit、S
 
 Unity の Particle System(`ParticleSystem`)を、対数レンダリングで描く方法を説明します。VFX Graph は別のページです([VFX Graph](vfx-graph.md))。
 
+## Particle System の Pass を開く
+
+Particles/Unlit を選んだ例です。頂点を Far 面の奥へ移し、次に「この項目の入力と生成結果」で粒子用の include を確認します。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=ParticlesUnlit" title="Particle System の Pass を開く" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=ParticlesUnlit)
+
 ## 目的
 
 URP の Particle 用シェーダーの Material を、対数レンダリングへ切り替えたとき、粒子の形と陰影が標準と同じに見えるようにすることです。
@@ -25,6 +33,8 @@ URP の Particle 用シェーダーの Material を、対数レンダリング�
 ## 対応の状況
 
 対数版を作る URP の手書きシェーダー 17 本のうち、次の 3 本が Particle 用です。
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 | シェーダー | 検証用 Scene(`Assets/Omni/Core/Verification/Examples/`) | 状態 |
 | --- | --- | --- |

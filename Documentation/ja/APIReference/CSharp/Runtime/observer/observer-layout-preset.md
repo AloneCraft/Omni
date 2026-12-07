@@ -20,6 +20,10 @@ public enum ObserverLayoutPreset
 
 観察の枠の並べ方です。[RadialObserverRig](./radial-observer-rig.md) の `Layout` で選びます。枠は画面の中に収まり、互いに重なりません。表示しない枠の Camera は無効になります。
 
+たとえばCombinedで100%を指定すると、周回枠は80%、固定列は20%になります。
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/authoring-examples/index.html?case=observer" title="画面内で観察枠を配置する" loading="lazy" height="570"></iframe>
+
 ## 値
 
 | 名前 | 値 | 説明 |

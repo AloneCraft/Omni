@@ -1,7 +1,7 @@
 ---
 description: "RadialWarpNode.hlsl の Shader Graph の Custom Function の、入力と出力、空間、変換器が足す場所です。"
 ---
-`Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl` にある、Shader Graph の Custom Function（Type = File）の関数です。どの関数にも `_float` 版と `_half` 版があります。これらのノードは、対数描画への切替のときに変換器が Graph へ足します。自分で置く必要はありません。
+`Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl` にある、Shader Graph の Custom Function（Type = File）の関数です。どの関数にも `_float` 版と `_half` 版があります。これらのノードは、対数描画への切替のときに変換器が Graph へ足します。自分で置く必要はありません。
 
 | Graph | 変換器が足すノード |
 | --- | --- |

@@ -2,7 +2,7 @@
 id: advanced.giant-and-tiny
 status: draft
 description: Steps for showing a 30 nm object and a 1 m object on the same screen. It explains, with the mapping formula and the values of a verification Scene, why you make the logical near small and raise the View Scale.
-translationOf: 87c203288b27aa43
+translationOf: bc6467651e85bc3c
 ---
 # Mix giant and tiny objects
 
@@ -14,9 +14,11 @@ You show a 1 m sphere nearby and, above it, a 30 nm shape (one 30,000th of 1 mm)
 
 A very small sphere is visible near the top of the screen and a 1 m sphere near the bottom. You can see the shapes of both.
 
-(The screenshot is in preparation.)
+The two discs have different camera distances, so their apparent sizes alone do not give their physical size ratio. Locate both before comparing render modes.
 
-The values on this page are taken from Omni's verification Scenes `Scale_NanometresAndMetres` and `Scale_MillimetresAndMetres` (in the package's `Verification/Examples`). These Scenes are for verification, to compare standard rendering and logarithmic rendering side by side.
+![The two spheres in the verification capture](../../Shared/Images/nanometres-metres.webp)
+
+The values on this page are taken from Omni's verification Scenes `Scale_NanometresAndMetres` and `Scale_MillimetresAndMetres` (under `Assets/Omni/Core/Verification/Examples` in the development project). These Scenes are for verification, to compare standard rendering and logarithmic rendering side by side.
 
 ## Prerequisites
 

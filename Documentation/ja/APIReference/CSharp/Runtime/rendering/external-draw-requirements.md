@@ -22,6 +22,11 @@ public enum ExternalDrawRequirements : byte
 
 [ExternalDrawPaths.Register](./external-draw-paths.md) に渡す関数が返す値です。`[Flags]` なので、値は組み合わせられます。`SceneViewContent` は `CameraPacket` の内容も含みます。使い方は [独自の GPU 描画とつなぐ](../../../../04_DeveloperGuide/external-draw-paths.md) を見てください。
 
+| やりたいこと | 関数が返す値 |
+| --- | --- |
+| カメラの描画データを用意する | `CameraPacket` |
+| Scene Viewの描画内容も用意する | `SceneViewContent`（CameraPacketの準備を含む） |
+
 ## 値
 
 | 名前 | 値 | 説明 |

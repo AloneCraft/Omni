@@ -23,6 +23,8 @@ public readonly struct Angle : IEquatable<Angle>, IComparable<Angle>
 
 角度の加算は正確で、何回足しても誤差がたまりません。角速度と時間から角度を求めるには [AngularVelocity.TryMultiply](./angular-velocity.md) を使います。比較（`<` など）は 0 から 1 回転までの値の大小で、循環を考えません。
 
+たとえば350°の向きから正の向きに20°回ると、着く向きは10°です。大小比較では10°は350°より小さく、進んだ方向はその大小から判定できません。
+
 ## 静的フィールド
 
 ### Zero

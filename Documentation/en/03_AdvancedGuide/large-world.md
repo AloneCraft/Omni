@@ -2,7 +2,7 @@
 id: advanced.large-world
 status: draft
 description: How to build a large world in which the shape of objects and the precision of their positions do not degrade even far from the origin. It explains how to build the Logical Transform hierarchy, how to write positions, where to bake, and the setups to avoid, using values from a verification Scene.
-translationOf: c95360b9ae28dc8c
+translationOf: dfaea78370e98bb3
 ---
 # Build a large world
 
@@ -14,9 +14,13 @@ The standard Unity Transform holds positions as floats, so the farther you are f
 
 Ten million meters (10,000 km) from the origin, there is a room with a desk, a cup and a book. The outlines of the cup and the book look the same as when they were placed near the origin.
 
-(The screenshot is in preparation.)
+Hold object size fixed and increase its distance from the origin. When the standard outline breaks up, compare its width with the spacing of adjacent float coordinates.
 
-This example has the same structure as Omni's verification Scene `Precision_FarFromOrigin` (in the package's `Verification/Examples`). In standard Unity, at a position 10 million m from the origin the float step is about 1 m, so the vertices of the desk, cup and book are rounded to 1 m steps. Omni draws the same room at its Logical position.
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="Move away from the origin without resizing the object" loading="lazy" height="820"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/far-small-object/index.html)
+
+This example has the same structure as Omni's verification Scene `Precision_FarFromOrigin` (under `Assets/Omni/Core/Verification/Examples` in the development project). In standard Unity, at a position 10 million m from the origin the float step is about 1 m, so the vertices of the desk, cup and book are rounded to 1 m steps. Omni draws the same room at its Logical position.
 
 ## Prerequisites
 

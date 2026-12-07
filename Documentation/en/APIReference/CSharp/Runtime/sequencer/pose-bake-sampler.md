@@ -38,6 +38,8 @@ if (L.PoseBakeSampler.TryResolveSample(bake, time, out int i, out int next, out 
 
 For the functions that take a `float` fraction (field of view, clip range, light), convert `t` to `float` (`t.TryToFloat(out float f)`) and pass that. Times outside the baked range are not rejected; they hold at the edge sample. Switching to another path only at the moment the time slips slightly outside the range (at the end of the sequence, or through rounding) would make the picture jump. See [Sequencer and Pose Bake](../../../../02_UserGuide/sequencer.md) for details.
 
+**Try two samples.** With uniformly spaced position samples at 0 s and 1 s, set X to 2 m and 6 m respectively. At 0.5 s the interpolated X is 4 m. Reading past the final sample still gives 6 m.
+
 ## Static methods
 
 ### TryResolveSample

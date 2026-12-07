@@ -23,6 +23,8 @@ A wrapping angle that splits one turn into 2⁶⁴ steps. The format is turns in
 
 Adding angles is exact, so no error builds up no matter how many times you add. To get an angle from an angular velocity and a time, use [AngularVelocity.TryMultiply](./angular-velocity.md). Comparisons (`<` and so on) compare the values from 0 to one turn and ignore wrapping.
 
+Start at 350° and turn forward by 20°. You arrive at 10°. Numeric comparison orders 10° before 350°, so it cannot tell you which direction was travelled.
+
 ## Static fields
 
 ### Zero

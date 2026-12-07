@@ -2,11 +2,19 @@
 id: guide.particles
 status: draft
 description: Support status for drawing the URP shaders used by Particle System (Particles Lit, Simple Lit, Unlit) with Logarithmic Rendering, the verification Scenes (Shader_07 to 09), and how Simulation Space is handled.
-translationOf: 4830f7475f47d56f
+translationOf: 6cc0fa66b44d077b
 ---
 # Particles
 
 This page explains how to draw Unity's Particle System (`ParticleSystem`) with Logarithmic Rendering. VFX Graph has its own page ([VFX Graph](vfx-graph.md)).
+
+## Inspect a Particle System pass
+
+Start with Particles/Unlit. Move the vertex beyond the far plane, then open the pass excerpt to inspect the particle-specific include.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=ParticlesUnlit" title="Inspect a Particle System pass" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=ParticlesUnlit)
 
 ## Purpose
 
@@ -26,6 +34,8 @@ When you switch the Materials of URP's Particle shaders to Logarithmic Rendering
 ## Support status
 
 Of the 17 hand-written URP shaders for which Omni makes logarithmic variants, these 3 are for particles.
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 | Shader | Verification Scene (`Assets/Omni/Core/Verification/Examples/`) | State |
 | --- | --- | --- |

@@ -2,11 +2,19 @@
 id: guide.vfx-graph
 status: draft
 description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the patch applied at every import, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: c5357580977239d0
+translationOf: a1fdfdc6636f9934
 ---
 # VFX Graph
 
 Omni adds logarithmic (Radial) processing to the display shaders of VFX Graph, and draws VFX in Logarithmic Rendering. The addition is done automatically at every VFX import. No operation is needed.
+
+## Trace a Lit Quad output
+
+Switch between the Clip and World hooks. One places the output on screen, while the other supplies a physical position for lighting.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=VFX%20URP%20Lit%20Quad" title="Trace a Lit Quad output" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=VFX%20URP%20Lit%20Quad)
 
 ## Purpose
 
@@ -33,6 +41,8 @@ VFX that are loaded only from Resources, Addressables or code are not re-importe
 3. Press "Reimport All Unpatched VFX…" and proceed in the confirmation window. The result appears in the log inside the tab.
 
 ## Supported outputs
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 The following outputs are set up to be checked one by one in the verification Scenes (`Assets/Omni/Core/Verification/Examples/Vfx_01` to `Vfx_17`). Each Scene compares a near group and a far group of particles with standard, logarithmic and reference samples side by side.
 

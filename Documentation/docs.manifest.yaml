@@ -96,7 +96,7 @@ sections:
         title: { ja: "巨大な空間と微小な空間の共存", en: "Huge and tiny scales in one scene" }
         tier: B
         editor: true
-        media: [interactive.far-small-object, shot.scale-nanometres-and-metres, video.cosmic-scale-teaser]
+        media: [interactive.far-small-object, shot.scale-nanometres-and-metres, video.cosmic-scale-teaser, shot.nanometres-metres]
         sources:
           - Assets/Omni/Core/Verification/Examples/Scale_NanometresAndMetres.unity
           - Assets/Omni/Core/Verification/Examples/Scale_EightMetresToPlanetSize.unity
@@ -207,7 +207,7 @@ sections:
         title: { ja: "サンプルの Scene を開く", en: "Open the sample scene" }
         tier: B
         editor: true
-        media: [shot.quickstart-scene-standard]
+        media: [shot.quickstart-scene-standard, shot.quickstart-hierarchy]
         sources:
           - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/README.md
           - Assets/Omni/Development/Distribution/PackageSamples/QuickStart/QuickStart.unity
@@ -485,6 +485,7 @@ sections:
           - "document:Omni/docs/basics/shader-conversion.md"
         brief: "変換が何を足すかを利用者の目線で説明する(いつ走るか、どこへ出るか、失敗したらどう見えるか)。書き方の規則は開発者ガイドへ案内する。"
       - id: guide.shader-graph
+        media: [interactive.shader-conversion]
         file: shader-graph
         group: materials
         title: { ja: "Shader Graph", en: "Shader Graph" }
@@ -496,6 +497,7 @@ sections:
           - "website:src/content/docs/ja/omni/docs/guides/shader-graph.md"
         brief: "Shader Graph の Material を対数で使うときの流れ、見本の Scene、深度の制限、警告の意味を書く。"
       - id: guide.vfx-graph
+        media: [interactive.shader-conversion]
         file: vfx-graph
         group: materials
         title: { ja: "VFX Graph", en: "VFX Graph" }
@@ -513,7 +515,7 @@ sections:
         title: { ja: "ライティング", en: "Lighting" }
         tier: B
         editor: true
-        media: [diag.lighting-evaluation-space, shot.lighting-forward-vs-forward-plus]
+        media: [diag.lighting-evaluation-space, shot.lighting-forward-vs-forward-plus, interactive.shader-conversion]
         sources:
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
           - Assets/Omni/Core/Runtime/Lighting/OmniLightingSpace.cs
@@ -538,7 +540,7 @@ sections:
         title: { ja: "Light Probe・APV・Lightmap", en: "Light Probes, APV and lightmaps" }
         tier: B
         editor: true
-        media: [shot.light-probe-space-inspector, video.light-probe-space]
+        media: [shot.light-probe-space-inspector, video.light-probe-space, interactive.authoring-examples]
         sources:
           - Assets/Omni/Core/Runtime/Lighting
           - Assets/Omni/Core/Editor/BatchRendering
@@ -560,6 +562,7 @@ sections:
           - Docs/RadialGenerator.md
         brief: "URP の Fog が対数描画でどの距離を使って計算されるかを実装で確かめ、標準と同じ結果になる条件と、ならない条件を書く。確かめられない点は未検証と明記する。"
       - id: guide.particles
+        media: [interactive.shader-conversion]
         file: particles
         group: effects
         title: { ja: "パーティクル", en: "Particles" }
@@ -593,6 +596,7 @@ sections:
           - Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl
         brief: "Scene Depth を読む Graph(Depth Fade、交差の強調)が対数描画でどう扱われるかを書く。物体の Graph と全画面の Graph の違いを明記する。"
       - id: guide.decals
+        media: [interactive.shader-conversion]
         file: decals
         group: effects
         title: { ja: "Decal", en: "Decals" }
@@ -604,6 +608,7 @@ sections:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Decal の対応する使い方を、検証用 Scene(Decal_*)で確かめて書く。描画されないときの確かめ方も書く。"
       - id: guide.terrain
+        media: [shot.terrain-near]
         file: terrain
         group: effects
         title: { ja: "Terrain と草木", en: "Terrain and vegetation" }
@@ -701,6 +706,7 @@ sections:
           - "website:src/content/docs/ja/omni/docs/guides/sequencer.md"
         brief: "Timeline で Logical の位置と姿勢を動かす Track(PoseBakeTrack、LightBakeTrack)の用途と作り方を書く。"
       - id: guide.celestial-catalog
+        media: [interactive.authoring-examples]
         file: celestial-catalog
         group: more
         title: { ja: "天体カタログ", en: "Celestial catalog" }
@@ -841,7 +847,7 @@ sections:
         title: { ja: "巨大な物体と微小な物体を共存させる", en: "Mix giant and tiny objects" }
         tier: B
         editor: true
-        media: [shot.scale-nanometres-and-metres]
+        media: [shot.scale-nanometres-and-metres, shot.nanometres-metres]
         sources:
           - Assets/Omni/Core/Verification/Examples/Scale_NanometresAndMetres.unity
           - Assets/Omni/Core/Verification/Examples/Scale_MillimetresAndMetres.unity
@@ -943,7 +949,7 @@ sections:
         file: logical-and-render-coordinates
         title: { ja: "論理座標と描画座標を扱う", en: "Working with logical and render coordinates" }
         tier: A
-        media: [diag.coordinate-spaces]
+        media: [diag.coordinate-spaces, interactive.coordinate-notation, diag.rigid-anchor-grid]
         sources:
           - Assets/Omni/Core/Runtime/RadialSettings.cs
           - Assets/Omni/Core/Runtime/Render
@@ -1115,7 +1121,7 @@ sections:
         file: coordinate-spaces
         title: { ja: "座標空間", en: "Coordinate spaces" }
         tier: A
-        media: [diag.coordinate-spaces, diag.camera-move-transform]
+        media: [diag.coordinate-spaces, diag.camera-move-transform, interactive.coordinate-notation]
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl
@@ -1158,7 +1164,7 @@ sections:
         file: depth
         title: { ja: "深度バッファと深度の精度", en: "Depth buffer and depth precision" }
         tier: A
-        media: [interactive.largeworld-plate-gap, interactive.depth-precision, diag.depth-pipeline]
+        media: [interactive.largeworld-plate-gap, interactive.depth-precision, diag.depth-pipeline, interactive.depth-format-test]
         sources:
           - Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl
           - Assets/Omni/Core/Runtime/Sharders/RadialConservativeDepth.hlsl
@@ -1566,3 +1572,16 @@ media:
   - { id: shot.light-probe-space-inspector, kind: screenshot, file: "Shared/Images/light-probe-space-inspector.png", method: capture, tier: B, editor: true, status: planned, purpose: "OmniLightProbeSpace の Inspector(旧入門リファレンスの画像を再利用できる)。" }
   - { id: shot.solar-eclipse, kind: screenshot, file: "Shared/Images/solar-eclipse.png", method: capture, tier: B, editor: true, status: planned, purpose: "SolarSystem デモの日食の実画面。" }
   - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の論理 Near・Far と D24・D32 の深度精度から、薄板の間隔の目安を調べる。" }
+  - { id: interactive.coordinate-notation, kind: interactive, file: "Shared/Interactive/coordinate-notation/index.html", method: html, tier: A, status: done, purpose: "本文の記号の説明と座標図の対応する点を線で結ぶ。" }
+  - { id: interactive.shader-conversion, kind: interactive, file: "Shared/Interactive/shader-conversion/index.html", method: html, tier: A, status: done, purpose: "シェーダー名と Pass から元と生成結果を引き、頂点、照明、深度、影、Graph の入力を同じ条件で比較する。Lit と Decal は固定条件の実撮影付き。" }
+  - { id: shot.moon-orbit, kind: screenshot, file: "Shared/Images/moon-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の軌道から見た月。" }
+  - { id: shot.moon-ground, kind: screenshot, file: "Shared/Images/moon-ground.webp", method: capture, tier: B, editor: false, status: done, purpose: "Moon の地表と地平線。" }
+  - { id: shot.procedural-far, kind: screenshot, file: "Shared/Images/procedural-far.webp", method: capture, tier: B, editor: false, status: done, purpose: "10 km から見た生成構造物。" }
+  - { id: shot.procedural-near, kind: screenshot, file: "Shared/Images/procedural-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "50 m から見た同じ構造物。" }
+  - { id: shot.saturn-orbit, kind: screenshot, file: "Shared/Images/saturn-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "土星と環のデモの撮影。" }
+  - { id: shot.nanometres-metres, kind: screenshot, file: "Shared/Images/nanometres-metres.webp", method: capture, tier: B, editor: false, status: done, purpose: "検証シーンで距離と大きさが異なる二つの球。" }
+  - { id: shot.terrain-near, kind: screenshot, file: "Shared/Images/terrain-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "地表と樹木の撮影例。" }
+  - { id: interactive.depth-format-test, kind: interactive, file: "Shared/Interactive/depth-format-test/index.html", method: html, tier: B, status: done, purpose: "D24 と D32 の保存の刻みと二枚板の GPU 撮影を比較する。" }
+  - { id: diag.rigid-anchor-grid, kind: svg, file: "Shared/Diagrams/rigid-anchor-grid.svg", method: svg, tier: B, status: done, purpose: "頂点ごとの写像と中心一点での等方拡大を同じ格子で比較する。" }
+  - { id: interactive.authoring-examples, kind: interactive, file: "Shared/Interactive/authoring-examples/index.html", method: html, tier: B, status: done, purpose: "天体カタログの再読み込み、Probeの空間、観察枠の配置を操作する。" }
+  - { id: shot.quickstart-hierarchy, kind: screenshot, file: "Shared/Images/quickstart-hierarchy.png", method: capture, tier: B, editor: true, status: done, purpose: "Quick Startを開いた直後のHierarchyで、Bodiesにある4つの球を確認する。" }

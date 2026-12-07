@@ -10,6 +10,8 @@ description: "RadialCamera が見ている変形後の世界を、別のカメ�
 
 枠の配置は [ObserverLayoutPreset](api:Omni.Observer.ObserverLayoutPreset) と [ObserverCorner](api:Omni.Observer.ObserverCorner)、枠ごとの設定は [RadialObserverSlot](api:Omni.Observer.RadialObserverSlot) を見てください。
 
+[枠の配置を操作する](api:Omni.Observer.ObserverLayoutPreset)と、選んだ隅から周回枠と固定枠がどの向きに広がるか確かめられます。
+
 <!-- members -->
 
 ### m_Source

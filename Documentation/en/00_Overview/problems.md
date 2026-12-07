@@ -2,7 +2,7 @@
 id: overview.problems
 status: draft
 description: "This page explains, without equations, the two problems that happen in standard Unity: positions get coarse far from the origin, and near and far objects cannot be drawn together. It also explains how Omni solves each one."
-translationOf: 359ff1b706651c68
+translationOf: e3d9ba6775414726
 ---
 # The problems Omni solves
 
@@ -34,11 +34,11 @@ Movements smaller than the gap are not reflected in the position. As a result, t
 
 The GPU writes the distance of each point on the screen from the camera into a record called the **depth buffer**. The precision of this record is limited.
 
-A camera has a near edge (Near) and a far edge (Far) of the range it draws. When Far divided by Near is large, the GPU cannot tell apart distant objects that are in front of one another. When you want to draw a small object close by and a large object far away at the same time, this ratio becomes very large.
+A camera has a near edge (Near) and a far edge (Far) of the range it draws. With perspective projection and D24, moving Near closer to the eye increases the minimum separation resolved at a distance. D32 floating point distributes precision differently when near maps to 1 and far to 0 (reversed Z). When you want to draw a small object close by and a large object far away at the same time, this ratio becomes very large.
 
-![A schematic of the Near and Far of a standard camera. On the left, Far divided by Near is about 10 to the power of 3, and the depth scale covers the whole range. On the right, it is 10 to the power of 9, and the scale is crowded toward the far edge, so the near part is coarse. Schematic only.](../../Shared/Diagrams/near-far-ratio.svg)
+![Two distance axes with Far fixed at 10 m and Near set to 1 m or 0.1 m. Equal depth-value intervals span wider distances farther from the eye.](../../Shared/Diagrams/near-far-ratio.svg)
 
-*This is a schematic. It shows where the depth record's scale is dense in the range. The actual distribution changes with the settings.*
+The marks divide the stored depth range into five equal intervals. Compare how many metres each gap covers. [Try D24 and D32](../05_TechnicalReference/depth.md) to compare two surfaces and inspect the recorded GPU results.
 
 Standard Unity can avoid this to some extent by making Near larger or by stacking several cameras. However, stacked cameras can show mismatched shadows or transparency at their seams.
 

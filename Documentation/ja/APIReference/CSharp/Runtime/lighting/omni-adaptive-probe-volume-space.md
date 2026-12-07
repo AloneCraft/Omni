@@ -38,6 +38,8 @@ worldOffset を適用する条件は次のとおりです。
 
 一度に構成するには、Editor の API `Omni.Editor.BatchRendering.OmniAdaptiveProbeVolumeSpaceAuthoring.TryEnsureContract` を使います。詳しくは [照明の空間](../../../../02_UserGuide/light-probes.md) を見てください。
 
+[部屋を動かす例](../../../../02_UserGuide/light-probes.md)で、表示Rootが8 mずれたときのWorld Offsetの符号と、向きが一致しない場合の扱いを試せます。
+
 ## 定数
 
 ### DedicatedVolumePriority

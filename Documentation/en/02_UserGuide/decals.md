@@ -2,11 +2,19 @@
 id: guide.decals
 status: draft
 description: How to use the URP Decal Projector with Logarithmic Rendering, the supported uses (verification Scenes Decal_*), the conditions for your own Decal Shader Graph, and how to check when nothing is drawn.
-translationOf: 860502f3739383fe
+translationOf: 7e1a89abbc071fb6
 ---
 # Decals
 
 This page explains how to use the URP Decal Projector with Logarithmic Rendering. A Decal projects a pattern into a box-shaped region and applies it to the surfaces that receive it.
+
+## Is the receiver inside the projector volume?
+
+Move the floor sample through the 5–9 m box. Compare the decal boundary with the reconstructed position, then open the Unity capture to inspect the checker footprint.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Decal" title="Is the receiver inside the projector volume?" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Decal)
 
 ## Purpose
 
@@ -26,6 +34,8 @@ To make the projected region and the pattern position the same as in standard UR
 4. Check with a camera that has `RadialCamera`.
 
 ## Supported uses
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 The following uses are arranged so that each can be compared side by side in a verification Scene (`Assets/Omni/Core/Verification/Examples/`).
 

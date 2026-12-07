@@ -13,9 +13,11 @@ description: "30 nm の物体と 1 m の物体を、同じ画面に出す手順�
 
 画面の上のほうに、とても小さな球が、下のほうに、1 m の球が見えます。両方の形が見えます。
 
-(画面の画像は準備中です。)
+上と下の円の大きさだけから実寸比は読めません。距離も違うからです。標準・対数を比較する前に、両方の球が画面にあることを確かめます。
 
-このページの値は、Omni の検証用の Scene `Scale_NanometresAndMetres` と `Scale_MillimetresAndMetres`(パッケージの `Verification/Examples`)から取りました。この Scene は、標準の描画と対数の描画を、並べて見比べるための検証用です。
+![検証 Scene の上下に映る二つの球](../../Shared/Images/nanometres-metres.webp)
+
+このページの値は、Omni の検証用の Scene `Scale_NanometresAndMetres` と `Scale_MillimetresAndMetres`(開発プロジェクトの `Assets/Omni/Core/Verification/Examples`)から取りました。この Scene は、標準の描画と対数の描画を、並べて見比べるための検証用です。
 
 ## 前提
 

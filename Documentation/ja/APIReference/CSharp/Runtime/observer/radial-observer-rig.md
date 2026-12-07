@@ -30,6 +30,8 @@ public sealed class RadialObserverRig : MonoBehaviour
 
 枠の配置は [ObserverLayoutPreset](./observer-layout-preset.md) と [ObserverCorner](./observer-corner.md)、枠ごとの設定は [RadialObserverSlot](./radial-observer-slot.md) を見てください。
 
+[枠の配置を操作する](./observer-layout-preset.md)と、選んだ隅から周回枠と固定枠がどの向きに広がるか確かめられます。
+
 ## Inspector の項目
 
 - **Source** (`m_Source`、`RadialCamera`)  

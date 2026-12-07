@@ -2,11 +2,13 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: ac996c51cebb72c6
+translationOf: 7723268d7f992271
 ---
 # Managing shaders
 
 To draw in Logarithmic Rendering, the Shader of a Material has to support the logarithmic mapping. This page explains the list of standard URP Shaders for which Omni creates logarithmic versions, and the three levels of conversion guarantee.
+
+**Trace one Lit shader.** [Open the conversion comparison](../../Shared/Interactive/shader-conversion/index.html), choose Lit, and switch between ForwardLit and ShadowCaster. As you read the table, identify whether a pass supplies the raster position, lighting inputs, or the position used to draw a shadow.
 
 ## Purpose
 
@@ -19,6 +21,8 @@ It lets you find out in advance whether the Shader of your Material can be used 
 - When you want to see how each Shader looks in the verification Scenes.
 
 ## Steps
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 1. Find the Shader you use in the support list (the table below).
 2. To see a verification Scene, open `Shader_NN_Name.unity` in `Assets/Omni/Core/Verification/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).

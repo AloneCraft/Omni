@@ -2,7 +2,7 @@
 id: guide.forward-and-forward-plus
 status: draft
 description: The difference between URP's two Rendering Paths (Forward and Forward+) in how additional lights are handled, how Omni behaves, how to choose and set them, and that using Deferred stops the build.
-translationOf: 2d7e8e639f39f269
+translationOf: 657eeb94f1b7f9f5
 ---
 # Forward and Forward+
 
@@ -69,7 +69,12 @@ In normal rendering, the selection of reflections and Light Probes may differ fr
 
 ## Verification Scenes
 
-With `Lighting_Forward` and `Lighting_ForwardPlus` in `Assets/Omni/Core/Verification/Examples/`, you can compare the same layout through the two Renderer paths. Compare the shading made by the main light and the additional lights.
+The development scenes `Lighting_Forward` and `Lighting_ForwardPlus` compare the same layout. In the distributed package, place one point light and one object in your scene and try these settings on the active Renderer Data.
+
+| Action | What to look for |
+| --- | --- |
+| Select Forward+ | A point light illuminates an eligible object with Scene BRG enabled |
+| Switch to Forward with the layout unchanged | Omni Manager reports the switch to ordinary rendering. The ordinary Renderer still receives the point light |
 
 ## Relation to other features
 

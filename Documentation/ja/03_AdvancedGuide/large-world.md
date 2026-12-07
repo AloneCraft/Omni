@@ -13,9 +13,13 @@ Unity の標準の Transform は、位置を float で持つので、原点か�
 
 原点から 1,000 万 m(1 万 km)離れた場所に、机、コップ、本のある部屋があります。コップや本の輪郭が、原点の近くに置いたときと同じ形で見えます。
 
-(画面の画像は準備中です。)
+物体の大きさを固定して配置だけを遠くします。標準側で輪郭が崩れ始めたら、座標を単精度に丸めた間隔と物体の幅を比べてください。
 
-この例は、Omni の検証用の Scene `Precision_FarFromOrigin`(パッケージの `Verification/Examples`)と同じ構成です。標準の Unity では、原点から 1,000 万 m の位置は、float の刻みが約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まります。Omni は、同じ部屋を、Logical の位置で描きます。
+<iframe class="omni-interactive" src="../../Shared/Interactive/far-small-object/index.html" title="大きさを保ったまま原点から遠ざける" loading="lazy" height="820"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/far-small-object/index.html)
+
+この例は、Omni の検証用の Scene `Precision_FarFromOrigin`(開発プロジェクトの `Assets/Omni/Core/Verification/Examples`)と同じ構成です。標準の Unity では、原点から 1,000 万 m の位置は、float の刻みが約 1 m なので、机・コップ・本の頂点が 1 m 刻みに丸まります。Omni は、同じ部屋を、Logical の位置で描きます。
 
 ## 前提
 

@@ -2,13 +2,15 @@
 id: guide.logical-transform
 status: draft
 description: "How to use Logical Transform: editing position, rotation and scale, the rules for entering numbers, the rules for parent and child, the fact that the Unity Transform is a display copy (proxy), and how to add it from code."
-translationOf: cbf2ab1cb5d628a4
+translationOf: 3a62deb3a208c87c
 ---
 # Logical Transform
 
 Logical Transform is a Component that keeps the source of truth for an object's position, rotation and scale with high precision. The Unity Transform becomes a display copy (proxy) made from it.
 
 ![Logical Transform is the source of truth, and the Unity Transform is a display copy. 1 is the 192-bit fixed-point source of truth, 2 is the 32-bit float copy. The scale on the right shows the range in which the copy can be treated as the source of truth (10 to the 4th power m).](../../Shared/Diagrams/logical-and-proxy.svg)
+
+**Try a parent and child.** Give the parent identity rotation and unit scale. Set its X to 100 m and the child’s local X to 2 m. The child is at 102 m in world space. Move only the parent to 101 m and the child moves to 103 m while its stored local X stays at 2 m.
 
 ## Purpose
 

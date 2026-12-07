@@ -27,6 +27,11 @@ Omni は、物体をまとめて描く仕組み(Scene BRG)を使います。URP 
 2. 描画パイプラインの資産の欄を見ます。[動作環境を確かめる](check-environment.md)で確かめた URP の資産です。
 3. 欄の資産をクリックすると、Project ウィンドウで資産が強調されます。
 
+| 使用中のQualityレベルの Render Pipeline Asset | 開く資産 |
+| --- | --- |
+| 資産が割り当てられている | Qualityが指すURP資産 → そのRenderer Data |
+| 欄が空 | Graphicsの既定のURP資産 → そのRenderer Data |
+
 ### 2. Renderer の Rendering Path を Forward+ にする
 
 1. Project ウィンドウで URP の資産を選びます。

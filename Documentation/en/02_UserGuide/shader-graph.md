@@ -2,11 +2,19 @@
 id: guide.shader-graph
 status: draft
 description: "How to use Materials made with Shader Graph in Logarithmic Rendering: the kinds of Graph that can be converted, the sample Scenes, the limits on depth, and the meaning of view-direction warnings and Marked as Handled."
-translationOf: f9d5754fa14fe928
+translationOf: b95607a79ed13f25
 ---
 # Shader Graph
 
 Omni converts Shader Graphs (URP Lit, Unlit, Fullscreen and Decal) into copies for Logarithmic Rendering in your environment. When you make your own effects, we recommend starting from Shader Graph rather than a hand-written `.shader`. This is because conversion can work mechanically from the structure of the Graph (which node uses which value).
+
+## Compare view vectors in a graph
+
+Move the observing eye sideways. Compare the physical view vector with the difference between two mapped positions before inspecting a reflection or rim effect.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SpeedTree9_URP" title="Compare view vectors in a graph" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=SpeedTree9_URP)
 
 ## Purpose
 
@@ -59,6 +67,8 @@ Samples to follow when you make your own effects are in the verification Scenes.
 | `Star` | A stellar surface. Granulation, sunspots, flares, limb darkening |
 | `Planet` | The Moon. Custom Function, Sample Texture 2D, lighting Custom Function |
 | `DepthMarch` | A sample that writes depth in full screen. A sphere and a ring intersect the floor, pillar and box meshes by depth |
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 These are in `Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples`. `GraphEffect_BlackHole`, `GraphEffect_Nebula`, `GraphEffect_Star`, `GraphEffect_Planet` and `GraphEffect_FullscreenDepth` in `Assets/Omni/Core/Verification/Examples` are Scenes that line up the same kinds of effects in Standard and Logarithmic for comparison (their contents are separate from the samples above). Object samples are lined up in three columns (from the left: the Shader Graph before conversion, Radial identity, Radial logarithmic).
 

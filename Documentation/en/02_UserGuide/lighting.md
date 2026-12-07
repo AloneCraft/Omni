@@ -2,11 +2,19 @@
 id: guide.lighting
 status: draft
 description: "How lighting works in Logarithmic Rendering: light, shadows and reflections are computed at the physical position before the mapping; how point lights and spot lights differ between Forward and Forward+; and that it stops when lighting cannot be produced correctly."
-translationOf: 7305f1d6b93651fc
+translationOf: 6b58d18cfeb965c7
 ---
 # Lighting
 
 In Logarithmic Rendering, the position drawn on the screen and the position where light is calculated are different. Omni does not mix the two. Light, shadows and reflections are calculated at the **physical position before the mapping** (logical space), and for drawing paths that cannot light correctly, **it stops without producing a picture** (Fail Closed).
+
+## Move only the camera to check light attenuation
+
+Pull the camera back while the lamp and sphere remain fixed. Compare the diagram with the generated code that preserves their distance.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="Move only the camera to check light attenuation" loading="lazy" height="1100"></iframe>
+
+[Open the interactive example on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
 
 ## Purpose
 
@@ -44,6 +52,8 @@ Forward passes additional lights as a "per-object light list". Objects drawn in 
 While there is a Forward camera, Omni stops batched drawing and draws with ordinary drawing. In ordinary drawing additional lights do hit, so it does not produce wrong lighting. However, ordinary drawing may choose reflections and Light Probes differently from Standard. For how they are chosen in detail, see [Forward and Forward+](forward-and-forward-plus.md).
 
 ## Verification Scenes
+
+The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 In `Assets/Omni/Core/Verification/Examples/` there are Scenes that compare standard, logarithmic and a CPU reference side by side.
 

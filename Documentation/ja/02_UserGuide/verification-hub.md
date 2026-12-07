@@ -79,6 +79,8 @@ Player では、画面左上のパネルから操作します。
 
 ## 機能別 Scene(Examples)
 
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
+
 Hub の結果を小さい構成に切り分けるための Scene が `Assets/Omni/Core/Verification/Examples` にあります。各 Scene は、単独で開いて、Scene View と Play の両方で確かめられます。総合の確認は Hub から始め、原因を絞るときにこれを使います。
 
 名前の前の部分が、確かめる内容です。

@@ -32,7 +32,9 @@ Omni の位置は、高精度の論理空間で持ち、カメラからの差を
 
 ### 空間の流れ
 
-![上は論理空間(写像前)と描画空間(写像後)。左は目 E から物体 P への相対位置 p を Q95.96 で持つ。右は、同じ向きのまま距離だけを F(d) に写した p′ を float で持つ。下は CPU で差を取り、仮数と指数に分けて GPU へ渡し、GPU で写像・回転・投影する流れと、照明へ渡す物理の位置。](../../Shared/Diagrams/coordinate-spaces.svg)
+<iframe class="omni-interactive" src="../../Shared/Interactive/coordinate-notation/index.html" title="座標空間の記号を図で確かめる" loading="lazy" height="640"></iframe>
+
+[座標図を単独で開く](../../Shared/Diagrams/coordinate-spaces.svg)
 
 $$
 \mathbf{p} = \mathbf{P} - \mathbf{C} \quad(\text{CPU、Q95.96})
@@ -164,7 +166,7 @@ Decal Projector と Screen Space Shadows は、深度バッファの写像後の
 | 仮数と指数への分け方 | `Assets/Omni/Core/Runtime/Rendering/Radial/DrawTransform.cs` | `TryCreate`、`TryEncodeVector`、`TryEncodeMatrix`、`ExponentFor`、`ZeroExponent` |
 | 安全域 | `Assets/Omni/Core/Runtime/Render/Logical/PhysicalSafety.cs` | `DefaultLimit`(10 000 m) |
 | 安全域の外の Camera の位置 | `Assets/Omni/Core/Runtime/Render/RadialCameraPhysicalOrigin.cs` | `OriginGridSize`($2^{16}$ m)、`TryResolveOrigin` |
-| データの流れと責務 | `Docs/Architecture.md` | 「データフロー」 |
+| データの流れと責務 | `DevelopmentDocs/Architecture.md` | 「データフロー」 |
 
 ## 関連
 

@@ -7,6 +7,14 @@ description: "Shader Graph で作った Material を対数レンダリングで�
 
 Omni は、Shader Graph(URP の Lit、Unlit、Fullscreen、Decal)を、お使いの環境で、対数レンダリング用の写しへ変換します。自分の効果を作るときは、手書きの `.shader` より、Shader Graph から始めることを勧めます。変換が、Graph の構造(どのノードがどの値を使うか)を使って、機械的に作れるためです。
 
+## Graph の視線を見比べる
+
+観察する目を横にずらし、物理の視線と写像後の2点を引いた方向を比べます。視線で反射や縁の色を決める Graph を調べる入口です。
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SpeedTree9_URP" title="Graph の視線を見比べる" loading="lazy" height="1100"></iframe>
+
+[図を別のタブで開く](../../Shared/Interactive/shader-conversion/index.html?shader=SpeedTree9_URP)
+
 ## 目的
 
 Shader Graph で作った Material を、対数レンダリングで、遠い距離でも正しく描かれるようにします。変換できる Graph の種類と、変換で足されない物(深度の指定)を、先に知っておくための説明です。
@@ -58,6 +66,8 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 | `Star` | 恒星の表面。粒状斑、黒点、フレア、周縁減光 |
 | `Planet` | 月。Custom Function、Sample Texture 2D、照明の Custom Function |
 | `DepthMarch` | 全画面で、深度を書く見本。球と輪が、床・柱・箱のメッシュと深度で交わる |
+
+ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 これらは、`Assets/Omni/Core/Verification/Fixtures/Shaders/GraphSamples` にあります。`Assets/Omni/Core/Verification/Examples` の `GraphEffect_BlackHole`、`GraphEffect_Nebula`、`GraphEffect_Star`、`GraphEffect_Planet`、`GraphEffect_FullscreenDepth` は、同じ種類の効果を、標準と対数で並べて比べる Scene です(中身は上の見本とは別です)。物体の見本は、3 列(左から、変換前の Shader Graph、Radial の恒等、Radial の対数)に並びます。
 

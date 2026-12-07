@@ -38,6 +38,8 @@ else
 同じアセットで `Revision` が同じ間は、前回の結果（成功の Snapshot、または失敗のエラー）をそのまま返します。Editor でアセットの値を変えたときは、`Revision` を増やすか、`InvalidateCacheForEditor` を呼んでください。
 :::
 
+[直径とRevisionを変えて読む](../../../../02_UserGuide/celestial-catalog.md)例で、成功結果の再利用と、失敗も同じRevisionでは再利用されることを確かめられます。
+
 ## 定数
 
 ### ResourcePath
