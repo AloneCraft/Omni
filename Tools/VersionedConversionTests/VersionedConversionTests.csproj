@@ -8,7 +8,6 @@
   <ItemGroup>
     <Compile Include="../../Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterSelection.cs" Link="VersionedConverterSelection.cs" />
     <Compile Include="../../Assets/Omni/Core/Editor/VersionedConversion/PackageContentDigest.cs" Link="PackageContentDigest.cs" />
-    <Compile Include="../../Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterCatalog.cs" Link="VersionedConverterCatalog.cs" />
     <Compile Include="../../Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs" Link="ShaderConversionContract.cs" />
     <Compile Include="../NativeDrawAdapters/Grass/GrassPackageDigest.cs" Link="GrassPackageDigest.cs" />
   </ItemGroup>

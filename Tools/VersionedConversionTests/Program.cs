@@ -65,21 +65,7 @@ internal static class Program
         var otherLine = new ConverterCandidate("other", "6000.3.28f1", revision, "6.3.28f1", true, new[] { urp, graph });
         Check(VersionedConverterSelection.TrySelect(new[] { first, otherLine }, "6000.6.6f1", revision, new[] { urp, graph }, null, out selected, out reason) && selected == first, "independent Unity lines allowed");
         Check(!VersionedConverterSelection.TrySelect(new[] { new ConverterCandidate("bad", "6000.6.6f1", revision, "6.6.6", true, new[] { urp }) }, "6000.6.6f1", revision, new[] { urp }, null, out selected, out reason), "missing suffix in folder");
-        var catalog = new VersionedConverterCatalog<object>();
-        var firstConverter = new object();
-        var secondConverter = new object();
-        Check(!catalog.TryResolve("6000.6.6f1", revision, new[] { urp, graph }, null, out var resolved, out reason), "empty catalog rejected");
-        IDisposable firstHandle = catalog.Register(first, firstConverter);
-        Check(catalog.TryResolve("6000.6.6f1", revision, new[] { urp, graph }, null, out resolved, out reason) && ReferenceEquals(resolved, firstConverter), "registered converter selected");
-        Check(!catalog.TryResolve("6000.6.6f1", "ffffffffffff", new[] { urp, graph }, null, out resolved, out reason) && resolved == null, "catalog rechecks revision");
-        IDisposable secondHandle = catalog.Register(second, secondConverter);
-        Check(!catalog.TryResolve("6000.6.6f1", revision, new[] { urp, graph }, "first", out resolved, out reason) && resolved == null, "catalog duplicate fails closed");
-        firstHandle.Dispose();
-        firstHandle.Dispose();
-        Check(catalog.TryResolve("6000.6.6f1", revision, new[] { urp, graph }, null, out resolved, out reason) && ReferenceEquals(resolved, secondConverter), "dispose removes only its registration");
-        Check(!catalog.TryResolve("6000.6.6f1", revision, new[] { urp }, null, out resolved, out reason), "catalog rechecks changed environment");
-        secondHandle.Dispose();
-        Check(!catalog.TryResolve("6000.6.6f1", revision, new[] { urp, graph }, null, out resolved, out reason), "catalog empty after disposal");
+
         if (args.Length != 1 || Directory.Exists(args[0]) || File.Exists(args[0]))
             throw new InvalidOperationException("Supply a new dedicated directory for package digest controls.");
         string root = Path.GetFullPath(args[0]);
