@@ -53,7 +53,7 @@ Grass のサンプル工程は、標準復元の Scene と Asset を保存し、
 - UnityのJobSystem workerは4、Beeは `BEE_BUILD_THREADS=2` とし、brokerのプロセス数上限を維持する。このBee設定は[Unity公式リリースノート](https://unity.com/ru/releases/editor/beta/6000.1.0b8)に記載されている。
 - `store-tests`と`ai-prepare`は描画・全Shaderコンパイルを行わない軽量Gate。`-nographics`で実行する。変換、AIの完全再判定、画像、Player BuildではCPU/GPUを排他調停する。
 
-AI実験は `ai-prepare`、許可された範囲の修正とresult.json、`ai-ingest`、適用と描画確認を別の段階で記録する。`apply_outline_ai_fix.py`は再現したoutline Shaderだけの3箇所の修正で、一般のShader変換器ではない。確認済みフラグは変更しない。
+AI実験は `ai-prepare`、許可された範囲の修正と `result.json`、`ai-ingest`、適用と描画確認を別の段階で記録する。この実験の決まった3箇所のシェーダー修正は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- acceptance apply-outline-sample-fix <隔離したサンプルプロジェクト>` で実行する。依頼で指定されたアウトライン用シェーダーと `result.json` を保存し、確認は後続の `ai-ingest` から行う。
 
 Sceneは、検証用・生成済み資産の `Assets/OmniAcceptance/`、`Assets/BuildTools/`、`Assets/Radial/` を除き、名前やディレクトリー名だけでHDRP/BiRP専用と断定して除外しない。Shader名やTagから対象外候補を `outOfScopeConversionErrors` に記録しても、適用外の合意を意味しない。`CompletedWithConversionErrors` の変換エラーは成功として数えず、原因と対象範囲を確認する。既存の対応範囲を狭める必要がある場合は、理由と影響を示してリリース判定前に合意を得る。Project Material適用ではスキャン結果のIsExcludedを守る。Standard復元では既存の診断置換も戻せるよう復元元を含める。
 

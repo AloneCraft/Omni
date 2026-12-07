@@ -20,5 +20,6 @@
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
     <Compile Include="VerificationToolInventory.cs" />
+    <Compile Include="OutlineSampleFix.cs" />
   </ItemGroup>
 </Project>
