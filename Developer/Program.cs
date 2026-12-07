@@ -40,27 +40,36 @@ internal static class Program
                 else
                 {
                     string project = FindProject();
-                    var command = Resolve(arguments);
-                    result = await RunPython(project, command.Script, command.Arguments, receipt);
+                    int? nativeResult = arguments.Count >= 2 && arguments[0] == "urp" && arguments[1] is "plan" or "apply"
+                        ? UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt) : null;
+                    if (nativeResult.HasValue)
+                        result = nativeResult.Value;
+                    else
+                    {
+                        var command = Resolve(arguments);
+                        result = await RunPython(project, command.Script, command.Arguments, receipt);
+                    }
                 }
                 receipt?.WriteLine($"Exit code: {result}");
                 return result;
             }
-            catch (Exception error) when (error is IOException or InvalidOperationException or
-                ArgumentException or System.ComponentModel.Win32Exception)
+            catch (Exception error) when (IsCommandError(error))
             {
                 receipt?.WriteLine(error.Message);
                 receipt?.WriteLine("Exit code: 2");
                 throw;
             }
         }
-        catch (Exception error) when (error is IOException or InvalidOperationException or
-            ArgumentException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (IsCommandError(error))
         {
             Console.Error.WriteLine(error.Message);
             return 2;
         }
     }
+
+    private static bool IsCommandError(Exception error) => error is IOException or InvalidDataException
+        or UnauthorizedAccessException or InvalidOperationException or ArgumentException
+        or System.Text.Json.JsonException or System.ComponentModel.Win32Exception;
 
     private static (string Script, string[] Arguments) Resolve(List<string> args)
     {
@@ -108,7 +117,7 @@ internal static class Program
         for (DirectoryInfo? root = new(Environment.CurrentDirectory); root != null; root = root.Parent)
         {
             if (File.Exists(Path.Combine(root.FullName, "ProjectSettings", "ProjectVersion.txt")) &&
-                Directory.Exists(Path.Combine(root.FullName, "Tools", "SampleProjectAcceptance")))
+                File.Exists(Path.Combine(root.FullName, "Developer", "Omni.Developer.Cli.csproj")))
                 return root.FullName;
         }
         throw new InvalidOperationException("Omni の開発プロジェクト内で実行してください。");
