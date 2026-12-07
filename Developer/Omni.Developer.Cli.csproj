@@ -21,5 +21,6 @@
     <Compile Include="DepthFixture.cs" />
     <Compile Include="VerificationToolInventory.cs" />
     <Compile Include="OutlineSampleFix.cs" />
+    <Compile Include="UrpProfileRecovery.cs" />
   </ItemGroup>
 </Project>

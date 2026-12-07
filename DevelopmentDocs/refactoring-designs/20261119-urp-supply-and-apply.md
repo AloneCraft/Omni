@@ -39,7 +39,7 @@ CompatibilityはConverterとShaderのManifest参照と完成版ハッシュを�
 
 失敗またはEditor再起動で途中になった処理は、保存した内容から復旧する。有効版確定後の「前の版に戻す」とMaterialの復元は独立した操作とする。手動でLegacyへ復旧するときは、配布版が追加したRadial Shader、HLSL、メタデータをパスごと保持する。復旧台帳に保持を記録するため、途中の再起動でも削除対象に戻らない。ほかの版で使用中のShaderを削除する切替は保留する。既存生成物の採用は内容とGUIDの一致を確認する。
 
-コンパイル不能でEditor内の復旧を開始できなければ、Editorを閉じ、`Tools/Restore-OmniUrpProfileFiles.ps1 -ProjectPath <プロジェクト>` を実行する。復旧前に `-WhatIf` で確認できる。この操作は先にConverterのソースとメタデータだけを復元する。再起動後の制御アセンブリがShaderの参照を確認して残りを戻し、有効版を確定する。
+コンパイル不能で Editor 内の復旧を開始できなければ、対象の Editor を閉じ、開発リポジトリから `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp recover --project <プロジェクト>` を実行する。`--plan-only` を付けると、復元・削除するパスを確認できる。この操作で Converter のソースとメタデータを復元する。再起動後の制御アセンブリが Shader の参照を確認して残りを戻し、有効版を確定する。
 
 ## 実プロファイルのローカル試験
 

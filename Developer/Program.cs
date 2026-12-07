@@ -21,6 +21,7 @@ internal static class Program
         depth-fixture prepare <新規プロジェクトフォルダー> [--revision <Git のリビジョン>]
         tools inventory --scope <リポジトリからの相対フォルダー> [--scope <dir>] [--observe-processes]
         acceptance apply-outline-sample-fix <隔離したサンプルプロジェクト>
+        urp recover --project <Unity プロジェクト> [--plan-only]
         各コマンドに --log <path> を指定すると実行ログを保存します。
         """;
 
@@ -45,6 +46,8 @@ internal static class Program
                 int result;
                 if (arguments is ["recording", "validate", var standard, var radial])
                     result = RecordingValidation.Run(standard, radial, receipt);
+                else if (arguments is ["urp", "recover", ..])
+                    result = UrpProfileRecovery.Run(arguments.Skip(2).ToArray(), receipt);
                 else
                 {
                     string project = FindProject(requireUnity: arguments.FirstOrDefault() != "release");
