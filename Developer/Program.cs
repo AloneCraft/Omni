@@ -12,6 +12,7 @@ internal static class Program
         urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
+        recording validate <standard/recording.json> <radial/recording.json>
         各コマンドに --log <path> を指定すると実行ログを保存します。
         """;
 
@@ -33,9 +34,15 @@ internal static class Program
             { AutoFlush = true };
             try
             {
-                string project = FindProject();
-                var command = Resolve(arguments);
-                int result = await RunPython(project, command.Script, command.Arguments, receipt);
+                int result;
+                if (arguments is ["recording", "validate", var standard, var radial])
+                    result = RecordingValidation.Run(standard, radial, receipt);
+                else
+                {
+                    string project = FindProject();
+                    var command = Resolve(arguments);
+                    result = await RunPython(project, command.Script, command.Arguments, receipt);
+                }
                 receipt?.WriteLine($"Exit code: {result}");
                 return result;
             }

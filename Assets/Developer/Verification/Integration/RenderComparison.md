@@ -5,7 +5,7 @@
 ## 実装状況
 
 - 開発用メニュー `Window > Omni Development > Render Comparison` に、同一 Play Mode の1フレームを並べるプレビューを用意した。対象は既定 URP Renderer の通常メッシュで、変換前の永続素材と既存変換器で事前生成した素材を使う。仮カメラに元のレンズ・投影を引き継ぎ、対数描画の素材を要求の終了時に復元する。実機での経路確認は小規模シーンから行う。
-- `RenderComparison/validate_recording.py` は標準・対数それぞれの `recording.json` を読み、宣言した全 tick、シミュレーション・カメラのハッシュ、PNG 原本のハッシュと解像度を照合する。`Comparable` は画像比較を始められる状態を表す。ピクセル判定は別に記録する。
+- `dotnet run --project Developer/Omni.Developer.Cli.csproj -- recording validate <標準のrecording.json> <対数のrecording.json>` で全 tick、シミュレーション・カメラのハッシュ、PNG 原本のハッシュと解像度を照合する。`Comparable` は画像比較を始められる状態を表す。ピクセル判定は別に記録する。
 - tick ごとの記録を生成する撮影入口、左右の対象マスク、独立コピーの軌道再生、正式な受入との接続は実装・検証の対象として残る。
 
 ## 描画の組み立て
