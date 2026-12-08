@@ -35,4 +35,4 @@ bash Assets/Developer/DemoAuthoring/CosmicScale/GuideSources/make_all.sh
 | `external.gaiaedr3_distance`（幾何距離 `r_med_geo`・`r_lo_geo`・`r_hi_geo`） | Bailer-Jones ほか 2021（AJ 161, 147） | 同上（`source_id` で結合） | 2026-10-05 |
 
 作り直し（プロジェクトのルートで）: `dotnet run --project Developer/Omni.Developer.Cli.csproj -- materials gaia fetch` で一覧を取り直し、`make_all.sh` を実行する
-（最後に `gaia_members.py` が星の一覧へ `gaia` 列を書き、照合の記録を `Gaia/members.json` に残す）。
+（最後に Developer CLI の `materials nebula-stars` が星の一覧へ `z` と `gaia` 列を書き、照合の記録を `Gaia/members.json` に残す）。

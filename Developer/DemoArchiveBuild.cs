@@ -14,14 +14,14 @@ internal static partial class CompanionPackageBuild
     {
         var assets = new List<Asset>();
         Collect(root, Required(demo, "source"), target, assets, new HashSet<string>(StringComparer.Ordinal));
-        foreach (string excluded in Strings(demo["excludeFolders"]))
+        var exclusions = Strings(demo["excludeFolders"]).Select(excluded => (Name: excluded, Path: Path.GetFullPath(excluded, root))).ToArray();
+        foreach (var (excluded, folder) in exclusions)
         {
-            string folder = Path.GetFullPath(excluded, root);
             if (!assets.Any(asset => RecordingValidation.PathComparer.Equals(asset.Source, folder)))
                 throw new InvalidDataException("excludeFolders entry is missing: " + excluded);
-            assets.RemoveAll(asset => RecordingValidation.PathComparer.Equals(asset.Source, folder) ||
-                RecordingValidation.IsStrictChild(folder, asset.Source));
         }
+        assets.RemoveAll(asset => exclusions.Any(folder => RecordingValidation.PathComparer.Equals(asset.Source, folder.Path) ||
+            RecordingValidation.IsStrictChild(folder.Path, asset.Source)));
         return assets.OrderBy(asset => asset.Target, StringComparer.Ordinal).ToList();
     }
 
@@ -186,7 +186,7 @@ internal static partial class CompanionPackageBuild
         });
     }
 
-    private static string PublishArchive(string output, string name, Action<FileStream> build)
+    private static string PublishArchive(string output, string name, Action<FileStream> build, bool overwrite = true)
     {
         Directory.CreateDirectory(output);
         string path = Path.Combine(output, name);
@@ -194,7 +194,7 @@ internal static partial class CompanionPackageBuild
         try
         {
             using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None)) build(stream);
-            File.Move(pending, path, overwrite: true);
+            File.Move(pending, path, overwrite);
             return path;
         }
         finally { File.Delete(pending); }
@@ -204,7 +204,7 @@ internal static partial class CompanionPackageBuild
         [("Assets/Omni/Experimental/Core", "Packages/" + Required(config["experimental"]!.AsObject(), "name"))];
 
     private static Stream OpenDemoAsset(Asset asset, JsonObject config, string target, string core,
-        IReadOnlyList<(string Source, string Target)> rewrites)
+        IReadOnlyList<(string Source, string Target)> rewrites, (string Old, string New)? documentRewrite = null)
     {
         var file = File.OpenRead(asset.Source);
         try
@@ -212,7 +212,7 @@ internal static partial class CompanionPackageBuild
             string extension = Path.GetExtension(asset.Target).ToLowerInvariant();
             if (file.Length <= 64 * 1024 * 1024 && Strings(config["textExtensions"]).Contains(extension))
             {
-                byte[] content = AssetContent(asset, config, target, core, true, rewrites);
+                byte[] content = AssetContent(asset, config, target, core, true, rewrites, documentRewrite);
                 file.Dispose();
                 return new MemoryStream(content, writable: false);
             }

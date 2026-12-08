@@ -23,8 +23,8 @@ internal static partial class CompanionPackageBuild
 
     internal static int Run(string repo, string[] args, TextWriter? log)
     {
-        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental" or "demo" or "demo-unitypackage"))
-            throw new ArgumentException("release build <core|timeline|samples|experimental|demo|demo-unitypackage>");
+        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental" or "demo" or "demo-unitypackage" or "demo-samples"))
+            throw new ArgumentException("release build <core|timeline|samples|experimental|demo|demo-unitypackage|demo-samples>");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         bool readConfiguration = false;
         for (int i = 1; i < args.Length; i++)
@@ -35,7 +35,7 @@ internal static partial class CompanionPackageBuild
                 continue;
             }
             string[] option = args[i].Split('=', 2);
-            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch" or "--core-tgz" or "--experimental-tgz"))
+            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch" or "--core-tgz" or "--experimental-tgz" or "--core-sha256"))
                 throw new ArgumentException("Unknown option: " + option[0]);
             string value = option.Length == 2 ? option[1] : ++i < args.Length ? args[i] : "";
             if (value.Length == 0 || value.StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("Missing value for " + option[0]);
@@ -52,6 +52,7 @@ internal static partial class CompanionPackageBuild
         {
             "demo" => BuildDemoZip(root, output, version, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--experimental-tgz")),
             "demo-unitypackage" => BuildDemoUnityPackage(root, output, version, epoch, config),
+            "demo-samples" => BuildDemoSamples(root, output, version, epoch, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--core-sha256")),
             _ => Build(root, args[0], output, version, epoch, config)
         };
         Console.WriteLine(path);
@@ -322,7 +323,7 @@ internal static partial class CompanionPackageBuild
     }
 
     private static byte[] AssetContent(Asset entry, JsonObject config, string demoRoot, string package,
-        bool rewriteCode, IReadOnlyList<(string Source, string Target)> rewrites)
+        bool rewriteCode, IReadOnlyList<(string Source, string Target)> rewrites, (string Old, string New)? documentRewrite = null)
     {
         byte[] data = ReadContent(entry.Source);
         string extension = Path.GetExtension(entry.Target).ToLowerInvariant();
@@ -335,6 +336,13 @@ internal static partial class CompanionPackageBuild
             text = text.Replace("Assets/Omni/Demos", demoRoot, StringComparison.Ordinal)
                 .Replace("Assets/Omni/Core", "Packages/" + package, StringComparison.Ordinal);
             foreach (var (source, target) in rewrites) text = text.Replace(source, target, StringComparison.Ordinal);
+            if (documentRewrite is { } change)
+            {
+                int start = text.IndexOf(change.Old, StringComparison.Ordinal);
+                if (start < 0 || text.IndexOf(change.Old, start + change.Old.Length, StringComparison.Ordinal) >= 0)
+                    throw new InvalidDataException("demoSample document rewrite source is missing or ambiguous: " + entry.Source);
+                text = text[..start] + change.New + text[(start + change.Old.Length)..];
+            }
         }
         foreach (string marker in Strings(config["personalMarkers"]))
             if (text.Contains(marker, StringComparison.Ordinal)) throw new InvalidDataException($"Personal name or user folder (\"{marker}\") in shipped text: {entry.Source}");

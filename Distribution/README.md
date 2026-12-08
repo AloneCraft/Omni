@@ -23,7 +23,7 @@ Asset Store 向けには、同ストアの配布条件を満たす本体とサ�
 
 受入候補の Core と同じ版・SHA-256 を指定し、空の出力先へ別パッケージを作ります。
 
-    python -B Packaging/build_packages.py demo-samples --version <version> --out <output-dir> --core-tgz <core.tgz> --core-sha256 <core-sha256>
+    dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build demo-samples --version <version> --out <output-dir> --core-tgz <core.tgz> --core-sha256 <core-sha256>
     dotnet run --project Developer/Omni.Developer.Cli.csproj -- release validate-demo-sample --core <core.tgz> --sample <output-dir>/Omni.DemoSamples-<version>.tgz --version <version>
 
 検査は Core の名前・版・SHA-256、依存関係、GUID、アセンブリ参照、同梱ライセンス表記などを確認します。素材の再配布権、Scene や Player の実動作を判定するものではありません。現状の publish_accepted_release.py はこの別パッケージを自動的に組み立てません。配布範囲、権利と実動作を確認し、正式な組み立て・受入へ接続するまで公開しません。

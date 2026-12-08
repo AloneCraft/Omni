@@ -54,7 +54,11 @@ Developer ウィンドウから C# CLI を呼び出す。既存の隔離サー�
 
 デモは `release build demo-unitypackage` と `release build demo` に移し、GUID と除外フォルダー、出典・ライセンス、パッケージ参照を保つ。ZIP は選択済みの Core、Experimental、Timeline をそのまま収録する。従来の生成物と展開後の全ファイルを比較し、異常入力で既存の出力が保護されることを確認してから Python の生成処理を撤去する。
 
+別配布の Demo Sample の生成は `release build demo-samples` に移す。Core の候補 SHA-256、依存・ライセンス、個別除外、README の置換、および既存アーカイブを保護する条件を既存の配布テストで照合する。
+
 星一覧の取得は `materials gaia` を使う。Gaia DR3 の視野・等級制限・CSV 列を保ち、検証時は出力先を別に指定する。Ring の実データ95行を旧版と照合した。受入結果の要約は `acceptance summarize` を使う。欠落証跡と実行失敗の判定、各カメラの画像比較、サムネイルの配置を合成データと保存済み Run で照合した。正式受入のステージ実行と固定済み証跡は引き続き従来の入口で扱う。
+
+星雲ガイドの星の距離と所属判定を `materials nebula-stars` に集約する。画素座標の補正、主要星の奥行き、Gaia 照合、星雲の前後の判定を実素材の七視野で確認する。ガイド画像自体の生成は独立した工程とする。
 
 ## C# への切り替え
 

@@ -21,8 +21,10 @@ internal static class Program
         release validate-demo-sample --core <core.tgz> --sample <sample.tgz> --version <version>
         release build <core|timeline|samples|experimental> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
         release build <demo|demo-unitypackage> [--version <version>|--tag <tag>] [--out <dir>] [--core-tgz <file>] [--experimental-tgz <file>]
+        release build demo-samples [--version <version>|--tag <tag>] [--out <dir>] --core-tgz <file> --core-sha256 <hash>
         release manifest [--version <version>|--tag <tag>] [--root <dir>] [--out <dir>] --archive <file> [--archive <file> ...]
         materials gaia [ping|count|fetch] [星雲名...] [--out <folder>]
+        materials nebula-stars <guides-folder> [--gaia <folder>] [--report <json>]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
         release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
@@ -72,6 +74,7 @@ internal static class Program
                         ["release", "build", ..] => CompanionPackageBuild.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "manifest", ..] => ReleaseManifest.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["materials", "gaia", ..] => GaiaFetch.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["materials", "nebula-stars", ..] => NebulaStars.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "prepare-validation", ..] => PackageValidationProject.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
                         ["manager-evidence", "assemble", var observations, var output] =>
