@@ -1,12 +1,4 @@
-"""Receipt that ties an exported Core .tgz to the source commit it was made from (no Unity).
-
-make:   after export-omni-package (or the signed menu export), record the archive SHA-256, the export
-        manifest, the git revision Unity wrote into package.json, HEAD and whether the Core sources
-        were clean. Run it in the same checkout right after the export.
-verify: check a receipt against an archive. A release (R1) requires signed=true, an attestation file,
-        a clean source tree, and a package.json revision that agrees with the receipt and commit.
-"""
-import argparse
+"""Receipt checks shared by the Python acceptance and release verdict runners."""
 import hashlib
 import json
 from pathlib import Path
@@ -107,31 +99,3 @@ def verify(receipt, archive, release=False):
         if not isinstance(embedded_revision, str) or not embedded_revision or embedded_revision != recorded_revision:
             problems.append("Archive package.json revision does not match the receipt")
     return problems
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True)
-    made = commands.add_parser("make")
-    made.add_argument("archive", type=Path)
-    made.add_argument("--manifest", type=Path, required=True)
-    made.add_argument("--output", type=Path, required=True)
-    checked = commands.add_parser("verify")
-    checked.add_argument("receipt", type=Path)
-    checked.add_argument("archive", type=Path)
-    checked.add_argument("--release", action="store_true")
-    args = parser.parse_args()
-    if args.command == "make":
-        if args.output.exists():
-            raise SystemExit("Receipt already exists: " + str(args.output))
-        receipt = make(args.archive, args.manifest)
-        args.output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps({key: receipt[key] for key in ("packageSha256", "commit", "signed", "sourceClean")}))
-        return 0
-    problems = verify(json.loads(args.receipt.read_text(encoding="utf-8")), args.archive, args.release)
-    print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
-    return 0 if not problems else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
