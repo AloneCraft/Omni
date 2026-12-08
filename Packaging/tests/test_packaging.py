@@ -14,13 +14,23 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import omni_pkg as op  # noqa: E402
-import build_packages  # noqa: E402
 import validate_packages as vp  # noqa: E402
+
+PROJECT = Path(__file__).resolve().parents[2]
+ARCHIVES = {
+    'core': 'Omni-{}.tgz',
+    'timeline': 'Omni.Timeline-{}.tgz',
+    'samples': 'Omni.Samples-{}.tgz',
+    'experimental': 'Omni.Experimental-{}.tgz',
+    'demo': 'Omni.Demo-{}.zip',
+    'demo-unitypackage': 'Omni-Demos-{}.unitypackage',
+    'demo-samples': 'Omni.DemoSamples-{}.tgz',
+}
 
 
 @functools.lru_cache(maxsize=1)
 def developer_cli():
-    developer = Path(op.repo_root()) / 'Developer'
+    developer = PROJECT / 'Developer'
     environment = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1')
     subprocess.run(['dotnet', 'build', str(developer / 'Omni.Developer.Cli.csproj'),
                     '--configuration', 'Release', '--nologo'], env=environment, check=True, capture_output=True, text=True)
@@ -33,6 +43,21 @@ def run_developer(repo, *arguments):
     environment.pop('GITHUB_OUTPUT', None)
     return subprocess.run(['dotnet', str(developer_cli()), *arguments], cwd=repo.root, env=environment,
                           capture_output=True, encoding='utf-8')
+
+
+def build_archive(kind, root, config, version, output, epoch, *, core=None, experimental=None, sha256=None):
+    args = [arg for option, value in (
+        ('--core-tgz', os.path.abspath(core) if core else None),
+        ('--experimental-tgz', os.path.abspath(experimental) if experimental else None),
+        ('--core-sha256', sha256),
+    ) if value for arg in (option, value)]
+    result = subprocess.run([
+        'dotnet', str(developer_cli()), 'release', 'build', kind, '--root', os.path.abspath(root),
+        '--out', os.path.abspath(output), '--version', version, '--epoch', str(epoch), '--config-stdin', *args,
+    ], cwd=PROJECT, input=json.dumps(config), capture_output=True, encoding='utf-8')
+    if result.returncode:
+        raise op.PackagingError(result.stderr.strip())
+    return os.path.join(output, ARCHIVES[kind].format(version))
 
 
 class VersionTests(unittest.TestCase):
@@ -133,10 +158,10 @@ class FakeRepository:
         config = config or self.config
         os.makedirs(out_dir, exist_ok=True)
         with contextlib.redirect_stdout(io.StringIO()):
-            core = build_packages.build_core(self.root, config, '0.1.0', out_dir, 0)
-            build_packages.build_timeline(self.root, config, '0.1.0', out_dir, 0)
-            samples = build_packages.build_samples(self.root, config, '0.1.0', out_dir, 0)
-            self.experimental_tgz = build_packages.build_experimental(self.root, config, '0.1.0', out_dir, 0)
+            core = build_archive('core', self.root, config, '0.1.0', out_dir, 0)
+            build_archive('timeline', self.root, config, '0.1.0', out_dir, 0)
+            samples = build_archive('samples', self.root, config, '0.1.0', out_dir, 0)
+            self.experimental_tgz = build_archive('experimental', self.root, config, '0.1.0', out_dir, 0)
         return core, samples
 
     def patch_root(self):
@@ -171,7 +196,7 @@ class MinimumUnityBuildTests(unittest.TestCase):
         repo._write('Packages/manifest.json', json.dumps({'dependencies': versions}))
         os.makedirs(self.out)
         with contextlib.redirect_stdout(io.StringIO()):
-            archive = build_packages.build_core(repo.root, repo.config, '0.1.0', self.out, 0)
+            archive = build_archive('core', repo.root, repo.config, '0.1.0', self.out, 0)
         self.assertEqual(package_json_of(archive)['dependencies'].get('com.unity.modules.cloth'), '1.0.0')
 
     def test_packages_keep_the_minimum_when_the_development_editor_is_newer(self):
@@ -183,9 +208,9 @@ class MinimumUnityBuildTests(unittest.TestCase):
     def test_build_stops_without_a_minimum(self):
         repo = FakeRepository(os.path.join(self.folder, 'repo'), minimum_unity=None)
         os.makedirs(self.out)
-        for build in (build_packages.build_core, build_packages.build_samples, build_packages.build_experimental):
+        for kind in ('core', 'samples', 'experimental'):
             with self.assertRaises(op.PackagingError):
-                build(repo.root, repo.config, '0.1.0', self.out, 0)
+                build_archive(kind, repo.root, repo.config, '0.1.0', self.out, 0)
         self.assertEqual(os.listdir(self.out), [])
 
     def test_validator_compares_package_json_with_the_minimum(self):
@@ -254,9 +279,8 @@ class InstallableDemoSampleTests(unittest.TestCase):
         self.core_sha = op.sha256_file(self.core)
 
     def build_sample(self, expected=None):
-        return build_packages.build_installable_demo(
-            self.repo.root, self.repo.config, '0.1.0', self.out, 0,
-            self.core, expected or self.core_sha)
+        return build_archive('demo-samples', self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                             core=self.core, sha256=expected or self.core_sha)
 
     def test_real_sample_dependencies_reach_package_manifest(self):
         self.repo.config['demoSample']['dependencies'] = op.load_config()['demoSample']['dependencies']
@@ -360,8 +384,8 @@ class InstallableDemoSampleTests(unittest.TestCase):
 
     def test_different_core_version_refuses_to_create_archive(self):
         with self.assertRaises(op.PackagingError):
-            build_packages.build_installable_demo(
-                self.repo.root, self.repo.config, '0.2.0', self.out, 0, self.core, self.core_sha)
+            build_archive('demo-samples', self.repo.root, self.repo.config, '0.2.0', self.out, 0,
+                          core=self.core, sha256=self.core_sha)
         self.assertEqual(os.listdir(self.out), [])
 
     def test_invalid_asset_does_not_leave_partial_archive(self):
@@ -405,13 +429,13 @@ class DemoLicenseTests(unittest.TestCase):
     def build(self):
         core, _ = self.repo.build(self.out)
         with contextlib.redirect_stdout(io.StringIO()):
-            build_packages.build_demo_unitypackage(self.repo.root, self.repo.config, '0.1.0', self.out, 0)
-            return build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core,
-                                             self.repo.experimental_tgz)
+            build_archive('demo-unitypackage', self.repo.root, self.repo.config, '0.1.0', self.out, 0)
+            return build_archive('demo', self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                                 core=core, experimental=self.repo.experimental_tgz)
 
     def test_large_samples_import_paths_preserve_scene_guid_and_ship_license(self):
         os.makedirs(self.out, exist_ok=True)
-        path = build_packages.build_demo_unitypackage(self.repo.root, self.repo.config, '0.1.0', self.out, 0)
+        path = build_archive('demo-unitypackage', self.repo.root, self.repo.config, '0.1.0', self.out, 0)
         with tarfile.open(path) as archive:
             scene = '6' * 32
             self.assertEqual(archive.extractfile(scene + '/pathname').read(),
@@ -448,8 +472,8 @@ class DemoLicenseTests(unittest.TestCase):
         original_outputs = sorted(os.listdir(self.out))
         self.repo._write('Assets/Omni/Demos/Scene0.unity', 'version https://git-lfs.github.com/spec/v1\n')
         with self.assertRaisesRegex(op.PackagingError, 'Git LFS pointer'):
-            build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0,
-                                      os.path.join(self.out, 'Omni-0.1.0.tgz'), self.repo.experimental_tgz)
+            build_archive('demo', self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                          core=os.path.join(self.out, 'Omni-0.1.0.tgz'), experimental=self.repo.experimental_tgz)
         with open(path, 'rb') as handle:
             self.assertEqual(handle.read(), original)
         self.assertEqual(sorted(os.listdir(self.out)), original_outputs)
@@ -480,8 +504,8 @@ class DemoLicenseTests(unittest.TestCase):
             os.remove(source)
             try:
                 with self.assertRaises(op.PackagingError):
-                    build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0, core,
-                                              self.repo.experimental_tgz)
+                    build_archive('demo', self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                                  core=core, experimental=self.repo.experimental_tgz)
                 self.assertFalse(os.path.exists(os.path.join(self.out, 'Omni.Demo-0.1.0.zip')))
             finally:
                 with open(source, 'wb') as handle:
@@ -712,13 +736,10 @@ class DevelopmentMenuGateTests(unittest.TestCase):
 class ArchiveTests(unittest.TestCase):
     def test_tgz_is_reproducible(self):
         with tempfile.TemporaryDirectory() as folder:
-            paths = []
-            for name in ('a.tgz', 'b.tgz'):
-                path = os.path.join(folder, name)
-                writer = op.TarGzWriter(path, 0)
-                writer.add_bytes('package/x.txt', b'hello')
-                writer.close()
-                paths.append(path)
+            repo = FakeRepository(os.path.join(folder, 'repo'))
+            repo._asset('Assets/Omni/Core/Runtime/A.txt', 'hello', 'a')
+            paths = [build_archive('core', repo.root, repo.config, '0.1.0', os.path.join(folder, name), 0)
+                     for name in ('first', 'second')]
             self.assertEqual(op.sha256_file(paths[0]), op.sha256_file(paths[1]))
 
     def test_lfs_pointer_detection(self):
@@ -726,9 +747,14 @@ class ArchiveTests(unittest.TestCase):
         self.assertFalse(op.is_lfs_pointer(b'plain'))
 
     def test_rewrite_paths(self):
-        text = 'Assets/Omni/Demos/A.shader and Assets/Omni/Core/Runtime/B.hlsl'
-        self.assertEqual(op.rewrite_paths(text, 'Assets/Samples/Omni/1.0.0/Demos', 'com.omni.rendering'),
-                         'Assets/Samples/Omni/1.0.0/Demos/A.shader and Packages/com.omni.rendering/Runtime/B.hlsl')
+        with tempfile.TemporaryDirectory() as folder:
+            repo = FakeRepository(os.path.join(folder, 'repo'))
+            repo._asset('Assets/Omni/Core/Runtime/A.txt',
+                        'Assets/Omni/Demos/A.shader and Assets/Omni/Core/Runtime/B.hlsl', 'a')
+            archive = build_archive('core', repo.root, repo.config, '0.1.0', os.path.join(folder, 'out'), 0)
+            with tarfile.open(archive) as package:
+                self.assertEqual(package.extractfile('package/Runtime/A.txt').read(),
+                                 b'Assets/Samples/Omni/0.1.0/Demos/A.shader and Packages/com.omni.rendering/Runtime/B.hlsl')
 
 
 if __name__ == '__main__':

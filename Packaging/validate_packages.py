@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build_packages.py が作った配布物を、Unity を使わずに検査する(Unity での検査は Packaging/unity-validation)。
+"""Developer CLI が作った配布物を、Unity を使わずに検査する(Unity での検査は Packaging/unity-validation)。
 
   python Packaging/validate_packages.py --dir dist --tag v0.1.0
 

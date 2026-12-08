@@ -1,12 +1,9 @@
 """Omni の配布物を作る・検査するための共通部品（標準ライブラリだけ。Windows でも Linux でも動く）。"""
-import gzip
 import hashlib
-import io
 import json
 import os
 import re
 import sys
-import tarfile
 
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
 PACKAGE_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$')
@@ -95,20 +92,6 @@ def manifest_versions(root=None):
         return json.load(handle)['dependencies']
 
 
-def resolved_versions(root=None):
-    """manifest.json に直接書かれた依存に、packages-lock.json で解決済みの間接依存(Collections など)を足した版。manifest が優先。"""
-    root = root or repo_root()
-    versions = {}
-    lock = os.path.join(root, 'Packages', 'packages-lock.json')
-    if os.path.isfile(lock):
-        with open(lock, encoding='utf-8') as handle:
-            for name, info in json.load(handle).get('dependencies', {}).items():
-                if isinstance(info, dict) and re.fullmatch(r'\d+\.\d+\.\d+.*', str(info.get('version', ''))):
-                    versions[name] = info['version']
-    versions.update(manifest_versions(root))
-    return versions
-
-
 def is_lfs_pointer(data):
     return len(data) < 1024 and data.startswith(LFS_POINTER_PREFIX)
 
@@ -119,13 +102,6 @@ def read_file(path, allow_lfs_pointers=False):
     if not allow_lfs_pointers and is_lfs_pointer(data):
         raise PackagingError('Git LFS pointer found instead of the file content (run git lfs pull): %s' % path)
     return data
-
-
-def rewrite_paths(text, demo_root, package_name):
-    """開発プロジェクトの配置(Assets/Omni/Core と Assets/Omni/Demos)を書いた本文を、配布先の配置へ読み替える。"""
-    return (text
-            .replace(DEMO_DEVELOPMENT_ROOT, demo_root)
-            .replace(DEVELOPMENT_ROOT, 'Packages/' + package_name))
 
 
 def read_meta_guid(meta_bytes):
@@ -194,104 +170,6 @@ def sha256_file(path):
         for block in iter(lambda: handle.read(1024 * 1024), b''):
             digest.update(block)
     return digest.hexdigest()
-
-
-class Entry:
-    """配布するファイルまたはフォルダ1つ。"""
-
-    def __init__(self, source_asset, source_path, is_folder, target, meta_path):
-        self.source_asset = source_asset
-        self.source_path = source_path
-        self.is_folder = is_folder
-        self.target = target
-        self.meta_path = meta_path
-        self.dependency_asset = None
-
-
-def collect_tree(root, asset_root, mapper, entries, seen):
-    """asset_root(Assets/... の相対)の下を、フォルダ・ファイル・.meta の組として集める。"""
-    top = os.path.join(root, asset_root)
-    if not os.path.isdir(top):
-        raise PackagingError('Required folder is missing: %s' % asset_root)
-    _add(root, asset_root, True, mapper, entries, seen)
-    for current, dirs, files in os.walk(top):
-        dirs.sort()
-        for name in sorted(dirs):
-            rel = os.path.relpath(os.path.join(current, name), root).replace('\\', '/')
-            _add(root, rel, True, mapper, entries, seen)
-        for name in sorted(files):
-            if name.endswith('.meta'):
-                continue
-            # 保存の途中にUnityが作る一時ファイル(Scene~RF1234abcd.TMP)は含めない。
-            if '~RF' in name and name.upper().endswith('.TMP'):
-                continue
-            rel = os.path.relpath(os.path.join(current, name), root).replace('\\', '/')
-            _add(root, rel, False, mapper, entries, seen)
-
-
-def is_under_hidden_folder(asset):
-    """asset 自身かその上のフォルダの名前が ~ で終わるか(Unity はその中を取り込まない)。"""
-    return any(part.endswith('~') for part in asset.replace(os.sep, '/').split('/'))
-
-
-def _add(root, asset, is_folder, mapper, entries, seen):
-    if asset in seen:
-        return
-    seen.add(asset)
-    path = os.path.join(root, asset)
-    # 名前が ~ で終わるフォルダの中は Unity が取り込まない(.meta を持たない)ので、.meta 無しで収録する。
-    if is_under_hidden_folder(asset):
-        meta = None
-    else:
-        meta = path + '.meta'
-        if not os.path.isfile(meta):
-            raise PackagingError('Missing .meta (open the project in Unity once): %s' % asset)
-    entries.append(Entry(asset, path, is_folder, mapper(asset), meta))
-
-
-def remove_empty_folders(entries):
-    """中にファイルが無いフォルダはtarに入らない(.metaだけだと取り込みで警告になる)ので外す。"""
-    has_file = set()
-    for entry in entries:
-        if not entry.is_folder:
-            parts = entry.target.split('/')
-            for i in range(1, len(parts)):
-                has_file.add('/'.join(parts[:i]))
-    entries[:] = [e for e in entries if not e.is_folder or e.target in has_file]
-
-
-class TarGzWriter:
-    """再現できる(時刻・所有者を固定した)tar.gz。名前が長すぎるときは失敗する(USTAR)。"""
-
-    def __init__(self, path, epoch=0):
-        self._file = open(path, 'wb')
-        self._gzip = gzip.GzipFile(filename='', mode='wb', fileobj=self._file, compresslevel=9, mtime=epoch)
-        self._tar = tarfile.open(fileobj=self._gzip, mode='w', format=tarfile.USTAR_FORMAT)
-        self._epoch = epoch
-
-    def add_bytes(self, name, data):
-        info = tarfile.TarInfo(name)
-        info.size = len(data)
-        info.mtime = self._epoch
-        info.mode = 0o644
-        info.uid = info.gid = 0
-        info.uname = info.gname = ''
-        self._tar.addfile(info, io.BytesIO(data))
-
-    def add_file(self, name, path):
-        info = tarfile.TarInfo(name)
-        info.size = os.path.getsize(path)
-        info.mtime = self._epoch
-        info.mode = 0o644
-        info.uid = info.gid = 0
-        info.uname = info.gname = ''
-        with open(path, 'rb') as handle:
-            self._tar.addfile(info, handle)
-
-    def close(self):
-        self._tar.close()
-        self._gzip.close()
-        self._file.close()
 
 
 def log(message):

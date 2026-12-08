@@ -231,7 +231,7 @@ __pycache__/
 # Acceptance harness (DevelopmentDocs/CoreAcceptance.md). Python caches stay ignored by __pycache__/ above.
 !/Tools/SampleProjectAcceptance/
 
-# Release packaging output (Packaging/build_packages.py)
+# Release packaging output (Developer CLI)
 /dist/
 /Packaging/**/__pycache__/
 
