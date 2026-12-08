@@ -13,12 +13,14 @@ internal static class Program
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         acceptance summarize <run-folder>
+        acceptance register-issue <report> --issue <id> --fixed-converter <build> --fixed-rule <rule> [--catalog <dir>]
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
         release receipt make <archive.tgz> --manifest <export.json> --output <receipt.json>
         release receipt verify <receipt.json> <archive.tgz> [--release]
         release validate-demo-sample --core <core.tgz> --sample <sample.tgz> --version <version>
         release build <core|timeline|samples|experimental> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
+        release build <demo|demo-unitypackage> [--version <version>|--tag <tag>] [--out <dir>] [--core-tgz <file>] [--experimental-tgz <file>]
         release manifest [--version <version>|--tag <tag>] [--root <dir>] [--out <dir>] --archive <file> [--archive <file> ...]
         materials gaia [ping|count|fetch] [星雲名...] [--out <folder>]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
@@ -78,6 +80,7 @@ internal static class Program
                         ["tools", "inventory", ..] => VerificationToolInventory.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["acceptance", "apply-outline-sample-fix", var sample] => OutlineSampleFix.Run(sample, receipt),
                         ["acceptance", "summarize", var folder] => AcceptanceSummary.Run(folder, receipt),
+                        ["acceptance", "register-issue", ..] => IssueCaseRegistration.Run(project, arguments.Skip(2).ToArray(), receipt),
                         _ => null
                     };
                     if (nativeResult.HasValue)

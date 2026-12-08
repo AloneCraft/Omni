@@ -28,7 +28,9 @@
     <Compile Include="AcceptanceSummaryVisuals.cs" />
     <Compile Include="PackageArchiveChecks.cs" />
     <Compile Include="CompanionPackageBuild.cs" />
+    <Compile Include="DemoArchiveBuild.cs" />
     <Compile Include="ReleaseManifest.cs" />
+    <Compile Include="IssueCaseRegistration.cs" />
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />

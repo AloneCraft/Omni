@@ -12,7 +12,7 @@ using static Omni.Developer.PackageArchiveChecks;
 
 namespace Omni.Developer;
 
-internal static class CompanionPackageBuild
+internal static partial class CompanionPackageBuild
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly JsonSerializerOptions Json = new()
@@ -23,8 +23,8 @@ internal static class CompanionPackageBuild
 
     internal static int Run(string repo, string[] args, TextWriter? log)
     {
-        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental"))
-            throw new ArgumentException("release build <core|timeline|samples|experimental>");
+        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental" or "demo" or "demo-unitypackage"))
+            throw new ArgumentException("release build <core|timeline|samples|experimental|demo|demo-unitypackage>");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         bool readConfiguration = false;
         for (int i = 1; i < args.Length; i++)
@@ -35,7 +35,8 @@ internal static class CompanionPackageBuild
                 continue;
             }
             string[] option = args[i].Split('=', 2);
-            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch")) throw new ArgumentException("Unknown option: " + option[0]);
+            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch" or "--core-tgz" or "--experimental-tgz"))
+                throw new ArgumentException("Unknown option: " + option[0]);
             string value = option.Length == 2 ? option[1] : ++i < args.Length ? args[i] : "";
             if (value.Length == 0 || value.StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("Missing value for " + option[0]);
             options[option[0]] = value;
@@ -47,7 +48,12 @@ internal static class CompanionPackageBuild
         if (!uint.TryParse(options.GetValueOrDefault("--epoch") ?? Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH") ?? "0",
             NumberStyles.None, CultureInfo.InvariantCulture, out uint epoch)) throw new ArgumentException("Invalid archive epoch");
         var config = readConfiguration ? JsonNode.Parse(Console.In.ReadToEnd())!.AsObject() : Read(root, "Packaging/packages.json");
-        string path = Build(root, args[0], output, version, epoch, config);
+        string path = args[0] switch
+        {
+            "demo" => BuildDemoZip(root, output, version, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--experimental-tgz")),
+            "demo-unitypackage" => BuildDemoUnityPackage(root, output, version, epoch, config),
+            _ => Build(root, args[0], output, version, epoch, config)
+        };
         Console.WriteLine(path);
         log?.WriteLine(path);
         return 0;
@@ -338,14 +344,24 @@ internal static class CompanionPackageBuild
     private static void AddGenerated(TarWriter tar, string package, string path, byte[] data, uint epoch)
     {
         Add(tar, path, data, epoch);
+        Add(tar, path + ".meta", GeneratedMeta(package, path), epoch);
+    }
+
+    private static byte[] GeneratedMeta(string package, string path)
+    {
         string guid = Convert.ToHexStringLower(MD5.HashData(Utf8.GetBytes(package + '/' + path)));
-        Add(tar, path + ".meta", Utf8.GetBytes($"fileFormatVersion: 2\nguid: {guid}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"), epoch);
+        return Utf8.GetBytes($"fileFormatVersion: 2\nguid: {guid}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n");
     }
 
     private static void Add(TarWriter tar, string path, byte[] bytes, uint epoch)
     {
         using var stream = new MemoryStream(bytes, writable: false);
-        tar.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, Prefix + path)
+        WriteTarFile(tar, Prefix + path, stream, epoch);
+    }
+
+    private static void WriteTarFile(TarWriter tar, string path, Stream stream, uint epoch)
+    {
+        tar.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, path)
         {
             DataStream = stream, ModificationTime = DateTimeOffset.FromUnixTimeSeconds(epoch),
             Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead,
