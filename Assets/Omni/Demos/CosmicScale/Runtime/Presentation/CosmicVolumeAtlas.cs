@@ -393,7 +393,7 @@ namespace Omni.CosmicScale{
         /// 行 k / <see cref="StarsPerRow"/> の 2 (k mod <see cref="StarsPerRow"/>) と +1）へ書き、星の数を返します。
         /// 1 つ目の画素 = (px, py, z, 一様乱数)、2 つ目 = (r, g, b, 0)。z が無い星は 9（模型の密度から奥行きを選ぶ）。
         /// 乱数は星雲のシードと星の番号から決めます（毎回同じ奥行き）。<see cref="MaxStars"/> を超えた行と、数値の読めない行は使いません。
-        /// gaia の列（任意、GuideSources/gaia_members.py）が foreground か background の星は、Gaia の距離で星雲より明らかに手前・奥なので使いません
+        /// gaia の列（任意、materials nebula-stars）が foreground か background の星は、Gaia の距離で星雲より明らかに手前・奥なので使いません
         /// （背景の星は空が描く）。それ以外（member・nodistance・unmatched・空）は星雲の仲間として描きます。
         /// </summary>
         public static int WriteStars(string csv,Color[] texels,int seed){

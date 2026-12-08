@@ -35,7 +35,7 @@ namespace Omni.CosmicScale{
 
         /// <summary>
         /// 形の模型の番号（<see cref="CosmicVolumeAtlas.ModelOf"/>）ごとの数値。星団の中心は形の模型の空洞の中心
-        /// （CosmicNebulaModels.hlsl の放物面の中心）、主な星の奥行きは開発用の一覧（key_stars.py）と同じ規則です。
+        /// （CosmicNebulaModels.hlsl の放物面の中心）、主な星の奥行きは開発用の一覧（materials nebula-stars）と同じ規則です。
         /// </summary>
         public static Parameters For(int model)=>model switch{
             // 惑星状星雲・超新星残骸: 星団は無く、主な星は中心（z = 0）。散らばった星は銀河面からの離れ具合で数を変える（らせんは高い銀緯で少なめ）。
