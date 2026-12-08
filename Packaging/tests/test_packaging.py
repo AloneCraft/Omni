@@ -272,15 +272,22 @@ class InstallableDemoSampleTests(unittest.TestCase):
     def test_sample_validation_checks_exact_core_and_notices(self):
         with quiet():
             path = self.build_sample()
-        report = validate_demo_sample.validate(self.core, path, self.repo.root, self.repo.config, '0.1.0')
-        self.assertEqual(report.errors, [])
+        self.repo._write('Packaging/packages.json', json.dumps(self.repo.config))
+        def check(core):
+            legacy = validate_demo_sample.validate(core, path, self.repo.root, self.repo.config, '0.1.0')
+            result = run_developer(self.repo, 'release', 'validate-demo-sample', '--core', core,
+                                   '--sample', path, '--version', '0.1.0')
+            self.assertEqual(result.returncode, int(bool(legacy.errors)), result.stdout + result.stderr)
+            errors = [line.removeprefix('ERROR: ') for line in result.stdout.splitlines() if line.startswith('ERROR: ')]
+            self.assertEqual(errors, legacy.errors)
+            return errors
+
+        self.assertEqual(check(self.core), [])
         self.repo._write('Assets/Omni/Core/Runtime/A.txt', 'changed core')
         changed_core, _ = self.repo.build(os.path.join(self._folder.name, 'changed-core'))
-        report = validate_demo_sample.validate(changed_core, path, self.repo.root, self.repo.config, '0.1.0')
-        self.assertTrue(any('SHA-256 differs' in e for e in report.errors), report.errors)
+        self.assertTrue(any('SHA-256 differs' in error for error in check(changed_core)))
         self.repo._write('Packaging/sample-notice.txt', 'changed notice')
-        report = validate_demo_sample.validate(self.core, path, self.repo.root, self.repo.config, '0.1.0')
-        self.assertTrue(any('notice differs' in e for e in report.errors), report.errors)
+        self.assertTrue(any('notice differs' in error for error in check(self.core)))
 
     def test_separate_package_uses_installed_core_and_preserves_sample_assets(self):
         with quiet():

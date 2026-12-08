@@ -46,6 +46,8 @@ Developer ウィンドウから C# CLI を呼び出す。既存の隔離サー�
 
 配布 Core の受取証は、既存の JSON 形式と、アーカイブの SHA-256・署名ファイル・Git リビジョンの検査を保って `release receipt` に移す。正常系と改変したアーカイブで旧 CLI と照合する。既存の正式ランナーが読み込む Python の検査関数は、呼び出し側を移植するまで保持する。
 
+別配布の Demo Sample は `release validate-demo-sample` で静的に検査する。Core の SHA-256、GUID、依存関係、アセンブリ参照、開発メニュー、ライセンス資料の判定を、配布テストと保存済みアーカイブで照合した。
+
 ## C# への切り替え
 
 - 描画比較の録画検査は Developer CLI の `recording validate` から実行する。旧 Python の結果と照合し、C# の入口の回帰試験を用意した。

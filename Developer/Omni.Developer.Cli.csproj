@@ -20,6 +20,8 @@
     <Compile Include="ReleaseCheck.cs" />
     <Compile Include="ReleaseNotes.cs" />
     <Compile Include="ReleaseReceipt.cs" />
+    <Compile Include="DemoSampleValidation.cs" />
+    <Compile Include="PackageArchiveChecks.cs" />
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
