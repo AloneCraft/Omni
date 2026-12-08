@@ -212,7 +212,7 @@ def build_core(root, config, version, out_dir, epoch):
 
 
 @lru_cache(maxsize=1)
-def companion_builder():
+def developer_cli():
     developer = Path(op.repo_root()) / 'Developer'
     project = developer / 'Omni.Developer.Cli.csproj'
     try:
@@ -221,19 +221,24 @@ def companion_builder():
     except subprocess.CalledProcessError as error:
         raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
     except FileNotFoundError as error:
-        raise op.PackagingError('Timeline and Samples require the .NET 10 SDK.') from error
+        raise op.PackagingError('The packaging tools require the .NET 10 SDK.') from error
     return developer / 'bin' / 'Release' / 'net10.0' / 'Omni.Developer.Cli.dll'
+
+
+def developer_release(*args, payload=None):
+    command = ['dotnet', str(developer_cli()), 'release', *args]
+    try:
+        subprocess.run(command, cwd=op.repo_root(), input=payload,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+    except subprocess.CalledProcessError as error:
+        raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
 
 
 def build_companion(kind, label, root, config, version, out_dir, epoch):
     path = os.path.join(out_dir, 'Omni.%s-%s.tgz' % (label, version))
-    command = ['dotnet', str(companion_builder()), 'release', 'build', kind, '--root', os.path.abspath(root),
-               '--out', os.path.abspath(out_dir), '--version', version, '--epoch', str(epoch), '--config-stdin']
-    try:
-        subprocess.run(command, cwd=op.repo_root(), input=json.dumps(config).encode('ascii'),
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
-    except subprocess.CalledProcessError as error:
-        raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
+    developer_release('build', kind, '--root', os.path.abspath(root), '--out', os.path.abspath(out_dir),
+                      '--version', version, '--epoch', str(epoch), '--config-stdin',
+                      payload=json.dumps(config).encode('ascii'))
     return path
 
 
@@ -564,18 +569,8 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz
 
 
 def write_manifest(out_dir, version, files):
-    full_unity, unity, release = op.unity_version(op.repo_root())
-    info = {'version': version, 'unity': full_unity, 'files': []}
-    sums = []
-    for path in files:
-        digest = op.sha256_file(path)
-        info['files'].append({'name': os.path.basename(path), 'bytes': os.path.getsize(path), 'sha256': digest})
-        sums.append('%s  %s' % (digest, os.path.basename(path)))
-    with open(os.path.join(out_dir, 'release-manifest.json'), 'w', encoding='utf-8') as handle:
-        json.dump(info, handle, indent=2)
-        handle.write('\n')
-    with open(os.path.join(out_dir, 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\n') as handle:
-        handle.write('\n'.join(sums) + '\n')
+    archives = [arg for path in files for arg in ('--archive', os.path.abspath(path))]
+    developer_release('manifest', '--version', version, '--out', os.path.abspath(out_dir), *archives)
 
 
 def main(argv=None):

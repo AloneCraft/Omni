@@ -95,14 +95,10 @@ def assemble(tag, archive, work, repo=REPO, ref=None):
         run(python, "-B", "Packaging/build_packages.py", "demo-unitypackage", "--tag", tag, "--out", str(dist), cwd=tree)
         files = [core, dist / f"Omni-Demos-{version}.unitypackage", dist / f"Omni.Timeline-{version}.tgz", dist / f"Omni.Experimental-{version}.tgz", dist / f"Omni.Samples-{version}.tgz",
                  dist / f"Omni.Demo-{version}.zip"]
-        manifest = {"version": version, "files": [{"name": f.name, "bytes": f.stat().st_size, "sha256": sha(f)}
-                                                   for f in files]}
-        unity = run(python, "-B", "-c", "import sys; sys.path.insert(0, 'Packaging'); import omni_pkg as op; "
-                    "print(op.unity_version(op.repo_root())[0])", cwd=tree)
-        manifest["unity"] = unity
-        (dist / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        (dist / "SHA256SUMS.txt").write_text("".join(f"{item['sha256']}  {item['name']}\n" for item in manifest["files"]),
-                                             encoding="utf-8", newline="\n")
+        archives = [arg for path in files for arg in ("--archive", str(path))]
+        run("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
+            "--configuration", "Release", "--no-launch-profile", "--", "release", "manifest",
+            "--root", str(tree), "--tag", tag, "--out", str(dist), *archives, cwd=repo)
         run(python, "-B", "Packaging/validate_packages.py", "--dir", str(dist), "--tag", tag, cwd=tree)
         run("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
             "--configuration", "Release", "--no-launch-profile", "--", "release", "notes",
