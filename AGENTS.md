@@ -32,6 +32,12 @@ You are a professional assistant. You must conduct all interactions, explanation
 - PowerShell で日本語を含むファイルを読むときは、文字化けを避けるため `Get-Content -Raw -Encoding UTF8 -Path <file>` を使ってください。
 - BOM を付けることで解決しようとせず、読み取り側で UTF-8 を明示してください。
 
+## 新規開発ツールの実装言語
+
+- Omni の開発、ビルド、配布、検証、データ生成、自動化のために新しく作るツールは C# で実装する。単発の処理でも、再利用するツールとしてリポジトリに追加する場合はこの方針を適用する。
+- Unity Editor の API を使う処理は `Assets/Developer` 配下の Editor 用 C# に置く。Unity 外から実行する処理は `Developer` の既存 .NET CLI に追加する。
+- 指定された言語や実行環境固有の API が必要な場合は、その要件に従う。既存の Web Worker は合意済みの JavaScript で運用する。
+
 <!-- BEGIN managed:omni-debugging-contract -->
 ## Omni 固有デバッグ契約
 
