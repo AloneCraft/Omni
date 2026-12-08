@@ -258,64 +258,7 @@ def experimental_rewrites(config, version, with_samples=False):
 
 
 def build_experimental(root, config, version, out_dir, epoch):
-    """Experimental(com.omni.rendering.experimental)。Experimental/Core をパッケージ本体、Experimental/Demos を Samples~ にする。
-    Experimental/Development は収録しない。"""
-    cfg = config['experimental']
-    core = config['core']
-    _, unity, release = op.minimum_unity_version(config)
-    versions = op.resolved_versions(root)
-    entries, seen = [], set()
-    source_root = cfg['sourceRoot']
-    mapper = lambda asset: asset[len(source_root) + 1:]  # noqa: E731
-
-    for relative in cfg['roots']:
-        op.collect_tree(root, '%s/%s' % (source_root, relative), mapper, entries, seen)
-    sample_list = []
-    for item in cfg['samples']:
-        for part in item['sources']:
-            origin, folder = part['source'], part['folder']
-            if not origin.startswith(op.EXPERIMENTAL_DEMO_ROOT + '/'):
-                raise op.PackagingError('experimental: a sample source must be under %s: %s' % (op.EXPERIMENTAL_DEMO_ROOT, origin))
-            target = 'Samples~/%s/%s' % (item['folder'], folder)
-            op.collect_tree(root, origin, lambda asset, o=origin, t=target: t + asset[len(o):], entries, seen)
-        sample_list.append({'displayName': item['displayName'], 'description': item['description'],
-                            'path': 'Samples~/%s' % item['folder']})
-    op.remove_empty_folders(entries)
-
-    targets = {e.target for e in entries if not e.is_folder}
-    for required in cfg['requiredFiles']:
-        if required not in targets:
-            raise op.PackagingError('Required file is missing from the experimental package: %s' % required)
-    if len(targets) != len([e for e in entries if not e.is_folder]):
-        raise op.PackagingError('experimental: asset paths collide.')
-
-    rewrites = experimental_rewrites(config, version, True)
-    demo_root = 'Assets/Samples/Omni/%s/Demos' % version
-    path = os.path.join(out_dir, 'Omni.Experimental-%s.tgz' % version)
-    writer = op.TarGzWriter(path, epoch)
-    try:
-        for entry in sorted(entries, key=lambda e: e.target):
-            write_entry(writer, 'package/', entry, config, demo_root, True, core['name'], extra_rewrites=rewrites)
-        deps = dependencies_for(cfg['dependencies'], versions)
-        deps[core['name']] = version
-        writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, dict(sorted(deps.items())), config.get('repository'), sample_list, config.get('license')))
-        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
-        readme = ('# %s\n\nExperimental and **unsupported**: building blocks and demos that show the logarithmic rendering of '
-                  '[Omni](https://github.com/%s). APIs and behavior may change, and a part may move into Omni later.\n\n'
-                  'Install the Omni package (`%s` %s) first, then this package. The demos are in the Samples tab of this package. '
-                  'The Void Debris and DOTS Radial demos need Entities (and Unity Physics, Entities Graphics); without them they are not compiled.\n'
-                  % (cfg['displayName'], config.get('repository', ''), core['name'], version)).encode('utf-8')
-        writer.add_bytes('package/README.md', readme)
-        writer.add_bytes('package/README.md.meta', deterministic_meta(cfg['name'], 'README.md'))
-        for name, data in common_files(root, None):
-            writer.add_bytes('package/' + name, data)
-            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
-    finally:
-        writer.close()
-    op.log('experimental: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
-    return path
-
+    return build_companion('experimental', 'Experimental', root, config, version, out_dir, epoch)
 
 def drop_folders(entries, folders):
     """開発用のフォルダ(中身ごと)を配布物から外す。"""
