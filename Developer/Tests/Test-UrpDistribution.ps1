@@ -20,7 +20,7 @@ function Write-Json($path, $value) {
 
 function New-FullProfile($tree, $profile, [hashtable]$payload) {
     $catalog = (New-Item -ItemType Directory -Force (Join-Path $tree 'Compatibility')).FullName
-    $descriptor = [ordered]@{profileId=$profile; verification=@()}
+    $descriptor = [ordered]@{profileId=$profile; unityVersion=($profile -split '-URP',2)[0]; verification=@()}
     foreach ($prefix in @('Converter', 'Shaders/URP')) {
         $kind = if ($prefix -eq 'Converter') {'converter'} else {'shaders'}
         $folder = (New-Item -ItemType Directory -Force (Join-Path $tree "$prefix/$profile")).FullName
@@ -86,5 +86,37 @@ try {
         throw 'Previous bundle was not preserved'
     }
     'PASS C# dry run, stale preview rejection, publication, content preservation and backup'
+
+    $hub = Join-Path $work 'fake-hub'
+    $installed = New-Item -ItemType Directory -Path (Join-Path $hub '6000.6.12f1/Editor') -Force
+    New-Item -ItemType File -Path (Join-Path $installed.FullName 'Unity.exe') | Out-Null
+    $generationPlan = Invoke-Omni @('generate','--unity','6000.6.12f1','--editor-root',$hub,'--plan-only') 0 | ConvertFrom-Json
+    if ($generationPlan.manufacture.Count -ne 1 -or $generationPlan.manufacture[0] -ne '6000.6.12f1') {
+        throw 'Generation preview did not select the installed Editor'
+    }
+    Invoke-Omni @('generate','--unity','6000.6.99f1','--editor-root',$hub,'--plan-only') 2 | Out-Null
+
+    $detached = (New-Item -ItemType Directory -Path (Join-Path $work 'detached-layers')).FullName
+    Move-Item -LiteralPath (Join-Path $live "Converter/$older") -Destination (Join-Path $detached 'converter')
+    Move-Item -LiteralPath (Join-Path $live "Shaders/URP/$older") -Destination (Join-Path $detached 'shaders')
+    $repair = Invoke-Omni @('plan','--editor-root',$hub) 0 | ConvertFrom-Json
+    if ($repair.manufacture.Count -ne 1 -or $repair.manufacture[0] -ne '6000.6.12f1' -or $repair.planToken) {
+        throw 'Missing parent should require regeneration of the surviving profile'
+    }
+    if (Test-Path (Join-Path $live "Converter/$older")) { throw 'The dry run changed the bundle' }
+    'PASS generation selection and missing-parent recovery preview without starting Unity'
+
+    $sampleRoot = (New-Item -ItemType Directory -Force (Join-Path $work 'selected corpus/source/env/base/Packages')).FullName
+    $settings = (New-Item -ItemType Directory -Force (Join-Path $work 'UserSettings')).FullName
+    Write-Json (Join-Path $settings 'OmniDeveloperAcceptance.json') @{corpus=(Join-Path $work 'selected corpus')}
+    $oldMailbox = $env:OMNI_URP_BGO_MAILBOX
+    try {
+        $env:OMNI_URP_BGO_MAILBOX = ''
+        Invoke-Omni @('generate','--unity','6000.6.12f1','--editor-root',$hub) 2 | Out-Null
+    }
+    finally { $env:OMNI_URP_BGO_MAILBOX = $oldMailbox }
+    $request = Get-ChildItem 'TestResults/UrpDistribution/*/request.json' | Get-Content -Raw | ConvertFrom-Json
+    if (!$request.packageRoots.Contains($sampleRoot)) { throw 'The selected sample corpus was not searched for exact packages' }
+    'PASS the selected sample corpus supplies package search roots without manual entry'
 }
 finally { Pop-Location }

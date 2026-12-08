@@ -99,8 +99,9 @@ internal static partial class UrpLayers
             .ToDictionary(item => item.Profile, item => item.Base, StringComparer.Ordinal);
     }
 
-    internal static bool NeedsManufacturing(Dictionary<string, Layer>[] groups)
+    internal static string[] ProfilesWithMissingParents(Dictionary<string, Layer>[] groups)
     {
+        var missing = new HashSet<string>(StringComparer.Ordinal);
         foreach (var layers in groups)
         {
             foreach (Layer start in layers.Values)
@@ -110,12 +111,16 @@ internal static partial class UrpLayers
                 while (!current.IsFull)
                 {
                     Require(visited.Add(current.Parent), $"Cyclic URP inheritance: {start.Profile}");
-                    if (!layers.TryGetValue(current.Parent, out Layer? parent)) return true;
+                    if (!layers.TryGetValue(current.Parent, out Layer? parent))
+                    {
+                        missing.Add(start.Profile);
+                        break;
+                    }
                     current = parent;
                 }
             }
         }
-        return false;
+        return Baselines(missing).Keys.ToArray();
     }
 
     internal static Dictionary<string, byte[]> Build(Dictionary<string, byte[]> input)

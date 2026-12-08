@@ -14,6 +14,9 @@
     <Compile Include="RecordingValidation.cs" />
     <Compile Include="UrpDistribution.cs" />
     <Compile Include="UrpLayers.cs" />
+    <Compile Include="UrpManufacture.cs" />
+    <Compile Include="UrpManufactureHost.cs" />
+    <Compile Include="../Assets/Omni/Core/Editor/VersionedConversion/PackageContentDigest.cs" Link="PackageContentDigest.cs" />
     <Compile Include="ReleaseCheck.cs" />
     <Compile Include="ReleaseNotes.cs" />
     <Compile Include="PackageValidationProject.cs" />

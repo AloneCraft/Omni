@@ -53,7 +53,9 @@ internal static class Program
                     string project = FindProject(requireUnity: arguments.FirstOrDefault() != "release");
                     int? nativeResult = arguments switch
                     {
-                        ["urp", "plan" or "apply", ..] => UrpDistribution.TryRun(project, arguments[1], arguments.Skip(2), receipt),
+                        ["urp", "plan" or "apply", ..] => UrpDistribution.Run(project, arguments[1], arguments.Skip(2), receipt),
+                        ["urp", "generate", ..] => UrpManufacture.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["urp-worker", var run] => UrpManufacture.Worker(project, run),
                         ["release", "check", ..] => ReleaseCheck.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "notes", ..] => ReleaseNotes.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "prepare-validation", ..] => PackageValidationProject.Run(project, arguments.Skip(2).ToArray(), receipt),
@@ -96,20 +98,6 @@ internal static class Program
 
     private static (string Script, string[] Arguments) Resolve(List<string> args)
     {
-        if (args.Count >= 2 && args[0] == "urp")
-        {
-            string[] options = args.Skip(2).ToArray();
-            string[] arguments = args[1] switch
-            {
-                "generate" => ["--rebuild-all", .. options],
-                "plan" => ["--plan-only", .. options],
-                "apply" => options,
-                _ => throw new ArgumentException(Usage),
-            };
-            if (options.Any(option => option.StartsWith("--worker", StringComparison.Ordinal)))
-                throw new ArgumentException("ワーカーは隔離ハーネスから起動してください。");
-            return ("update_urp_distribution.py", arguments);
-        }
         if (args.Count >= 2 && args[0] == "acceptance" && args[1] is "OmniRelease" or "UnityUpgrade")
         {
             if (args.Any(option => option.StartsWith("--direct", StringComparison.Ordinal) ||

@@ -1,15 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using static Omni.Developer.UrpLayers;
 
 namespace Omni.Developer;
 
 internal static class UrpDistribution
 {
-    private sealed record Options(string[] Candidates, bool Replace, string? RequiredPlan);
+    private sealed record Options(string[] Candidates, bool Replace, string? RequiredPlan, string EditorRoot, string[] PackageRoots);
     private sealed record Differences(string[] added, string[] changed, string[] removed, string planToken);
 
-    // A missing parent still requires the isolated Unity manufacturing workflow.
-    internal static int? TryRun(string project, string action, IEnumerable<string> arguments, TextWriter? receipt)
+    internal static int Run(string project, string action, IEnumerable<string> arguments, TextWriter? receipt)
     {
         Options options = ParseOptions(arguments.ToArray());
         string source = Path.Combine(project, "Assets", "Omni", "Core", "VersionedUrp~");
@@ -18,17 +18,32 @@ internal static class UrpDistribution
         foreach (string candidatePath in options.Candidates)
             combined = WithCandidate(combined, ObserveTree(Path.GetFullPath(candidatePath)), options.Replace);
         var groups = ReadLayers(combined);
-        if (NeedsManufacturing(groups)) return null;
+        string[] missingProfiles = ProfilesWithMissingParents(groups);
         var baselines = Baselines(groups[0].Keys);
         Require(baselines.Count != 0, "No profile folders remain; use urp generate to manufacture fresh candidates");
-        var output = Build(combined);
-        ValidateCanonical(output);
-        var difference = Compare(original, output);
-        Require(options.RequiredPlan == null || options.RequiredPlan == difference.planToken,
-            "URP distribution or candidate changed after preview. Preview the changes again.");
-        Write(JsonSerializer.Serialize(new
+        string[] manufacture = [];
+        Dictionary<string, string>? editors = null;
+        Dictionary<string, JsonObject[]>? requested = null;
+        Dictionary<string, byte[]>? output = null;
+        Differences? difference = null;
+        if (missingProfiles.Length == 0)
         {
-            baselines, manufacture = Array.Empty<string>(), difference.added, difference.changed,
+            output = Build(combined);
+            ValidateCanonical(output);
+            difference = Compare(original, output);
+        }
+        else
+        {
+            editors = UrpManufacture.Editors(Path.GetFullPath(options.EditorRoot));
+            requested = UrpManufacture.ForProfiles(combined, missingProfiles, editors);
+            manufacture = requested.Keys.ToArray();
+        }
+        Require(options.RequiredPlan == null || options.RequiredPlan == difference?.planToken,
+            "URP distribution or candidate changed after preview. Preview the changes again.");
+        if (difference == null) Write(JsonSerializer.Serialize(new { baselines, manufacture }), receipt);
+        else Write(JsonSerializer.Serialize(new
+        {
+            baselines, manufacture, difference.added, difference.changed,
             difference.removed, difference.planToken
         }), receipt);
         if (action == "plan") return 0;
@@ -41,7 +56,17 @@ internal static class UrpDistribution
         var lease = new FileStream(lockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
-            Publish(source, run, original, output);
+            if (requested != null)
+            {
+                Require(Equivalent(ObserveTree(source), original), "URP distribution changed before the update started");
+                int code = UrpManufacture.Launch(project, run, combined, editors!, requested, options.PackageRoots, receipt);
+                if (code != 0) return code;
+                foreach (string profile in missingProfiles)
+                    combined = WithCandidate(combined, ObserveTree(Path.Combine(run, profile)), replace: true);
+                output = Build(combined);
+                ValidateCanonical(output);
+            }
+            Publish(source, run, original, output!);
         }
         finally
         {
@@ -55,8 +80,10 @@ internal static class UrpDistribution
     private static Options ParseOptions(string[] arguments)
     {
         var candidates = new List<string>();
+        var roots = new List<string>();
         bool replace = false;
         string? requiredPlan = null;
+        string editorRoot = UrpManufacture.DefaultEditorRoot;
         for (int i = 0; i < arguments.Length; i++)
         {
             string option = arguments[i];
@@ -76,16 +103,19 @@ internal static class UrpDistribution
             {
                 case "--candidate": candidates.Add(argument); break;
                 case "--package-root":
-                    Require(Path.Exists(Path.GetFullPath(argument)), $"Missing package root: {argument}");
+                    string path = Path.GetFullPath(argument);
+                    Require(Path.Exists(path), $"Missing package root: {path}");
+                    roots.Add(path);
                     break;
+                case "--editor-root": editorRoot = argument; break;
                 case "--require-plan": requiredPlan = argument; break;
             }
         }
         Require(!replace || candidates.Count > 0, "--replace requires a complete --candidate");
-        return new Options(candidates.ToArray(), replace, requiredPlan);
+        return new Options(candidates.ToArray(), replace, requiredPlan, editorRoot, roots.ToArray());
     }
 
-    private static Dictionary<string, byte[]> ObserveTree(string root)
+    internal static Dictionary<string, byte[]> ObserveTree(string root, bool strict = true)
     {
         if (File.Exists(root))
             throw new InvalidDataException($"Expected a URP distribution folder: {root}");
@@ -106,7 +136,7 @@ internal static class UrpDistribution
                         File.ReadAllBytes(entry.FullName));
             }
         }
-        foreach ((string prefix, _) in Kinds)
+        foreach ((string prefix, _) in strict ? Kinds : [])
         {
             string group = Path.Combine(root, prefix);
             if (!Directory.Exists(group)) continue;

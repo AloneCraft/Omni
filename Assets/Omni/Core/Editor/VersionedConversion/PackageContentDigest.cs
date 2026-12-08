@@ -44,7 +44,8 @@ namespace Omni.VersionedConversion
                     if (!string.Equals(files[i], afterFiles[i], StringComparison.Ordinal))
                         throw new IOException("Package files changed during inspection.");
                 digest.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-                return BitConverter.ToString(digest.Hash).Replace("-", "").ToLowerInvariant();
+                return BitConverter.ToString(digest.Hash ?? throw new CryptographicException("Package digest was not finalized."))
+                    .Replace("-", "").ToLowerInvariant();
             }
         }
 
