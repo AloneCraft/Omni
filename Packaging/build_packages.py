@@ -17,12 +17,14 @@ GitHub Actions(.github/workflows/release.yml)も、ローカルも、同じこ�
 """
 import argparse
 from contextlib import closing
+from functools import lru_cache
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -209,62 +211,38 @@ def build_core(root, config, version, out_dir, epoch):
     return path
 
 
-def build_timeline(root, config, version, out_dir, epoch):
-    cfg = config['timeline']
-    source = cfg['source']
-    entries = []
-    op.collect_tree(root, source, lambda asset: 'Runtime' + asset[len(source):], entries, set())
-    deps = dependencies_for(cfg['dependencies'], op.manifest_versions(root))
-    deps[config['core']['name']] = version
-    _, unity, release = op.minimum_unity_version(config)
-    path = os.path.join(out_dir, 'Omni.Timeline-%s.tgz' % version)
-    with closing(op.TarGzWriter(path, epoch)) as writer:
-        for entry in sorted(entries, key=lambda e: e.target):
-            write_entry(writer, 'package/', entry, config, '', False, cfg['name'])
-        writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository'), license_text=config.get('license')))
-        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
-        for name, data in common_files(root, None):
-            writer.add_bytes('package/' + name, data)
-            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
+@lru_cache(maxsize=1)
+def companion_builder():
+    developer = Path(op.repo_root()) / 'Developer'
+    project = developer / 'Omni.Developer.Cli.csproj'
+    try:
+        subprocess.run(['dotnet', 'build', str(project), '--configuration', 'Release', '--nologo'],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except subprocess.CalledProcessError as error:
+        raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
+    except FileNotFoundError as error:
+        raise op.PackagingError('Timeline and Samples require the .NET 10 SDK.') from error
+    return developer / 'bin' / 'Release' / 'net10.0' / 'Omni.Developer.Cli.dll'
+
+
+def build_companion(kind, label, root, config, version, out_dir, epoch):
+    path = os.path.join(out_dir, 'Omni.%s-%s.tgz' % (label, version))
+    command = ['dotnet', str(companion_builder()), 'release', 'build', kind, '--root', os.path.abspath(root),
+               '--out', os.path.abspath(out_dir), '--version', version, '--epoch', str(epoch), '--config-stdin']
+    try:
+        subprocess.run(command, cwd=op.repo_root(), input=json.dumps(config).encode('ascii'),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+    except subprocess.CalledProcessError as error:
+        raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
     return path
+
+
+def build_timeline(root, config, version, out_dir, epoch):
+    return build_companion('timeline', 'Timeline', root, config, version, out_dir, epoch)
 
 
 def build_samples(root, config, version, out_dir, epoch):
-    cfg = config['samples']
-    core = config['core']
-    _, unity, release = op.minimum_unity_version(config)
-    sample_list, entries, seen = [], [], set()
-    for item in cfg['items']:
-        source = item['source']
-        folder = item['folder']
-        mapper = lambda asset, s=source, f=folder: 'Samples~/%s%s' % (f, asset[len(s):])  # noqa: E731
-        op.collect_tree(root, source, mapper, entries, seen)
-        sample_list.append({'displayName': item['displayName'], 'description': item['description'],
-                            'path': 'Samples~/%s' % folder})
-    op.remove_empty_folders(entries)
-    path = os.path.join(out_dir, 'Omni.Samples-%s.tgz' % version)
-    writer = op.TarGzWriter(path, epoch)
-    demo_root = 'Assets/Samples/Omni/%s/Demos' % version
-    try:
-        for entry in sorted(entries, key=lambda e: e.target):
-            write_entry(writer, 'package/', entry, config, demo_root, False, core['name'])
-        deps = {core['name']: version}
-        writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository'), sample_list, config.get('license')))
-        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
-        readme = ('# %s\n\nSamples for [Omni](https://github.com/%s). Install the Omni package (`%s` %s) first, '
-                  'then import the samples from the Samples tab of this package in the Package Manager.\n'
-                  % (cfg['displayName'], config.get('repository', ''), core['name'], version)).encode('utf-8')
-        writer.add_bytes('package/README.md', readme)
-        writer.add_bytes('package/README.md.meta', deterministic_meta(cfg['name'], 'README.md'))
-        for name, data in common_files(root, None):
-            writer.add_bytes('package/' + name, data)
-            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
-    finally:
-        writer.close()
-    op.log('samples: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
-    return path
+    return build_companion('samples', 'Samples', root, config, version, out_dir, epoch)
 
 
 def experimental_rewrites(config, version, with_samples=False):
