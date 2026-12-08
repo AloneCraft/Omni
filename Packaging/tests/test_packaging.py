@@ -16,7 +16,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import omni_pkg as op  # noqa: E402
 import build_packages  # noqa: E402
 import validate_packages as vp  # noqa: E402
-import validate_demo_sample  # noqa: E402
 
 
 @functools.lru_cache(maxsize=1)
@@ -273,21 +272,18 @@ class InstallableDemoSampleTests(unittest.TestCase):
         with quiet():
             path = self.build_sample()
         self.repo._write('Packaging/packages.json', json.dumps(self.repo.config))
-        def check(core):
-            legacy = validate_demo_sample.validate(core, path, self.repo.root, self.repo.config, '0.1.0')
+        def check(core, exit_code):
             result = run_developer(self.repo, 'release', 'validate-demo-sample', '--core', core,
                                    '--sample', path, '--version', '0.1.0')
-            self.assertEqual(result.returncode, int(bool(legacy.errors)), result.stdout + result.stderr)
-            errors = [line.removeprefix('ERROR: ') for line in result.stdout.splitlines() if line.startswith('ERROR: ')]
-            self.assertEqual(errors, legacy.errors)
-            return errors
+            self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+            return [line.removeprefix('ERROR: ') for line in result.stdout.splitlines() if line.startswith('ERROR: ')]
 
-        self.assertEqual(check(self.core), [])
+        self.assertEqual(check(self.core, 0), [])
         self.repo._write('Assets/Omni/Core/Runtime/A.txt', 'changed core')
         changed_core, _ = self.repo.build(os.path.join(self._folder.name, 'changed-core'))
-        self.assertTrue(any('SHA-256 differs' in error for error in check(changed_core)))
+        self.assertEqual(check(changed_core, 1), ['demo-sample: Core identity or SHA-256 differs'])
         self.repo._write('Packaging/sample-notice.txt', 'changed notice')
-        self.assertTrue(any('notice differs' in error for error in check(self.core)))
+        self.assertEqual(check(self.core, 1), ['demo-sample: license or notice differs from its source: Third-Party Notices.txt'])
 
     def test_separate_package_uses_installed_core_and_preserves_sample_assets(self):
         with quiet():
