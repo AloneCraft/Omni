@@ -2,10 +2,54 @@
 import tempfile
 import json
 import hashlib
+import functools
+import os
+import subprocess
 import unittest
 from pathlib import Path
-from summarize import classify_stage, compare, summarize
 from PIL import Image
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+@functools.lru_cache(maxsize=1)
+def developer_cli():
+    developer = REPO / 'Developer'
+    subprocess.run(['dotnet', 'build', str(developer / 'Omni.Developer.Cli.csproj'), '--nologo', '--configuration', 'Release'],
+                   cwd=REPO, env=dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1'), capture_output=True, text=True, check=True)
+    return developer / 'bin/Release/net10.0/Omni.Developer.Cli.dll'
+
+
+def summarize(run):
+    subprocess.run(['dotnet', str(developer_cli()), 'acceptance', 'summarize', str(run)],
+                   cwd=REPO, capture_output=True, encoding='utf-8', check=True)
+    return json.loads((run / 'summary.json').read_text(encoding='utf-8'))
+
+
+def classify_stage(receipt, data, step):
+    with tempfile.TemporaryDirectory() as temporary:
+        run = Path(temporary)
+        sample = run / 'results' / 'sample'
+        sample.mkdir(parents=True)
+        for value, suffix in ((receipt, '.process.json'), (data, '.json')):
+            if value is not None:
+                (sample / (step + suffix)).write_text(json.dumps(value), encoding='utf-8')
+        return summarize(run)['sample']['stages'][step]
+
+
+def compare(first, second):
+    with tempfile.TemporaryDirectory() as temporary:
+        run = Path(temporary)
+        sample = run / 'results' / 'sample'
+        sample.mkdir(parents=True)
+        for step, image in (('baseline', first), ('restore', second)):
+            scene = {'path': 'Scene.unity', 'captures': [str(image)], 'materials': []}
+            (sample / (step + '.json')).write_text(json.dumps({'scenes': [scene]}), encoding='utf-8')
+        proof = {'Scene.unity#0': {'subjectsVisible': True,
+                  'baselineSha256': hashlib.sha256(first.read_bytes()).hexdigest(),
+                  'restoreSha256': hashlib.sha256(second.read_bytes()).hexdigest()}}
+        (sample / 'visibility.json').write_text(json.dumps(proof), encoding='utf-8')
+        return summarize(run)['sample']['restorationComparisons'][0]
 
 
 class EvidenceTests(unittest.TestCase):
