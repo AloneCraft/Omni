@@ -20,7 +20,7 @@ Python 3.11以降を使用する。標準との画像一致判定（sample_visua
 
 ```powershell
 # Core単独の正式な出力経路。一括のCore+Demos出力とは結果を分ける。
-python Packaging/build_packages.py core --version 0.1.0 --out TestResults/SampleProjects/package/dist
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build core --version 0.1.0 --out TestResults/SampleProjects/package/dist
 
 # 最初はEditor内の短いGate。その後、同じソースの最終受入でPlayerを含める。
 ./Tools/Invoke-OmniSampleProjectAcceptance.ps1 -RunId sample-native -Samples outline `

@@ -19,7 +19,7 @@ internal static class Program
         release receipt make <archive.tgz> --manifest <export.json> --output <receipt.json>
         release receipt verify <receipt.json> <archive.tgz> [--release]
         release validate-demo-sample --core <core.tgz> --sample <sample.tgz> --version <version>
-        release build <core|timeline|samples|experimental> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
+        release build <all|core|timeline|samples|experimental> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
         release build <demo|demo-unitypackage> [--version <version>|--tag <tag>] [--out <dir>] [--core-tgz <file>] [--experimental-tgz <file>]
         release build demo-samples [--version <version>|--tag <tag>] [--out <dir>] --core-tgz <file> --core-sha256 <hash>
         release manifest [--version <version>|--tag <tag>] [--root <dir>] [--out <dir>] --archive <file> [--archive <file> ...]

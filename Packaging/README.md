@@ -29,7 +29,7 @@ Unity Editor と Python の各書き出し物の対象を照合する。利用�
 
 ```bash
 git lfs pull --include="Assets/Omni/**"           # Git LFS の実体が必要（ポインタが残っていると失敗する）
-python Packaging/build_packages.py all --version 0.1.0 --out dist
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build all --version 0.1.0 --out dist
 python Packaging/validate_packages.py --dir dist --version 0.1.0
 python -m unittest discover -s Packaging/tests
 ```

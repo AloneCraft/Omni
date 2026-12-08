@@ -9,8 +9,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    python Packaging/build_packages.py all --version $Version --out $Out
-    if ($LASTEXITCODE -ne 0) { throw 'build_packages.py failed.' }
+    dotnet run --project Developer/Omni.Developer.Cli.csproj --configuration Release -- release build all --version $Version --out $Out
+    if ($LASTEXITCODE -ne 0) { throw 'Developer release build failed.' }
     python Packaging/validate_packages.py --dir $Out --version $Version
     if ($LASTEXITCODE -ne 0) { throw 'validate_packages.py failed.' }
 } finally {

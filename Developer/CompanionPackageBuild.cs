@@ -23,8 +23,8 @@ internal static partial class CompanionPackageBuild
 
     internal static int Run(string repo, string[] args, TextWriter? log)
     {
-        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental" or "demo" or "demo-unitypackage" or "demo-samples"))
-            throw new ArgumentException("release build <core|timeline|samples|experimental|demo|demo-unitypackage|demo-samples>");
+        if (args.Length == 0 || args[0] is not ("all" or "core" or "timeline" or "samples" or "experimental" or "demo" or "demo-unitypackage" or "demo-samples"))
+            throw new ArgumentException("release build <all|core|timeline|samples|experimental|demo|demo-unitypackage|demo-samples>");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         bool readConfiguration = false;
         for (int i = 1; i < args.Length; i++)
@@ -48,6 +48,7 @@ internal static partial class CompanionPackageBuild
         if (!uint.TryParse(options.GetValueOrDefault("--epoch") ?? Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH") ?? "0",
             NumberStyles.None, CultureInfo.InvariantCulture, out uint epoch)) throw new ArgumentException("Invalid archive epoch");
         var config = readConfiguration ? JsonNode.Parse(Console.In.ReadToEnd())!.AsObject() : Read(root, "Packaging/packages.json");
+        if (args[0] == "all") return BuildAll(root, output, version, epoch, config, log);
         string path = args[0] switch
         {
             "demo" => BuildDemoZip(root, output, version, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--experimental-tgz")),
@@ -58,6 +59,18 @@ internal static partial class CompanionPackageBuild
         Console.WriteLine(path);
         log?.WriteLine(path);
         return 0;
+    }
+
+    private static int BuildAll(string root, string output, string version, uint epoch, JsonObject config, TextWriter? log)
+    {
+        string core = Build(root, "core", output, version, epoch, config);
+        string timeline = Build(root, "timeline", output, version, epoch, config);
+        string experimental = Build(root, "experimental", output, version, epoch, config);
+        string samples = Build(root, "samples", output, version, epoch, config);
+        string demo = BuildDemoZip(root, output, version, config, core, experimental);
+        string importableDemo = BuildDemoUnityPackage(root, output, version, epoch, config);
+        return ReleaseManifest.Run(root, ["--version", version, "--out", output, "--archive", core, "--archive", timeline,
+            "--archive", experimental, "--archive", samples, "--archive", demo, "--archive", importableDemo], log);
     }
 
     private static string Build(string root, string kind, string output, string version, uint epoch, JsonObject config)

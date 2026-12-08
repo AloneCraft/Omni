@@ -87,21 +87,19 @@ def assemble(tag, archive, work, repo=REPO, ref=None):
         core = dist / f"Omni-{version}.tgz"
         shutil.copyfile(archive, core)
         python = sys.executable
-        run(python, "-B", "Packaging/build_packages.py", "timeline", "--tag", tag, "--out", str(dist), cwd=tree)
-        run(python, "-B", "Packaging/build_packages.py", "experimental", "--tag", tag, "--out", str(dist), cwd=tree)
-        run(python, "-B", "Packaging/build_packages.py", "samples", "--tag", tag, "--out", str(dist), cwd=tree)
-        run(python, "-B", "Packaging/build_packages.py", "demo", "--tag", tag, "--out", str(dist),
-            "--core-tgz", str(core), "--experimental-tgz", str(dist / f"Omni.Experimental-{version}.tgz"), cwd=tree)
-        run(python, "-B", "Packaging/build_packages.py", "demo-unitypackage", "--tag", tag, "--out", str(dist), cwd=tree)
+        developer = ("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
+                     "--configuration", "Release", "--no-launch-profile", "--", "release")
+        build_options = ("--root", str(tree), "--tag", tag, "--out", str(dist))
+        for target in ("timeline", "experimental", "samples", "demo-unitypackage"):
+            run(*developer, "build", target, *build_options, cwd=repo)
+        run(*developer, "build", "demo", *build_options,
+            "--core-tgz", str(core), "--experimental-tgz", str(dist / f"Omni.Experimental-{version}.tgz"), cwd=repo)
         files = [core, dist / f"Omni-Demos-{version}.unitypackage", dist / f"Omni.Timeline-{version}.tgz", dist / f"Omni.Experimental-{version}.tgz", dist / f"Omni.Samples-{version}.tgz",
                  dist / f"Omni.Demo-{version}.zip"]
         archives = [arg for path in files for arg in ("--archive", str(path))]
-        run("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
-            "--configuration", "Release", "--no-launch-profile", "--", "release", "manifest",
-            "--root", str(tree), "--tag", tag, "--out", str(dist), *archives, cwd=repo)
+        run(*developer, "manifest", *build_options, *archives, cwd=repo)
         run(python, "-B", "Packaging/validate_packages.py", "--dir", str(dist), "--tag", tag, cwd=tree)
-        run("dotnet", "run", "--project", str(Path(repo) / "Developer/Omni.Developer.Cli.csproj"),
-            "--configuration", "Release", "--no-launch-profile", "--", "release", "notes",
+        run(*developer, "notes",
             "--root", str(tree), "--tag", tag, "--dist", str(dist), "--out", str(dist / "release-notes.md"),
             "--unity-validation", "skipped", cwd=repo)
         if sha(core) != sha(archive):

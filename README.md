@@ -40,7 +40,7 @@ Samples は、Core と同じバージョンのものを入れてください。
 配布物は `Packaging/` のスクリプトで作ります。
 
 ```bash
-python Packaging/build_packages.py all --version 0.1.0 --out dist     # Core、Samples、デモのプロジェクトを作る
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build all --version 0.1.0 --out dist
 python Packaging/validate_packages.py --dir dist --version 0.1.0      # Unity なしの検査
 ```
 
