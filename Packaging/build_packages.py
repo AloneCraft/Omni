@@ -31,15 +31,9 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import omni_pkg as op  # noqa: E402
-import urp_profile_layers
 
 
-def core_target(asset, cfg):
-    relative = asset[len(op.DEVELOPMENT_ROOT) + 1:]
-    observer = 'Runtime/Observer/Prefabs'
-    if relative == observer or relative.startswith(observer + '/'):
-        return 'Samples~/CinemachineObserver' + relative[len(observer):]
-    return relative
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def deterministic_meta(package_name, relative):
@@ -133,87 +127,11 @@ def common_files(root, out_dir_files):
 
 
 def build_core(root, config, version, out_dir, epoch):
-    profile_root = os.path.join(root, config['core']['sourceRoot'], 'VersionedUrp~')
-    try:
-        urp_profile_layers.validate(urp_profile_layers.read_tree(Path(profile_root)),
-                                    require_profiles=Path(profile_root).is_dir())
-    except (OSError, ValueError, KeyError) as error:
-        raise op.PackagingError(str(error)) from error
-    cfg = config['core']
-    _, unity, release = op.minimum_unity_version(config)
-    versions = op.manifest_versions(root)
-    entries, seen = [], set()
-    mapper = lambda asset: core_target(asset, cfg)  # noqa: E731
-
-    for relative in cfg['roots']:
-        asset_root = '%s/%s' % (cfg['sourceRoot'], relative)
-        parts = relative.split('/')
-        current = cfg['sourceRoot']
-        for part in parts[:-1]:  # 親フォルダの .meta
-            current += '/' + part
-            op._add(root, current, True, mapper, entries, seen)
-        op.collect_tree(root, asset_root, mapper, entries, seen)
-    for relative in cfg['files']:
-        op._add(root, '%s/%s' % (cfg['sourceRoot'], relative), False, mapper, entries, seen)
-
-    timeline_source = config['timeline']['source']
-    entries[:] = [e for e in entries if e.source_asset != timeline_source
-                  and not e.source_asset.startswith(timeline_source + '/')]
-    quick_start = config['samples']['items'][0]
-    origin = quick_start['source']
-    sample_target = 'Samples~/' + quick_start['folder']
-    op.collect_tree(root, origin, lambda asset: sample_target + asset[len(origin):], entries, seen)
-    by_asset = {e.source_asset: e for e in entries}
-    for product, stand_in in cfg['standIns'].items():
-        entry = by_asset.get(product)
-        stand_in_path = os.path.join(root, stand_in)
-        if entry is None or not os.path.isfile(stand_in_path):
-            raise op.PackagingError('Stand-in scene is missing: %s (run build-package-sample-scenes in Unity)' % stand_in)
-        entry.source_path = stand_in_path
-        entry.dependency_asset = stand_in
-    op.remove_empty_folders(entries)
-
-    targets = {e.target for e in entries if not e.is_folder}
-    for required in cfg['requiredFiles']:
-        if required.startswith('VersionedUrp~/') and os.path.isfile(os.path.join(root, cfg['sourceRoot'], required)):
-            continue
-        if required not in targets:
-            raise op.PackagingError('Required file is missing from the package: %s' % required)
-
-    demo_root = 'Assets/Samples/Omni/%s/Demos' % version
-    path = os.path.join(out_dir, 'Omni-%s.tgz' % version)
-    writer = op.TarGzWriter(path, epoch)
-    try:
-        for entry in sorted(entries, key=lambda e: e.target):
-            write_entry(writer, 'package/', entry, config, demo_root, False, cfg['name'])
-        # This directory contains pre-hashed payloads, including .meta data used on activation.
-        if 'Runtime' in cfg['roots'] and os.path.isdir(profile_root):
-            for directory, dirs, files in os.walk(profile_root):
-                dirs.sort()
-                for filename in sorted(files):
-                    path_to_file = os.path.join(directory, filename)
-                    relative = os.path.relpath(path_to_file, profile_root).replace(os.sep, '/')
-                    writer.add_bytes('package/VersionedUrp~/' + relative, op.read_file(path_to_file))
-        deps = dependencies_for(cfg['dependencies'], versions)
-        sample = {k: quick_start[k] for k in ('displayName', 'description')}
-        sample['path'] = sample_target
-        observer = {'displayName': 'Cinemachine Observer', 'description': 'Observer rig for Unity Cinemachine.',
-                    'path': 'Samples~/CinemachineObserver'}
-        writer.add_bytes('package/package.json', package_json(
-            cfg, version, unity, release, deps, config.get('repository'), [sample, observer], config.get('license')))
-        writer.add_bytes('package/package.json.meta', deterministic_meta(cfg['name'], 'package.json'))
-        for name, data in common_files(root, None):
-            writer.add_bytes('package/' + name, data)
-            writer.add_bytes('package/' + name + '.meta', deterministic_meta(cfg['name'], name))
-    finally:
-        writer.close()
-    op.log('core: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
-    return path
-
+    return build_companion('core', 'Omni', root, config, version, out_dir, epoch)
 
 @lru_cache(maxsize=1)
 def developer_cli():
-    developer = Path(op.repo_root()) / 'Developer'
+    developer = PROJECT_ROOT / 'Developer'
     project = developer / 'Omni.Developer.Cli.csproj'
     try:
         subprocess.run(['dotnet', 'build', str(project), '--configuration', 'Release', '--nologo'],
@@ -228,14 +146,14 @@ def developer_cli():
 def developer_release(*args, payload=None):
     command = ['dotnet', str(developer_cli()), 'release', *args]
     try:
-        subprocess.run(command, cwd=op.repo_root(), input=payload,
+        subprocess.run(command, cwd=PROJECT_ROOT, input=payload,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
     except subprocess.CalledProcessError as error:
         raise op.PackagingError(error.stdout.decode('utf-8', errors='replace').strip()) from error
 
 
 def build_companion(kind, label, root, config, version, out_dir, epoch):
-    path = os.path.join(out_dir, 'Omni.%s-%s.tgz' % (label, version))
+    path = os.path.join(out_dir, '%s-%s.tgz' % (label, version))
     developer_release('build', kind, '--root', os.path.abspath(root), '--out', os.path.abspath(out_dir),
                       '--version', version, '--epoch', str(epoch), '--config-stdin',
                       payload=json.dumps(config).encode('ascii'))
@@ -243,11 +161,11 @@ def build_companion(kind, label, root, config, version, out_dir, epoch):
 
 
 def build_timeline(root, config, version, out_dir, epoch):
-    return build_companion('timeline', 'Timeline', root, config, version, out_dir, epoch)
+    return build_companion('timeline', 'Omni.Timeline', root, config, version, out_dir, epoch)
 
 
 def build_samples(root, config, version, out_dir, epoch):
-    return build_companion('samples', 'Samples', root, config, version, out_dir, epoch)
+    return build_companion('samples', 'Omni.Samples', root, config, version, out_dir, epoch)
 
 
 def experimental_rewrites(config, version, with_samples=False):
@@ -263,7 +181,7 @@ def experimental_rewrites(config, version, with_samples=False):
 
 
 def build_experimental(root, config, version, out_dir, epoch):
-    return build_companion('experimental', 'Experimental', root, config, version, out_dir, epoch)
+    return build_companion('experimental', 'Omni.Experimental', root, config, version, out_dir, epoch)
 
 def drop_folders(entries, folders):
     """開発用のフォルダ(中身ごと)を配布物から外す。"""
@@ -570,7 +488,7 @@ def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz
 
 def write_manifest(out_dir, version, files):
     archives = [arg for path in files for arg in ('--archive', os.path.abspath(path))]
-    developer_release('manifest', '--version', version, '--out', os.path.abspath(out_dir), *archives)
+    developer_release('manifest', '--root', op.repo_root(), '--version', version, '--out', os.path.abspath(out_dir), *archives)
 
 
 def main(argv=None):
