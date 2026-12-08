@@ -28,7 +28,7 @@ python Packaging/build_packages.py core --version 0.1.0 --out TestResults/Sample
 ./Tools/Invoke-OmniSampleProjectAcceptance.ps1 -RunId sample-final -Samples outline `
     -PackagePath TestResults/SampleProjects/package/dist/Omni-0.1.0.tgz -StopAfter build -Background
 
-python Tools/SampleProjectAcceptance/summarize.py TestResults/SampleProjects/sample-final
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- acceptance summarize TestResults/SampleProjects/sample-final
 ```
 
 `-Samples`を省略すると全12プロジェクトが対象。既定の作業用複製は `D:\CodexTemp\OmniSampleAcceptance/<RunId>/projects`、証跡と凍結したtgzは `TestResults/SampleProjects/<RunId>`。`-WorkRoot`で専用SSD領域を明示できる。既存の専用複製は閉じた状態でのみ再利用する。`-SeedProject`はAI実験用に今回の複製をさらにforkするときに使い、古いLibraryは複製しない。

@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Management" Version="9.0.5" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.2" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
@@ -22,6 +24,8 @@
     <Compile Include="ReleaseReceipt.cs" />
     <Compile Include="DemoSampleValidation.cs" />
     <Compile Include="GaiaFetch.cs" />
+    <Compile Include="AcceptanceSummary.cs" />
+    <Compile Include="AcceptanceSummaryVisuals.cs" />
     <Compile Include="PackageArchiveChecks.cs" />
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />

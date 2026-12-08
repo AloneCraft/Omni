@@ -12,6 +12,7 @@ internal static class Program
         urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
+        acceptance summarize <run-folder>
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
         release receipt make <archive.tgz> --manifest <export.json> --output <receipt.json>
@@ -72,6 +73,7 @@ internal static class Program
                         ["depth-fixture", "prepare", ..] => DepthFixture.Prepare(project, arguments.Skip(2).ToArray(), receipt),
                         ["tools", "inventory", ..] => VerificationToolInventory.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["acceptance", "apply-outline-sample-fix", var sample] => OutlineSampleFix.Run(sample, receipt),
+                        ["acceptance", "summarize", var folder] => AcceptanceSummary.Run(folder, receipt),
                         _ => null
                     };
                     if (nativeResult.HasValue)
