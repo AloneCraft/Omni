@@ -18,7 +18,7 @@ internal static class Program
         release receipt make <archive.tgz> --manifest <export.json> --output <receipt.json>
         release receipt verify <receipt.json> <archive.tgz> [--release]
         release validate-demo-sample --core <core.tgz> --sample <sample.tgz> --version <version>
-        release build <timeline|samples> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
+        release build <timeline|samples|experimental> [--version <version>|--tag <tag>] [--out <dir>] [--epoch <seconds>]
         materials gaia [ping|count|fetch] [星雲名...] [--out <folder>]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
         release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]

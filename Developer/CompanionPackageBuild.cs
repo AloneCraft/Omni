@@ -23,7 +23,8 @@ internal static class CompanionPackageBuild
 
     internal static int Run(string repo, string[] args, TextWriter? log)
     {
-        if (args.Length == 0 || args[0] is not ("timeline" or "samples")) throw new ArgumentException("release build <timeline|samples>");
+        if (args.Length == 0 || args[0] is not ("timeline" or "samples" or "experimental"))
+            throw new ArgumentException("release build <timeline|samples|experimental>");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         bool readConfiguration = false;
         for (int i = 1; i < args.Length; i++)
@@ -60,33 +61,77 @@ internal static class CompanionPackageBuild
         var minimum = Regex.Match(Required(config, "minimumUnity"), @"\A([0-9]+\.[0-9]+)\.([0-9]+[a-z][0-9]+)\z");
         if (!minimum.Success) throw new InvalidDataException("Invalid minimumUnity in packages.json");
         bool samples = kind == "samples";
+        bool experimental = kind == "experimental";
         var entries = new List<Asset>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var sampleDescriptors = new JsonArray();
         var dependencies = new JsonObject();
+        var rewrites = new List<(string Source, string Target)>();
+        if (experimental)
+        {
+            string source = Required(package, "sourceRoot");
+            rewrites.Add(("Assets/Omni/Experimental/Core", "Packages/" + name));
+            foreach (string relative in Strings(package["roots"]))
+                Collect(root, source + "/" + relative, relative, entries, seen);
+            foreach (JsonObject sample in package["samples"]!.AsArray().OfType<JsonObject>())
+            {
+                string target = "Samples~/" + Required(sample, "folder");
+                string importedRoot = $"Assets/Samples/{displayName}/{version}/{Required(sample, "displayName")}";
+                foreach (JsonObject part in sample["sources"]!.AsArray().OfType<JsonObject>())
+                {
+                    string origin = Required(part, "source");
+                    const string DemoSource = "Assets/Omni/Experimental/Demos";
+                    if (!origin.StartsWith(DemoSource + "/", StringComparison.Ordinal))
+                        throw new InvalidDataException($"experimental: a sample source must be under {DemoSource}: {origin}");
+                    string folder = Required(part, "folder");
+                    Collect(root, origin, target + "/" + folder, entries, seen);
+                    rewrites.Add((origin, importedRoot + "/" + folder));
+                }
+                AddSample(sample, target);
+            }
+            var targets = entries.Where(entry => !entry.Folder).Select(entry => entry.Target).ToArray();
+            foreach (string required in Strings(package["requiredFiles"]))
+                if (!targets.Contains(required, StringComparer.Ordinal))
+                    throw new InvalidDataException("Required file is missing from the experimental package: " + required);
+            if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Length)
+                throw new InvalidDataException("experimental: asset paths collide.");
+        }
         if (samples)
         {
             foreach (JsonObject item in package["items"]!.AsArray().OfType<JsonObject>())
             {
                 string target = "Samples~/" + Required(item, "folder");
                 Collect(root, Required(item, "source"), target, entries, seen);
-                sampleDescriptors.Add(new JsonObject { ["displayName"] = Required(item, "displayName"),
-                    ["description"] = Required(item, "description"), ["path"] = target });
+                AddSample(item, target);
             }
+        }
+        if (samples || experimental)
+        {
             var populated = new HashSet<string>(StringComparer.Ordinal);
             foreach (Asset entry in entries.Where(entry => !entry.Folder))
                 for (int split = entry.Target.IndexOf('/'); split >= 0; split = entry.Target.IndexOf('/', split + 1))
                     populated.Add(entry.Target[..split]);
             entries.RemoveAll(entry => entry.Folder && !populated.Contains(entry.Target));
         }
-        else
+        if (!samples)
         {
-            Collect(root, Required(package, "source"), "Runtime", entries, seen);
+            if (!experimental) Collect(root, Required(package, "source"), "Runtime", entries, seen);
             var versions = Read(root, "Packages/manifest.json")["dependencies"]!.AsObject();
+            string lockFile = "Packages/packages-lock.json";
+            var indirect = experimental && File.Exists(Path.Combine(root, lockFile))
+                ? Read(root, lockFile)["dependencies"] as JsonObject : null;
             foreach (string dependency in Strings(package["dependencies"]))
-                dependencies[dependency] = versions[dependency]?.DeepClone() ?? throw new InvalidDataException($"Dependency {dependency} is not in Packages/manifest.json.");
+            {
+                string? resolved = Text((indirect?[dependency] as JsonObject)?["version"]);
+                dependencies[dependency] = versions[dependency]?.DeepClone() ??
+                    (resolved != null && Regex.IsMatch(resolved, @"\A[0-9]+\.[0-9]+\.[0-9]+.*\z") ? JsonValue.Create(resolved) :
+                        throw new InvalidDataException($"Dependency {dependency} is not in Packages/manifest.json."));
+            }
         }
         dependencies[coreName] = version;
+        if (experimental)
+            dependencies = new JsonObject(dependencies.OrderBy(item => item.Key, StringComparer.Ordinal)
+                .Select(item => KeyValuePair.Create(item.Key, item.Value?.DeepClone())));
         var manifest = new JsonObject
         {
             ["name"] = name, ["displayName"] = displayName, ["version"] = version, ["unity"] = minimum.Groups[1].Value,
@@ -103,7 +148,8 @@ internal static class CompanionPackageBuild
         if (sampleDescriptors.Count > 0) manifest["samples"] = sampleDescriptors;
 
         Directory.CreateDirectory(output);
-        string path = Path.Combine(output, $"Omni.{(samples ? "Samples" : "Timeline")}-{version}.tgz");
+        string label = experimental ? "Experimental" : samples ? "Samples" : "Timeline";
+        string path = Path.Combine(output, $"Omni.{label}-{version}.tgz");
         string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -112,16 +158,21 @@ internal static class CompanionPackageBuild
                 using (var gzip = new GZipStream(stream, CompressionLevel.SmallestSize, leaveOpen: true))
                 using (var archive = new TarWriter(gzip, TarEntryFormat.Ustar))
                 {
-                    string demoRoot = samples ? $"Assets/Samples/Omni/{version}/Demos" : "";
+                    string demoRoot = samples || experimental ? $"Assets/Samples/Omni/{version}/Demos" : "";
                     foreach (Asset entry in entries.OrderBy(entry => entry.Target, StringComparer.Ordinal))
                     {
-                        if (!entry.Folder) Add(archive, entry.Target, AssetContent(entry, config, demoRoot, samples ? coreName : name), epoch);
+                        if (!entry.Folder) Add(archive, entry.Target, AssetContent(entry, config, demoRoot, samples || experimental ? coreName : name, experimental, rewrites), epoch);
                         if (entry.Meta != null) Add(archive, entry.Target + ".meta", ReadContent(entry.Meta), epoch);
                     }
                     AddGenerated(archive, name, "package.json", Utf8.GetBytes(manifest.ToJsonString(Json) + "\n"), epoch);
                     if (samples)
                         AddGenerated(archive, name, "README.md", Utf8.GetBytes($"# {displayName}\n\nSamples for [Omni](https://github.com/{repository}). " +
                             $"Install the Omni package (`{coreName}` {version}) first, then import the samples from the Samples tab of this package in the Package Manager.\n"), epoch);
+                    if (experimental)
+                        AddGenerated(archive, name, "README.md", Utf8.GetBytes($"# {displayName}\n\nExperimental and **unsupported**: building blocks and demos that show the logarithmic rendering of " +
+                            $"[Omni](https://github.com/{repository}). APIs and behavior may change, and a part may move into Omni later.\n\n" +
+                            $"Install the Omni package (`{coreName}` {version}) first, then this package. The demos are in the Samples tab of this package. " +
+                            "The Void Debris and DOTS Radial demos need Entities (and Unity Physics, Entities Graphics); without them they are not compiled.\n"), epoch);
                     foreach (string legal in new[] { "CHANGELOG.md", "LICENSE.md", "LICENSE", "LICENSE.txt" })
                         if (File.Exists(Path.Combine(root, legal))) AddGenerated(archive, name, legal, ReadContent(Path.Combine(root, legal)), epoch);
                 }
@@ -134,6 +185,12 @@ internal static class CompanionPackageBuild
         }
         finally { File.Delete(pending); }
         return path;
+
+        void AddSample(JsonObject sample, string target)
+        {
+            sampleDescriptors.Add(new JsonObject { ["displayName"] = Required(sample, "displayName"),
+                ["description"] = Required(sample, "description"), ["path"] = target });
+        }
     }
 
     private static void Collect(string root, string source, string target, List<Asset> entries, HashSet<string> seen)
@@ -165,16 +222,21 @@ internal static class CompanionPackageBuild
         }
     }
 
-    private static byte[] AssetContent(Asset entry, JsonObject config, string demoRoot, string package)
+    private static byte[] AssetContent(Asset entry, JsonObject config, string demoRoot, string package,
+        bool rewriteCode, IReadOnlyList<(string Source, string Target)> rewrites)
     {
         byte[] data = ReadContent(entry.Source);
         string extension = Path.GetExtension(entry.Target).ToLowerInvariant();
         if (data.Length == 0 || data.Length > 64 * 1024 * 1024 || data.Contains((byte)0) || !Strings(config["textExtensions"]).Contains(extension)) return data;
         bool bom = data.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF });
         string original = Utf8.GetString(data, bom ? 3 : 0, data.Length - (bom ? 3 : 0));
-        string text = Strings(config["codeExtensions"]).Contains(extension) ? original : original
-            .Replace("Assets/Omni/Demos", demoRoot, StringComparison.Ordinal)
-            .Replace("Assets/Omni/Core", "Packages/" + package, StringComparison.Ordinal);
+        string text = original;
+        if (rewriteCode || !Strings(config["codeExtensions"]).Contains(extension))
+        {
+            text = text.Replace("Assets/Omni/Demos", demoRoot, StringComparison.Ordinal)
+                .Replace("Assets/Omni/Core", "Packages/" + package, StringComparison.Ordinal);
+            foreach (var (source, target) in rewrites) text = text.Replace(source, target, StringComparison.Ordinal);
+        }
         foreach (string marker in Strings(config["personalMarkers"]))
             if (text.Contains(marker, StringComparison.Ordinal)) throw new InvalidDataException($"Personal name or user folder (\"{marker}\") in shipped text: {entry.Source}");
         return text == original ? data : Utf8.GetBytes(bom ? "\uFEFF" + text : text);
