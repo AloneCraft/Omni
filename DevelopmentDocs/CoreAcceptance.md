@@ -249,7 +249,7 @@ Direct 設定で `bgo`、`bgoState`、`mailbox` は省略できます。実行�
 
 ## 候補の受取証とリリース判定
 
-書き出した署名済み tgz と `Omni-<ver>.package-manifest.json` を `Distribution/<ver>/` へ写し（このフォルダーは README 以外 git に入れない）、同じ checkout で `python -B Tools/SampleProjectAcceptance/provenance.py make Distribution/<ver>/com.omni.rendering-<ver>.tgz --manifest Distribution/<ver>/Omni-<ver>.package-manifest.json --output Distribution/<ver>/receipt.json` を実行する。正式 Run の `-Config` の `package` にもこの tgz を指定し、受入品と配布品を同じファイルにする。受取証には tgz の SHA-256、署名の有無、package.json に Unity が書いた git の revision、HEAD、Core の元ファイル（`Assets/Omni/Core` と `Packaging/packages.json`）に未コミットの変更が無いかを残す。
+書き出した署名済み tgz と `Omni-<ver>.package-manifest.json` を `Distribution/<ver>/` へ写し（このフォルダーは README 以外 git に入れない）、同じ checkout で `dotnet run --project Developer/Omni.Developer.Cli.csproj -- release receipt make Distribution/<ver>/com.omni.rendering-<ver>.tgz --manifest Distribution/<ver>/Omni-<ver>.package-manifest.json --output Distribution/<ver>/receipt.json` を実行する。正式 Run の `-Config` の `package` にもこの tgz を指定し、受入品と配布品を同じファイルにする。受取証には tgz の SHA-256、署名の有無、package.json に Unity が書いた git の revision、HEAD、Core の元ファイル（`Assets/Omni/Core` と `Packaging/packages.json`）に未コミットの変更が無いかを残す。
 
 リリースの可否は `python -B Tools/SampleProjectAcceptance/verdict.py --scope <scope.json> --results <results> --catalog <コーパスの samples.json>` で出す（見本は `release-scope.example.json`）。R1〜R12 の12項目がすべて Passed のときだけ `releasable` になる。次の場合は不可とする。
 

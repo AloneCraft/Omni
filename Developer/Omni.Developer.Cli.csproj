@@ -19,6 +19,7 @@
     <Compile Include="../Assets/Omni/Core/Editor/VersionedConversion/PackageContentDigest.cs" Link="PackageContentDigest.cs" />
     <Compile Include="ReleaseCheck.cs" />
     <Compile Include="ReleaseNotes.cs" />
+    <Compile Include="ReleaseReceipt.cs" />
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
