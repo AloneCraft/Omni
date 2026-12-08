@@ -1,6 +1,6 @@
 # Packaging
 
-Omni の配布物（GitHub Releases 用）を作り、検査するツールです。Release は手元で `publish_accepted_release.py` が作ります。Timeline、Experimental、旧 Samples の生成、タグ検査、リリース説明文、Unity 検証プロジェクトの準備には .NET 10 の Developer CLI を使います。
+Omni の配布物（GitHub Releases 用）を作り、検査するツールです。Release は手元で `publish_accepted_release.py` が作ります。Core の未署名パッケージ、Timeline、Experimental、旧 Samples の生成、タグ検査、リリース説明文、Unity 検証プロジェクトの準備には .NET 10 の Developer CLI を使います。
 
 ## 配布物
 
@@ -36,9 +36,10 @@ python -m unittest discover -s Packaging/tests
 
 `--tag v0.1.0` でも指定できる（Actions は `GITHUB_REF_NAME` を使う）。Unity から作る場合は **Window → Omni Developer → 配布 → Omni 本体とデモを書き出す** を使う。Unity の AssetDatabase で依存の閉包も検査する。
 
-Timeline、Experimental、旧 Samples の `.tgz` を単体で書き出す場合は、次のコマンドを使います。アーカイブのタイムスタンプは `--epoch` または `SOURCE_DATE_EPOCH` で指定できます。
+未署名の Core、Timeline、Experimental、旧 Samples の `.tgz` を単体で書き出す場合は、次のコマンドを使います。アーカイブのタイムスタンプは `--epoch` または `SOURCE_DATE_EPOCH` で指定できます。
 
 ```powershell
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build core --version 0.1.0 --out dist
 dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build timeline --version 0.1.0 --out dist
 dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build experimental --version 0.1.0 --out dist
 dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build samples --version 0.1.0 --out dist

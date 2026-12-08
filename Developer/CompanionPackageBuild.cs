@@ -23,8 +23,8 @@ internal static class CompanionPackageBuild
 
     internal static int Run(string repo, string[] args, TextWriter? log)
     {
-        if (args.Length == 0 || args[0] is not ("timeline" or "samples" or "experimental"))
-            throw new ArgumentException("release build <timeline|samples|experimental>");
+        if (args.Length == 0 || args[0] is not ("core" or "timeline" or "samples" or "experimental"))
+            throw new ArgumentException("release build <core|timeline|samples|experimental>");
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         bool readConfiguration = false;
         for (int i = 1; i < args.Length; i++)
@@ -62,11 +62,70 @@ internal static class CompanionPackageBuild
         if (!minimum.Success) throw new InvalidDataException("Invalid minimumUnity in packages.json");
         bool samples = kind == "samples";
         bool experimental = kind == "experimental";
+        bool core = kind == "core";
         var entries = new List<Asset>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var sampleDescriptors = new JsonArray();
         var dependencies = new JsonObject();
         var rewrites = new List<(string Source, string Target)>();
+        var urp = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (core)
+        {
+            string source = Required(package, "sourceRoot");
+            string profiles = Path.GetFullPath(source + "/VersionedUrp~", root);
+            if (Directory.Exists(profiles))
+            {
+                RequireOwnedFile(root, profiles);
+                foreach (string file in OrderedFiles(profiles))
+                {
+                    RequireOwnedFile(root, file);
+                    urp.Add(Path.GetRelativePath(profiles, file).Replace('\\', '/'), ReadContent(file));
+                }
+                UrpLayers.ValidateCanonical(urp);
+            }
+
+            foreach (string relative in Strings(package["roots"]))
+            {
+                for (int split = relative.IndexOf('/'); split >= 0; split = relative.IndexOf('/', split + 1))
+                {
+                    string parent = relative[..split];
+                    AddAsset(root, Path.GetFullPath(source + "/" + parent, root), CoreTarget(parent), true, entries, seen);
+                }
+                Collect(root, source + "/" + relative, CoreTarget(relative), entries, seen,
+                    path => CoreTarget(relative + "/" + path));
+            }
+            foreach (string file in Strings(package["files"]))
+                AddAsset(root, Path.GetFullPath(source + "/" + file, root), CoreTarget(file), false, entries, seen);
+
+            string timeline = Path.GetFullPath(Required(config["timeline"]!.AsObject(), "source"), root);
+            entries.RemoveAll(entry => RecordingValidation.PathComparer.Equals(entry.Source, timeline) ||
+                RecordingValidation.IsStrictChild(timeline, entry.Source));
+            var quickStart = config["samples"]!["items"]![0]!.AsObject();
+            string samplePath = "Samples~/" + Required(quickStart, "folder");
+            Collect(root, Required(quickStart, "source"), samplePath, entries, seen);
+            AddSample(quickStart, samplePath);
+            sampleDescriptors.Add(new JsonObject { ["displayName"] = "Cinemachine Observer",
+                ["description"] = "Observer rig for Unity Cinemachine.", ["path"] = "Samples~/CinemachineObserver" });
+
+            foreach (var (asset, standIn) in package["standIns"]!.AsObject())
+            {
+                string original = Path.GetFullPath(asset, root);
+                string replacement = Path.GetFullPath(Text(standIn)!, root);
+                int index = entries.FindIndex(entry => RecordingValidation.PathComparer.Equals(entry.Source, original));
+                if (index < 0 || !File.Exists(replacement))
+                    throw new InvalidDataException($"Stand-in scene is missing: {standIn} (run build-package-sample-scenes in Unity)");
+                RequireOwnedFile(root, replacement);
+                entries[index] = entries[index] with { Source = replacement };
+            }
+            var targets = entries.Where(entry => !entry.Folder).Select(entry => entry.Target).ToHashSet(StringComparer.Ordinal);
+            foreach (string required in Strings(package["requiredFiles"]))
+            {
+                const string UrpFolder = "VersionedUrp~/";
+                if (required.StartsWith(UrpFolder, StringComparison.Ordinal) && urp.ContainsKey(required[UrpFolder.Length..])) continue;
+                if (!targets.Contains(required)) throw new InvalidDataException("Required file is missing from the package: " + required);
+            }
+            if (!Strings(package["roots"]).Contains("Runtime")) urp.Clear();
+        }
         if (experimental)
         {
             string source = Required(package, "sourceRoot");
@@ -105,7 +164,7 @@ internal static class CompanionPackageBuild
                 AddSample(item, target);
             }
         }
-        if (samples || experimental)
+        if (core || samples || experimental)
         {
             var populated = new HashSet<string>(StringComparer.Ordinal);
             foreach (Asset entry in entries.Where(entry => !entry.Folder))
@@ -115,7 +174,7 @@ internal static class CompanionPackageBuild
         }
         if (!samples)
         {
-            if (!experimental) Collect(root, Required(package, "source"), "Runtime", entries, seen);
+            if (!experimental && !core) Collect(root, Required(package, "source"), "Runtime", entries, seen);
             var versions = Read(root, "Packages/manifest.json")["dependencies"]!.AsObject();
             string lockFile = "Packages/packages-lock.json";
             var indirect = experimental && File.Exists(Path.Combine(root, lockFile))
@@ -128,7 +187,7 @@ internal static class CompanionPackageBuild
                         throw new InvalidDataException($"Dependency {dependency} is not in Packages/manifest.json."));
             }
         }
-        dependencies[coreName] = version;
+        if (!core) dependencies[coreName] = version;
         if (experimental)
             dependencies = new JsonObject(dependencies.OrderBy(item => item.Key, StringComparer.Ordinal)
                 .Select(item => KeyValuePair.Create(item.Key, item.Value?.DeepClone())));
@@ -148,8 +207,8 @@ internal static class CompanionPackageBuild
         if (sampleDescriptors.Count > 0) manifest["samples"] = sampleDescriptors;
 
         Directory.CreateDirectory(output);
-        string label = experimental ? "Experimental" : samples ? "Samples" : "Timeline";
-        string path = Path.Combine(output, $"Omni.{label}-{version}.tgz");
+        string label = core ? "Omni" : experimental ? "Omni.Experimental" : samples ? "Omni.Samples" : "Omni.Timeline";
+        string path = Path.Combine(output, $"{label}-{version}.tgz");
         string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -158,12 +217,14 @@ internal static class CompanionPackageBuild
                 using (var gzip = new GZipStream(stream, CompressionLevel.SmallestSize, leaveOpen: true))
                 using (var archive = new TarWriter(gzip, TarEntryFormat.Ustar))
                 {
-                    string demoRoot = samples || experimental ? $"Assets/Samples/Omni/{version}/Demos" : "";
+                    string demoRoot = core || samples || experimental ? $"Assets/Samples/Omni/{version}/Demos" : "";
                     foreach (Asset entry in entries.OrderBy(entry => entry.Target, StringComparer.Ordinal))
                     {
                         if (!entry.Folder) Add(archive, entry.Target, AssetContent(entry, config, demoRoot, samples || experimental ? coreName : name, experimental, rewrites), epoch);
                         if (entry.Meta != null) Add(archive, entry.Target + ".meta", ReadContent(entry.Meta), epoch);
                     }
+                    foreach (var (relative, payload) in urp)
+                        Add(archive, "VersionedUrp~/" + relative, payload, epoch);
                     AddGenerated(archive, name, "package.json", Utf8.GetBytes(manifest.ToJsonString(Json) + "\n"), epoch);
                     if (samples)
                         AddGenerated(archive, name, "README.md", Utf8.GetBytes($"# {displayName}\n\nSamples for [Omni](https://github.com/{repository}). " +
@@ -193,7 +254,24 @@ internal static class CompanionPackageBuild
         }
     }
 
-    private static void Collect(string root, string source, string target, List<Asset> entries, HashSet<string> seen)
+    private static string CoreTarget(string path)
+    {
+        const string Observers = "Runtime/Observer/Prefabs";
+        return path == Observers || path.StartsWith(Observers + "/", StringComparison.Ordinal)
+            ? "Samples~/CinemachineObserver" + path[Observers.Length..] : path;
+    }
+
+    private static IEnumerable<string> OrderedFiles(string folder)
+    {
+        if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("Package source contains a link: " + folder);
+        foreach (string file in Directory.EnumerateFiles(folder).Order(StringComparer.Ordinal)) yield return file;
+        foreach (string child in Directory.EnumerateDirectories(folder).Order(StringComparer.Ordinal))
+            foreach (string file in OrderedFiles(child)) yield return file;
+    }
+
+    private static void Collect(string root, string source, string target, List<Asset> entries, HashSet<string> seen,
+        Func<string, string>? relativeTarget = null)
     {
         string absolute = Path.GetFullPath(source, root);
         if (!RecordingValidation.IsStrictChild(root, absolute) || !Directory.Exists(absolute))
@@ -202,24 +280,39 @@ internal static class CompanionPackageBuild
         pending.Push(absolute);
         while (pending.TryPop(out string? folder))
         {
-            AddAsset(folder, folder: true);
+            Append(folder, isFolder: true);
             foreach (string child in Directory.EnumerateDirectories(folder)) pending.Push(child);
             foreach (string file in Directory.EnumerateFiles(folder))
                 if (!file.EndsWith(".meta", StringComparison.Ordinal) && !(file.Contains("~RF", StringComparison.Ordinal) && file.EndsWith(".TMP", StringComparison.OrdinalIgnoreCase)))
-                    AddAsset(file, folder: false);
+                    Append(file, isFolder: false);
         }
 
-        void AddAsset(string file, bool folder)
+        void Append(string file, bool isFolder)
         {
-            var attributes = File.GetAttributes(file);
-            if ((attributes & FileAttributes.ReparsePoint) != 0 || !RecordingValidation.PathComparer.Equals(file, RecordingValidation.ResolvePath(file)))
-                throw new InvalidDataException("Package source contains a link: " + file);
-            if (!seen.Add(file)) return;
             string relative = Path.GetRelativePath(absolute, file).Replace('\\', '/');
-            string? meta = Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar).Any(part => part.EndsWith('~')) ? null : file + ".meta";
-            if (meta != null && !File.Exists(meta)) throw new InvalidDataException("Missing .meta (open the project in Unity once): " + file);
-            entries.Add(new Asset(file, relative == "." ? target : target + '/' + relative, meta, folder));
+            string destination = relative == "." ? target : relativeTarget?.Invoke(relative) ?? target + '/' + relative;
+            AddAsset(root, file, destination, isFolder, entries, seen);
         }
+    }
+
+    private static void AddAsset(string root, string file, string target, bool folder,
+        List<Asset> entries, HashSet<string> seen)
+    {
+        if (!seen.Add(file)) return;
+        RequireOwnedFile(root, file);
+        string? meta = Path.GetRelativePath(root, file).Split(Path.DirectorySeparatorChar)
+            .Any(part => part.EndsWith('~')) ? null : file + ".meta";
+        if (meta != null && !File.Exists(meta)) throw new InvalidDataException("Missing .meta (open the project in Unity once): " + file);
+        if (meta != null) RequireOwnedFile(root, meta);
+        entries.Add(new Asset(file, target, meta, folder));
+    }
+
+    private static void RequireOwnedFile(string root, string file)
+    {
+        if (!RecordingValidation.IsStrictChild(root, file) ||
+            (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 ||
+            !RecordingValidation.PathComparer.Equals(file, RecordingValidation.ResolvePath(file)))
+            throw new InvalidDataException("Package source is outside the project or contains a link: " + file);
     }
 
     private static byte[] AssetContent(Asset entry, JsonObject config, string demoRoot, string package,
