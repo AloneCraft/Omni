@@ -1,12 +1,28 @@
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
 import issue_cases as cases
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 class ReportedIssueTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cli = ROOT / "Developer/Omni.Developer.Cli.csproj"
+        subprocess.run(["dotnet", "build", str(cli), "-c", "Release", "--nologo"], cwd=ROOT,
+                       env=dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1"), capture_output=True, check=True)
+
+    def register(self, report, catalog, issue):
+        return subprocess.run(["dotnet", "Developer/bin/Release/net10.0/Omni.Developer.Cli.dll",
+                               "acceptance", "register-issue", str(report), "--issue", issue,
+                               "--fixed-converter", "converter", "--fixed-rule", "rule", "--catalog", str(catalog)],
+                              cwd=ROOT, capture_output=True, encoding="utf-8")
+
     def test_register_and_replay_reviewed_scene(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -25,7 +41,8 @@ class ReportedIssueTests(unittest.TestCase):
                             first=12, repeat=11, withoutTargets=0, targetContribution=20, originalImageMean=14,
                             graphicsApi="Direct3D12", colorSpace="Linear", pipelineProfile="DefaultUrp/1")
             write(repro / "validation.json", original)
-            dest = cases.register(report, "OMNI-1", "converter", "rule", catalog)
+            self.register(report, catalog, "OMNI-1").check_returncode()
+            dest = catalog / "OMNI-1"
             self.assertFalse((dest / "private.shader").exists())
             project, evidence = base / "work", base / "evidence"
             (project / "ProjectSettings").mkdir(parents=True)
@@ -39,8 +56,9 @@ class ReportedIssueTests(unittest.TestCase):
             self.assertTrue((evidence / "issue-OMNI-1.json").is_file())
             self.assertFalse((project / "Assets" / cases.SCENE).exists())
             (repro / cases.SCENE).write_bytes(b"changed")
-            with self.assertRaisesRegex(ValueError, "differs"):
-                cases.register(report, "OMNI-2", "converter", "rule", catalog)
+            rejected = self.register(report, catalog, "OMNI-2")
+            self.assertEqual(rejected.returncode, 2)
+            self.assertIn("differs", rejected.stderr)
             with self.assertRaises(ValueError):
                 cases.valid_id("../elsewhere")
 

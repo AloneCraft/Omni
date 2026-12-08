@@ -293,7 +293,7 @@ R7 の記入例では、実測を確認した項目だけに `Passed` を設定�
 開発者が内容と再配布の可否を確認した後、独立再現済みの報告を次のコマンドで登録できます。同じ ID の上書きはエラーになります。
 
 ```powershell
-python -B Tools/SampleProjectAcceptance/issue_cases.py $report --issue OMNI-123 --fixed-converter $converterBuild --fixed-rule $rule
+dotnet run --project Developer/Omni.Developer.Cli.csproj -- acceptance register-issue $report --issue OMNI-123 --fixed-converter $converterBuild --fixed-rule $rule
 ```
 
 登録先は `Tools/SampleProjectAcceptance/IssueCases/<ID>/` です。再現シーンと meta、発生時の版、修正した変換器・規約、確認済みの ROI と閾値を保存します。OmniRelease と UnityUpgrade の render 工程は、代表描画の合格後に登録ケースを隔離コピー内で再実行します。実行時のケースをハーネスとともに固定し、修正後の反復値・対照・判定を Run の `issue-<ID>.json` に残します。[利用者側での再現検証](../Assets/Omni/Core/Documentation/IssueReporting.md)

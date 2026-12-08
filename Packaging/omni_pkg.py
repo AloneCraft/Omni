@@ -7,7 +7,6 @@ import os
 import re
 import sys
 import tarfile
-import zipfile
 
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
 PACKAGE_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$')
@@ -293,32 +292,6 @@ class TarGzWriter:
         self._tar.close()
         self._gzip.close()
         self._file.close()
-
-
-class ZipWriter:
-    """再現できるzip(時刻を固定)。"""
-
-    def __init__(self, path):
-        self._zip = zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9, allowZip64=True)
-
-    @staticmethod
-    def _info(name):
-        info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
-        info.compress_type = zipfile.ZIP_DEFLATED
-        info.external_attr = 0o644 << 16
-        return info
-
-    def add_bytes(self, name, data):
-        self._zip.writestr(self._info(name), data)
-
-    def add_file(self, name, path):
-        info = self._info(name)
-        with open(path, 'rb') as source, self._zip.open(info, 'w', force_zip64=True) as target:
-            for block in iter(lambda: source.read(1024 * 1024), b''):
-                target.write(block)
-
-    def close(self):
-        self._zip.close()
 
 
 def log(message):

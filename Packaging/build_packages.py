@@ -16,7 +16,6 @@
 GitHub Actions(.github/workflows/release.yml)も、ローカルも、同じこのスクリプトを使う。
 """
 import argparse
-from contextlib import closing
 from functools import lru_cache
 import hashlib
 import json
@@ -341,150 +340,19 @@ def build_installable_demo(root, config, version, out_dir, epoch, core_tgz, expe
 
 
 def build_demo_unitypackage(root, config, version, out_dir, epoch):
-    """Build importable GUID/asset records with dependencies resolved by the installed packages."""
-    cfg = config['demo']
-    source = cfg['source']
-    target = 'Assets/Samples/Omni/%s/Demos' % version
-    entries = []
-    op.collect_tree(root, source, lambda path: target + path[len(source):], entries, set())
-    drop_folders(entries, cfg['excludeFolders'])
-    notices = dict(cfg['noticeFiles'], **{'LICENSE.md': cfg['licenseFile'], 'CORE-LICENSE.md': 'LICENSE.md'})
-    names = {entry.target for entry in entries}
-    if any(target + '/' + name in names for name in notices):
-        raise op.PackagingError('Demo legal files collide with a demo asset')
-    package = 'Omni-Demos-%s.unitypackage' % version
-    guids = set()
-
-    def header(writer, pathname, meta):
-        guid = op.read_meta_guid(meta)
-        if not guid or guid in guids:
-            raise op.PackagingError('Missing or duplicate Unity GUID: ' + pathname)
-        guids.add(guid)
-        writer.add_bytes(guid + '/pathname', pathname.encode('utf-8'))
-        writer.add_bytes(guid + '/asset.meta', meta)
-        return guid + '/asset'
-
-    with tempfile.TemporaryDirectory(dir=out_dir, prefix='.omni-samples-') as staging:
-        temporary = os.path.join(staging, package)
-        with closing(op.TarGzWriter(temporary, epoch)) as writer:
-            for entry in sorted(entries, key=lambda item: item.target):
-                if entry.meta_path is None:
-                    raise op.PackagingError('Demo asset has no importable metadata: ' + entry.target)
-                member = header(writer, entry.target, op.read_file(entry.meta_path))
-                if not entry.is_folder:
-                    data = text_for(entry, config, target, True, config['core']['name'],
-                                    extra_rewrites=experimental_rewrites(config, version))
-                    if data is None:
-                        with open(entry.source_path, 'rb') as handle:
-                            if op.is_lfs_pointer(handle.read(1024)):
-                                raise op.PackagingError('Git LFS pointer in demo: ' + entry.target)
-                        writer.add_file(member, entry.source_path)
-                    else:
-                        writer.add_bytes(member, data)
-            for name, path in sorted(notices.items()):
-                pathname = target + '/' + name
-                member = header(writer, pathname, deterministic_meta(config['core']['name'], pathname))
-                writer.add_bytes(member, op.read_file(os.path.join(root, path)))
-        output = os.path.join(out_dir, package)
-        os.replace(temporary, output)
-    return output
+    developer_release('build', 'demo-unitypackage', '--root', os.path.abspath(root),
+                      '--version', version, '--out', os.path.abspath(out_dir), '--epoch', str(epoch),
+                      '--config-stdin', payload=json.dumps(config).encode('ascii'))
+    return os.path.join(out_dir, 'Omni-Demos-%s.unitypackage' % version)
 
 
 def build_demo(root, config, version, out_dir, epoch, core_tgz, experimental_tgz):
-    cfg = config['demo']
-    core = config['core']
-    # デモは NC、同梱 Core は商用ライセンスを維持する。欠落時は ZIP を開く前に止める。
-    if cfg.get('license') != 'LicenseRef-Omni-Demo-NonCommercial' or not cfg.get('licenseFile'):
-        raise op.PackagingError('demo: a separate non-commercial license must be declared in packages.json.')
-    legal_sources = {'LICENSE.md': cfg['licenseFile'], 'CORE-LICENSE.md': 'LICENSE.md'}
-    notices = cfg.get('noticeFiles', {})
-    if not all(name in notices for name in ('Third-Party Notices.md', 'Third-Party Notices.txt')):
-        raise op.PackagingError('demo: both third-party notices must be declared in packages.json.')
-    legal_sources.update(notices)
-    legal_files = {}
-    for name, source_path in legal_sources.items():
-        path = os.path.join(root, source_path)
-        if not os.path.isfile(path):
-            raise op.PackagingError('demo: required license or notice is missing: %s' % source_path)
-        legal_files[name] = op.read_file(path)
-    if legal_files['LICENSE.md'] == legal_files['CORE-LICENSE.md']:
-        raise op.PackagingError('demo: the demo license must differ from the Core commercial license.')
-    if not core_tgz or not os.path.isfile(core_tgz):
-        raise op.PackagingError('The demo project embeds the Core package. Build it first or pass --core-tgz.')
-    if not experimental_tgz or not os.path.isfile(experimental_tgz):
-        raise op.PackagingError('The demo project embeds the Experimental package. Build it first or pass --experimental-tgz.')
-    timeline_tgz = os.path.join(out_dir, 'Omni.Timeline-%s.tgz' % version)
-    if not os.path.isfile(timeline_tgz):
-        raise op.PackagingError('Build the matching Timeline package in the output directory before the demo.')
-    experimental_name = config['experimental']['name']
-    full_unity, unity, release = op.unity_version(root)
-    versions = op.manifest_versions(root)
-    demo_root = 'Assets/Samples/Omni/%s/Demos' % version
-    entries, seen = [], set()
-    source = cfg['source']
-    mapper = lambda asset: demo_root + asset[len(source):]  # noqa: E731
-    op.collect_tree(root, source, mapper, entries, seen)
-    drop_folders(entries, cfg.get('excludeFolders', []))
-
-    folder = 'Omni.Demo-%s/' % version
-    path = os.path.join(out_dir, 'Omni.Demo-%s.zip' % version)
-    with tempfile.TemporaryDirectory(dir=out_dir, prefix='.omni-demo-') as staging:
-        temporary = os.path.join(staging, os.path.basename(path))
-        with closing(op.ZipWriter(temporary)) as writer:
-            for entry in sorted(entries, key=lambda e: e.target):
-                write_entry(writer, folder, entry, config, demo_root, True, core['name'],
-                            extra_rewrites=experimental_rewrites(config, version))
-
-            # プロジェクトの雛形(ProjectSettings など)を重ねる。
-            template = os.path.join(root, cfg['projectTemplate'])
-            if os.path.isdir(template):
-                for current, dirs, files in os.walk(template):
-                    dirs.sort()
-                    for name in sorted(files):
-                        full = os.path.join(current, name)
-                        rel = os.path.relpath(full, template).replace('\\', '/')
-                        if rel in ('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'README.md') or rel in legal_files:
-                            continue  # 生成するもの
-                        writer.add_file(folder + rel, full)
-            writer.add_bytes(folder + 'ProjectSettings/ProjectVersion.txt',
-                             ('m_EditorVersion: %s\n' % full_unity).encode('ascii'))
-            deps = dependencies_for(cfg['dependencies'], versions)
-            tgz_name = os.path.basename(core_tgz)
-            deps[core['name']] = 'file:' + tgz_name
-            experimental_tgz_name = os.path.basename(experimental_tgz)
-            deps[experimental_name] = 'file:' + experimental_tgz_name
-            deps[config['timeline']['name']] = 'file:' + os.path.basename(timeline_tgz)
-            manifest = {'dependencies': dict(sorted(deps.items()))}
-            writer.add_bytes(folder + 'Packages/manifest.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
-            writer.add_file(folder + 'Packages/' + tgz_name, core_tgz)
-            writer.add_file(folder + 'Packages/' + experimental_tgz_name, experimental_tgz)
-            writer.add_file(folder + 'Packages/' + os.path.basename(timeline_tgz), timeline_tgz)
-            # The demos ship in the standard rendering state (the logarithmic shaders are generated for each project),
-            # so the README has to say how to switch before Play.
-            readme = ('# Omni Demo %s\n\nA Unity %s project with the Omni demos (EarthToMoon, SolarSystem, CosmicScale).\n\n'
-                      '1. Open this folder with Unity %s in Unity Hub.\n'
-                      '2. Open a scene under `Assets/Samples/Omni/%s/Demos`.\n'
-                      '3. The demos are saved in the standard rendering state. Open Omni Manager from the Omni overlay in the Scene View '
-                      'and choose **Logarithmic Rendering**: Omni generates the logarithmic shaders for this project and switches the '
-                      'materials. Choose **Standard Rendering** to switch back.\n'
-                      '4. Press Play.\n\n'
-                      'The Omni package (%s) is installed from `Packages/%s`.\n\n'
-                      '**Non-commercial demo and derived datasets only.** See `LICENSE.md`. '
-                      'The embedded Core package retains its commercial license (`CORE-LICENSE.md`).\n\n'
-                      'Mars imagery: ESA, J. Carter; ESA/Mars Express/OMEGA (PI J.-P. Bibring, IAS), Ody et al. (2012). '
-                      'Adapted from the [ESA Planetary Science Archive](https://psa.esa.int/), '
-                      'under [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and '
-                      '[ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions). '
-                      'Changes: missing-data fill, stripe reduction, albedo-based false colour, resampling and tile baking. '
-                      'See `Third-Party Notices.md` and `Third-Party Notices.txt` for full credits.\n'
-                      % (version, unity, full_unity, version, core['name'], tgz_name)).encode('utf-8')
-            writer.add_bytes(folder + 'README.md', readme)
-            for name, data in legal_files.items():
-                writer.add_bytes(folder + name, data)
-        os.replace(temporary, path)
-    op.log('demo: %s (%d bytes, %d entries)' % (path, os.path.getsize(path), len(entries)))
-    return path
-
+    inputs = [arg for option, path in (('--core-tgz', core_tgz), ('--experimental-tgz', experimental_tgz))
+              if path for arg in (option, os.path.abspath(path))]
+    developer_release('build', 'demo', '--root', os.path.abspath(root), '--version', version,
+                      '--out', os.path.abspath(out_dir), '--epoch', str(epoch), '--config-stdin',
+                      *inputs, payload=json.dumps(config).encode('ascii'))
+    return os.path.join(out_dir, 'Omni.Demo-%s.zip' % version)
 
 def write_manifest(out_dir, version, files):
     archives = [arg for path in files for arg in ('--archive', os.path.abspath(path))]

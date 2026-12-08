@@ -446,10 +446,10 @@ class DemoLicenseTests(unittest.TestCase):
         with open(path, 'rb') as handle:
             original = handle.read()
         original_outputs = sorted(os.listdir(self.out))
-        with mock.patch.object(build_packages, 'write_entry', side_effect=op.PackagingError('asset rejected')):
-            with self.assertRaisesRegex(op.PackagingError, 'asset rejected'):
-                build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0,
-                                          os.path.join(self.out, 'Omni-0.1.0.tgz'), self.repo.experimental_tgz)
+        self.repo._write('Assets/Omni/Demos/Scene0.unity', 'version https://git-lfs.github.com/spec/v1\n')
+        with self.assertRaisesRegex(op.PackagingError, 'Git LFS pointer'):
+            build_packages.build_demo(self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                                      os.path.join(self.out, 'Omni-0.1.0.tgz'), self.repo.experimental_tgz)
         with open(path, 'rb') as handle:
             self.assertEqual(handle.read(), original)
         self.assertEqual(sorted(os.listdir(self.out)), original_outputs)

@@ -1,13 +1,10 @@
 """Register a reviewed, independently reproduced report for the render acceptance stage."""
-import argparse
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import re
 import shutil
-import tempfile
 
 
 ROOT = Path(__file__).resolve().parent / "IssueCases"
@@ -53,41 +50,6 @@ def measurement(data, expected):
     return rect, threshold
 
 
-def register(report, issue, fixed_converter, fixed_rule, root=ROOT):
-    issue = valid_id(issue)
-    manifest = read(report / "manifest.json")
-    if manifest["level"] not in (3, 4) or manifest["reproduction"] != "Reproduced":
-        raise ValueError("Only verified Level 3 cases can be registered")
-    reproduction = report / "reproduction"
-    result = read(reproduction / "validation.json")
-    roi, threshold = measurement(result, "Reproduced")
-    if result.get("pipelineProfile") != "DefaultUrp/1":
-        raise ValueError("The reported renderer configuration is required for replay")
-    source_mean = result.get("originalImageMean")
-    if type(source_mean) not in (float, int) or not threshold <= source_mean <= 255:
-        raise ValueError("Original capture does not exhibit the registered symptom")
-    digest = sha(reproduction / SCENE)
-    if digest != result["sceneSha256"]:
-        raise ValueError("Scene differs from validated scene")
-    environment = read(report / "environment.json")
-    case = dict(id=issue, sceneSha256=digest, affectedUrp=environment["urp"], affectedOmni=environment["omni"],
-                affectedOmniBuild=environment["omniBuild"], fixedConverter=fixed_converter, fixedRule=fixed_rule,
-                roi=roi, threshold=threshold, resolution=[result["width"], result["height"]], expected="Fixed",
-                graphicsApi=result["graphicsApi"], colorSpace=result["colorSpace"], pipelineProfile=result["pipelineProfile"])
-    root.mkdir(parents=True, exist_ok=True)
-    destination = root / issue
-    if destination.exists():
-        raise FileExistsError(destination)
-    with tempfile.TemporaryDirectory(dir=root) as staging:
-        payload = Path(staging) / "case"
-        payload.mkdir()
-        for name in (SCENE, SCENE + ".meta", "validation.json"):
-            shutil.copyfile(reproduction / name, payload / name)
-        (payload / "case.json").write_text(json.dumps(case, indent=2), encoding="utf-8")
-        os.rename(payload, destination)
-    return destination
-
-
 def entries(root=ROOT):
     return sorted(root.glob("*/case.json"))
 
@@ -130,13 +92,3 @@ def replay(entry, project, invoke, evidence):
             shutil.copyfile(result, evidence / ("issue-" + issue + ".json"))
         for path in paths:
             path.unlink(missing_ok=True)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("report", type=Path)
-    parser.add_argument("--issue", required=True)
-    parser.add_argument("--fixed-converter", required=True)
-    parser.add_argument("--fixed-rule", required=True)
-    args = parser.parse_args()
-    print(register(args.report, args.issue, args.fixed_converter, args.fixed_rule))
