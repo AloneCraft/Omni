@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CosmicScale の画像のガイドと、ガイドから除いた星の一覧（<Id>Stars.csv）をすべて作り直します（プロジェクトのルートで実行。Python 3 + numpy + Pillow）。
-# 星の一覧の z 列（主な星の奥行き）は key_stars.py、gaia 列（星雲の仲間か）は gaia_members.py が書く（Gaia の一覧は gaia_fetch.py で取得）。
+# 星の一覧の z 列（主な星の奥行き）は key_stars.py、gaia 列（星雲の仲間か）は gaia_members.py が書く（Gaia の一覧は Developer CLI の materials gaia fetch で取得）。
 # 出典とライセンスは SOURCES.md。6番目の引数は空の明るさとして引く分位点（背景が広がった画像だけ）。--dust は塵の強さ（暗黒帯のある散光星雲は 1、繊維の隙間を塵と見誤りやすいものは小さく）。
 set -euo pipefail
 G=Assets/Developer/DemoAuthoring/CosmicScale/GuideSources

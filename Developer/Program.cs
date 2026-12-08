@@ -17,6 +17,7 @@ internal static class Program
         release receipt make <archive.tgz> --manifest <export.json> --output <receipt.json>
         release receipt verify <receipt.json> <archive.tgz> [--release]
         release validate-demo-sample --core <core.tgz> --sample <sample.tgz> --version <version>
+        materials gaia [ping|count|fetch] [星雲名...] [--out <folder>]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
         release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
@@ -63,6 +64,7 @@ internal static class Program
                         ["release", "notes", ..] => ReleaseNotes.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "receipt", ..] => ReleaseReceipt.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "validate-demo-sample", ..] => DemoSampleValidation.Run(project, arguments.Skip(2).ToArray(), receipt),
+                        ["materials", "gaia", ..] => GaiaFetch.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["release", "prepare-validation", ..] => PackageValidationProject.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
                         ["manager-evidence", "assemble", var observations, var output] =>

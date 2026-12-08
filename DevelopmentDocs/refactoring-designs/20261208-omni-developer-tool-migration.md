@@ -48,6 +48,8 @@ Developer ウィンドウから C# CLI を呼び出す。既存の隔離サー�
 
 別配布の Demo Sample は `release validate-demo-sample` で静的に検査する。Core の SHA-256、GUID、依存関係、アセンブリ参照、開発メニュー、ライセンス資料の判定を、配布テストと保存済みアーカイブで照合した。
 
+星一覧の取得を `materials gaia` へ移す。既存と同じ Gaia DR3 の視野・等級制限・CSV 列を保つ。検証時は出力先を別に指定する。受入結果の要約は `acceptance summarize` に移し、欠落証跡と実行失敗の判定、各カメラの画像比較、サムネイルの配置を照合する。正式受入のステージ実行と固定済み証跡は引き続き従来の入口で扱う。
+
 ## C# への切り替え
 
 - 描画比較の録画検査は Developer CLI の `recording validate` から実行する。旧 Python の結果と照合し、C# の入口の回帰試験を用意した。

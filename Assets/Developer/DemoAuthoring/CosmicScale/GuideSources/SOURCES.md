@@ -31,8 +31,8 @@ bash Assets/Developer/DemoAuthoring/CosmicScale/GuideSources/make_all.sh
 
 | データ | 出典 | 取得 | 取得日 |
 |---|---|---|---|
-| `gaiadr3.gaia_source`（位置・G 等級・BP−RP・視差） | ESA/Gaia/DPAC（Gaia Collaboration, Vallenari ほか 2023, A&A 674, A1） | ESA Gaia Archive の TAP（`gaia_fetch.py`）。画像の外接円、G < 21（タランチュラは G < 19） | 2026-10-05 |
+| `gaiadr3.gaia_source`（位置・G 等級・BP−RP・視差） | ESA/Gaia/DPAC（Gaia Collaboration, Vallenari ほか 2023, A&A 674, A1） | ESA Gaia Archive の TAP（`materials gaia`）。画像の外接円、G < 21（タランチュラは G < 19） | 2026-10-05 |
 | `external.gaiaedr3_distance`（幾何距離 `r_med_geo`・`r_lo_geo`・`r_hi_geo`） | Bailer-Jones ほか 2021（AJ 161, 147） | 同上（`source_id` で結合） | 2026-10-05 |
 
-作り直し（プロジェクトのルートで）: `python Assets/Developer/DemoAuthoring/CosmicScale/GuideSources/gaia_fetch.py fetch` で一覧を取り直し、`make_all.sh` を実行する
+作り直し（プロジェクトのルートで）: `dotnet run --project Developer/Omni.Developer.Cli.csproj -- materials gaia fetch` で一覧を取り直し、`make_all.sh` を実行する
 （最後に `gaia_members.py` が星の一覧へ `gaia` 列を書き、照合の記録を `Gaia/members.json` に残す）。
