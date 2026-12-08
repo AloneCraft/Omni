@@ -44,6 +44,8 @@ dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build experi
 dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build samples --version 0.1.0 --out dist
 ```
 
+既に書き出した配布物の一覧と SHA-256 は `release manifest` で作ります。`--archive <ファイル>` を配布順に指定すると、`--out` に `release-manifest.json` と `SHA256SUMS.txt` が生成されます。
+
 ## 署名（Package Manager の「Signature Missing」を消す）
 
 Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確認する。署名の無い `.tgz` には警告（Signature Missing）が出る。**Omni Developer → 配布** で本体だけが必要な場合は「Omni 本体のみを書き出す」、デモも必要な場合は「Omni 本体とデモを書き出す」を使う。どちらも `Client.Pack` で本体に署名する。
