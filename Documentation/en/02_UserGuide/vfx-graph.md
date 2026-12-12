@@ -2,7 +2,7 @@
 id: guide.vfx-graph
 status: draft
 description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the patch applied at every import, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: a1fdfdc6636f9934
+translationOf: 02244b15a77adfce
 ---
 # VFX Graph
 
@@ -18,7 +18,9 @@ Switch between the Clip and World hooks. One places the output on screen, while 
 
 ## Purpose
 
-The goal is to draw the particles, lines and strips of VFX Graph with a logarithmic rendering camera (`RadialCamera`) at the same position, shape and brightness as with a standard camera. The mapping does not change the direction from the eye, so nearby VFX give the same image as Standard. The only difference is in depth.
+The goal is to preserve the position, shape and brightness of VFX Graph particles, lines and strips when you switch from a standard camera to a logarithmic rendering camera (`RadialCamera`). Compressing depth can change which surface appears in front or where a texture edge falls.
+
+For example, when you draw letters and their outlines on separate quads, a surface behind the letters can show through. When you layer opaque Unlit outputs with alpha clipping and depth writes enabled in the same particle system, Omni corrects texture interpolation in supported perspective views. For layered Flipbook quads with frame blending disabled, Omni also computes depth per pixel. You can keep the original draw order.
 
 ## When to use it
 

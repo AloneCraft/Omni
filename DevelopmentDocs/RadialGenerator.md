@@ -274,12 +274,15 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 
 ## VFX Graph
 
-- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます。フックが入った後に取り込まれる VFX は全てが対象です（フックより前に取り込まれた VFX の扱いは下の「依存」）。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
+- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 9）は、取り込みのたびに `RadialVfxImportHook` が当てます。フックが入った後に取り込まれる VFX は全てが対象です（フックより前に取り込まれた VFX の扱いは下の「依存」）。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
 - VFX Graph 17.6 は、ネイティブの取り込みから `VisualEffectResource.onCompileResource`（グラフを編集中は `onEarlyGetAuthoringCompileData`）を呼び、パッケージがグラフから生成したソースで、desc を返す前にシェーダーのオブジェクトを作ります。フックは、この2つの internal なコールバックを包みます。返った desc の各タスクの材質のシェーダーを、パッチ済みのソースで `ShaderUtil.UpdateShaderAsset` により作り直します（同じオブジェクトが取り込みの結果に入る）。ソースの文字列だけを書き換えても描画には反映されません。
 - 以前の「外部化した `.vfxshader` と manifest」の方式は、17.6 ではパッチ済みのシェーダーが使われず、manifest だけで Ready と報告していました（2026-10-04 に確認し、削除）。
 - 表示用の compute（並べ替えなど）は、公開の作り直しの API が無いので対象外です。位置の写像は描画シェーダー側にあります。
 - 空間の約束（メッシュの Radial Lit と同じ。`RadialVfxInject.hlsl`）:
   - ラスタ（clip・view・前フレームの clip）は、写像後のカメラ相対の位置で描きます。
+  - `RadialVfxImportHook` は同一粒子系のタスクで異なるシェーダーを数えます。深度を書き込む不透明なアルファクリップ出力が同種で複数ある場合に、次の処理を適用します。非 Radial、正投影、精密な Logical 変換、アンカー付きの出力では従来の投影とラスタ深度を使います。影の投影は変更しません。
+    - 単一コマの Flipbook の Unlit Quad は、頂点ごとに圧縮した深度を補間すると面の前後関係が逆転することがあります。`DepthOnly`、`DepthNormalsOnly`、`UniversalForwardOnly` は、UV と物理位置を物理投影の W で透視補間し、面上の位置を画素ごとに写像して同じカメラ深度を出力します。
+    - UV0 を使う Unlit Shader Graph は、カメラ用の Unlit、DepthOnly、DepthNormalsOnly、GBuffer で clip の全成分に同じ倍率を掛け、写像後のラスタ位置と深度を保って物理投影の W に戻します。テクスチャのサンプリングとアルファクリップは Graph の式を使います。
   - `TransformPositionVFXToWorld` は、照明用の物理 world 位置（URP が期待する絶対 world）を返します。VFX はこの値を `VFX_VARYING_POSWS` に入れ、URP の `VFXLit.hlsl` が照明・影座標・追加ライト・APV・反射に使います。視線は URP の本来の計算です。
     - 原点から遠い VFX は、表から求めた物理の「対象 − 視点」に native カメラの位置を足します。
     - 以前（schema 6 まで）は、写像後のカメラ相対の位置を返していました。Lit の出力（URP Lit Quad・Mesh・Quad Strip）が、写像のずれと `_WorldSpaceCameraPos` 分の原点のずれを含む位置で照明されていました（2026-10-04 に修正）。

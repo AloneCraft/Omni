@@ -3,6 +3,7 @@
 //
 // 空間の約束（メッシュの Radial Lit と同じ）:
 // - ラスタ（clip・view・前フレームの clip）は写像後のカメラ相対の位置で描きます。
+// - Flipbook のフレーム間補間と重ねたカットアウトでは物理投影の W を使い、写像後の XY/W と Z/W を保ちます。
 // - TransformPositionVFXToWorld は照明用の物理 world 位置（URP が期待する絶対 world）を返します。VFX は
 //   この値を VFX_VARYING_POSWS に入れ、URP の VFXLit.hlsl が照明・影座標・追加ライト・APV・反射に使うためです。
 //   写像後の位置をここで返すと、照明が写像のずれと _WorldSpaceCameraPos 分の原点のずれを含む位置で計算されていました。
@@ -379,6 +380,80 @@ float3 OmniVfxWorldToCameraRelative(float3 positionWS)
         : VFXTransformPositionWorldToCameraRelative(positionWS);
 }
 
+bool OmniVfxUseCutoutProjection()
+{
+    return OmniVfxUsesPresentationWarp() && OmniVfxAnchorSlot() < 0 &&
+        !OmniRadialUsesPreciseLogicalTransform() && unity_OrthoParams.w < 0.5f;
+}
+
+#if USE_ALPHA_TEST && USE_FLIPBOOK && !USE_FLIPBOOK_INTERPOLATION && VFX_PRIMITIVE_QUAD
+// 透視補間で割られる写像後の W を相殺し、物理投影の 1/W で面上の位置を復元する。
+float4 OmniVfxPhysicalInterpolator(float3 positionVFX, float mappedW)
+{
+    if (!OmniVfxUseCutoutProjection())
+        return 0;
+
+    float3 physicalWS = TransformPositionVFXToWorld(positionVFX);
+    float nativeW = TransformWorldToHClip(physicalWS).w;
+    if (!(nativeW > 0.0f && mappedW > 0.0f) || !all(isfinite(physicalWS)))
+        return 0;
+    return float4(physicalWS, 1.0f) * (mappedW / nativeW);
+}
+
+float OmniVfxFragmentDepth(float4 physical, float rasterDepth)
+{
+    if (!(physical.w > 0.0f) || !all(isfinite(physical)))
+        return rasterDepth;
+
+    precise float3 physicalWS = physical.xyz / physical.w;
+    precise float3 relative = OmniVfxSharedWorldToCameraRelative(physicalWS);
+    precise float4 projected = OmniRadialCameraRelativeToHClip(relative);
+    if (!(projected.w > 0.0f) || !all(isfinite(projected)))
+        return rasterDepth;
+
+    precise float eyeDepth = -OmniRadialCameraRelativeToView(relative).z;
+    precise float raw = OmniRadialProjectedRawDepth(projected);
+    return OmniRadialEncodeCameraDepth(eyeDepth, raw, _RadialGlobal_LinearDepthRange);
+}
+#endif
+
+float4 OmniVfxPreservePhysicalInterpolation(float4 mappedClip, float physicalClipW)
+{
+    // クリップ成分全体を同じ正の比で変えると、ラスタ位置と深度を保ったまま補間の 1/W を物理投影に戻せます。
+    if (mappedClip.w > 0.0f && physicalClipW > 0.0f)
+    {
+        float4 correctedClip = mappedClip * (physicalClipW / mappedClip.w);
+        if (correctedClip.w > 0.0f && all(isfinite(correctedClip)))
+            return correctedClip;
+    }
+    return mappedClip;
+}
+
+#if USE_FLIPBOOK && USE_FLIPBOOK_INTERPOLATION
+float OmniVfxFlipbookPhysicalClipW(float3 positionVFX, int anchorSlot, float nativeClipW)
+{
+    float3 physicalRelative;
+    if (anchorSlot >= 0)
+    {
+        physicalRelative = OmniVfxAnchoredToPhysicalCameraRelative(anchorSlot, OmniVfxPositionToObject(positionVFX));
+    }
+    else if (OmniRadialUsesPreciseLogicalTransform())
+    {
+        float3 differenceMantissa;
+        float differenceExponent;
+        OmniRadialObjectToLogicalCameraRelativeExponent(
+            OmniVfxPositionToObject(positionVFX), differenceMantissa, differenceExponent);
+        physicalRelative = differenceMantissa * RadialExp2Finite(differenceExponent);
+    }
+    else
+    {
+        return nativeClipW;
+    }
+    float3 physicalView = OmniRadialCameraRelativeToView(physicalRelative);
+    return dot(UNITY_MATRIX_P[3], float4(physicalView, 1.0f));
+}
+#endif
+
 float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
@@ -386,16 +461,33 @@ float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
     float4 result = anchorSlot >= 0 ? OmniVfxAnchorHiddenClip() : TransformPositionVFXToClip(positionVFX);
     if (mapped)
     {
-        result = OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX));
+        float4 mappedClip = OmniRadialCameraRelativeToHClip(OmniVfxTransformPositionVFXToMappedCameraRelative(positionVFX));
+#if USE_FLIPBOOK && USE_FLIPBOOK_INTERPOLATION
+        mappedClip = OmniVfxPreservePhysicalInterpolation(mappedClip,
+            OmniVfxFlipbookPhysicalClipW(positionVFX, anchorSlot, result.w));
+#endif
+        result = mappedClip;
     }
     return result;
 }
 
+float4 OmniVfxCutoutToClip(float3 positionVFX)
+{
+    float4 clip = OmniVfxTransformPositionVFXToClip(positionVFX);
+    if (!OmniVfxUseCutoutProjection()) return clip;
+    return OmniVfxPreservePhysicalInterpolation(clip, TransformPositionVFXToClip(positionVFX).w);
+}
+
 float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)
 {
-    return OmniVfxUsesPresentationWarp()
-        ? OmniRadialCameraRelativeToHClip(OmniVfxSharedWorldToCameraRelative(positionWS))
-        : VFXTransformPositionWorldToClip(positionWS);
+    if (!OmniVfxUsesPresentationWarp())
+        return VFXTransformPositionWorldToClip(positionWS);
+
+    float4 mappedClip = OmniRadialCameraRelativeToHClip(OmniVfxSharedWorldToCameraRelative(positionWS));
+#if USE_FLIPBOOK && USE_FLIPBOOK_INTERPOLATION
+    mappedClip = OmniVfxPreservePhysicalInterpolation(mappedClip, VFXTransformPositionWorldToClip(positionWS).w);
+#endif
+    return mappedClip;
 }
 
 #if defined(HAVE_VFX_MODIFICATION)
@@ -411,6 +503,14 @@ float4 OmniVfxGraphWorldToClip(float3 positionWS)
     float3 positionVFX = positionWS;
 #endif
     return OmniVfxTransformPositionVFXToClip(positionVFX);
+}
+
+// 透視補間の変化でアルファクリップの通過側が入れ替わらないよう、物理投影の W を使う。
+float4 OmniVfxGraphCutoutToClip(float3 positionWS)
+{
+    float4 clip = OmniVfxGraphWorldToClip(positionWS);
+    if (!OmniVfxUseCutoutProjection()) return clip;
+    return OmniVfxPreservePhysicalInterpolation(clip, TransformWorldToHClip(positionWS).w);
 }
 #endif
 

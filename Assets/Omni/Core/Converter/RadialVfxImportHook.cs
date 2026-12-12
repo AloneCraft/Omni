@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -205,6 +206,29 @@ namespace Omni.Converter
             return wrapper;
         }
 
+        // 同じ粒子に重ねる複数の出力だけを対象にする。単独の Flipbook や別の粒子系の補間は変えない。
+        private static HashSet<int> LayeredCutouts(Array systems, Array sources)
+        {
+            var result = new HashSet<int>();
+            if (systems == null) return result;
+            foreach (object system in systems)
+            {
+                if (!(Member(system, "tasks") is Array tasks)) continue;
+                var quads = new HashSet<int>();
+                var graphs = new HashSet<int>();
+                foreach (object task in tasks)
+                {
+                    if (!(Member(task, "shaderSourceIndex") is int index) || index < 0 || index >= sources.Length ||
+                        !(Member(sources.GetValue(index), "source") is string source)) continue;
+                    if (RadialVfxShaderPatcher.IsCutoutQuad(source)) quads.Add(index);
+                    if (RadialVfxShaderPatcher.IsCutoutGraph(source)) graphs.Add(index);
+                }
+                if (quads.Count > 1) result.UnionWith(quads);
+                if (graphs.Count > 1) result.UnionWith(graphs);
+            }
+            return result;
+        }
+
         /// <summary>
         /// 取り込みの結果（VisualEffectAssetDesc）へパッチを当てます。VFX パッケージは、desc を返す前に生成したソースからシェーダーの
         /// オブジェクト（各タスクの材質の shader）を作り、取り込みの結果へ登録済みなので、ソースの文字列を書き換えるだけでは描画に
@@ -222,13 +246,15 @@ namespace Omni.Converter
             {
                 Array sources = Member(description, "shaderSourceDesc") as Array;
                 if (sources == null) return description;
+                var systems = Member(description, "systemDesc") as Array;
+                var layered = LayeredCutouts(systems, sources);
                 var patched = new string[sources.Length];
                 for (int i = 0; i < sources.Length; i++)
                 {
                     object entry = sources.GetValue(i);
                     if (entry == null) continue;
                     if (!(Member(entry, "source") is string source)) continue;
-                    RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(source);
+                    RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(source, layered.Contains(i));
                     if (!string.IsNullOrEmpty(result.Error))
                     {
                         Debug.LogWarning($"[Omni VFX] {context?.assetPath}: {result.Error}");
@@ -242,7 +268,7 @@ namespace Omni.Converter
 
                 // 各タスクの材質のシェーダーを、パッチ済みのソースで作り直します（同じシェーダーを使う材質が複数あっても1回だけ）。
                 var updated = new System.Collections.Generic.HashSet<Shader>();
-                if (Member(description, "systemDesc") is Array systems)
+                if (systems != null)
                 {
                     foreach (object system in systems)
                     {

@@ -7,8 +7,8 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 8;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8";
+        public const int SchemaVersion = 9;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public static readonly string InjectInclude =
             "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialVfxInject.hlsl") + "\"";
@@ -18,6 +18,7 @@ namespace Omni.Converter
         private const string Schema5Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 5";
         private const string Schema6Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
         private const string Schema7Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
+        private const string Schema8Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8";
         private const string GraphVaryingsInclude =
             "#include \"Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl\"";
         private const string GraphNativeEyeDepth =
@@ -66,7 +67,9 @@ namespace Omni.Converter
             public string Error { get; }
         }
 
-        public static PatchResult Patch(string source)
+        public static PatchResult Patch(string source) => Patch(source, false);
+
+        internal static PatchResult Patch(string source, bool layeredCutout)
         {
             if (string.IsNullOrEmpty(source))
                 return new PatchResult(source, false, false, false, "VFX shader source is empty.");
@@ -92,7 +95,11 @@ namespace Omni.Converter
                 "GetCameraRelativePositionWS(attributes.position)",
                 "OmniVfxSortPositionRWS(attributes.position)");
             if (renderShader && patched.IndexOf("#define HAVE_VFX_MODIFICATION", StringComparison.Ordinal) >= 0)
-                patched = InjectShaderGraphPresentation(patched, newline);
+                patched = InjectShaderGraphPresentation(patched, newline, layeredCutout && IsCutoutGraph(patched));
+            else if (renderShader && layeredCutout && !decalOutput && IsCutoutQuad(patched) &&
+                !TryInjectCutoutDepth(patched, newline, out patched))
+                return new PatchResult(source, false, false, true,
+                    "VFX cutout camera passes cannot share fragment depth with this generated layout.");
 
             if (renderShader && !TryAddProperties(patched, newline, out patched))
             {
@@ -134,7 +141,9 @@ namespace Omni.Converter
 
         private static string RemovePreviousInjection(string source)
         {
-            return source.Replace(Schema7Marker + "\r\n", string.Empty)
+            return source.Replace(Schema8Marker + "\r\n", string.Empty)
+                .Replace(Schema8Marker + "\n", string.Empty)
+                .Replace(Schema7Marker + "\r\n", string.Empty)
                 .Replace(Schema7Marker + "\n", string.Empty)
                 .Replace(Schema6Marker + "\r\n", string.Empty)
                 .Replace(Schema6Marker + "\n", string.Empty)
@@ -150,20 +159,90 @@ namespace Omni.Converter
                 .Replace(OlderSchemaMarker + "\n", string.Empty)
                 .Replace(DecalOutputMarker + "\r\n", string.Empty)
                 .Replace(DecalOutputMarker + "\n", string.Empty)
-                .Replace(InjectInclude + "\r\n", string.Empty)
-                .Replace(InjectInclude + "\n", string.Empty);
+                // VFX の生成物には LF と CRLF が混在する。注入時に足した先頭側の改行だけを戻す。
+                .Replace("\r\n" + InjectInclude, string.Empty)
+                .Replace("\n" + InjectInclude, string.Empty);
         }
 
-        private static string InjectShaderGraphPresentation(string source, string newline)
+        internal static bool IsCutoutQuad(string source) =>
+            source.Contains("#define VFX_PRIMITIVE_QUAD 1") && source.Contains("#define USE_ALPHA_TEST 1") &&
+            source.Contains("#define USE_FLIPBOOK 1") && !source.Contains("#define USE_FLIPBOOK_INTERPOLATION 1") &&
+            !source.Contains("#define HAS_STRIPS 1") && source.Contains("\"RenderType\"=\"Opaque\"") &&
+            source.Contains("\"UniversalForwardOnly\"") && source.Contains("ZWrite On") && source.Contains("ZTest LEqual");
+
+        internal static bool IsCutoutGraph(string source) =>
+            source.Contains("#define HAVE_VFX_MODIFICATION") && source.Contains("#define _ALPHATEST_ON 1") &&
+            source.Contains("\"RenderType\"=\"Opaque\"") && source.Contains("#define SHADERPASS SHADERPASS_UNLIT") &&
+            source.Contains("#define VARYINGS_NEED_TEXCOORD0") && !source.Contains("#define HAS_STRIPS 1") &&
+            source.Contains("ZWrite On") && source.Contains("ZTest LEqual");
+
+        // 同じ面の頂点でも距離の圧縮率は異なる。深度の比較に使う全パスを同時に更新する。
+        private static bool TryInjectCutoutDepth(string source, string newline, out string patched)
+        {
+            patched = source;
+            string[] passes = Regex.Split(source, @"(?m)(?=^[ \t]*Pass\s*\{)");
+            if (!passes[0].Contains("ZWrite On") || !passes[0].Contains("ZTest LEqual"))
+                return true;
+
+            const string position = "float4 pos : SV_POSITION;";
+            const string project = "o.VFX_VARYING_POSCS = TransformPositionVFXToClip(vPos);";
+            const string stereo = "UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);";
+            const string parameter = ", out float omniDepth : SV_Depth";
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 1; i < passes.Length; ++i)
+            {
+                string pass = passes[i];
+                Match camera = Regex.Match(pass, @"""LightMode""\s*=\s*""(DepthOnly|DepthNormalsOnly|UniversalForwardOnly)""");
+                if (!camera.Success) continue;
+                string mode = camera.Groups[1].Value;
+                if (!seen.Add(mode) || pass.Contains("SV_Depth") || pass.Contains("TEXCOORD15") ||
+                    pass.Contains("ZWrite Off") || !pass.Contains(InjectInclude) ||
+                    !Unique(position) || !Unique(project) || !Unique(stereo))
+                    return false;
+
+                // 深度パスの末尾の引数は #if で変わるので、先頭の固定引数の直後に追加する。
+                const string firstArgument = "frag(ps_input i";
+                if (!Unique(firstArgument)) return false;
+                passes[i] = pass.Replace(position, position + newline + "                float4 omniPhysical : TEXCOORD15;")
+                    .Replace(project, "o.VFX_VARYING_POSCS = OmniVfxCutoutToClip(vPos);" + newline +
+                        "                o.omniPhysical = OmniVfxPhysicalInterpolator(vPos, o.VFX_VARYING_POSCS.w);")
+                    .Replace(firstArgument, firstArgument + parameter)
+                    .Replace(stereo, stereo + newline +
+                        "                omniDepth = OmniVfxFragmentDepth(i.omniPhysical, i.VFX_VARYING_POSCS.z);")
+                    .Replace("outDepthColor = i.VFX_VARYING_POSCS.z;", "outDepthColor = omniDepth;")
+                    .Replace("dummy = float4(i.VFX_VARYING_POSCS.z,", "dummy = float4(omniDepth,");
+
+                bool Unique(string token) => pass.IndexOf(token, StringComparison.Ordinal) >= 0 &&
+                    pass.IndexOf(token, StringComparison.Ordinal) == pass.LastIndexOf(token, StringComparison.Ordinal);
+            }
+            if (seen.Count != 3) return false;
+            patched = string.Concat(passes);
+            return true;
+        }
+
+        private static string InjectShaderGraphPresentation(string source, string newline, bool layeredCutout)
         {
             // Shader Graph の VFX は VFXCommon の clip 関数を経由せず、URP の Varyings で world を直接投影します。
             // 投影の置換を Varyings に限り、同じ Graph の照明と Screen Position が参照する物理 world は保ちます。
-            source = source.Replace(GraphVaryingsInclude,
-                "#if defined(HAVE_VFX_MODIFICATION)" + newline +
+            string projection = "#if defined(HAVE_VFX_MODIFICATION)" + newline +
                 "#define TransformWorldToHClip(positionWS) OmniVfxGraphWorldToClip(positionWS)" + newline +
                 "#endif" + newline + GraphVaryingsInclude + newline +
                 "#if defined(HAVE_VFX_MODIFICATION)" + newline +
-                "#undef TransformWorldToHClip" + newline + "#endif");
+                "#undef TransformWorldToHClip" + newline + "#endif";
+            source = source.Replace(projection, GraphVaryingsInclude).Replace(GraphVaryingsInclude, projection);
+            if (layeredCutout)
+            {
+                string[] passes = Regex.Split(source, @"(?m)(?=^[ \t]*Pass\s*\{)");
+                for (int i = 1; i < passes.Length; ++i)
+                {
+                    string pass = passes[i];
+                    if (pass.Contains("ZWrite On") && pass.Contains("ZTest LEqual") &&
+                        pass.Contains("#define _ALPHATEST_ON 1") && pass.Contains("#define VARYINGS_NEED_TEXCOORD0") &&
+                        Regex.IsMatch(pass, @"#define SHADERPASS SHADERPASS_(UNLIT|DEPTHONLY|DEPTHNORMALSONLY|GBUFFER)\b"))
+                        passes[i] = pass.Replace("OmniVfxGraphWorldToClip(positionWS)", "OmniVfxGraphCutoutToClip(positionWS)");
+                }
+                source = string.Concat(passes);
+            }
 
             // Shader Graph の関数本体は VFXCommon より前に出力されるので、深度の入口を先に宣言します。
             return s_GraphEyeDepth.Replace(source, match =>
@@ -191,6 +270,7 @@ namespace Omni.Converter
                 if (index < 0) break;
                 int lineEnd = source.IndexOf('\n', index);
                 int end = lineEnd >= 0 ? lineEnd : source.Length;
+                if (end > index && source[end - 1] == '\r') --end;
                 includeEnds.Add(end);
                 int lineStart = source.LastIndexOf('\n', index) + 1;
                 if (source.IndexOf(PackageVfxCommonInclude, lineStart, end - lineStart, StringComparison.Ordinal) >= 0)

@@ -16,6 +16,84 @@ namespace Omni.Editor.Manager.Tests
             "}\n";
 
         [Test]
+        public void Patch_CutoutQuad_UpgradesAllCameraDepthWritersOnce()
+        {
+            string camera = CutoutPass("DepthOnly") + CutoutPass("DepthNormalsOnly") +
+                CutoutPass("UniversalForwardOnly");
+            string shadow = CutoutPass("ShadowCaster");
+            string original = CutoutShader(camera + shadow);
+            var first = RadialVfxShaderPatcher.Patch(original, true);
+            Assert.That(first.Supported, Is.True, first.Error);
+            Assert.That(first.Text.Split(new[] { " : SV_Depth" }, System.StringSplitOptions.None).Length - 1, Is.EqualTo(3));
+            Assert.That(first.Text, Does.Contain("outDepthColor = omniDepth;"));
+            Assert.That(first.Text, Does.Contain("dummy = float4(omniDepth,"));
+            string unchangedShadow = shadow.Replace("VFXCommon.hlsl\"\n",
+                "VFXCommon.hlsl\"\n" + RadialVfxShaderPatcher.InjectInclude + "\n");
+            StringAssert.Contains(unchangedShadow, first.Text);
+            var repeat = RadialVfxShaderPatcher.Patch(first.Text, true);
+            Assert.IsFalse(repeat.Changed);
+            Assert.AreEqual(first.Text, repeat.Text);
+
+            string previous = original.Replace("VFXCommon.hlsl\"\n",
+                "VFXCommon.hlsl\"\n" + RadialVfxShaderPatcher.InjectInclude + "\n");
+            previous = previous.Insert(previous.IndexOf(RadialVfxShaderPatcher.InjectInclude, System.StringComparison.Ordinal),
+                "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8\n");
+            Assert.AreEqual(first.Text, RadialVfxShaderPatcher.Patch(previous, true).Text);
+        }
+
+        [Test]
+        public void Patch_CutoutQuad_PreservesOtherPathsAndRejectsPartialDepthWrites()
+        {
+            string shader = CutoutShader(CutoutPass("DepthOnly") + CutoutPass("DepthNormalsOnly") +
+                CutoutPass("UniversalForwardOnly"));
+            Assert.That(RadialVfxShaderPatcher.Patch(shader).Text, Does.Not.Contain("SV_Depth"));
+            foreach (string other in new[] { shader.Replace("ZWrite On", "ZWrite Off"),
+                shader.Replace("USE_ALPHA_TEST 1", "USE_ALPHA_TEST 0"),
+                shader.Replace("USE_FLIPBOOK 1", "USE_FLIPBOOK 1\n#define USE_FLIPBOOK_INTERPOLATION 1") })
+            {
+                var result = RadialVfxShaderPatcher.Patch(other, true);
+                Assert.IsTrue(result.Supported, result.Error);
+                Assert.That(result.Text, Does.Not.Contain("SV_Depth"));
+            }
+            string conflict = shader.Replace("void frag(", "float4 payload : TEXCOORD15;\nvoid frag(");
+            var failed = RadialVfxShaderPatcher.Patch(conflict, true);
+            Assert.IsFalse(failed.Supported);
+            Assert.AreEqual(conflict, failed.Text);
+        }
+
+        [Test]
+        public void Patch_LayeredCutoutGraph_UsesPhysicalWOnlyForCameraPass()
+        {
+            string Pass(string mode) => "Pass\n{\nZWrite On\nZTest LEqual\nHLSLPROGRAM\n" +
+                "#define HAVE_VFX_MODIFICATION\n#define _ALPHATEST_ON 1\n#define VARYINGS_NEED_TEXCOORD0\n" +
+                "#define SHADERPASS SHADERPASS_" + mode + "\n" +
+                "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\n" +
+                "#include \"Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl\"\nENDHLSL\n}\n";
+            string shader = "Shader \"Hidden/VFX/Graph\"\n{\nTags { \"RenderType\"=\"Opaque\" }\n" +
+                Pass("UNLIT") + Pass("SHADOWCASTER") + "}\n";
+            Assert.That(RadialVfxShaderPatcher.Patch(shader).Text, Does.Not.Contain("OmniVfxGraphCutoutToClip"));
+            var result = RadialVfxShaderPatcher.Patch(shader, true);
+            Assert.IsTrue(result.Supported, result.Error);
+            string[] sections = result.Text.Split(new[] { "SHADERPASS_SHADOWCASTER" }, System.StringSplitOptions.None);
+            StringAssert.Contains("OmniVfxGraphCutoutToClip", sections[0]);
+            StringAssert.Contains("OmniVfxGraphWorldToClip", sections[1]);
+            Assert.That(result.Text, Does.Not.Contain("SV_Depth"));
+        }
+
+        private static string CutoutShader(string passes) =>
+            "Shader \"Hidden/VFX/Cutout\"\n{\nSubShader {\nTags { \"RenderType\"=\"Opaque\" }\nZWrite On\nZTest LEqual\n" +
+            "HLSLINCLUDE\n#define VFX_PRIMITIVE_QUAD 1\n#define USE_ALPHA_TEST 1\n#define USE_FLIPBOOK 1\nENDHLSL\n" +
+            passes + "}\n}\n";
+
+        private static string CutoutPass(string mode) =>
+            "Pass\n{\nTags { \"LightMode\"=\"" + mode + "\" }\nHLSLPROGRAM\n" +
+            "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\n" +
+            "struct ps_input { float4 pos : SV_POSITION;\n};\n" +
+            "void vert() { o.VFX_VARYING_POSCS = TransformPositionVFXToClip(vPos); }\n" +
+            "void frag(ps_input i, out float4 dummy : SV_Target0) {\nUNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);\n" +
+            "outDepthColor = i.VFX_VARYING_POSCS.z;\ndummy = float4(i.VFX_VARYING_POSCS.z, 0,0,0);\n}\nENDHLSL\n}\n";
+
+        [Test]
         public void Patch_RenderShader_AddsRadialContractAndSortMapping()
         {
             RadialVfxShaderPatcher.PatchResult result = RadialVfxShaderPatcher.Patch(RenderSource);
