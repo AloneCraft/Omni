@@ -7,8 +7,8 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 9;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9";
+        public const int SchemaVersion = 11;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 11";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public static readonly string InjectInclude =
             "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialVfxInject.hlsl") + "\"";
@@ -19,6 +19,8 @@ namespace Omni.Converter
         private const string Schema6Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 6";
         private const string Schema7Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 7";
         private const string Schema8Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8";
+        private const string Schema9Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9";
+        private const string Schema10Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 10";
         private const string GraphVaryingsInclude =
             "#include \"Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl\"";
         private const string GraphNativeEyeDepth =
@@ -96,10 +98,19 @@ namespace Omni.Converter
                 "OmniVfxSortPositionRWS(attributes.position)");
             if (renderShader && patched.IndexOf("#define HAVE_VFX_MODIFICATION", StringComparison.Ordinal) >= 0)
                 patched = InjectShaderGraphPresentation(patched, newline, layeredCutout && IsCutoutGraph(patched));
-            else if (renderShader && layeredCutout && !decalOutput && IsCutoutQuad(patched) &&
-                !TryInjectCutoutDepth(patched, newline, out patched))
-                return new PatchResult(source, false, false, true,
-                    "VFX cutout camera passes cannot share fragment depth with this generated layout.");
+            else if (renderShader && !decalOutput)
+            {
+                if (layeredCutout && IsCutoutQuad(patched))
+                {
+                    if (!TryInjectCutoutDepth(patched, newline, out patched))
+                        return new PatchResult(source, false, false, true,
+                            "VFX cutout camera passes cannot share fragment depth with this generated layout.");
+                }
+                else if (!TryInjectCameraFragmentDepth(patched, newline, out patched, out string depthError))
+                {
+                    return new PatchResult(source, false, false, true, depthError);
+                }
+            }
 
             if (renderShader && !TryAddProperties(patched, newline, out patched))
             {
@@ -141,7 +152,29 @@ namespace Omni.Converter
 
         private static string RemovePreviousInjection(string source)
         {
-            return source.Replace(Schema8Marker + "\r\n", string.Empty)
+            bool schema10 = source.IndexOf(Schema10Marker, StringComparison.Ordinal) >= 0;
+            if (schema10 || source.IndexOf(Schema9Marker, StringComparison.Ordinal) >= 0)
+            {
+                string newline = source.IndexOf("\r\n", StringComparison.Ordinal) >= 0 ? "\r\n" : "\n";
+                source = source.Replace("OmniVfxGraphCutoutToClip(positionWS)", "OmniVfxGraphWorldToClip(positionWS)")
+                    .Replace("OmniVfxCutoutToClip(vPos)", "TransformPositionVFXToClip(vPos)")
+                    .Replace(newline + "                float4 omniPhysical : TEXCOORD15;", string.Empty)
+                    .Replace(newline + "                o.omniPhysical = OmniVfxPhysicalInterpolator(vPos, o.VFX_VARYING_POSCS.w);", string.Empty)
+                    .Replace(", out float omniDepth : SV_Depth", string.Empty)
+                    .Replace(newline + "                omniDepth = OmniVfxFragmentDepth(i.omniPhysical, i.VFX_VARYING_POSCS.z);", string.Empty)
+                    .Replace("outDepthColor = omniDepth;", "outDepthColor = i.VFX_VARYING_POSCS.z;")
+                    .Replace("dummy = float4(omniDepth,", "dummy = float4(i.VFX_VARYING_POSCS.z,");
+                if (schema10)
+                    source = source.Replace(newline + "    float4 omniPhysicalDepth : TEXCOORD15;", string.Empty)
+                        .Replace(newline + "    o.omniPhysicalDepth = OmniVfxPhysicalDepthVarying(vPos, o.VFX_VARYING_POSCS.w);", string.Empty)
+                        .Replace(newline + "    omniDepth = i.VFX_VARYING_POSCS.z;", string.Empty)
+                        .Replace(newline + "    omniDepth = OmniVfxResolveFragmentDepth(i.omniPhysicalDepth, i.VFX_VARYING_POSCS.z);", string.Empty);
+            }
+            return source.Replace(Schema10Marker + "\r\n", string.Empty)
+                .Replace(Schema10Marker + "\n", string.Empty)
+                .Replace(Schema9Marker + "\r\n", string.Empty)
+                .Replace(Schema9Marker + "\n", string.Empty)
+                .Replace(Schema8Marker + "\r\n", string.Empty)
                 .Replace(Schema8Marker + "\n", string.Empty)
                 .Replace(Schema7Marker + "\r\n", string.Empty)
                 .Replace(Schema7Marker + "\n", string.Empty)
@@ -216,6 +249,68 @@ namespace Omni.Converter
                     pass.IndexOf(token, StringComparison.Ordinal) == pass.LastIndexOf(token, StringComparison.Ordinal);
             }
             if (seen.Count != 3) return false;
+            patched = string.Concat(passes);
+            return true;
+        }
+
+        private static readonly Regex s_CameraDepthPass = new Regex(
+            @"""LightMode""\s*=\s*""(?<mode>UniversalForwardOnly|UniversalForward|UniversalGBuffer|Universal2D|DepthOnly|DepthNormalsOnly|DepthNormals)""",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex s_PlanarPrimitive = new Regex(
+            @"(?m)^[ \t]*#define\s+VFX_PRIMITIVE_(?:TRIANGLE|QUAD|OCTAGON)\s+1\b", RegexOptions.CultureInvariant);
+        private static readonly Regex s_PlanarVertex = new Regex(
+            @"\bo\.VFX_VARYING_POSCS\s*=\s*TransformPositionVFXToClip\(vPos\);", RegexOptions.CultureInvariant);
+        private static readonly Regex s_MeshVertex = new Regex(
+            @"\bfloat4\s+csPos\s*=\s*TransformPositionVFXToClip\(vPos\);\s*o\.VFX_VARYING_POSCS\s*=\s*csPos;",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex s_DepthPayload = new Regex(@"\bstruct\s+ps_input\s*\{", RegexOptions.CultureInvariant);
+        private static readonly Regex s_DepthFragment = new Regex(
+            @"(?<entry>\b\w+\s+frag\(\s*ps_input\s+i\b)(?<parameters>[^{}]*?)(?<body>\)\s*(?::\s*SV_Target0?\s*)?\{)",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private static readonly Regex s_DepthConflict = new Regex(
+            @"\b(?:SV_Depth(?:GreaterEqual|LessEqual)?|TEXCOORD1[45])\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        private static bool TryInjectCameraFragmentDepth(string source, string newline, out string patched, out string error)
+        {
+            patched = source;
+            error = null;
+            bool planar = s_PlanarPrimitive.IsMatch(source);
+            bool mesh = s_MeshVertex.IsMatch(source);
+            if (!planar && !mesh) return true;
+
+            string[] passes = Regex.Split(source, @"(?m)(?=^[ \t]*Pass\s*\{)");
+            const string stereo = "UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);";
+            for (int index = 1; index < passes.Length; index++)
+            {
+                string pass = passes[index];
+                Match camera = s_CameraDepthPass.Match(pass);
+                if (!camera.Success) continue;
+
+                Regex vertex = s_MeshVertex.IsMatch(pass) ? s_MeshVertex : s_PlanarVertex;
+                int setup = pass.IndexOf(stereo, StringComparison.Ordinal);
+                if (s_DepthConflict.IsMatch(passes[0]) || s_DepthConflict.IsMatch(pass) ||
+                    !pass.Contains(InjectInclude) || s_DepthPayload.Matches(pass).Count != 1 ||
+                    vertex.Matches(pass).Count != 1 || s_DepthFragment.Matches(pass).Count != 1 ||
+                    setup < 0 || setup != pass.LastIndexOf(stereo, StringComparison.Ordinal))
+                {
+                    error = $"VFX pass {camera.Groups["mode"].Value}: fragment depth requires a unique vertex and fragment layout and free depth and varying semantics.";
+                    return false;
+                }
+
+                pass = s_DepthPayload.Replace(pass, "$0" + newline +
+                    "    float4 omniPhysicalDepth : TEXCOORD15;" + newline +
+                    "    nointerpolation float omniDepthExponent : TEXCOORD14;");
+                pass = vertex.Replace(pass, "$0" + newline +
+                    "    o.omniPhysicalDepth = OmniVfxPhysicalDepthVarying(vPos, o.VFX_VARYING_POSCS.w, o.omniDepthExponent);");
+                // 深度パスの末尾の引数はプリプロセッサで変わる。先頭に追加し、どの return にも初期値を渡す。
+                pass = s_DepthFragment.Replace(pass, "${entry}, out float omniDepth : SV_Depth${parameters}${body}" + newline +
+                    "    omniDepth = i.VFX_VARYING_POSCS.z;");
+                passes[index] = pass.Replace(stereo, stereo + newline +
+                        "    omniDepth = OmniVfxResolveFragmentDepth(i.omniPhysicalDepth, i.omniDepthExponent, i.VFX_VARYING_POSCS.z);")
+                    .Replace("outDepthColor = i.VFX_VARYING_POSCS.z;", "outDepthColor = omniDepth;")
+                    .Replace("dummy = float4(i.VFX_VARYING_POSCS.z,", "dummy = float4(omniDepth,");
+            }
+
             patched = string.Concat(passes);
             return true;
         }

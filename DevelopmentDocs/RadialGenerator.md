@@ -274,7 +274,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 
 ## VFX Graph
 
-- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 9）は、取り込みのたびに `RadialVfxImportHook` が当てます。フックが入った後に取り込まれる VFX は全てが対象です（フックより前に取り込まれた VFX の扱いは下の「依存」）。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
+- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 11）は、取り込みのたびに `RadialVfxImportHook` が当てます。フックが入った後に取り込まれる VFX は全てが対象です（フックより前に取り込まれた VFX の扱いは下の「依存」）。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
 - VFX Graph 17.6 は、ネイティブの取り込みから `VisualEffectResource.onCompileResource`（グラフを編集中は `onEarlyGetAuthoringCompileData`）を呼び、パッケージがグラフから生成したソースで、desc を返す前にシェーダーのオブジェクトを作ります。フックは、この2つの internal なコールバックを包みます。返った desc の各タスクの材質のシェーダーを、パッチ済みのソースで `ShaderUtil.UpdateShaderAsset` により作り直します（同じオブジェクトが取り込みの結果に入る）。ソースの文字列だけを書き換えても描画には反映されません。
 - 以前の「外部化した `.vfxshader` と manifest」の方式は、17.6 ではパッチ済みのシェーダーが使われず、manifest だけで Ready と報告していました（2026-10-04 に確認し、削除）。
 - 表示用の compute（並べ替えなど）は、公開の作り直しの API が無いので対象外です。位置の写像は描画シェーダー側にあります。
@@ -292,6 +292,8 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
   - World 空間の距離ソートは、写像後の「対象 − 視点」の距離で並べます（`OmniVfxSortPositionRWS`）。
   - シーン深度から作る処理は、写像後の深度を物理の距離へ戻してから、物理の距離（薄める距離、`worldToDecal`）と比べます（2026-10-05）。
     - 写像は視線の向きを保つので、同じ画素の「シーン」と「この粒子」は同じ視線の上にあり、視線方向の距離だけを逆写像すれば足ります（`RadialUnmapDistance`）。
+    - 標準の VFX Graph 出力で平面プリミティブまたは Mesh の物理頂点を特定できる描画パスは、視点中心の透視写像で画素深度を再計算します。頂点から渡す同次座標にラスタの W と物理投影の W の比を掛けることで、UV の補間を保ったまま画素の物理位置を求めます。Logical Transform と VFX Anchor のカメラ相対位置は、同じ描画で共有する指数と補間する仮数に分けて渡します。Forward と、同じ面を描く DepthOnly／DepthNormals は共通の深度符号化を使います。既存の深度出力や補間セマンティックと衝突する場合は、パス名を診断に出して変換を停止します。
+    - 視点が写像の中心から離れた表示、正投影、および剛体アンカーの Logical 投影では既存のラスタ深度を使います。この注入は Shader Graph の出力、Shadow、Decal、Motion Vectors には適用しません。`SV_Depth` を出力する描画では、GPU が早期深度判定を制限する場合があります。
     - Soft Particle: `VFXSampleDepth` を「この粒子の深度 + 物理の距離での差」に当たる深度へ置き換えます（`OmniVfxSampleDepthForSoftParticle`）。
     - Shader Graph の VFX 出力は URP の `Varyings.hlsl` で粒子を投影します。この投影だけを VFX の Radial 経路へつなぎます。Graph の `Scene Depth (Eye)` はシーンの深度を物理メートルへ戻し、Graph の物理 `Screen Position.w` と比較できます。Oasis 砂塵のように Graph の式で透明度を計算する出力で使います。
     - Decal の出力: 体積の頂点を写像し、受け面の位置の復元（`ComputeWorldSpacePosition`）を逆写像で物理の world へ戻します（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。

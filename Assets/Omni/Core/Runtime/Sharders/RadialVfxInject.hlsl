@@ -337,7 +337,8 @@ float3 OmniVfxTransformPositionVFXToMappedCameraRelative(float3 positionVFX)
 
 // 印の付いた VFX の物理の「対象 − 視点」（写像しない）。表の (対象 − 写像の中心) から、
 // camera packet の (視点 − 写像の中心) を引きます（自己中心・比較の目でも、視点 = 中心 + EyeRelative）。
-float3 OmniVfxAnchoredToPhysicalCameraRelative(int slot, float3 positionOS)
+void OmniVfxAnchoredToPhysicalCameraRelativeExponent(int slot, float3 positionOS,
+    out float3 differenceMantissa, out float differenceExponent)
 {
     float4 center = OmniVfxAnchorField(slot, 0);
     float4 info = OmniVfxAnchorField(slot, 1);
@@ -348,11 +349,16 @@ float3 OmniVfxAnchoredToPhysicalCameraRelative(int slot, float3 positionOS)
     float3 relativeMantissa;
     float relativeExponent;
     RadialAddExponentVectors(center.xyz, center.w, localMantissa, info.x, relativeMantissa, relativeExponent);
-    float3 differenceMantissa;
-    float differenceExponent;
     RadialAddExponentVectors(relativeMantissa, relativeExponent,
         -_OmniRadialCamera_EyeRelative.xyz, _OmniRadialCamera_EyeRelative.w,
         differenceMantissa, differenceExponent);
+}
+
+float3 OmniVfxAnchoredToPhysicalCameraRelative(int slot, float3 positionOS)
+{
+    float3 differenceMantissa;
+    float differenceExponent;
+    OmniVfxAnchoredToPhysicalCameraRelativeExponent(slot, positionOS, differenceMantissa, differenceExponent);
     // 影の行列と同じく有限域へ clamp します（遠方の対象は光源の範囲外で、Inf を照明へ渡さない）。
     return differenceMantissa * exp2(clamp(differenceExponent, -80.0f, 80.0f));
 }
@@ -386,6 +392,17 @@ bool OmniVfxUseCutoutProjection()
         !OmniRadialUsesPreciseLogicalTransform() && unity_OrthoParams.w < 0.5f;
 }
 
+float OmniVfxEncodeMappedDepth(float3 relative, float rasterDepth)
+{
+    precise float4 projected = OmniRadialCameraRelativeToHClip(relative);
+    if (!(projected.w > 0.0f) || !all(isfinite(projected)))
+        return rasterDepth;
+
+    precise float eyeDepth = -OmniRadialCameraRelativeToView(relative).z;
+    precise float raw = OmniRadialProjectedRawDepth(projected);
+    return OmniRadialEncodeCameraDepth(eyeDepth, raw, _RadialGlobal_LinearDepthRange);
+}
+
 #if USE_ALPHA_TEST && USE_FLIPBOOK && !USE_FLIPBOOK_INTERPOLATION && VFX_PRIMITIVE_QUAD
 // 透視補間で割られる写像後の W を相殺し、物理投影の 1/W で面上の位置を復元する。
 float4 OmniVfxPhysicalInterpolator(float3 positionVFX, float mappedW)
@@ -406,16 +423,106 @@ float OmniVfxFragmentDepth(float4 physical, float rasterDepth)
         return rasterDepth;
 
     precise float3 physicalWS = physical.xyz / physical.w;
-    precise float3 relative = OmniVfxSharedWorldToCameraRelative(physicalWS);
-    precise float4 projected = OmniRadialCameraRelativeToHClip(relative);
-    if (!(projected.w > 0.0f) || !all(isfinite(projected)))
-        return rasterDepth;
-
-    precise float eyeDepth = -OmniRadialCameraRelativeToView(relative).z;
-    precise float raw = OmniRadialProjectedRawDepth(projected);
-    return OmniRadialEncodeCameraDepth(eyeDepth, raw, _RadialGlobal_LinearDepthRange);
+    return OmniVfxEncodeMappedDepth(OmniVfxSharedWorldToCameraRelative(physicalWS), rasterDepth);
 }
 #endif
+
+void OmniVfxWorldToPhysicalCameraRelativeExponent(float3 worldPosition, out float3 delta, out float deltaExponent)
+{
+    float3 relative;
+    float relativeExponent;
+    RadialAddExponentVectors(_OmniRadialCamera_OriginRelative.xyz, _OmniRadialCamera_OriginRelative.w,
+        worldPosition, 0.0f, relative, relativeExponent);
+    RadialAddExponentVectors(relative, relativeExponent, -_OmniRadialCamera_EyeRelative.xyz,
+        _OmniRadialCamera_EyeRelative.w, delta, deltaExponent);
+}
+
+float OmniVfxDepthReferenceExponent(float3 origin, float originExponent, float unitExponent)
+{
+    float magnitude = max(abs(origin.x), max(abs(origin.y), abs(origin.z)));
+    return magnitude > 0.0f ? max(originExponent + floor(log2(magnitude)), unitExponent) : unitExponent;
+}
+
+float4 OmniVfxPhysicalDepthVarying(float3 positionVFX, float rasterW, out float depthExponent)
+{
+    depthExponent = 0.0f;
+    // 投影方向を保つ、視点中心の透視写像で面上の位置を復元する。
+    if (!OmniVfxUsesPresentationWarp() || unity_OrthoParams.w > 0.5f ||
+        UNITY_MATRIX_P[3].w != 0.0f || OmniRadialCameraEyeOffCenter())
+        return 0.0f;
+
+    int anchorSlot = OmniVfxAnchorSlot();
+    float3 relative;
+    float relativeExponent;
+    float3 origin;
+    float originExponent;
+    float unitExponent;
+    if (anchorSlot >= 0)
+    {
+        if (!OmniVfxAnchorDrawable(anchorSlot))
+            return 0.0f;
+        OmniVfxAnchoredToPhysicalCameraRelativeExponent(anchorSlot,
+            OmniVfxPositionToObject(positionVFX), relative, relativeExponent);
+        OmniVfxAnchoredToPhysicalCameraRelativeExponent(anchorSlot, 0.0f, origin, originExponent);
+        unitExponent = OmniVfxAnchorField(anchorSlot, 1).x;
+    }
+    else if (OmniRadialUsesPreciseLogicalTransform())
+    {
+        if (OmniRadialUseRigidAnchorValue() > 0.5f)
+            return 0.0f;
+        OmniRadialObjectToLogicalCameraRelativeExponent(OmniVfxPositionToObject(positionVFX), relative, relativeExponent);
+        OmniRadialObjectToLogicalCameraRelativeExponent(0.0f, origin, originExponent);
+        unitExponent = OmniRadialTransformExponentsValue().y;
+    }
+    else
+    {
+        OmniVfxWorldToPhysicalCameraRelativeExponent(TransformPositionVFXToWorld(positionVFX), relative, relativeExponent);
+        OmniVfxWorldToPhysicalCameraRelativeExponent(TransformPositionVFXToWorld(0.0f), origin, originExponent);
+        unitExponent = 0.0f;
+    }
+
+    // 同じ描画の頂点で指数をそろえ、物理距離が float の範囲を超えても指数を保持する。
+    depthExponent = OmniVfxDepthReferenceExponent(origin, originExponent, unitExponent);
+    float3 scaledPosition = relative * exp2(relativeExponent - depthExponent);
+    float3 scaledView = OmniRadialCameraRelativeToView(scaledPosition);
+    float scaledW = dot(UNITY_MATRIX_P[3].xyz, scaledView);
+    if (!isfinite(scaledW) || !isfinite(rasterW) || !all(isfinite(scaledPosition)))
+        return 0.0f;
+
+    // 共通指数は同次除算で消えるので、ラスタの W と正規化した物理 W の比で補間できる。
+    float weight = scaledW != 0.0f ? rasterW / scaledW : 0.0f;
+    if (scaledW == 0.0f && rasterW == 0.0f)
+    {
+        // 視点面上では両方の W が 0 になる。放射写像の倍率を使い、近クリップ面をまたぐ面の補間を保つ。
+        float magnitude = max(abs(scaledPosition.x), max(abs(scaledPosition.y), abs(scaledPosition.z)));
+        if (magnitude > 0.0f)
+        {
+            float4 curve = OmniRadialCameraCurveValue();
+            float3 normalized = scaledPosition / magnitude;
+            RadialMapSample sample = RadialSampleRelativeExponent(normalized, depthExponent + log2(magnitude),
+                curve.x, curve.y, curve.z, curve.w);
+            weight = (length(sample.mappedRelative) / length(normalized)) / magnitude;
+        }
+    }
+    float4 payload = float4(scaledPosition, 1.0f) * weight;
+    return all(isfinite(payload)) ? payload : 0.0f;
+}
+
+float OmniVfxResolveFragmentDepth(float4 physical, float depthExponent, float rasterDepth)
+{
+    if (!OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DEPTH_WRITE) ||
+        !(physical.w > 0.0f) || !all(isfinite(physical)))
+        return rasterDepth;
+
+    precise float3 relative = physical.xyz / physical.w;
+    float magnitude = max(abs(relative.x), max(abs(relative.y), abs(relative.z)));
+    if (!(magnitude > 0.0f) || !isfinite(magnitude))
+        return rasterDepth;
+    float4 curve = OmniRadialCameraCurveValue();
+    precise float3 mapped = RadialMapRelativeExponent(relative / magnitude, depthExponent + log2(magnitude),
+        curve.x, curve.y, curve.z, curve.w);
+    return OmniVfxEncodeMappedDepth(mapped, rasterDepth);
+}
 
 float4 OmniVfxPreservePhysicalInterpolation(float4 mappedClip, float physicalClipW)
 {

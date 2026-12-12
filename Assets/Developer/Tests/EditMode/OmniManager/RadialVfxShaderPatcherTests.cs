@@ -39,6 +39,11 @@ namespace Omni.Editor.Manager.Tests
             previous = previous.Insert(previous.IndexOf(RadialVfxShaderPatcher.InjectInclude, System.StringComparison.Ordinal),
                 "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8\n");
             Assert.AreEqual(first.Text, RadialVfxShaderPatcher.Patch(previous, true).Text);
+
+            string version9 = first.Text.Replace(RadialVfxShaderPatcher.SchemaMarker, "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9");
+            var upgraded = RadialVfxShaderPatcher.Patch(version9, true);
+            Assert.That(upgraded.Supported, Is.True, upgraded.Error);
+            Assert.That(upgraded.Text, Is.EqualTo(first.Text));
         }
 
         [Test]
@@ -46,19 +51,85 @@ namespace Omni.Editor.Manager.Tests
         {
             string shader = CutoutShader(CutoutPass("DepthOnly") + CutoutPass("DepthNormalsOnly") +
                 CutoutPass("UniversalForwardOnly"));
-            Assert.That(RadialVfxShaderPatcher.Patch(shader).Text, Does.Not.Contain("SV_Depth"));
+            Assert.That(RadialVfxShaderPatcher.Patch(shader).Text, Does.Contain("OmniVfxResolveFragmentDepth"));
             foreach (string other in new[] { shader.Replace("ZWrite On", "ZWrite Off"),
                 shader.Replace("USE_ALPHA_TEST 1", "USE_ALPHA_TEST 0"),
                 shader.Replace("USE_FLIPBOOK 1", "USE_FLIPBOOK 1\n#define USE_FLIPBOOK_INTERPOLATION 1") })
             {
                 var result = RadialVfxShaderPatcher.Patch(other, true);
                 Assert.IsTrue(result.Supported, result.Error);
-                Assert.That(result.Text, Does.Not.Contain("SV_Depth"));
+                Assert.That(result.Text, Does.Contain("OmniVfxResolveFragmentDepth"));
+                Assert.That(result.Text, Does.Not.Contain("OmniVfxCutoutToClip"));
             }
             string conflict = shader.Replace("void frag(", "float4 payload : TEXCOORD15;\nvoid frag(");
             var failed = RadialVfxShaderPatcher.Patch(conflict, true);
             Assert.IsFalse(failed.Supported);
             Assert.AreEqual(conflict, failed.Text);
+        }
+
+        [TestCase("QUAD", false)]
+        [TestCase("TRIANGLE", false)]
+        [TestCase("OCTAGON", false)]
+        [TestCase("QUAD", true)]
+        [TestCase("MESH", false)]
+        public void Patch_ParticleCameraPasses_KeepRenderStateAndShareDepth(string shape, bool strip)
+        {
+            string forward = CutoutPass("UniversalForwardOnly")
+                .Replace("UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);",
+                    "if (transparent) return;\nUNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);");
+            string shadow = CutoutPass("ShadowCaster");
+            string shader = CutoutShader(forward + CutoutPass("DepthOnly") + CutoutPass("DepthNormalsOnly") + shadow)
+                .Replace("VFX_PRIMITIVE_QUAD", "VFX_PRIMITIVE_" + shape)
+                .Replace("ZWrite On", "Blend SrcAlpha OneMinusSrcAlpha\nZWrite Off");
+            if (strip) shader = shader.Replace("#define USE_ALPHA_TEST 1", "#define HAS_STRIPS 1");
+            if (shape == "MESH")
+                shader = shader.Replace("o.VFX_VARYING_POSCS = TransformPositionVFXToClip(vPos);",
+                    "float4 csPos = TransformPositionVFXToClip(vPos); o.VFX_VARYING_POSCS = csPos;");
+            string old = shader.Replace("VFXCommon.hlsl\"\n",
+                "VFXCommon.hlsl\"\n" + RadialVfxShaderPatcher.InjectInclude + "\n");
+            old = old.Insert(old.IndexOf(RadialVfxShaderPatcher.InjectInclude, System.StringComparison.Ordinal),
+                "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9\n");
+
+            var result = RadialVfxShaderPatcher.Patch(shader);
+            Assert.That(result.Supported, Is.True, result.Error);
+            Assert.That(result.Text, Does.Contain("Blend SrcAlpha OneMinusSrcAlpha\nZWrite Off\nZTest LEqual"));
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"omniDepth : SV_Depth").Count, Is.EqualTo(3));
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"OmniVfxResolveFragmentDepth\(").Count, Is.EqualTo(3));
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"nointerpolation float omniDepthExponent : TEXCOORD14").Count,
+                Is.EqualTo(3));
+            Assert.That(result.Text, Does.Contain("omniDepth = i.VFX_VARYING_POSCS.z;\nif (transparent) return;"));
+            Assert.That(result.Text.Substring(result.Text.IndexOf("\"ShadowCaster\"", System.StringComparison.Ordinal)),
+                Does.Not.Contain("SV_Depth"));
+            Assert.That(RadialVfxShaderPatcher.Patch(old).Text, Is.EqualTo(result.Text));
+            string version10 = result.Text.Replace(RadialVfxShaderPatcher.SchemaMarker, "// OMNI_RADIAL_VFX_PATCH_SCHEMA 10")
+                .Replace("\n    nointerpolation float omniDepthExponent : TEXCOORD14;", string.Empty)
+                .Replace(", o.omniDepthExponent", string.Empty)
+                .Replace(", i.omniDepthExponent", string.Empty);
+            Assert.That(RadialVfxShaderPatcher.Patch(version10).Text, Is.EqualTo(result.Text));
+            Assert.That(RadialVfxShaderPatcher.Patch(result.Text).Changed, Is.False);
+        }
+
+        [TestCase("out float ownDepth : SV_DepthGreaterEqual", "void frag(ps_input i, out float ownDepth : SV_DepthGreaterEqual,")]
+        [TestCase("unrecognized fragment input", "void frag(ps_input other,")]
+        public void Patch_ParticleCameraPass_ReportsAnIncompatibleLayout(string reason, string signature)
+        {
+            string shader = CutoutShader(CutoutPass("UniversalForwardOnly"))
+                .Replace("void frag(ps_input i,", signature);
+            var result = RadialVfxShaderPatcher.Patch(shader);
+            Assert.That(result.Supported, Is.False, reason);
+            Assert.That(result.Error, Does.Contain("UniversalForwardOnly"));
+            Assert.That(result.Text, Is.EqualTo(shader));
+        }
+
+        [Test]
+        public void Patch_ParticleCameraPass_RejectsAnOccupiedExponentSemantic()
+        {
+            string shader = CutoutShader(CutoutPass("UniversalForwardOnly"))
+                .Replace("float4 pos : SV_POSITION;", "float4 pos : SV_POSITION; float existing : TEXCOORD14;");
+            var result = RadialVfxShaderPatcher.Patch(shader);
+            Assert.That(result.Supported, Is.False);
+            Assert.That(result.Error, Does.Contain("UniversalForwardOnly"));
+            Assert.That(result.Text, Is.EqualTo(shader));
         }
 
         [Test]
