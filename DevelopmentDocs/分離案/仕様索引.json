@@ -1,0 +1,2432 @@
+{
+  "title": "Omni 分離案",
+  "date": "2026-12-12",
+  "root_id": "OMNI-SEP-00",
+  "status": "設計決定と提案。実装・検証は未実施",
+  "decisions": "OMNI-SEP-17",
+  "specifications": [
+    {
+      "spec_id": "OMNI-SEP-11",
+      "title": "根拠と過去の判断",
+      "path": "01_製品構成/01_引き継ぐ判断.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-13",
+        "OMNI-SEP-92"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "DevelopmentDocs/refactoring-designs/20261203-0300-rendering-product-boundary.md",
+        "DevelopmentDocs/refactoring-designs/20261124-experimental-layout.md",
+        "DevelopmentDocs/refactoring-designs/20261125-1200-experimental-package.md",
+        "DevelopmentDocs/refactoring-designs/20261123-1712-vgvo-external-draw.md",
+        "DevelopmentDocs/Plans/0.1.0/VirtualGeometryCommonClusterContract.md",
+        "DevelopmentDocs/Plans/0.2.0/BurstReadyCores.md",
+        "DevelopmentDocs/Plans/0.2.0/README.md",
+        "Argon Omniロードマップ・戦略.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-12",
+      "title": "単品・組み合わせ・既存利用者",
+      "path": "01_製品構成/02_商品と配布物.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-13",
+        "OMNI-SEP-31",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-131",
+      "title": "部品ごとの製品化判断表",
+      "path": "01_製品構成/03_製品化の判断/01_部品ごとの成立条件.md",
+      "parent_id": "OMNI-SEP-13",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-91",
+        "OMNI-SEP-141",
+        "OMNI-SEP-142",
+        "OMNI-SEP-143",
+        "OMNI-SEP-74",
+        "OMNI-SEP-133"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-132",
+      "title": "BRG 以外に Core が実行中に行うこと",
+      "path": "01_製品構成/03_製品化の判断/02_Coreのランタイム機能.md",
+      "parent_id": "OMNI-SEP-13",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-141"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/packages.json",
+        "Developer/CompanionPackageBuild.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+        "Assets/Omni/Core/Runtime/RadialCamera.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialCullingSystem.cs",
+        "Assets/Omni/Core/Runtime/Core/RadialDistanceBounds.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialRendererBoundsRegistry.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialMaterialContract.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialRendererSuppressionRegistry.cs",
+        "Assets/Omni/Core/Runtime/Render/OmniCameraDepthSampling.cs",
+        "Assets/Omni/Core/Runtime/Render/OmniFacePlaneCapability.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialLightPresentation.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialPhysicalBounds.cs",
+        "Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.Managed.cs",
+        "Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs",
+        "Assets/Omni/Core/Runtime/BatchRendering/RadialBatchRendererAdapter.cs",
+        "Assets/Omni/Core/Runtime/Observer/RadialObserverRig.cs",
+        "Assets/Omni/Core/Runtime/Observer/Cinemachine/RadialObserverOrbit.cs",
+        "Assets/Omni/Core/Runtime/CameraToggle/RadialCameraToggle.cs",
+        "Assets/Omni/Core/Runtime/RadialSwitchExcludedCamera.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialIdentityWarp.cs",
+        "Assets/Omni/Core/Runtime/Bake/RadialBakeBinding.cs",
+        "Assets/Omni/Core/Runtime/Bake/RadialBakeSpatialIndex.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialFarFieldCache.cs",
+        "Assets/Omni/Core/Runtime/Render/Logical/RadialRigidAnchor.cs",
+        "Assets/Omni/Core/Runtime/Render/OmniNearPatch.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialTerrainPatchRegistry.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialTerrainVegetationBackend.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialVfxRendererRegistry.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialVfxAnchorTable.cs",
+        "Assets/Omni/Core/Runtime/Render/Logical/RenderProxyRegistry.cs",
+        "Assets/Omni/Core/Runtime/Render/Logical/FiniteSkinnedPresentation.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialLodGroupPresentation.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialLightProxy.cs",
+        "Assets/Omni/Core/Runtime/Lighting/OmniLightProbeSpace.cs",
+        "Assets/Omni/Core/Runtime/Lighting/OmniAdaptiveProbeVolumeSpace.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowsFeature.cs",
+        "Assets/Omni/Core/Runtime/Render/OmniMotionBlurFeature.cs",
+        "Assets/Omni/Core/Runtime/RadialWaterSurfaceBinding.cs",
+        "Assets/Omni/Core/Runtime/Render/OmniVolumetricFogResources.cs",
+        "Assets/Omni/Core/Runtime/Render/ExternalNavigationSurfaces.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-133",
+      "title": "数値、天体、再生、実験機能の扱い",
+      "path": "01_製品構成/03_製品化の判断/03_数値と周辺機能.md",
+      "parent_id": "OMNI-SEP-13",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-61",
+        "OMNI-SEP-612",
+        "OMNI-SEP-62",
+        "OMNI-SEP-63",
+        "OMNI-SEP-74",
+        "OMNI-SEP-16"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Logical/Transform.cs",
+        "Assets/Omni/Core/Runtime/Logical/Position3.cs",
+        "Assets/Omni/Core/Runtime/Logical/Scalar.cs",
+        "Assets/Omni/Core/Runtime/Units/Duration.cs",
+        "Assets/Omni/Core/Runtime/Numerics/Scientific128.cs",
+        "Assets/Omni/Core/Runtime/Logical/ScaleSweep.cs",
+        "Assets/Omni/Core/Runtime/Celestial/Runtime/CelestialCatalogRuntime.cs",
+        "Assets/Omni/Core/Runtime/Celestial/Runtime/SaturnRingSnapshot.cs",
+        "Assets/Omni/Core/Runtime/Celestial/Runtime/SchwarzschildLensTable.cs",
+        "Assets/Omni/Core/Runtime/Sequencer/Logical/PoseBake.cs",
+        "Assets/Omni/Core/Runtime/Sequencer/Path/LogicalPath.cs",
+        "Assets/Omni/Core/Runtime/Sequencer/Timeline/Logical/LogicalTimelineTrack.cs",
+        "Assets/Omni/Core/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs",
+        "Assets/Omni/Core/Runtime/Diagnostics/OmniGpuImageMetrics.cs",
+        "Assets/Omni/Core/Runtime/UI/OmniHudTooltip.cs",
+        "Assets/Omni/Core/Runtime/Localization/OmniL10n.cs",
+        "Packaging/packages.json",
+        "Assets/Omni/Experimental/Core/Nature/Runtime/ProceduralTree.cs",
+        "Assets/Omni/Experimental/Core/PcgWfc/Pcg/PcgGenerator.cs",
+        "Assets/Omni/Experimental/Core/PcgWfc/Pcg/VoxelLod.cs",
+        "Assets/Omni/Experimental/Core/Exploration/Core/ExplorationSession.cs",
+        "Assets/Omni/Experimental/Core/Exploration/DemoCamera/OmniVerificationFlyCamera.cs",
+        "Developer/CompanionPackageBuild.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-13",
+      "title": "製品として必要な組み合わせと販売上の依存",
+      "path": "01_製品構成/03_製品化の判断/概要.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-131",
+        "OMNI-SEP-132",
+        "OMNI-SEP-133"
+      ],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-131",
+        "OMNI-SEP-85",
+        "OMNI-SEP-132",
+        "OMNI-SEP-133"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-141",
+      "title": "VirtualShadows を通常 URP 向けに独立させる",
+      "path": "01_製品構成/04_Virtual/01_VirtualShadowsの独立.md",
+      "parent_id": "OMNI-SEP-14",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-32",
+        "OMNI-SEP-71",
+        "OMNI-SEP-85",
+        "OMNI-SEP-34",
+        "OMNI-SEP-924"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Editor/VoidMegastructureAutomation.cs",
+        "DevelopmentDocs/Plans/0.1.0/VirtualShadowMaps.md",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowsFeature.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowDynamicCaster.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadows.shader",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowPageCache.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowClipmap.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowTiles.cs",
+        "Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadowSampling.hlsl",
+        "Assets/Omni/Core/Editor/Build/OmniVirtualShadowVariantsBuildScope.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-142",
+      "title": "VirtualTexture を新製品候補として評価する",
+      "path": "01_製品構成/04_Virtual/02_VirtualTextureの実証.md",
+      "parent_id": "OMNI-SEP-14",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/Common/Formats/ImageTiles.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/CellTiles.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-143",
+      "title": "Virtual 製品群で共有するものと分けるもの",
+      "path": "01_製品構成/04_Virtual/03_共通化と組み合わせ試験.md",
+      "parent_id": "OMNI-SEP-14",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-81"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-14",
+      "title": "Omni / Virtual の製品群とセット販売案",
+      "path": "01_製品構成/04_Virtual/概要.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-141",
+        "OMNI-SEP-142",
+        "OMNI-SEP-143"
+      ],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-15",
+        "OMNI-SEP-143",
+        "OMNI-SEP-61",
+        "OMNI-SEP-62",
+        "OMNI-SEP-141",
+        "OMNI-SEP-142"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-15",
+      "title": "Omni のブランド名・製品名とフォルダーの対応",
+      "path": "01_製品構成/05_製品名とフォルダー.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-32",
+        "OMNI-SEP-31",
+        "OMNI-SEP-74",
+        "OMNI-SEP-14",
+        "OMNI-SEP-71",
+        "OMNI-SEP-72",
+        "OMNI-SEP-85"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl",
+        "Documentation/ja/00_Overview/radial-log-rendering.md",
+        "Documentation/en/00_Overview/radial-log-rendering.md",
+        "Packaging/packages.json",
+        "Packaging/unity-validation/Assets/OmniValidation/Editor/OmniPackageValidationTests.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-16",
+      "title": "初期の Omni Radial から兄弟製品 Omni Virtual へ",
+      "path": "01_製品構成/06_発売順とExperimental.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-14",
+        "OMNI-SEP-52",
+        "OMNI-SEP-36",
+        "OMNI-SEP-71",
+        "OMNI-SEP-74",
+        "OMNI-SEP-141",
+        "OMNI-SEP-72",
+        "OMNI-SEP-32",
+        "OMNI-SEP-85",
+        "OMNI-SEP-86",
+        "OMNI-SEP-143"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/packages.json",
+        "Developer/CompanionPackageBuild.cs",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/Omni.PcgWfc.VirtualObject.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/VoidMegastructure.cs",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Editor/VoidMegastructureAutomation.cs",
+        "Assets/Omni/Experimental/Core/PcgWfc/Core/PcgWfc.Core.asmdef",
+        "Assets/Omni/Experimental/Core/PcgWfc/Pcg/PcgWfc.Pcg.asmdef",
+        "Assets/Omni/Experimental/Core/PcgWfc/Preview/PcgWfc.Preview.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidDebris/Runtime/Omni.PcgWfc.Dots.asmdef",
+        "Assets/Developer/Tests/Experimental/PcgWfc/PcgWfc.Tests.asmdef"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-17",
+      "title": "確定仕様　Omni Radial の初回配布と Omni Virtual への展開",
+      "path": "01_製品構成/07_確定仕様.md",
+      "parent_id": "OMNI-SEP-01",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-09",
+        "OMNI-SEP-74",
+        "OMNI-SEP-13",
+        "OMNI-SEP-16",
+        "OMNI-SEP-142",
+        "OMNI-SEP-31",
+        "OMNI-SEP-32",
+        "OMNI-SEP-36",
+        "OMNI-SEP-52",
+        "OMNI-SEP-54",
+        "OMNI-SEP-72",
+        "OMNI-SEP-73",
+        "OMNI-SEP-85",
+        "OMNI-SEP-86",
+        "OMNI-SEP-143",
+        "OMNI-SEP-90",
+        "OMNI-SEP-91"
+      ],
+      "content_status": "設計決定",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-01",
+      "title": "製品の選び方と独立性",
+      "path": "01_製品構成/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-11",
+        "OMNI-SEP-12",
+        "OMNI-SEP-13",
+        "OMNI-SEP-14",
+        "OMNI-SEP-15",
+        "OMNI-SEP-16",
+        "OMNI-SEP-17"
+      ],
+      "related_ids": [
+        "OMNI-SEP-17",
+        "OMNI-SEP-16",
+        "OMNI-SEP-15",
+        "OMNI-SEP-13",
+        "OMNI-SEP-81",
+        "OMNI-SEP-36"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-21",
+      "title": "現在の双方向参照とアセンブリ参照",
+      "path": "02_現行調査/01_依存グラフ.md",
+      "parent_id": "OMNI-SEP-02",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-31",
+        "OMNI-SEP-22"
+      ],
+      "content_status": "現行調査",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Editor/Entities/Omni.Editor.Entities.asmdef",
+        "Assets/Omni/Core/Runtime/Observer/Cinemachine/Omni.RadialObserver.Cinemachine.asmdef",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/VirtualObjectBridge/Omni.VirtualGeometry.VirtualObjectBridge.asmdef"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-23",
+      "title": "型検査をすり抜ける参照の採取",
+      "path": "02_現行調査/02_結合箇所/01_型以外の参照.md",
+      "parent_id": "OMNI-SEP-22",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "現行調査",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Developer/PackageArchiveChecks.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Rendering/VirtualGeometryRenderFeature.cs",
+        "Assets/Omni/Core/Runtime/Core/OmniProductPaths.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-22",
+      "title": "切り離す箇所の台帳",
+      "path": "02_現行調査/02_結合箇所/概要.md",
+      "parent_id": "OMNI-SEP-02",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-23"
+      ],
+      "related_ids": [
+        "OMNI-SEP-42",
+        "OMNI-SEP-41",
+        "OMNI-SEP-72",
+        "OMNI-SEP-51",
+        "OMNI-SEP-33",
+        "OMNI-SEP-52",
+        "OMNI-SEP-62",
+        "OMNI-SEP-61",
+        "OMNI-SEP-613",
+        "OMNI-SEP-612",
+        "OMNI-SEP-23",
+        "OMNI-SEP-53"
+      ],
+      "content_status": "現行調査",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Logical/Transform.cs",
+        "Assets/Omni/Core/Runtime/Logical/NearClipMath.cs",
+        "Assets/Omni/Core/Runtime/RadialCamera.cs",
+        "Assets/Omni/Core/Runtime/Rendering/Radial/ViewSnapshot.cs",
+        "Assets/Omni/Core/Runtime/Render/Logical/RenderPose.cs",
+        "Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.Managed.cs",
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/VirtualObjectBehaviour.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetPlacement.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetCellFrame.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/Data/VirtualGeometrySharedVertices.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetLayerSource.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Streaming/CellHeightPackBaker.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/AssemblyInfo.cs",
+        "Assets/Omni/Core/Converter/Omni.Converter.asmdef"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-02",
+      "title": "現行の依存と検証の出発点",
+      "path": "02_現行調査/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-21",
+        "OMNI-SEP-22"
+      ],
+      "related_ids": [
+        "OMNI-SEP-92"
+      ],
+      "content_status": "現行調査",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "ProjectSettings/ProjectVersion.txt",
+        "Packages/manifest.json",
+        "Packaging/packages.json",
+        "Packaging/README.md",
+        "Assets/Omni/Core/Runtime/Radial.Runtime.asmdef",
+        "Developer/PackageValidationProject.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-31",
+      "title": "提案する UPM 依存グラフ",
+      "path": "03_境界設計/01_パッケージ依存.md",
+      "parent_id": "OMNI-SEP-03",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-09",
+        "OMNI-SEP-36",
+        "OMNI-SEP-35",
+        "OMNI-SEP-83",
+        "OMNI-SEP-53",
+        "OMNI-SEP-612",
+        "OMNI-SEP-72",
+        "OMNI-SEP-13",
+        "OMNI-SEP-15",
+        "OMNI-SEP-131",
+        "OMNI-SEP-32",
+        "OMNI-SEP-71",
+        "OMNI-SEP-16",
+        "OMNI-SEP-923",
+        "OMNI-SEP-14"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-32",
+      "title": "アセンブリと変更するファイルの置き場",
+      "path": "03_境界設計/02_アセンブリ.md",
+      "parent_id": "OMNI-SEP-03",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-141",
+        "OMNI-SEP-74",
+        "OMNI-SEP-17",
+        "OMNI-SEP-71",
+        "OMNI-SEP-923",
+        "OMNI-SEP-15",
+        "OMNI-SEP-14",
+        "OMNI-SEP-31",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-34",
+      "title": "カメラ相対の姿勢と供給元の切替",
+      "path": "03_境界設計/03_実行時契約/01_座標とビュー.md",
+      "parent_id": "OMNI-SEP-33",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-924",
+        "OMNI-SEP-36",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-35",
+      "title": "六つの接続と重複を防ぐ規則",
+      "path": "03_境界設計/03_実行時契約/02_六つのアダプター.md",
+      "parent_id": "OMNI-SEP-33",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-36",
+        "OMNI-SEP-63",
+        "OMNI-SEP-81"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-36",
+      "title": "Precision を必要な対象にだけ接続する",
+      "path": "03_境界設計/03_実行時契約/03_Precisionの任意接続.md",
+      "parent_id": "OMNI-SEP-33",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-34",
+        "OMNI-SEP-72",
+        "OMNI-SEP-31",
+        "OMNI-SEP-84"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-33",
+      "title": "値を受け渡す場所と寿命",
+      "path": "03_境界設計/03_実行時契約/概要.md",
+      "parent_id": "OMNI-SEP-03",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-34",
+        "OMNI-SEP-35",
+        "OMNI-SEP-36"
+      ],
+      "related_ids": [
+        "OMNI-SEP-31",
+        "OMNI-SEP-34",
+        "OMNI-SEP-35",
+        "OMNI-SEP-36"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-03",
+      "title": "参照と実行時の接続を分ける",
+      "path": "03_境界設計/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-31",
+        "OMNI-SEP-32",
+        "OMNI-SEP-33"
+      ],
+      "related_ids": [
+        "OMNI-SEP-13",
+        "OMNI-SEP-31",
+        "OMNI-SEP-32",
+        "OMNI-SEP-36",
+        "OMNI-SEP-33",
+        "OMNI-SEP-35"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-41",
+      "title": "固定小数点の移設と Near の分割",
+      "path": "04_Logical/01_精度と保存形式.md",
+      "parent_id": "OMNI-SEP-04",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Logical/Scalar.cs",
+        "Assets/Omni/Core/Runtime/Logical/NearClipMath.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-42",
+      "title": "Transform の書き手を一つにする",
+      "path": "04_Logical/02_親子と描画代理.md",
+      "parent_id": "OMNI-SEP-04",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-34"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Logical/Transform.cs",
+        "Assets/Omni/Core/Runtime/Render/Logical/RenderPose.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-04",
+      "title": "Logical を親子階層として独立させる",
+      "path": "04_Logical/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-41",
+        "OMNI-SEP-42"
+      ],
+      "related_ids": [
+        "OMNI-SEP-16",
+        "OMNI-SEP-41",
+        "OMNI-SEP-42"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "DevelopmentDocs/OmniUniversalInvariants.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-51",
+      "title": "RadialCamera の標準経路と精密経路",
+      "path": "05_Radial/01_投影と入力.md",
+      "parent_id": "OMNI-SEP-05",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-72",
+        "OMNI-SEP-34",
+        "OMNI-SEP-52"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/RadialCamera.cs",
+        "Assets/Omni/Core/Runtime/Rendering/Radial/ViewSnapshot.cs",
+        "Assets/Omni/Core/Runtime/RadialSettings.cs",
+        "Assets/Omni/Core/Runtime/Rendering/Radial/DrawTransform.cs",
+        "Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-52",
+      "title": "URP、外部描画、BRG の責務",
+      "path": "05_Radial/02_描画経路.md",
+      "parent_id": "OMNI-SEP-05",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-34",
+        "OMNI-SEP-72",
+        "OMNI-SEP-51"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Runtime/Render/ExternalDrawPaths.Managed.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-53",
+      "title": "変換器、Manager、周辺機能の分割",
+      "path": "05_Radial/03_Editorと任意機能.md",
+      "parent_id": "OMNI-SEP-05",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-54",
+        "OMNI-SEP-86",
+        "OMNI-SEP-72",
+        "OMNI-SEP-632"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "DevelopmentDocs/OmniUniversalInvariants.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-54",
+      "title": "変換器と変換済みシェーダーの版別管理",
+      "path": "05_Radial/04_変換器とシェーダーの版別管理.md",
+      "parent_id": "OMNI-SEP-05",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-71",
+        "OMNI-SEP-86",
+        "OMNI-SEP-74",
+        "OMNI-SEP-53"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileStore.cs",
+        "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileManifest.cs",
+        "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileDeployment.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniUrpProfileCandidateBuilder.cs",
+        "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.8f1-URP17.6.0/Omni.ActiveShaderConverter.asmdef",
+        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.8f1-URP17.6.0/Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
+        "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json",
+        "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.11f1-URP17.6.0.json",
+        "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.11f1-URP17.6.0/manifest.json",
+        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.11f1-URP17.6.0/manifest.json",
+        "Developer/UrpLayers.cs",
+        "Packaging/packages.json",
+        "Assets/Omni/Core/Editor/VersionedConversion/ConverterSources~/README.md",
+        "Developer/UrpManufacture.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-05",
+      "title": "既存の Unity シーンへ対数描画を導入する",
+      "path": "05_Radial/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-51",
+        "OMNI-SEP-52",
+        "OMNI-SEP-53",
+        "OMNI-SEP-54"
+      ],
+      "related_ids": [
+        "OMNI-SEP-35",
+        "OMNI-SEP-36",
+        "OMNI-SEP-13",
+        "OMNI-SEP-132",
+        "OMNI-SEP-85",
+        "OMNI-SEP-16",
+        "OMNI-SEP-54",
+        "OMNI-SEP-86"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-611",
+      "title": "四分木とメッシュを同じ要求形式で扱う",
+      "path": "06_空間と表現/01_VG/01_空間階層と選択.md",
+      "parent_id": "OMNI-SEP-61",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetCellSelector.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/Rendering/VirtualGeometryGeometrySource.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-612",
+      "title": "G 単体の描画と任意の配信経路",
+      "path": "06_空間と表現/01_VG/02_描画とストリーミング.md",
+      "parent_id": "OMNI-SEP-61",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-52",
+        "OMNI-SEP-611"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Rendering/VirtualGeometryRenderFeature.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Editor/Shaders/VirtualGeometryShaderImporter.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/Streaming/VirtualGeometryStreamingController.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-613",
+      "title": "VG の標準配置と精密セルの境界",
+      "path": "06_空間と表現/01_VG/03_float配置と精密セル.md",
+      "parent_id": "OMNI-SEP-61",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-611",
+        "OMNI-SEP-82"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetPlacement.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetCellFrame.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetCellLocator.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/Data/VirtualGeometrySharedVertices.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Mesh/Rendering/VirtualGeometryConnectedMesh.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/Gpu/PlanetGpuAnchor.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetHeightTerrainSource.SurfaceQuery.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-61",
+      "title": "G と空間階層 S の切り分け",
+      "path": "06_空間と表現/01_VG/概要.md",
+      "parent_id": "OMNI-SEP-06",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-611",
+        "OMNI-SEP-612",
+        "OMNI-SEP-613"
+      ],
+      "related_ids": [
+        "OMNI-SEP-36",
+        "OMNI-SEP-613",
+        "OMNI-SEP-611",
+        "OMNI-SEP-612"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetPlacement.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Omni/OmniRadialCull.cs",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/World/PlanetLayerSource.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-621",
+      "title": "計測、準備、切替、失敗時の復元",
+      "path": "06_空間と表現/02_VO/01_計測と切替.md",
+      "parent_id": "OMNI-SEP-62",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-62",
+      "title": "O を標準の Prefab から導入できるようにする",
+      "path": "06_空間と表現/02_VO/概要.md",
+      "parent_id": "OMNI-SEP-06",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-621"
+      ],
+      "related_ids": [
+        "OMNI-SEP-35",
+        "OMNI-SEP-72",
+        "OMNI-SEP-921"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/VirtualObjectSelector.cs",
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/VirtualObjectController.cs",
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/GameObjectRepresentation.cs",
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/VirtualObjectBehaviour.cs",
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/VfxRepresentation.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-631",
+      "title": "モデルの一部分を安全に置換・追加する",
+      "path": "06_空間と表現/03_新VGVO/01_部分置換と追加.md",
+      "parent_id": "OMNI-SEP-63",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-632",
+      "title": "ハンドラ、Jobs、GPU の実行境界",
+      "path": "06_空間と表現/03_新VGVO/02_データとDOTS.md",
+      "parent_id": "OMNI-SEP-63",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-11"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-63",
+      "title": "領域から表現を呼び、表現から地形を使う",
+      "path": "06_空間と表現/03_新VGVO/概要.md",
+      "parent_id": "OMNI-SEP-06",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-631",
+        "OMNI-SEP-632"
+      ],
+      "related_ids": [
+        "OMNI-SEP-11",
+        "OMNI-SEP-631",
+        "OMNI-SEP-632"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualGeometry/VirtualObjectBridge/VgCellRepresentation.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-06",
+      "title": "領域、形状、表現を別々に選ぶ",
+      "path": "06_空間と表現/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-61",
+        "OMNI-SEP-62",
+        "OMNI-SEP-63"
+      ],
+      "related_ids": [
+        "OMNI-SEP-61",
+        "OMNI-SEP-62",
+        "OMNI-SEP-63"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-71",
+      "title": "一つのソースから個別の UPM を出力する",
+      "path": "07_配布と移行/01_収録定義と製造.md",
+      "parent_id": "OMNI-SEP-07",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-31",
+        "OMNI-SEP-83",
+        "OMNI-SEP-74",
+        "OMNI-SEP-15",
+        "OMNI-SEP-32",
+        "OMNI-SEP-16",
+        "OMNI-SEP-54",
+        "OMNI-SEP-86"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/packages.json",
+        "Developer/Program.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+        "Developer/PackageArchiveChecks.cs",
+        "Packaging/README.md",
+        "Developer/CompanionPackageBuild.cs",
+        "Packaging/unity-validation/Assets/OmniValidation/Editor/OmniPackageValidationTests.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-72",
+      "title": "旧 Core、Experimental、Timeline を壊さない移行",
+      "path": "07_配布と移行/02_既存資産と復旧.md",
+      "parent_id": "OMNI-SEP-07",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-91",
+        "OMNI-SEP-15",
+        "OMNI-SEP-13",
+        "OMNI-SEP-16",
+        "OMNI-SEP-141",
+        "OMNI-SEP-923",
+        "OMNI-SEP-85",
+        "OMNI-SEP-74",
+        "OMNI-SEP-17"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/unity-validation/Assets/OmniValidation/Editor/OmniPackageValidationTests.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-73",
+      "title": "Documentation を WebDocumentation に移す手順",
+      "path": "07_配布と移行/03_WebDocumentationへの改名.md",
+      "parent_id": "OMNI-SEP-07",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Documentation/README.md",
+        ".github/workflows/docs.yml",
+        "AGENTS.md",
+        "DevelopmentDocs/README.md",
+        "DevelopmentDocs/Plans/0.1.0/UserDocumentation.md",
+        "Packaging/README.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-74",
+      "title": "デモ別の依存とサンプル共通資産の配布",
+      "path": "07_配布と移行/04_デモとSamplesの共通資産.md",
+      "parent_id": "OMNI-SEP-07",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-54",
+        "OMNI-SEP-32",
+        "OMNI-SEP-85"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Samples/QuickStart/QuickStart.unity",
+        "Assets/Omni/Core/Runtime/Observer/Prefabs/RadialObserverRig.prefab",
+        "Assets/Omni/Demos/CosmicScale/Runtime/Omni.CosmicScale.Runtime.asmdef",
+        "Assets/Omni/Demos/Earth2/Runtime/Omni.Earth2.Runtime.asmdef",
+        "Assets/Omni/Demos/EarthToMoon/Runtime/Omni.EarthToMoon.Runtime.asmdef",
+        "Assets/Omni/Demos/Moon/Runtime/Omni.Moon.Runtime.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/Omni.PcgWfc.VirtualObject.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidDebris/Runtime/Omni.PcgWfc.Dots.asmdef",
+        "Assets/Omni/Experimental/Demos/Dots/Runtime/Omni.DotsRadial.Sample.asmdef",
+        "Assets/Omni/Experimental/Demos/Dots/Editor/Omni.DotsRadial.Sample.Editor.asmdef",
+        "Packaging/packages.json",
+        "Assets/Omni/Experimental/Core/Exploration/Core/Omni.Exploration.Core.asmdef",
+        "Assets/Omni/Demos/SolarSystem/Runtime/Omni.SolarSystem.Runtime.asmdef",
+        "Assets/Omni/Experimental/Core/Exploration/DemoCamera/Omni.Experimental.DemoCamera.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Editor/Omni.PcgWfc.VirtualObject.Editor.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidDebris/Editor/Omni.PcgWfc.Dots.Editor.asmdef",
+        "Assets/Omni/Experimental/Core/Nature/Runtime/Omni.ProceduralTree.Runtime.asmdef",
+        "Assets/Omni/Experimental/Core/Nature/Editor/Omni.ProceduralTree.Editor.asmdef",
+        "Assets/Omni/Demos/Shared/Earth/Runtime/Omni.Earth.Runtime.asmdef",
+        "Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTree.shader",
+        "Assets/Omni/Experimental/Core/Nature/Shaders/ProceduralTreeInstanced.shader",
+        "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl",
+        "Developer/CompanionPackageBuild.cs",
+        "Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs",
+        "Assets/Omni/Demos/SolarSystem/Runtime/Surface/Omni.SolarSystem.Surface.asmdef"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-07",
+      "title": "製品別の出力と利用者の移行",
+      "path": "07_配布と移行/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-71",
+        "OMNI-SEP-72",
+        "OMNI-SEP-73",
+        "OMNI-SEP-74"
+      ],
+      "related_ids": [
+        "OMNI-SEP-71",
+        "OMNI-SEP-72",
+        "OMNI-SEP-74",
+        "OMNI-SEP-73",
+        "OMNI-SEP-16",
+        "OMNI-SEP-85",
+        "OMNI-SEP-86"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/README.md",
+        "DevelopmentDocs/CoreAcceptance.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-81",
+      "title": "全 15 構成の試験表",
+      "path": "08_テスト/01_全15構成.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-13",
+        "OMNI-SEP-14",
+        "OMNI-SEP-85",
+        "OMNI-SEP-31",
+        "OMNI-SEP-84",
+        "OMNI-SEP-35",
+        "OMNI-SEP-924"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-82",
+      "title": "短い回帰から実機までの順番",
+      "path": "08_テスト/02_段階別の検証.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-23",
+        "OMNI-SEP-83",
+        "OMNI-SEP-81",
+        "OMNI-SEP-84",
+        "OMNI-SEP-85",
+        "OMNI-SEP-143",
+        "OMNI-SEP-11"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Tools/Invoke-OmniOpenEditorCommand.ps1",
+        "Tools/Invoke-OmniInteractionStageAcceptance.ps1",
+        "Tools/Invoke-OmniAcceptance.ps1"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-83",
+      "title": "空の利用者プロジェクトを構成ごとに用意する",
+      "path": "08_テスト/03_利用者プロジェクト.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-81",
+        "OMNI-SEP-71"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Developer/PackageValidationProject.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-84",
+      "title": "Precision がない場合と精密入力の追加試験",
+      "path": "08_テスト/04_Precisionの有無.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-31",
+        "OMNI-SEP-36"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-85",
+      "title": "購入者の構成で導入と出荷を判定する",
+      "path": "08_テスト/05_商品の受入.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-81",
+        "OMNI-SEP-84",
+        "OMNI-SEP-16",
+        "OMNI-SEP-86",
+        "OMNI-SEP-52",
+        "OMNI-SEP-74",
+        "OMNI-SEP-143",
+        "OMNI-SEP-923"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-86",
+      "title": "版別変換と差分の検証",
+      "path": "08_テスト/06_版別変換と影響範囲.md",
+      "parent_id": "OMNI-SEP-08",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-54",
+        "OMNI-SEP-82"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Developer/Tests/EditMode/OmniManager/UrpProfileTests.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-08",
+      "title": "独立性と組み合わせを証明する",
+      "path": "08_テスト/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-81",
+        "OMNI-SEP-82",
+        "OMNI-SEP-83",
+        "OMNI-SEP-84",
+        "OMNI-SEP-85",
+        "OMNI-SEP-86"
+      ],
+      "related_ids": [
+        "OMNI-SEP-81",
+        "OMNI-SEP-72",
+        "OMNI-SEP-84",
+        "OMNI-SEP-86",
+        "OMNI-SEP-85",
+        "OMNI-SEP-82"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "DevelopmentDocs/Verification.md",
+        "DevelopmentDocs/CoreAcceptance.md"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-00",
+      "title": "Omni 分離案",
+      "path": "README.md",
+      "parent_id": null,
+      "depth": 0,
+      "child_ids": [
+        "OMNI-SEP-01",
+        "OMNI-SEP-02",
+        "OMNI-SEP-03",
+        "OMNI-SEP-04",
+        "OMNI-SEP-05",
+        "OMNI-SEP-06",
+        "OMNI-SEP-07",
+        "OMNI-SEP-08",
+        "OMNI-SEP-09",
+        "OMNI-SEP-90"
+      ],
+      "related_ids": [
+        "OMNI-SEP-17",
+        "OMNI-SEP-74",
+        "OMNI-SEP-16",
+        "OMNI-SEP-15",
+        "OMNI-SEP-32",
+        "OMNI-SEP-141",
+        "OMNI-SEP-91",
+        "OMNI-SEP-09",
+        "OMNI-SEP-13",
+        "OMNI-SEP-54",
+        "OMNI-SEP-86",
+        "OMNI-SEP-14",
+        "OMNI-SEP-131",
+        "OMNI-SEP-132",
+        "OMNI-SEP-133",
+        "OMNI-SEP-36",
+        "OMNI-SEP-85",
+        "OMNI-SEP-02",
+        "OMNI-SEP-03",
+        "OMNI-SEP-90",
+        "OMNI-SEP-92",
+        "OMNI-SEP-08",
+        "OMNI-SEP-81",
+        "OMNI-SEP-07",
+        "OMNI-SEP-73",
+        "OMNI-SEP-21",
+        "OMNI-SEP-22",
+        "OMNI-SEP-11",
+        "OMNI-SEP-04",
+        "OMNI-SEP-05",
+        "OMNI-SEP-61",
+        "OMNI-SEP-62",
+        "OMNI-SEP-31",
+        "OMNI-SEP-63",
+        "OMNI-SEP-12",
+        "OMNI-SEP-923",
+        "OMNI-SEP-924",
+        "OMNI-SEP-84",
+        "OMNI-SEP-82",
+        "OMNI-SEP-33",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "DevelopmentDocs/Architecture.md",
+        "Packaging/packages.json"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-09",
+      "title": "現在と目標の依存関係グラフ",
+      "path": "依存関係の比較.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-21",
+        "OMNI-SEP-22",
+        "OMNI-SEP-71",
+        "OMNI-SEP-921",
+        "OMNI-SEP-922",
+        "OMNI-SEP-13",
+        "OMNI-SEP-74",
+        "OMNI-SEP-16",
+        "OMNI-SEP-14",
+        "OMNI-SEP-923",
+        "OMNI-SEP-143",
+        "OMNI-SEP-32",
+        "OMNI-SEP-54",
+        "OMNI-SEP-72",
+        "OMNI-SEP-924",
+        "OMNI-SEP-52",
+        "OMNI-SEP-81",
+        "OMNI-SEP-31",
+        "OMNI-SEP-53",
+        "OMNI-SEP-612",
+        "OMNI-SEP-33",
+        "OMNI-SEP-63",
+        "OMNI-SEP-35",
+        "OMNI-SEP-36"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Packaging/packages.json",
+        "Developer/CompanionPackageBuild.cs"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-91",
+      "title": "採択する判断と技術検証",
+      "path": "実装仕様/01_設計判断とレビュー.md",
+      "parent_id": "OMNI-SEP-90",
+      "depth": 2,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-36",
+        "OMNI-SEP-72",
+        "OMNI-SEP-85",
+        "OMNI-SEP-16",
+        "OMNI-SEP-14",
+        "OMNI-SEP-54",
+        "OMNI-SEP-32",
+        "OMNI-SEP-141",
+        "OMNI-SEP-74",
+        "OMNI-SEP-17",
+        "OMNI-SEP-71",
+        "OMNI-SEP-923",
+        "OMNI-SEP-924",
+        "OMNI-SEP-921",
+        "OMNI-SEP-922",
+        "OMNI-SEP-81",
+        "OMNI-SEP-09",
+        "OMNI-SEP-31"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-921",
+      "title": "M0 で保存するものと最初の移行実験",
+      "path": "実装仕様/02_最初の変更/01_M0基準の固定.md",
+      "parent_id": "OMNI-SEP-92",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-23",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": [
+        "Assets/Omni/Experimental/Core/VirtualObject/Runtime/Omni.VirtualObject.Runtime.asmdef",
+        "Assets/Omni/Demos/Shared/Earth/Runtime/Omni.Earth.Runtime.asmdef",
+        "Assets/Omni/Experimental/Core/VirtualGeometry/VirtualObjectBridge/Omni.VirtualGeometry.VirtualObjectBridge.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/Omni.PcgWfc.VirtualObject.asmdef",
+        "Assets/Omni/Experimental/Demos/VoidMegastructure/Editor/Omni.PcgWfc.VirtualObject.Editor.asmdef",
+        "Assets/Developer/Prototypes/Asteria/Runtime/Omni.Asteria.Runtime.asmdef",
+        "Assets/Developer/Tests/EditMode/Asteria/Omni.Asteria.Tests.asmdef",
+        "Assets/Developer/Prototypes/VirtualGeometry/Demo/Omni.Development.VirtualGeometry.Demo.asmdef",
+        "Assets/Developer/Prototypes/VirtualGeometry/Tests/Omni.Development.VirtualGeometry.Tests.asmdef"
+      ]
+    },
+    {
+      "spec_id": "OMNI-SEP-922",
+      "title": "M1 の変更を五つに切る",
+      "path": "実装仕様/02_最初の変更/02_M1でVOを単品化.md",
+      "parent_id": "OMNI-SEP-92",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-621",
+        "OMNI-SEP-921",
+        "OMNI-SEP-62",
+        "OMNI-SEP-71",
+        "OMNI-SEP-83"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-923",
+      "title": "M0b　連携後の更新・削除と Contracts の互換性",
+      "path": "実装仕様/02_最初の変更/03_M0b製品の更新と削除.md",
+      "parent_id": "OMNI-SEP-92",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-32",
+        "OMNI-SEP-31",
+        "OMNI-SEP-72"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-924",
+      "title": "M0c　ビューと深度バッファの寿命を検証する",
+      "path": "実装仕様/02_最初の変更/04_M0c深度の共有.md",
+      "parent_id": "OMNI-SEP-92",
+      "depth": 3,
+      "child_ids": [],
+      "related_ids": [
+        "OMNI-SEP-34",
+        "OMNI-SEP-52",
+        "OMNI-SEP-141"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-92",
+      "title": "M0 と M1 の着手手順",
+      "path": "実装仕様/02_最初の変更/概要.md",
+      "parent_id": "OMNI-SEP-90",
+      "depth": 2,
+      "child_ids": [
+        "OMNI-SEP-921",
+        "OMNI-SEP-922",
+        "OMNI-SEP-923",
+        "OMNI-SEP-924"
+      ],
+      "related_ids": [
+        "OMNI-SEP-921",
+        "OMNI-SEP-922",
+        "OMNI-SEP-923",
+        "OMNI-SEP-924"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    },
+    {
+      "spec_id": "OMNI-SEP-90",
+      "title": "実装の順番と段階ごとの終了条件",
+      "path": "実装仕様/概要.md",
+      "parent_id": "OMNI-SEP-00",
+      "depth": 1,
+      "child_ids": [
+        "OMNI-SEP-91",
+        "OMNI-SEP-92"
+      ],
+      "related_ids": [
+        "OMNI-SEP-92",
+        "OMNI-SEP-921",
+        "OMNI-SEP-923",
+        "OMNI-SEP-924",
+        "OMNI-SEP-621",
+        "OMNI-SEP-41",
+        "OMNI-SEP-42",
+        "OMNI-SEP-51",
+        "OMNI-SEP-52",
+        "OMNI-SEP-53",
+        "OMNI-SEP-85",
+        "OMNI-SEP-613",
+        "OMNI-SEP-81",
+        "OMNI-SEP-63",
+        "OMNI-SEP-141",
+        "OMNI-SEP-142",
+        "OMNI-SEP-74",
+        "OMNI-SEP-71",
+        "OMNI-SEP-72",
+        "OMNI-SEP-82",
+        "OMNI-SEP-86",
+        "OMNI-SEP-17",
+        "OMNI-SEP-16",
+        "OMNI-SEP-143",
+        "OMNI-SEP-73",
+        "OMNI-SEP-91"
+      ],
+      "content_status": "提案",
+      "implementation_status": "未着手",
+      "verification_status": "未実施",
+      "references": []
+    }
+  ],
+  "proposed_naming": {
+    "brand": "Omni",
+    "status": "Omni はブランド。初回 Omni Radial、成熟後に Omni Virtual。単品名と開発フォルダーは候補",
+    "spec_id": "OMNI-SEP-15",
+    "root": "Assets/Omni",
+    "radial_feature_name": "Radial",
+    "virtual_bundle": {
+      "display_name": "Omni Virtual",
+      "source_folder": "Virtual/",
+      "requires_all_members": false
+    }
+  },
+  "proposed_packages": [
+    {
+      "id": "K",
+      "package": "com.omni.contracts",
+      "requires": [],
+      "purpose": "識別子、ビュー時刻、状態。Unity 標準型まで"
+    },
+    {
+      "id": "N",
+      "package": "com.omni.precision",
+      "requires": [
+        "K"
+      ],
+      "purpose": "固定小数点と Unity 入出力。Mathematics 等の必要範囲を確定"
+    },
+    {
+      "id": "S",
+      "package": "com.omni.spatial",
+      "requires": [
+        "K"
+      ],
+      "purpose": "空間の選択結果、需要、世代"
+    },
+    {
+      "id": "L",
+      "package": "com.omni.logical",
+      "requires": [
+        "K",
+        "N"
+      ],
+      "purpose": "高精度階層、代理、Inspector"
+    },
+    {
+      "id": "R",
+      "package": "com.omni.radial",
+      "requires": [
+        "K"
+      ],
+      "purpose": "float の Radial Runtime、Editor 変換器、対応版の変換済みシェーダー"
+    },
+    {
+      "id": "G",
+      "package": "com.omni.virtual-geometry",
+      "requires": [
+        "K",
+        "S"
+      ],
+      "purpose": "Unity float のメッシュと地形、標準 URP、Burst・Collections・Mathematics"
+    },
+    {
+      "id": "O",
+      "package": "com.omni.virtual-object",
+      "requires": [
+        "K"
+      ],
+      "purpose": "表現選択、Prefab、スクリプト、Unity 標準計測"
+    },
+    {
+      "id": "LR",
+      "package": "com.omni.bridge.lr",
+      "requires": [
+        "L",
+        "R",
+        "NR",
+        "K",
+        "N"
+      ],
+      "purpose": "Logical の階層・代理と NR の接続"
+    },
+    {
+      "id": "LG",
+      "package": "com.omni.bridge.lg",
+      "requires": [
+        "L",
+        "G",
+        "NG",
+        "K",
+        "N"
+      ],
+      "purpose": "Logical のアンカーと NG の接続"
+    },
+    {
+      "id": "LO",
+      "package": "com.omni.bridge.lo",
+      "requires": [
+        "L",
+        "O",
+        "K",
+        "N"
+      ],
+      "purpose": "相対距離"
+    },
+    {
+      "id": "RG",
+      "package": "com.omni.bridge.rg",
+      "requires": [
+        "R",
+        "G",
+        "K"
+      ],
+      "purpose": "投影と外部描画。float で完結"
+    },
+    {
+      "id": "RO",
+      "package": "com.omni.bridge.ro",
+      "requires": [
+        "R",
+        "O",
+        "K"
+      ],
+      "purpose": "画面占有率。float で完結"
+    },
+    {
+      "id": "GO",
+      "package": "com.omni.bridge.go",
+      "requires": [
+        "G",
+        "O",
+        "K",
+        "S"
+      ],
+      "purpose": "領域と表現"
+    },
+    {
+      "id": "NR",
+      "package": "com.omni.bridge.nr",
+      "requires": [
+        "N",
+        "R",
+        "K"
+      ],
+      "purpose": "Precision の姿勢・クリップ設定を R に供給"
+    },
+    {
+      "id": "NG",
+      "package": "com.omni.bridge.ng",
+      "requires": [
+        "N",
+        "G",
+        "K"
+      ],
+      "purpose": "Precision の座標から G の局所配置・セル境界を作る"
+    }
+  ],
+  "planned_cases": [
+    {
+      "case_id": "T01",
+      "products": [
+        "L"
+      ],
+      "adapters": [],
+      "expect": "技術試験限定。URP なしで親子、旧 raw 読込、Scene 復元",
+      "precision_adapters": [],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T02",
+      "products": [
+        "R"
+      ],
+      "adapters": [],
+      "expect": "N・L・BRG なし。標準 float の Camera、Near、深度、標準へ復元",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true
+    },
+    {
+      "case_id": "T03",
+      "products": [
+        "G"
+      ],
+      "adapters": [],
+      "expect": "N・L・O・R なし。標準 float のメッシュと地形、境界、予算不足でも被覆",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true
+    },
+    {
+      "case_id": "T04",
+      "products": [
+        "O"
+      ],
+      "adapters": [],
+      "expect": "Unity 標準の二段、準備遅延、反転、破棄。VFX なし",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true
+    },
+    {
+      "case_id": "T05",
+      "products": [
+        "L",
+        "R"
+      ],
+      "adapters": [
+        "LR"
+      ],
+      "expect": "巨大位置で小さい差、代理とビューの交換、raw 不変",
+      "precision_adapters": [
+        "NR"
+      ],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T06",
+      "products": [
+        "L",
+        "G"
+      ],
+      "adapters": [
+        "LG"
+      ],
+      "expect": "精密なアンカーを移動しセルの局所差と接地を照合",
+      "precision_adapters": [
+        "NG"
+      ],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T07",
+      "products": [
+        "L",
+        "O"
+      ],
+      "adapters": [
+        "LO"
+      ],
+      "expect": "精密差分で閾値を往復、希望段と準備済み段を比較",
+      "precision_adapters": [],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T08",
+      "products": [
+        "R",
+        "G"
+      ],
+      "adapters": [
+        "RG"
+      ],
+      "expect": "N なし。標準・対数の二視点で相互遮蔽、深度、カリング、RG 未接続・登録失敗・解除・復帰",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true
+    },
+    {
+      "case_id": "T09",
+      "products": [
+        "R",
+        "O"
+      ],
+      "adapters": [
+        "RO"
+      ],
+      "expect": "N なし。通常視点で投影指標を比較し解除。Observer は追加試験",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true
+    },
+    {
+      "case_id": "T10",
+      "products": [
+        "G",
+        "O"
+      ],
+      "adapters": [
+        "GO"
+      ],
+      "expect": "N なし。地形を一段に使用。途中の面の置換と追加、退避、取消し",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true,
+      "variants": [
+        {
+          "milestone": "M5a",
+          "variant": "A",
+          "scope": "既存セル表現の表示・退避・取消し",
+          "required_for": "M6"
+        },
+        {
+          "milestone": "M5b",
+          "variant": "B",
+          "scope": "新しい面の追加と部分置換・復元",
+          "required_for": "M7_if_included"
+        }
+      ]
+    },
+    {
+      "case_id": "T11",
+      "products": [
+        "L",
+        "R",
+        "G"
+      ],
+      "adapters": [
+        "LR",
+        "LG",
+        "RG"
+      ],
+      "expect": "精密アンカーと写像中心を同時に移動。二重減算と二重描画 0",
+      "precision_adapters": [
+        "NR",
+        "NG"
+      ],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T12",
+      "products": [
+        "L",
+        "R",
+        "O"
+      ],
+      "adapters": [
+        "LR",
+        "LO",
+        "RO"
+      ],
+      "expect": "物理距離と画面占有の選択を切り替え、一つの計測値だけを採用",
+      "precision_adapters": [
+        "NR"
+      ],
+      "forbid_precision_in_base": false
+    },
+    {
+      "case_id": "T13",
+      "products": [
+        "L",
+        "G",
+        "O"
+      ],
+      "adapters": [
+        "LG",
+        "LO",
+        "GO"
+      ],
+      "expect": "R なしで地形・建物・接地が同じ世代。再接近でも人を複製しない",
+      "precision_adapters": [
+        "NG"
+      ],
+      "forbid_precision_in_base": false,
+      "variants": [
+        {
+          "milestone": "M5a",
+          "variant": "A",
+          "scope": "既存の接地と再接近時の重複防止",
+          "required_for": "M6"
+        },
+        {
+          "milestone": "M5b",
+          "variant": "B",
+          "scope": "新しい複合表現の配置・取消し",
+          "required_for": "M7_if_included"
+        }
+      ]
+    },
+    {
+      "case_id": "T14",
+      "products": [
+        "R",
+        "G",
+        "O"
+      ],
+      "adapters": [
+        "RG",
+        "RO",
+        "GO"
+      ],
+      "expect": "N・L なし。地形と表現を投影。二つのビューで一方だけ終了",
+      "precision_adapters": [],
+      "forbid_precision_in_base": true,
+      "variants": [
+        {
+          "milestone": "M5a",
+          "variant": "A",
+          "scope": "既存の投影と二視点の独立解除",
+          "required_for": "M6"
+        },
+        {
+          "milestone": "M5b",
+          "variant": "B",
+          "scope": "追加表現を二視点で切替・解放",
+          "required_for": "M7_if_included"
+        }
+      ]
+    },
+    {
+      "case_id": "T15",
+      "products": [
+        "L",
+        "R",
+        "G",
+        "O"
+      ],
+      "adapters": [
+        "LR",
+        "LG",
+        "LO",
+        "RG",
+        "RO",
+        "GO"
+      ],
+      "expect": "惑星から足元、二視点、再読込、段階解除、旧構成との画像比較",
+      "precision_adapters": [
+        "NR",
+        "NG"
+      ],
+      "forbid_precision_in_base": false,
+      "variants": [
+        {
+          "milestone": "M5a",
+          "variant": "A",
+          "scope": "初回シーンの総合連携・再読込・旧版比較",
+          "required_for": "M6"
+        },
+        {
+          "milestone": "M5b",
+          "variant": "B",
+          "scope": "新機能を含む総合連携・段階解除",
+          "required_for": "M7_if_included"
+        }
+      ]
+    }
+  ],
+  "precision_cases": [
+    {
+      "id": "F01",
+      "roots": [
+        "R",
+        "NR"
+      ],
+      "expect": "精密カメラと物体の差、Near／Far、代理不要の単独入力"
+    },
+    {
+      "id": "F02",
+      "roots": [
+        "G",
+        "NG"
+      ],
+      "expect": "精密セルと共有辺、分割限界、地表照会"
+    },
+    {
+      "id": "F03",
+      "roots": [
+        "RG",
+        "NR"
+      ],
+      "expect": "G は標準局所配置、R は精密ビュー。基準の不一致を検出"
+    },
+    {
+      "id": "F04",
+      "roots": [
+        "RG",
+        "NG"
+      ],
+      "expect": "G の精密配置を有限な標準ビューに接続。範囲外を拒否"
+    },
+    {
+      "id": "F05",
+      "roots": [
+        "RG",
+        "NR",
+        "NG"
+      ],
+      "expect": "局所差と視点差を一度ずつ計算し、近景・遠景、境界、影を比較"
+    }
+  ],
+  "offering_policy": {
+    "standalone_logical_sale": false,
+    "offerings": [
+      {
+        "name": "Omni Radial",
+        "configuration": "P2",
+        "logical_bundled": true,
+        "logical_usage": "optional",
+        "default_coordinates": "Unity float",
+        "optional_sample_components": "Experimental",
+        "brg_bundled": true,
+        "brg_usage": "optional",
+        "observer_and_switch_bundled": true,
+        "cinemachine_integration": "optional_radial_extension",
+        "cinemachine_demo": "Samples"
+      }
+    ],
+    "subsequent_product": {
+      "name": "Omni Virtual",
+      "requires_radial": false,
+      "conditions": "OMNI-SEP-16",
+      "planned_moves": [
+        {
+          "from": "Experimental/Core/PcgWfc/",
+          "to": "Virtual/PcgWfc/"
+        },
+        {
+          "from": "Experimental/Core/VirtualGeometry/",
+          "to": "Virtual/VirtualGeometry/"
+        },
+        {
+          "from": "Experimental/Core/VirtualObject/",
+          "to": "Virtual/VirtualObject/"
+        },
+        {
+          "from": "Experimental/Core/VirtualShadows/",
+          "to": "Virtual/VirtualShadows/"
+        }
+      ],
+      "cross_product_bridges": "bundled_in_virtual",
+      "requires_compatible_radial_for_integration": true,
+      "legacy_same_version_redownload": true
+    },
+    "configurations": [
+      {
+        "id": "P1",
+        "name": "Radial 一式",
+        "status": "標準描画の内部試験用。初回単独販売なし",
+        "module_roots": [
+          "R"
+        ],
+        "required_content": [
+          "Radial Runtime",
+          "Editor 変換器",
+          "対応版の変換済みシェーダー"
+        ],
+        "exclude_from_minimum": [
+          "L",
+          "N",
+          "NR",
+          "NG",
+          "G",
+          "O",
+          "BRG",
+          "Observer",
+          "RX"
+        ],
+        "product_folders": [
+          "Radial/"
+        ],
+        "requires_configuration": []
+      },
+      {
+        "id": "P2",
+        "name": "Radial 一式 ＋ Logical と接続 ＋ Radial.Extensions",
+        "status": "初回の本体。Logical と BRG は同梱・利用任意",
+        "module_roots": [
+          "L",
+          "LR",
+          "RX"
+        ],
+        "required_content": [
+          "Logical の階層と代理",
+          "NR を使う LR 接続",
+          "BRG の Runtime・関連 Shader・Editor",
+          "基本 Observer とカメラ切替"
+        ],
+        "exclude_from_minimum": [
+          "G",
+          "O",
+          "VS",
+          "PcgWfc"
+        ],
+        "product_folders": [
+          "Radial/",
+          "Radial/Logical/",
+          "Radial/Extensions/"
+        ],
+        "requires_configuration": [
+          "P1"
+        ],
+        "additional_bundled_assemblies": [
+          "Omni.BatchRendering.Runtime",
+          "Omni.RadialObserver",
+          "Omni.Radial.CameraToggle"
+        ],
+        "resolved_modules": [
+          "K",
+          "R",
+          "N",
+          "L",
+          "NR",
+          "LR",
+          "RX"
+        ]
+      }
+    ],
+    "experimental": {
+      "root": "Assets/Omni/Experimental/Core",
+      "initial_components": [
+        "PcgWfc",
+        "VirtualGeometry",
+        "VirtualObject",
+        "VirtualShadows"
+      ],
+      "spec_id": "OMNI-SEP-16",
+      "bridge_sources": [
+        "selected_samples",
+        "supported_legacy_assets"
+      ],
+      "require_explicit_consent": true,
+      "migration_requires_samples": false
+    },
+    "bridge_layout": {
+      "choice": "A",
+      "path": "Assets/Omni/Bridges/<ID>/",
+      "spec_id": "OMNI-SEP-32"
+    },
+    "samples": {
+      "root": "Assets/Omni/Demos",
+      "shared": [
+        "Bodies",
+        "Celestial",
+        "Earth",
+        "Moon",
+        "Planets",
+        "Shaders",
+        "Sky",
+        "Exploration",
+        "Nature"
+      ],
+      "spec_id": "OMNI-SEP-74",
+      "format": ".unitypackage",
+      "include_in_upm": false,
+      "include_in_samples_tilde": false,
+      "requires_preinstalled_products": true,
+      "shared_root": "Assets/Omni/Demos/Shared",
+      "upm_samples_allowed": false,
+      "dependency_display": "per_demo",
+      "demo_folders": [
+        "QuickStart",
+        "CinemachineObserver",
+        "CosmicScale",
+        "Earth2",
+        "EarthToMoon",
+        "Moon",
+        "SolarSystem",
+        "VoidMegastructure",
+        "VoidDebris",
+        "Dots"
+      ],
+      "existing_artifact_example": "Omni-Demos-<ver>.unitypackage"
+    },
+    "legacy_forwarding_assembly": false,
+    "receipt": {
+      "spec_id": "OMNI-SEP-71",
+      "inputs": [
+        "customer_install_definition",
+        "signed_archive_hashes",
+        "component_owners",
+        "resolved_profile_hashes"
+      ]
+    },
+    "additional_packages": [
+      {
+        "id": "RX",
+        "name": "Radial.Extensions",
+        "proposed_package": "com.omni.radial.extensions",
+        "requires": [
+          "R"
+        ],
+        "contents": [
+          "BatchRendering",
+          "Observer",
+          "CameraToggle"
+        ],
+        "excluded": [
+          "Cinemachine",
+          "Timeline",
+          "Samples"
+        ],
+        "assembly_names_status": "M0 で照合する案"
+      }
+    ]
+  },
+  "virtual_family_proposal": {
+    "members": [
+      {
+        "id": "G",
+        "name": "VirtualGeometry",
+        "status": "単独候補",
+        "requires": [
+          "S",
+          "K"
+        ],
+        "proposed_display_name": "Omni Virtual Geometry",
+        "product_folder": "Virtual/VirtualGeometry/"
+      },
+      {
+        "id": "O",
+        "name": "VirtualObject",
+        "status": "単独候補",
+        "requires": [
+          "K"
+        ],
+        "proposed_display_name": "Omni Virtual Object",
+        "product_folder": "Virtual/VirtualObject/"
+      },
+      {
+        "id": "VS",
+        "name": "VirtualShadows",
+        "status": "初回は Experimental。将来の独立製品候補",
+        "requires": [
+          "K"
+        ],
+        "proposed_display_name": "Omni Virtual Shadows",
+        "product_folder": "Virtual/VirtualShadows/"
+      },
+      {
+        "id": "VT",
+        "name": "VirtualTexture",
+        "status": "新規候補",
+        "requires": [],
+        "proposed_display_name": "Omni Virtual Texture",
+        "product_folder": "Virtual/VirtualTexture/"
+      }
+    ],
+    "optional_bridges": {
+      "RVS": [
+        "R",
+        "VS"
+      ],
+      "GVS": [
+        "G",
+        "VS"
+      ],
+      "GVT": [
+        "G",
+        "VT"
+      ]
+    },
+    "release_cases": {
+      "spec_id": "OMNI-SEP-143",
+      "PV1": [
+        "PcgWfc",
+        "G"
+      ],
+      "PV2": [
+        "PcgWfc",
+        "O"
+      ],
+      "PV3": [
+        "PcgWfc",
+        "G",
+        "O"
+      ],
+      "PV4": [
+        "PcgWfc",
+        "G",
+        "O",
+        "VS"
+      ],
+      "PV5": [
+        "PcgWfc",
+        "G",
+        "O",
+        "VS",
+        "P2",
+        "compatible_bridges"
+      ]
+    }
+  },
+  "review_decisions": {
+    "spec_id": "OMNI-SEP-91",
+    "Q1": "D16",
+    "Q2": "D17",
+    "Q3": "D18",
+    "Q4": "D19",
+    "runtime_depth": "D13",
+    "migration": "D14",
+    "release_scope": "D15",
+    "virtual_shadows_contracts": "D20",
+    "radial_extensions": "D21",
+    "demo_distribution": "D22",
+    "demo_layout": "D23"
+  },
+  "preimplementation_checks": {
+    "M0a": {
+      "spec_id": "OMNI-SEP-921",
+      "before": "M1"
+    },
+    "M0b": {
+      "spec_id": "OMNI-SEP-923",
+      "before": "M3",
+      "cases": [
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05"
+      ]
+    },
+    "M0c": {
+      "spec_id": "OMNI-SEP-924",
+      "before": "M3",
+      "cases": [
+        "Z01",
+        "Z02",
+        "Z03",
+        "Z04",
+        "Z05",
+        "Z06"
+      ]
+    }
+  }
+}
