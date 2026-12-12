@@ -72,9 +72,10 @@ namespace Omni.Editor.Manager.Issues
                 os = SystemInfo.operatingSystemFamily + " " + System.Environment.OSVersion.Version,
                 gpu = SystemInfo.graphicsDeviceName, api = SystemInfo.graphicsDeviceType.ToString(),
                 colorSpace = QualitySettings.activeColorSpace.ToString(), qualityIndex = QualitySettings.GetQualityLevel(),
-                method = pair.Method, frame = Time.frameCount, comparisonGeneration = pair.Generation,
-                width = pair.Width, height = pair.Height, standardMayClip = pair.StandardMayClip,
-                standard = ReadCamera(pair.StandardCamera ?? pair.OmniCamera), logarithmic = ReadCamera(pair.OmniCamera)
+                method = pair?.Method ?? "SetupDiagnostic", frame = Time.frameCount, comparisonGeneration = pair?.Generation ?? 0,
+                width = pair?.Width ?? 0, height = pair?.Height ?? 0, standardMayClip = pair?.StandardMayClip ?? false,
+                standard = pair == null ? null : ReadCamera(pair.StandardCamera ?? pair.OmniCamera),
+                logarithmic = pair == null ? null : ReadCamera(pair.OmniCamera)
             };
         }
 

@@ -6,6 +6,15 @@ namespace Omni.Converter
     /// <summary>既存ファイルを排他中に検証し、書換え前のバイトを退避して更新する。</summary>
     internal static class RecoverableFileWrite
     {
+        internal static string GetIoPath(string absolutePath)
+        {
+            // Unity Mono can report that a long Windows path exists and still reject its direct read or write.
+            if (Path.DirectorySeparatorChar != '\\' || absolutePath.Length < 260 ||
+                absolutePath.StartsWith(@"\\?\", StringComparison.Ordinal)) return absolutePath;
+            return absolutePath.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + absolutePath.Substring(2) : @"\\?\" + absolutePath;
+        }
+
         internal static void Replace(string path, byte[] expected, byte[] replacement, string backupPath, Guid assetId,
             Action<FileStream, byte[]> writeForTest = null)
         {
@@ -13,14 +22,15 @@ namespace Omni.Converter
             if (replacement == null) throw new ArgumentNullException(nameof(replacement));
             string target = Path.GetFullPath(path), backup = Path.GetFullPath(backupPath);
             if (string.Equals(target, backup, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Backup aliases target.");
+            string targetIoPath = GetIoPath(target), backupIoPath = GetIoPath(backup);
             bool backupCreated = false, backupReady = false, removeBackup = false;
             try
             {
-                using (var file = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                using (var file = new FileStream(targetIoPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
                     if (file.Length != expected.Length || !Matches(file, expected))
                         throw new InvalidOperationException("Material changed since it was read; preserve current data.");
-                    using (var saved = new FileStream(backup, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (var saved = new FileStream(backupIoPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         backupCreated = true;
                         byte[] journal = RecoveryJournal.Encode(target, assetId, expected, replacement);
@@ -57,7 +67,7 @@ namespace Omni.Converter
             }
             finally
             {
-                if (backupCreated && (!backupReady || removeBackup) && File.Exists(backup)) File.Delete(backup);
+                if (backupCreated && (!backupReady || removeBackup) && File.Exists(backupIoPath)) File.Delete(backupIoPath);
             }
         }
 

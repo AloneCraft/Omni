@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: 39475f8541dfca82
+translationOf: 770f34774f2e469c
 ---
 # The rendering pipeline
 
@@ -118,7 +118,9 @@ The quantity the GPU feeds into the mapping is $x = \log_2\lVert\mathbf{m}\rVert
 
 ### Renderer bounds
 
-While the mapping is in use, `Renderer.bounds` is a conservative box that is rewritten for each camera that draws. It is not the physical extent. For tests of intersection, containment and distance, use the original Mesh bounds transformed by the Transform. If you use `Renderer.bounds`, the result depends on which camera drew last.
+While mapping is active, `Renderer.bounds` can vary by camera. For intersection, containment and distance tests, use the physical bounds from before the rendering overrides.
+
+In URP Forward, a monoscopic perspective camera centered on its own warp uses physical bounds for meshes that Unity can safely cull at the normal drawing distances. This includes a `SkinnedMeshRenderer` with an ordinary Unity skeleton and only opaque materials. Omni uses the current bounds that follow the bones or the custom bounds set by the application. This prevents an expanded culling box from selecting a distant Reflection Probe. A skeleton with any transparent material keeps the mapped center for sorting.
 
 For a standard Renderer using per-camera bounds with Light Probes set to `Blend Probes`, no Anchor Override, and no static lightmap, Omni preserves the original bounds center. The culling box expands around that center to contain the mapped geometry. Unity uses that center to sample Light Probes.
 

@@ -66,6 +66,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
   - 専用の経路: Fullscreen と Decal。
   - Decal: URP Decal Target が 1 つの Graph では、構成に応じて実際に生成される `Alpha`、`MAOSAlpha`、`NormalAlpha`、または `NormalTS` の出力へ、型に合う恒等 Custom Function を接続します。元の式・既定値と BaseColor／Emission／Normal／MAOS の有効設定を維持し、未接続 Normal の入力型・座標空間も保持します。色・発光を使わない構成でも既存の Projector 深度復元へ接続します。有効出力がない・参照や型が壊れている場合は書き換え前に停止します。実効果と Scene／Player の受入は RenderingCoverage の検証で確認します。
   - Fullscreen: 頂点は変換しません。Scene Depth ノード（と Custom Function の `SampleSceneDepth`）は、写像後の深度を物理の深度へ戻し、物理の基準（手前の面は論理の Near Clip、遠くの面は論理の Far Clip。`RadialScenePhysicalDepth.hlsl`）の深度として返します。`RadialWarpNode.hlsl` の後ろでは `_ZBufferParams` もこの基準に差し替わるので、URP 標準の `LinearEyeDepth(raw, _ZBufferParams)` が物理の距離を返し、何も描かれていない画素は論理の Far Clip の距離（いちばん奥）になります（Camera の描画上の far を基準にすると、far より遠い天体の深度が範囲の外になり、空のほうが手前と読まれた）。Custom Function（File）は、変換器が `RadialWarpNode.hlsl` を先に読み込む包むファイル（`Assets/Radial/Hlsl/GraphFunctions/<元の GUID>.hlsl`）へ付け替えるので、HLSL の中の `SampleSceneDepth` と `_ZBufferParams` も同じ基準になります（Shader Graph は注入した恒等のノードの HLSL を利用者の HLSL より後ろに置くため）。見本は SolarSystem のモーションブラーの Graph（`Assets/Omni/Demos/SolarSystem/Shaders/Graphs/SolarMotionBlur.shadergraph`）。Depth Write を有効にした Graph は、深度のブロック（Eye／Linear01／Raw）の手前に `RadialFullscreenDepth` を挟み、Graph が書く物理の深度を写像後の深度へ直します。写像は視線の向きを保つので、画面の位置はそのままです。「当たらない」画素の印（Eye の 1e20 m 以上、Linear01 の 1 以上、Raw の far）はそのまま書きます。見本は `Assets/Developer/Verification/Core/Fixtures/Shaders/GraphSamples/DepthMarch.unity`（`Documentation/ShaderGraphSamples.md`）。
+  - Depth Write を使わない Fullscreen Graph の Scene Depth ノードが `Linear01` を選んだ場合、透視の対数描画では、元の Unity Camera の Far に対する割合をそのノードの利用先へ渡します。変換器はこの計算を単精度で行い、保存済みの Far を越える深度を1に丸めます。Depth Write、正投影、および Scene Depth の Eye・Raw の契約はそれぞれの経路で維持します。
 - Shader Graph 10 より前の形式（Master Node の形式）の Graph は、Shader Graph の取り込みと同じ方法で今の形式へ上げてから注入します（`OmniShaderGraphLegacyUpgrader`）。
 - URP 同梱の全シェーダーが「変換の一覧（`OmniStandardUrpSources`）・一般の Graph・Fullscreen・対象外（2D）・変換しない・Runtime 未対応（Terrain の detail・草）」のどれかに分類されていることは、`UrpShaderCoverageTests` が確かめます。URP を更新してシェーダーが増えたら、ここで失敗します。
 
@@ -93,6 +94,10 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 
 ### 深度（SV_Depth）
 - 画素ごとの写像した深度を書くのは、Forward・Unlit・DepthOnly・DepthNormals・DepthNormalsOnly と、Scene の選択・Picking の Pass だけ（`RadialWarpNode.hlsl` がURPの vert/frag を包む）。ShadowCaster・Meta・MotionVectors・GBuffer・2D の Pass には入らない。
+
+### Custom Function の深度の読み取り
+
+手書きの Custom Function が `SampleSceneDepth` の値をそのまま `UNITY_MATRIX_I_P` で逆投影することを変換器が確認できる場合、生成した Graph のその include に限り、現在の投影と組になるデバイス深度を渡す。標準のカメラ範囲内では実際の面を物理空間に復元する。背景と標準の投影範囲外のサンプルには、保存済みの標準 Far を使う。Oasis の Water SSR はこれで、元のレイマーチの厚み・前後判定と背景候補を維持する。[標準 SSR の背景ヒットの調査記録](Plans/History/UnityPatchInvestigationInventory.md#oasis-の標準-ssr-が背景をヒットと判定した事例2026-12-08)
 
 ### 面の属性の補間
 
@@ -250,7 +255,8 @@ URP更新時はアンカー不一致を部分変換せず失敗させます。Un
 
 ### Player Build の関与範囲
 
-- 決定（2026-10-09 のユーザー判断、`CurrentWork.md` の IMPORT-BUILD-001）: 対数を使わない Player Build には Omni は関与しません。Scene BRG の準備、Render Objects の上書き Pass の検査、BRG sidecar の生成、Scene ごとの BRG manifest の埋め込み、対数版の Shader の準備（`OmniRadialBuildPreparation`）、variant の予算（`OmniShaderBuildGuard`）、描画経路・Light Probe／APV 空間・DOTS・VFX・比較 Scene の検査を、どれも行いません。そのビルドの Player は Scene BRG を使わず（manifest が無い）、Unity の MeshRenderer で描きます。対数を使うビルドの準備と検査は変えていません。
+- 決定（2026-10-09 のユーザー判断、`CurrentWork.md` の IMPORT-BUILD-001）: 対数を使わない Player Build には Omni は関与しません。Scene BRG の準備、Render Objects の上書き Pass の検査、BRG sidecar の生成、Scene ごとの BRG manifest の埋め込み、対数版の Shader の準備（`OmniRadialBuildPreparation`）、variant の予算（`OmniShaderBuildGuard`）、描画経路・Light Probe／APV 空間・DOTS・VFX・比較 Scene の検査を、どれも行いません。そのビルドの Player は Scene BRG を使わず（manifest が無い）、Unity の MeshRenderer で描きます。
+- 対数 Player Build では、ビルド対象の Scene が参照し、変換台帳とBRG manifestの両方に登録された `Assets/` の単独の Material について、Unity が取り込んだ未保存の状態を個別に保存します。同期取り込みで依存ハッシュが確定した後、その Material の sidecar を更新します。ビルドする各 Scene の検査では、従来の依存ハッシュと sidecar の検査を行います。これにより、Player Build 中の保存で元 Material のハッシュが変わり、同じ設定の sidecar が古いと判定される経路を防ぎます。
 - 判定（`OmniBuildRadialScope`、`Assets/Omni/Core/Converter`）: ビルドする Scene のどれかが、Manager が対数を記録している（ビルドの Scene の写しへ RadialCamera を付ける）／有効な RadialCamera（Component の有効だけを見る。GameObject の有効は実行中に変わり得るので見ない）／RadialCameraToggle（実行中に RadialCamera を有効にする）／RadialCamera を含む Prefab などの資産の参照／`Assets/Radial` の生成物の参照、のどれかに当たれば対数を使うビルドです。標準へ戻す切替は RadialCamera を消さずに無効にするので、無効な RadialCamera だけの Scene は対数を使いません。
 - Scene は開きません。`AssetDatabase.GetDependencies`（取り込み済みの依存の記録。Prefab の入れ子とバイナリの Scene も含む）で script と生成物の参照を調べ、RadialCamera が Scene ファイル自身にあるときだけ、保存された YAML からその Component の `m_Enabled` を読みます。Preview／Additive で開くと、全資産の読み込みと [ExecuteAlways] の OnEnable（RadialCamera の有効化の通知から Scene BRG の検査し直し）が走り、Additive では利用者の Scene の構成も変わるためです。
 - Fail Closed: Scene が見つからない、テキストで保存されていない、RadialCamera の script が見つからない、`m_Enabled` を読めない、判定する Scene が無い、のどれかなら対数を使うものとみなし、従来どおり準備と検査をします（ビルドログに Warning を 1 行）。
@@ -308,7 +314,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 - フックより前に取り込まれた VFX（Omni を入れる前からあった VFX など）は、custom dependency を持たず、パッチの無いままです。自動で取り込み直すのは「使う VFX」だけです（2026-10-09 のユーザー判断、IMPORT-SPEED-001 の案C。以前は待機中にプロジェクトの全 VFX を取り込み直し、URP 3D Sample で 62 件・82 秒かかっていた）:
   - 使う VFX（`RadialVfxUsage`）: 読み込み済みの Scene の VisualEffect の `visualEffectAsset`（未保存の変更と Prefab のインスタンスを含む）と Scene のファイルの依存（Prefab 経由の参照を含む）の `.vfx`、および Build Settings で有効な Scene のうち RadialCamera を使う Scene の依存の `.vfx`（Player Build の検査 `RadialVfxBuildValidator` と同じ判定）。
   - 時機: ドメインの読み込み、Scene を開く・保存する、Build Settings の Scene の一覧が変わる、のたびに、待機中の delayCall で、使う VFX のうちパッチの無いものを1回の Refresh で取り込み直します。Build Settings の Scene の依存を辿るのは、依存の hash か有効な Scene の一覧が前回の確認（`Library/OmniRadialVfxPatch.hash`）から変わったときだけです。取り込み直してもパッチが付かない VFX は、同じ hash の間は待機中には再び試しません（Console に1回出す。切替と Player Build は Fail Closed で止める）。
-  - Resources・Addressables・コードからだけ読み込む VFX は Scene の依存に現れないので自動では当てず、パッチ無しで描かれます（Fail Open）。Omni Manager の Shaders タブの「パッチの無い VFX: N 件（全 M 件）」が、プロジェクトの全 VFX（`t:VisualEffectAsset`、Packages を含む）のうちパッチの無い数を示し、「パッチの無い VFX を全部取り込み直す…」（確認あり）が `RadialVfxBackend.ForceReimport` で1回の Refresh にまとめて取り込み直します（`RadialVfxPatchCensus`。資産ごとの結果は SessionState に残し、取り込み・削除・移動のあった `.vfx` だけを数え直す）。
+  - Resources・Addressables・コードからだけ読み込む VFX は Scene の依存に現れないため、未処理の `.vfx` を Project ウィンドウで Reimport する。Shaders タブは `RadialVfxPatchCensus` で未適用の件数とパスを表示する。資産ごとの結果は SessionState に残し、取り込み・削除・移動のあった `.vfx` だけを数え直す。Scene 参照からの自動取り込みは `RadialVfxBackend.ForceReimport` でまとめて処理する。
   - 使う VFX の集合と数え方の純関数のテストは `RadialVfxUsageTests`。
 - 状態（`RadialVfxBackend`）: フックが入っていること、および各 VFX 資産の描画シェーダーが目印 `_OmniRadialVfxPatched` を公開していることで判定します。パッチの無い VFX のシェーダーは Properties を公開しないので、判別できます。internal のコールバックが見つからない版では、Faulted（Fail Closed）です。
 - 制約: Renderer の MaterialPropertyBlock は、VFX の出力シェーダーに届きません（instancing の有無によらず、2026-10-04 に確認）。

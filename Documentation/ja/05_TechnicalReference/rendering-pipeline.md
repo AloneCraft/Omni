@@ -117,7 +117,9 @@ GPU が写像へ入れる量は $x = \log_2\lVert\mathbf{m}\rVert + k + \log_2 M
 
 ### Renderer の Bounds
 
-写像を使う間、`Renderer.bounds` は、描画するカメラごとに書き換わる保守的な Bounds です。物理の範囲ではありません。交差・包含・距離などの判定には、元の Mesh の Bounds を Transform で変換した値を使います。`Renderer.bounds` を使うと、直前に描いたカメラによって結果が変わります。
+写像を使う間、`Renderer.bounds` は描画するカメラによって変わります。交差・包含・距離の判定には、描画用の変更を受ける前の物理範囲を使います。
+
+URP Forward で、カメラ自身を写像の中心とする単眼の透視投影では、通常の描画距離でカリングできる Mesh に物理 Bounds を使います。通常の Unity の骨格を使い、全材質が不透明な `SkinnedMeshRenderer` も対象です。骨の動きに追従する現在の Bounds や外部で指定した Bounds を使うため、カリング用に広げた箱が離れた Reflection Probe と重なっても反射の選択に影響しません。透明な材質を含む骨格には、描画順を保つために写像後の中心を使います。
 
 通常の Renderer がカメラ別の Bounds を使い、Light Probes が `Blend Probes`、Anchor Override が未設定、静的 Lightmap が未割り当ての場合、Omni は切り替え前の Bounds の中心を保ちます。カリング用の箱をその中心から広げて、写像後の形状を含めます。Unity はこの中心で Light Probe を評価します。
 

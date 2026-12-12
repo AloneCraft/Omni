@@ -86,6 +86,29 @@ class TimingTests(unittest.TestCase):
 
 
 class ImageTests(unittest.TestCase):
+    def test_synchronized_webp_replays_the_full_standard_and_radial_clips_four_times(self):
+        from PIL import Image
+        from comparison_animation import write_synchronized_playback
+
+        timeline = (30, 35, 40)
+        standard_colors = [(10, 0, 0), (20, 0, 0), (30, 0, 0)]
+        radial_colors = [(0, 10, 0), (0, 20, 0), (0, 30, 0)]
+        standard = {frame: (2, 2, bytes(color) * 4) for frame, color in zip(timeline, standard_colors)}
+        radial = {frame: (2, 2, bytes(color) * 4) for frame, color in zip(timeline, radial_colors)}
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            output = Path(folder) / "synchronized.webp"
+            write_synchronized_playback(output, timeline, standard, radial, pitch=5, pairs=4)
+            with Image.open(output) as image:
+                self.assertEqual(image.n_frames, 24)
+                observed = []
+                durations = []
+                for index in range(image.n_frames):
+                    image.seek(index)
+                    observed.append(image.getpixel((0, 0)))
+                    durations.append(image.info["duration"])
+                self.assertEqual(observed, (standard_colors + radial_colors) * 4)
+                self.assertEqual(durations, [83, 84, 83] * 8)
+
     def test_exact_difference_and_missing_subject_are_separated(self):
         from PIL import Image
         import image_report
@@ -107,8 +130,178 @@ class ImageTests(unittest.TestCase):
             missing = dict(pair, id="missing", visibilitySha256="invalid")
             report = image_report.generate({"pairs": [pair, exact, missing]}, root, root / "out")
             self.assertEqual({"Passed": 1, "Failed": 1, "Unavailable": 1}, report["counts"])
-            self.assertTrue((root / "out/10_failed_10pct_plus/different/difference.png").is_file())
-            self.assertTrue((root / "out/99_passed_exact/exact/actual.png").is_file())
+            failed = root / "out/10_failed_10pct_plus/different/comparison-不合格.webp"
+            passed = root / "out/99_passed_exact/exact/comparison.webp"
+            for path in (failed, passed):
+                with Image.open(path) as animation:
+                    self.assertEqual(animation.n_frames, 6)
+                self.assertEqual(list(path.parent.glob("*.png")), [])
+
+    def test_gallery_keeps_unique_captures_and_preserves_per_sample_decisions(self):
+        import os
+        import comparison_animation
+        import image_report
+
+        work = Path(tempfile.gettempdir()).resolve()
+        with tempfile.TemporaryDirectory(dir=accept.filesystem_path(work)) as folder:
+            root = work / Path(folder).name
+            if os.name == "nt" and len(str(root)) < 155:
+                root /= "x" * (155 - len(str(root)))
+            gallery = root / "WebP"
+            scene = "Assets/DistortTunnel.unity"
+            first = "a-DistortTunnel-3758c1a34c-0-標準から対数を再適用.webp"
+            duplicate = "b-DistortTunnel-3758c1a34c-0-標準から対数を再適用.webp"
+            distinct = "b-DistortTunnel-3758c1a34c-1-標準から対数を再適用.webp"
+            failed = "b-DistortTunnel-3758c1a34c-0-標準から対数を再適用-不合格.webp"
+            standard = (640, 360, bytes(640 * 360 * 3))
+            changed = (640, 360, bytes((17, 0, 0)) + standard[2][3:])
+            for name, observed in ((first, changed), (duplicate, changed), (distinct, standard), (failed, changed)):
+                comparison_animation.write_rgb_pair(gallery / name, standard, observed, 16, None, None, title=name)
+            index = root / "webp-index.json"
+            coverage = root / "webp-251-coverage.json"
+            accept.harness.write(index, [{"file": name, "scene": scene} for name in (first, duplicate, distinct, failed)])
+            accept.harness.write(coverage, {"scenes": [
+                {"sample": "a", "scene": scene, "formalStatus": "合格", "published": [first]},
+                {"sample": "b", "scene": scene, "formalStatus": "未実行", "published": [duplicate, distinct]},
+            ]})
+            digest = workflow.evidence(gallery / duplicate)["sha256"]
+            preview = image_report.deduplicate_webp_gallery(root, dry_run=True)
+            self.assertEqual(preview["replacements"], {duplicate: first})
+            self.assertTrue((gallery / duplicate).exists())
+            self.assertEqual(image_report.deduplicate_webp_gallery(root), preview)
+            self.assertEqual({path.name for path in gallery.glob("*.webp")}, {first, distinct, failed})
+            row = workflow.read(coverage)["scenes"][1]
+            self.assertEqual((row["formalStatus"], row["published"]), ("未実行", [first, distinct]))
+            archive = workflow.read(root / "webp-duplicate-aliases.json")["versions"][duplicate][digest]["archive"]
+            archive_file = accept.filesystem_path(root / archive)
+            self.assertEqual(workflow.evidence(archive_file)["sha256"], digest)
+            self.assertEqual(image_report.deduplicate_webp_gallery(root)["archived"], 0)
+
+            (gallery / duplicate).write_bytes(archive_file.read_bytes())
+            accept.harness.write(index, [*workflow.read(index), {"file": duplicate}])
+            self.assertEqual(image_report.deduplicate_webp_gallery(root)["replacements"], {duplicate: first})
+            self.assertFalse((gallery / duplicate).exists())
+
+    def test_vfx_gallery_uses_capture_evidence_instead_of_review_labels(self):
+        import os
+        from PIL import Image
+        import image_report
+
+        work = Path(tempfile.gettempdir()).resolve()
+        with tempfile.TemporaryDirectory(dir=accept.filesystem_path(work)) as folder:
+            parent = work / Path(folder).name
+            root = parent / "Review"
+            gallery = root / "WebP"
+            gallery.mkdir(parents=True)
+            scene = "Assets/VFX.unity"
+            records = []
+
+            def comparison(slot, frames, *, camera_x=0, radial_fill=120, small_delta=False):
+                run_id = f"sample-{slot}"
+                run = parent / "RawReview103-668" / run_id
+                captured = run / "results/vfx/frames"
+                phases = ("installed", "reenter")
+                paths = []
+                for phase in phases:
+                    frame_path = captured / "captures" / phase / "picture.png"
+                    frame_path.parent.mkdir(parents=True)
+                    shade = 120 if phase == "installed" else radial_fill
+                    frame = Image.new("RGB", (64, 64), (shade,) * 3)
+                    if small_delta:
+                        frame.putpixel((2, 2), (138, shade, shade))
+                    frame.save(frame_path)
+                    os.utime(frame_path, (1000 + slot, 1000 + slot))
+                    paths.append(frame_path)
+                    view = {"position": {"x": camera_x, "y": 0, "z": 0},
+                            "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "lensShift": {"x": 0, "y": 0},
+                            "orthographic": False, "near": 0.3, "logicalNear": 0.3, "authoredNear": 0.3,
+                            "fieldOfView": 40, "orthographicSize": 5}
+                    accept.harness.write(captured / f"{phase}-vfx.json", {
+                        "scene": scene, "camera": "Camera", "targetSeed": 7, "simulationFrames": frames,
+                        "targetId": "effect", "visualEffectAssetPath": "Assets/Example.vfx", "radial": phase == "reenter",
+                        "frozenSceneClock": True, "frameViews": [view]})
+                accept.harness.write(run / "input-proof.json", {"candidate": "a" * 64})
+                name = f"vfx-example-{frames}frames-{slot}-{'approved' if slot == 1 else 'fail'}.webp"
+                Image.new("RGB", (64, 64)).save(gallery / name, format="WEBP", lossless=True)
+                records.append({"file": name, "sha256": accept.harness.sha(gallery / name), "runId": run_id,
+                                "comparisonContext": {"effect": "Example", "scene": scene, "camera": "Camera", "seed": 7,
+                                                      "stage": "reenter", "simulationFrames": frames},
+                                "humanReview": "Approved" if slot == 1 else "Rejected",
+                                "sources": [str(path) for path in paths], "sourceSha256": [accept.harness.sha(path) for path in paths]})
+                return name
+
+            older = comparison(1, 60)
+            equivalent = comparison(2, 61, small_delta=True)
+            different_time = comparison(3, 120, radial_fill=210)
+            different_camera = comparison(4, 61, camera_x=1, small_delta=True)
+            accept.harness.write(root / "webp-index.json", records)
+            accept.harness.write(root / "webp-251-coverage.json", {"scenes": [{"scene": scene, "published": [
+                older, equivalent, different_time, different_camera]}]})
+
+            result = image_report.deduplicate_webp_gallery(root, vfx_effect="Example")
+            self.assertEqual(result["replacements"], {older: equivalent})
+            self.assertEqual({file.name for file in gallery.glob("*.webp")}, {equivalent, different_time, different_camera})
+            entry = workflow.read(root / "webp-duplicate-aliases.json")["versions"][older][records[0]["sha256"]]
+            self.assertEqual(entry["vfxEquivalence"]["standard"]["differentPixels"], 1)
+            self.assertTrue(accept.filesystem_path(root / entry["archive"]).is_file())
+
+    def test_gallery_user_review_marks_only_the_requested_file_and_keeps_links(self):
+        import image_report
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder)
+            gallery = root / "WebP" / "いくつかの手法"
+            gallery.mkdir(parents=True)
+            name = "いくつかの手法/Terrain-説明板あり-不合格.webp"
+            pending = "いくつかの手法/Terrain-説明板あり-不合格-ユーザー判定待ち.webp"
+            author = "Terrain-作者視点-目視合格.webp"
+            Image.new("RGB", (3, 2)).save(root / "WebP" / name, lossless=True)
+            Image.new("RGB", (3, 2)).save(root / "WebP" / author, lossless=True)
+            digest = workflow.evidence(root / "WebP" / name)["sha256"]
+            index = root / "webp-index.json"
+            coverage = root / "webp-251-coverage.json"
+            publication = root / "webp-formal-publication.json"
+            accept.harness.write(index, [{"file": name, "sha256": digest, "assessmentOutcome": "Failed"},
+                                         {"file": author, "humanReview": "OK"}])
+            accept.harness.write(coverage, {"scenes": [{"published": [name, author]}]})
+            accept.harness.write(publication, {"scenes": [{"files": [name]}]})
+            image_report.set_gallery_user_review_pending(root, name, dry_run=True)
+            self.assertTrue((root / "WebP" / name).exists())
+            self.assertFalse((root / "WebP" / pending).exists())
+
+            image_report.set_gallery_user_review_pending(root, name)
+            image_report.set_gallery_user_review_pending(root, name)
+            self.assertFalse((root / "WebP" / name).exists())
+            self.assertEqual(workflow.evidence(root / "WebP" / pending)["sha256"], digest)
+            self.assertEqual(workflow.read(coverage)["scenes"][0]["published"], [pending, author])
+            self.assertEqual(workflow.read(publication)["scenes"][0]["files"], [pending])
+            self.assertEqual(workflow.read(index), [
+                {"file": pending, "sha256": digest, "assessmentOutcome": "Failed", "userReviewPending": True},
+                {"file": author, "humanReview": "OK"},
+            ])
+            image_report.set_gallery_user_review_pending(root, pending, pending=False)
+            self.assertEqual(workflow.read(coverage)["scenes"][0]["published"], [name, author])
+            self.assertEqual(workflow.evidence(root / "WebP" / name)["sha256"], digest)
+            self.assertFalse((root / "WebP" / pending).exists())
+            self.assertNotIn("userReviewPending", workflow.read(index)[0])
+
+
+class SamplePreparationTests(unittest.TestCase):
+    def test_prepares_sample_resources_in_a_separate_launch_before_baseline(self):
+        run = Path("attempt")
+        project = Path("sample-copy")
+        for name, step, method in (("water", "prepare-water-baseline", "PrepareWaterBaseline"),
+                                  ("fantasy", "prepare-loader-pipeline", "PrepareFantasyLoaderPipeline")):
+            with self.subTest(sample=name):
+                execution = SimpleNamespace(new_project=mock.Mock(return_value=project), profile={},
+                                            unity=mock.Mock(side_effect=(None, RuntimeError("stop after baseline launch"))))
+                with mock.patch.object(accept, "snapshot_build_settings"), self.assertRaisesRegex(RuntimeError, "stop after baseline launch"):
+                    accept.Execution.sample(execution, run, name)
+                self.assertEqual(execution.unity.call_args_list, [
+                    mock.call(run, name, project, step, method),
+                    mock.call(run, name, project, "baseline", "Baseline", ()),
+                ])
 
 
 class SampleCheckpointTests(unittest.TestCase):
@@ -125,7 +318,8 @@ class SampleCheckpointTests(unittest.TestCase):
             run.mkdir()
             entry = accept.freeze_runtime(run, {"corpus": root / "corpus"})
             self.assertEqual(entry, accept.verify_runtime(run))
-            result = subprocess.run([sys.executable, "-B", str(entry), "--help"], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, "-X", "utf8", "-B", str(entry), "--help"],
+                                    capture_output=True, encoding="utf-8")
             self.assertEqual(0, result.returncode, result.stderr)
             entry.write_text("changed", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "Frozen runtime changed"):
@@ -214,6 +408,50 @@ class SampleCheckpointTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "input changed"):
                 accept.load_sample_checkpoint(run, "samples", "grass", root / "temp")
 
+    def test_completed_visual_failure_is_preserved_when_resuming_an_interrupted_corpus(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder).resolve()
+            instance = object.__new__(accept.Execution)
+            instance.run = root / "run"; instance.run.mkdir()
+            instance.temp = root / "temp"; instance.temp.mkdir()
+            instance.names = ["visual-failure", "interrupted"]
+            instance.sample_runner = SimpleNamespace(load_harness=lambda run: None)
+            calls = []
+
+            def sample(run, name):
+                calls.append(name)
+                proof = run / "results" / name
+                if name == "visual-failure":
+                    result = {"outcome": "Failed", "reason": "Measured color mismatch"}
+                    accept.harness.write(proof / "visual-check.json", result)
+                    return result
+                if calls.count(name) == 1:
+                    raise accept.SharedInfrastructureError("Memory threshold")
+                project = instance.temp / name
+                for directory in accept.INPUT_DIRS:
+                    (project / directory).mkdir(parents=True)
+                accept.harness.write(proof / "player-input.json", {"path": str(project)})
+                return {"outcome": "Passed"}
+
+            instance.sample = sample
+            interrupted = instance.sample_stage("samples")
+            inputs = {"candidate": "unchanged"}
+            accept.harness.write(instance.run / "report.json", {"inputs": inputs, "stages": {"samples": interrupted}})
+            preview = accept.execution_plan(inputs, instance.run, instance.temp, instance.names, ["samples"])["stages"][0]
+            self.assertEqual({"visual-failure": "Reuse", "interrupted": "Execute"}, preview["samples"])
+            self.assertEqual({"visual-failure": "Failed"}, preview["sampleOutcomes"])
+            resumed = instance.sample_stage("samples")
+            self.assertEqual("Memory threshold", interrupted["infrastructureFailure"])
+            self.assertEqual(["visual-failure", "interrupted", "interrupted"], calls)
+            self.assertEqual("Failed", resumed["status"])
+            self.assertEqual({"visual-failure": "Sample visual gate failed: Measured color mismatch"}, resumed["failures"])
+            self.assertEqual({"interrupted"}, set(accept.read(Path(resumed["evidence"]) / "sample-evidence.json")))
+            cached = accept.load_sample_checkpoint(instance.run, "samples", "visual-failure", instance.temp)
+            self.assertEqual("Failed", cached["status"])
+            (Path(cached["evidence"]) / "visual-check.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Sample evidence changed"):
+                accept.load_sample_checkpoint(instance.run, "samples", "visual-failure", instance.temp)
+
     def test_grass_resume_rejects_a_checkpoint_without_the_standard_snapshot(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
             root = Path(folder).resolve()
@@ -230,6 +468,7 @@ class SampleCheckpointTests(unittest.TestCase):
             root = Path(folder).resolve()
             executor = object.__new__(accept.Execution)
             executor.temp = root / "temp"
+            executor.inputs = {}
             source = executor.temp / "samples/grass"
             proof = root / "proof"
             for project, value in ((source, "radial"), (source.with_name("grass-standard"), "standard")):

@@ -71,7 +71,7 @@ description: "Verification Hub(Hub.unity)で、導入した環境の描画を確
 ビルドの前に、次を行います。
 
 1. Omni Manager で対数レンダリングへ切り替えます。
-2. Camera MotionVectors と SSAO の Shader が Omni 版へ接続されていることを、Shaders タブの「Camera MotionVectors / SSAO」の欄で確かめます。手順 1 の切り替えが、自動で接続します。他の人が URP 標準以外の値を設定していた場合は、上書きされません。Omni Manager 上部の警告を確かめ、欄の中の「Omni Shaderを導入」を押します。接続していないと、RadialCamera を含む Scene のビルドは、理由を示して止まります。
+2. 手順 1 でカメラのモーションベクトルと SSAO の共有シェーダーを自動で準備します。対応が必要な場合は、Omni Manager 上部の通知に沿って設定を確認します。RadialCamera を含む Scene のビルドでも必要な接続を確認します。
 3. Project Settings の Quality で品質レベルを 1 つ足し、Render Pipeline Asset に `Settings/OmniVerification_URP.asset` を設定します。URP は、ビルドの対象の品質レベルの URP Asset だけを見て、Shader の variant を間引きます。これが無いと、Hub が再生中に切り替える専用 Asset の機能(Decal など)の variant が間引かれ、Player で Decal がマゼンタのエラー表示になります。
 4. Build Settings に `Hub.unity` を入れてビルドします。
 
@@ -113,7 +113,7 @@ Hub の結果を小さい構成に切り分けるための Scene が `Assets/Dev
 - Hub は、描画の合否を判定する道具です。見た目を整える設定は、Omni Manager と各 Component で行います。
 - 比べる Scene の対数の列は、保存した Material を、Scene を開いている間だけ対数版へ差し替えます。Scene の変更にはなりません。比較の Scene を開いている間は、Omni Manager の「開いているシーン」の対数への切り替えは、理由を示して止まります。比較の Scene を閉じてから切り替えてください。
 - Windows と Direct3D 12 以外の環境は、確かめていません。確かめた範囲は [対応環境](platforms.md) を見てください。
-- 描画の不具合を報告するときは、Omni Manager の「Report Issue」から、撮影した画像と一緒に提出できます。
+- 描画の不具合を報告するときは、Omni Manager の「不具合を報告する」から、撮影した画像を添付して送れます。
 
 ## 関連
 

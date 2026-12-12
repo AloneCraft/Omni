@@ -2,11 +2,13 @@
 id: guide.materials
 status: draft
 description: "What happens to Materials when you switch between Standard and Logarithmic: the record used to go back (Assets/Radial/Mappings), where generated assets are kept, and which files to put under version control."
-translationOf: defa72376f29a4d9
+translationOf: f448460011afa391
 ---
 # Managing materials
 
 When you switch to Logarithmic Rendering, Omni swaps the Shader of each Material for its logarithmic version. This page explains what happens to Materials then, and how you can go back.
+
+URP Water System 3.0.0 creates its water Material at runtime. When you open the scene containing the water surface and switch to Logarithmic Rendering, Omni generates a water Shader for Play Mode and the Player. Switching back to Standard Rendering restores the original water Shader.
 
 ## Match a source material to its current shader
 
@@ -55,13 +57,15 @@ Omni does not ship logarithmic versions of the standard URP Shaders. At the time
 
 ### What happens to a Material in a switch
 
-An ordinary writable Material is not duplicated. Only the Shader is switched, keeping the same `.mat` file and the references in the Renderer slots.
+When switching the Shader of a writable Material, Omni keeps the same `.mat` file and Renderer slot references.
+
+For a Shader Graph with a fixed Surface type, an automatic Render Queue can still have a numeric value saved in the Material. Omni sets that value as a manual override while logarithmic rendering is active so URP does not recalculate the draw order during import or a build. Returning to Standard restores automatic control if you left the queue settings unchanged.
 
 What is preserved: Shader, textures with Scale and Offset, colors, numbers, Surface, Alpha Clip, Blend, Cull, ZWrite, Local Keywords, Passes, Instancing, GI, and the default or explicitly set Render Queue.
 
 | Kind of Material | Handling in a switch |
 | --- | --- |
-| A writable Material (`Assets/`) | Only the Shader is changed, keeping the same Material |
+| A writable Material (`Assets/`) | Omni switches the Shader on the same Material |
 | A read-only Material, or a Package or built-in Material | In the "Open Scenes" range, the reference is replaced with a managed Material in `Assets/Radial/ManagedBuiltInMaterials`. If there is no logarithmic version, it gets the diagnostic display. In the "Project-wide" range, it is excluded |
 | A Material that cannot be converted | Changed to the diagnostic display (yellow-and-black stripes with a red X). The original Material is preserved |
 | A Material that needs no conversion | Left as it is (full-screen Shaders that do not depend on the position of objects, Skybox, the URP standard 2D Shaders) |

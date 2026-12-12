@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.VFX;
@@ -150,54 +149,6 @@ namespace Omni.Converter
             s_Current = Summarize(counts, installed, RadialVfxImportHook.Fault);
             Changed?.Invoke();
             return s_Current;
-        }
-
-        /// <summary>
-        /// パッチの無い VFX を全て、1回の Asset Pipeline の Refresh で取り込み直します（<see cref="RadialVfxBackend.ForceReimport"/>）。
-        /// 取り込み直してもパッチが付かない資産（patcher が対応しない出力を含む）は <paramref name="stillUnpatched"/> に返します。
-        /// 使う VFX の状態（<see cref="RadialVfxBackend"/> の LastError）は変えません（使わない VFX の失敗で切替を止めないため）。
-        /// </summary>
-        internal static bool ReimportUnpatched(out int reimported, out List<string> stillUnpatched, out string error)
-        {
-            reimported = 0;
-            stillUnpatched = new List<string>();
-            error = null;
-            if (!RadialVfxImportHook.IsInstalled)
-            {
-                error = RadialVfxImportHook.Fault ?? OmniL10n.Tr("The VFX import hook is not installed.");
-                return false;
-            }
-
-            s_Current = null;
-            Result before = Recount();
-            if (before == null)
-            {
-                error = OmniL10n.Tr("Cannot run during Play Mode or compilation.");
-                return false;
-            }
-
-            if (before.Unpatched.Count == 0)
-            {
-                return true;
-            }
-
-            RadialVfxImportHook.RefreshDependency();
-            var targets = new List<string>(before.Unpatched);
-            RadialVfxBackend.ForceReimport(targets);
-            reimported = targets.Count;
-
-            // 取り込みの結果は ForceReimport から戻った後で読み直します（まとめている間は読めないため）。
-            foreach (string path in targets)
-            {
-                VisualEffectAsset asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path);
-                if (asset == null) continue;
-                RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
-                if (patchedShaders < renderShaders) stillUnpatched.Add(path);
-            }
-
-            Forget(targets);
-            Recount();
-            return true;
         }
 
         private static void UpdateWhenIdle()

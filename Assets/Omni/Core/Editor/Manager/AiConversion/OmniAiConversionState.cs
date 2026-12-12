@@ -26,6 +26,9 @@ namespace Omni.Editor.Manager.AiConversion
 
         /// <summary>機械判定が成功し、利用者が確認済みにした内容と一致している。</summary>
         Confirmed,
+
+        /// <summary>今の依頼に対する Shader Graph の修正手順を受信した。</summary>
+        AiInstructionsReceived,
     }
 
     /// <summary><see cref="OmniAiConversionState.Evaluate"/> への入力です。呼び出し側が、保存済みのデータから 1 本ぶん組み立てます。</summary>
@@ -46,8 +49,11 @@ namespace Omni.Editor.Manager.AiConversion
         /// <summary>今の依頼（試行回数が一致するもの）に対する AI の結果が取り込み済みである。</summary>
         public bool HasResult;
 
-        /// <summary>AI の結果の action（"modified" か "none"。<see cref="OmniAiConversionResult.EffectiveAction"/> を渡す）。</summary>
+        /// <summary>AI の結果に記録された action（"modified" か "none"）。</summary>
         public string ResultAction;
+
+        /// <summary>取り込み済みの結果に修正手順がある。</summary>
+        public bool HasManualSteps;
 
         /// <summary>機械判定の結果（judge.json）が有る。</summary>
         public bool HasJudge;
@@ -77,8 +83,7 @@ namespace Omni.Editor.Manager.AiConversion
     /// <summary>
     /// 状態を決める純粋関数です（UnityEngine を使わない）。順序:
     /// 今の元に対する機械判定が成功なら、依頼・AI の結果に関係なく「変換済み」系（機械判定が最終）。
-    /// 失敗なら、依頼が無ければ「変換不能」、依頼の後に元が変わっていれば「AI 修正後も変換不能」、変わっていなければ
-    /// 「対応不可」（AI が none と答えた）か「AI 依頼中」。今の元に対する判定が無いときは、依頼が有れば「AI 依頼中」（再判定待ち）。
+    /// 今の依頼に修正手順が届いていれば「修正手順を受信」。それ以外は、機械判定の失敗、元の変更、AI の返事から求めます。
     /// </summary>
     public static class OmniAiConversionState
     {
@@ -95,6 +100,9 @@ namespace Omni.Editor.Manager.AiConversion
             {
                 return IsConfirmed(in i) ? OmniAiConversionStatus.Confirmed : OmniAiConversionStatus.ConvertedUnconfirmed;
             }
+
+            if (i.HasRequest && i.HasResult && i.HasManualSteps)
+                return OmniAiConversionStatus.AiInstructionsReceived;
 
             if (judgeIsCurrent)
             {
@@ -153,6 +161,7 @@ namespace Omni.Editor.Manager.AiConversion
                 case OmniAiConversionStatus.AiPending:
                     return OmniAiConversionIconColor.Yellow;
                 case OmniAiConversionStatus.AiNotApplicable:
+                case OmniAiConversionStatus.AiInstructionsReceived:
                     return OmniAiConversionIconColor.Gray;
                 case OmniAiConversionStatus.ConvertedUnconfirmed:
                     return OmniAiConversionIconColor.Blue;
@@ -175,6 +184,8 @@ namespace Omni.Editor.Manager.AiConversion
                     return "WaitSpin00";
                 case OmniAiConversionStatus.AiNotApplicable:
                     return "TestIgnored";
+                case OmniAiConversionStatus.AiInstructionsReceived:
+                    return "TextAsset Icon";
                 case OmniAiConversionStatus.ConvertedUnconfirmed:
                 case OmniAiConversionStatus.Confirmed:
                     return "TestPassed";
@@ -195,6 +206,8 @@ namespace Omni.Editor.Manager.AiConversion
                     return OmniL10n.Tr("Cannot convert");
                 case OmniAiConversionStatus.AiPending:
                     return OmniL10n.Tr("AI request pending");
+                case OmniAiConversionStatus.AiInstructionsReceived:
+                    return OmniL10n.Tr("Repair instructions received");
                 case OmniAiConversionStatus.AiNotApplicable:
                     return OmniL10n.Tr("AI verdict: not applicable");
                 case OmniAiConversionStatus.AiFailedAgain:

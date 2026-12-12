@@ -94,6 +94,8 @@ Shader Graph の Fullscreen では、Scene Depth を**物理の基準**の深度
 
 - **Render Objects**(URP の Renderer Feature)で、Material やシェーダーを上書きするときは、上書きに使うシェーダーが、Scene BRG と同じ要件を満たす必要があります(`#pragma multi_compile _ DOTS_INSTANCING_ON` か `#pragma multi_compile DOTS_INSTANCING_ON`、頂点入力の `UNITY_VERTEX_INPUT_INSTANCE_ID`、Radial の取り込み)。足りないと、Player Build の検査で止まることがあります。
 - **SSAO**: Omni が URP の SSAO を、上の関数で書き換えて対応させます。
+- **CQF Volumetric Fog 0.5.91** を使う Renderer では、対数表示への切り替えで、霧の描画と深度を使うぼかし・拡大処理に対応したシェーダーが接続されます。空の画素は元の霧の計算を使います。標準表示に戻すと元のシェーダーに戻ります。
+- **Meryuhi FullScreenFog 0.2.0** の標準グラフでは、霧が使うワールド位置を対数深度から物理座標へ戻します。パッケージ同梱のオーバーレイ Renderer を使うプロジェクトでは、対数表示中はプロジェクト内に生成した Renderer の複製に接続し、標準表示に戻すと元の Renderer を参照します。
 - **Omni が集める Renderer の外で描く経路**(`Graphics.RenderMeshIndirect` など)は、[独自の GPU 描画とつなぐ](external-draw-paths.md)を見てください。
 
 ## 限界

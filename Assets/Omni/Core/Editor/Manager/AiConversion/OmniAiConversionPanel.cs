@@ -53,6 +53,24 @@ namespace Omni.Editor.Manager.AiConversion
             return tooltip;
         }
 
+        internal static string RepairInstructions(OmniAiConversionResult result)
+        {
+            var text = new StringBuilder();
+            int number = 0;
+            foreach (string step in result.graph.steps)
+            {
+                if (string.IsNullOrWhiteSpace(step)) continue;
+                if (text.Length > 0) text.AppendLine().AppendLine();
+                text.Append(++number).Append(". ").Append(step.Trim());
+            }
+            return text.ToString();
+        }
+
+        internal static string ImportError(OmniAiShaderView view) => string.IsNullOrEmpty(view?.ResultError)
+            ? null : OmniL10n.Tr("The AI result was not imported: {0}", view.ResultError);
+
+        internal static bool IsViewDirectionStage(OmniJudgeStage stage) => stage?.id == OmniCustomShaderJudge.StageG3;
+
         /// <summary>見出しの下に出す、失敗や対応不可の説明。無ければ null（出さない）。</summary>
         internal static string FailureText(OmniAiShaderView view)
         {
@@ -96,12 +114,13 @@ namespace Omni.Editor.Manager.AiConversion
         }
 
         /// <summary>依頼のボタンを使えない理由。使えるなら null。</summary>
-        internal static string RequestDisabledReason(OmniAiShaderView view, bool blocked)
+        internal static string RequestDisabledReason(OmniAiShaderView view, bool blocked, bool failedDuringSwitch = false)
         {
             if (view == null) return OmniL10n.Tr("This Shader has not been checked yet.");
             if (blocked) return OmniL10n.Tr("Cannot run during Play Mode or compilation.");
             if (view.JudgeQueued) return OmniL10n.Tr("Judging…");
-            if (view.Status == OmniAiConversionStatus.ConvertedUnconfirmed || view.Status == OmniAiConversionStatus.Confirmed)
+            if (!failedDuringSwitch &&
+                (view.Status == OmniAiConversionStatus.ConvertedUnconfirmed || view.Status == OmniAiConversionStatus.Confirmed))
                 return OmniL10n.Tr("The Shader already passed the machine judgement.");
             return null;
         }
@@ -263,6 +282,50 @@ namespace Omni.Editor.Manager.AiConversion
         }
     }
 
+    /// <summary>一覧の選択行から、現在の依頼の手順を読むためのポップアップ。</summary>
+    internal sealed class OmniAiRepairInstructionsPopup : PopupWindowContent
+    {
+        private readonly OmniAiConversionResult m_Result;
+        private readonly string m_Instructions;
+        private Vector2 m_Scroll;
+
+        internal OmniAiRepairInstructionsPopup(OmniAiConversionResult result)
+        {
+            m_Result = result;
+            m_Instructions = OmniAiPanelText.RepairInstructions(result);
+        }
+
+        public override Vector2 GetWindowSize() => new Vector2(540f, 340f);
+
+        public override void OnGUI(Rect rect)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(OmniL10n.Tr("Repair instructions"), EditorStyles.boldLabel);
+                if (GUILayout.Button(OmniL10n.Tr("Copy instructions"), GUILayout.ExpandWidth(false)))
+                    EditorGUIUtility.systemCopyBuffer = m_Instructions;
+            }
+
+            EditorGUILayout.LabelField(new GUIContent(m_Result.source, m_Result.source), EditorStyles.miniLabel);
+            using (var scroll = new EditorGUILayout.ScrollViewScope(m_Scroll))
+            {
+                m_Scroll = scroll.scrollPosition;
+                GUILayout.Label(m_Instructions, EditorStyles.wordWrappedLabel);
+                foreach (OmniAiHumanDecision decision in m_Result.humanDecisions)
+                {
+                    if (decision == null) continue;
+                    EditorGUILayout.LabelField(OmniL10n.Tr("Needs a human decision: {0} {1} {2}",
+                        decision.kind, decision.location, decision.detail), EditorStyles.wordWrappedLabel);
+                }
+                foreach (string item in m_Result.unverified)
+                {
+                    if (string.IsNullOrWhiteSpace(item)) continue;
+                    EditorGUILayout.LabelField(OmniL10n.Tr("Unverified: {0}", item), EditorStyles.wordWrappedLabel);
+                }
+            }
+        }
+    }
+
     /// <summary>状態アイコンの描画です（Shaders タブの一覧の状態セルと、詳細欄の見出しで使う）。</summary>
     internal static class OmniAiConversionIcons
     {
@@ -333,8 +396,6 @@ namespace Omni.Editor.Manager.AiConversion
         private bool m_ShowPaste;
         private bool m_ShowExperimentalNote;
         private string m_PasteText = string.Empty;
-        private string m_PasteMessage;
-        private bool m_PasteMessageIsError;
         private bool m_ActionQueued;
 
         internal OmniAiConversionPanel(OmniAiConversionCoordinator coordinator, Action<string> log, Func<EditorWindow> host)
@@ -345,13 +406,15 @@ namespace Omni.Editor.Manager.AiConversion
         }
 
         /// <summary>この Shader の欄を描く。ScrollView の中で呼ぶ。</summary>
+        internal string SwitchFailure { private get; set; }
+        internal bool ShowsViewDiagnosticInShaderDetails { private get; set; }
+
         internal void Draw(string sourcePath)
         {
             if (!string.Equals(m_PanelPath, sourcePath, StringComparison.OrdinalIgnoreCase))
             {
                 m_PanelPath = sourcePath;
                 m_PasteText = string.Empty;
-                m_PasteMessage = null;
             }
 
             OmniAiShaderView view = m_Coordinator.TryGetView(sourcePath);
@@ -411,8 +474,6 @@ namespace Omni.Editor.Manager.AiConversion
 
             string hint = OmniAiPanelText.ConfirmationHint(view);
             if (!string.IsNullOrEmpty(hint)) EditorGUILayout.HelpBox(hint, MessageType.Info);
-            if (!string.IsNullOrEmpty(view.ResultError))
-                EditorGUILayout.HelpBox(OmniL10n.Tr("The AI result was not imported: {0}", view.ResultError), MessageType.Warning);
             if (!string.IsNullOrEmpty(view.Message)) EditorGUILayout.HelpBox(view.Message, MessageType.Info);
         }
 
@@ -459,6 +520,7 @@ namespace Omni.Editor.Manager.AiConversion
             {
                 foreach (OmniJudgeStage stage in view.Report.stages)
                 {
+                    if (ShowsViewDiagnosticInShaderDetails && OmniAiPanelText.IsViewDirectionStage(stage)) continue;
                     EditorGUILayout.LabelField(OmniAiPanelText.StageLine(stage), EditorStyles.wordWrappedMiniLabel);
                     string rest = OmniAiPanelText.StageRest(stage);
                     if (!string.IsNullOrEmpty(rest))
@@ -483,7 +545,8 @@ namespace Omni.Editor.Manager.AiConversion
 
         private void DrawRequestButtons(OmniAiShaderView view, bool blocked)
         {
-            string disabledReason = OmniAiPanelText.RequestDisabledReason(view, blocked);
+            string switchFailure = SwitchFailure;
+            string disabledReason = OmniAiPanelText.RequestDisabledReason(view, blocked, !string.IsNullOrEmpty(switchFailure));
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(disabledReason != null))
@@ -494,7 +557,7 @@ namespace Omni.Editor.Manager.AiConversion
                             GUILayout.ExpandWidth(false)))
                     {
                         string path = view.Path;
-                        Defer(() => CopyPrompt(path, OmniAiRequest.ModeChat));
+                        Defer(() => CopyPrompt(path, OmniAiRequest.ModeChat, switchFailure));
                     }
 
                     if (GUILayout.Button(
@@ -503,7 +566,7 @@ namespace Omni.Editor.Manager.AiConversion
                             GUILayout.ExpandWidth(false)))
                     {
                         string path = view.Path;
-                        Defer(() => CopyPrompt(path, OmniAiRequest.ModeAgent));
+                        Defer(() => CopyPrompt(path, OmniAiRequest.ModeAgent, switchFailure));
                     }
                 }
             }
@@ -514,6 +577,8 @@ namespace Omni.Editor.Manager.AiConversion
         private void DrawPaste(OmniAiShaderView view)
         {
             m_ShowPaste = EditorGUILayout.Foldout(m_ShowPaste, OmniL10n.Tr("Import the AI's Reply"), true);
+            string error = OmniAiPanelText.ImportError(view);
+            if (!string.IsNullOrEmpty(error)) EditorGUILayout.HelpBox(error, MessageType.Warning);
             if (!m_ShowPaste) return;
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -549,7 +614,6 @@ namespace Omni.Editor.Manager.AiConversion
                         Defer(() =>
                         {
                             m_PasteText = string.Empty;
-                            m_PasteMessage = null;
                             GUI.FocusControl(null);
                         });
                     }
@@ -557,8 +621,6 @@ namespace Omni.Editor.Manager.AiConversion
 
                 if (!canImport)
                     EditorGUILayout.LabelField(OmniL10n.Tr("Copy a prompt first. The reply is checked against that request."), EditorStyles.miniLabel);
-                if (!string.IsNullOrEmpty(m_PasteMessage))
-                    EditorGUILayout.HelpBox(m_PasteMessage, m_PasteMessageIsError ? MessageType.Warning : MessageType.Info);
             }
         }
 
@@ -647,10 +709,10 @@ namespace Omni.Editor.Manager.AiConversion
             if (!string.IsNullOrEmpty(result.Message)) m_Log(result.Message);
         }
 
-        private void CopyPrompt(string path, string mode)
+        private void CopyPrompt(string path, string mode, string switchFailure)
         {
             OmniAiPreparedRequest prepared =
-                m_Coordinator.PrepareRequest(path, mode, OmniManagerUserSettings.ExperimentalDeferredConversion);
+                m_Coordinator.PrepareRequest(path, mode, OmniManagerUserSettings.ExperimentalDeferredConversion, switchFailure);
             if (!prepared.Success)
             {
                 m_Log(prepared.Error);
@@ -682,8 +744,6 @@ namespace Omni.Editor.Manager.AiConversion
         private void ImportPasted(string path, string pasted)
         {
             OmniAiOperationResult result = m_Coordinator.IngestResult(path, pasted);
-            m_PasteMessage = result.Message;
-            m_PasteMessageIsError = !result.Ok;
             if (result.Ok) m_PasteText = string.Empty;
             m_Log(result.Message);
         }

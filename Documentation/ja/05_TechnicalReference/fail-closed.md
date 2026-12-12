@@ -56,7 +56,7 @@ Radial のシェーダーは Shader Model 4.5(OpenGL ES 3.1 相当)を必要と�
 | ビルド対象の品質レベルが参照する URP 資産のどれかに、Deferred または Deferred+ の Renderer がある(使っていなくても止まる) | その Renderer を Forward+ か Forward にする。またはその品質レベルをビルド対象から外す |
 | URP 資産の Renderer の一覧に、`Assets/Developer` か `Assets/Omni/Experimental` の Renderer がある | 一覧から外す |
 | RadialCamera のカメラの Renderer を解決できない、2D Renderer である、Universal Renderer でない | Forward か Forward+ の Universal Renderer を使う。2D は RadialCamera の無い別のカメラで描く |
-| 有効な SSAO があり、Omni 版の SSAO につながっていない | Omni Manager の「シェーダー」タブで Omni の SSAO を導入する |
+| 有効な SSAO があり、Omni 版の SSAO につながっていない | Omni Manager で対数レンダリングを適用する。対応が必要なら上部の通知を確認する |
 | Screen Space Shadows の Renderer Feature が有効で、Omni 版につながっていない | 同じく接続する |
 | Camera MotionVectors の共有シェーダーが Omni 版でない | 同じタブの Camera MotionVectors の欄で Omni のシェーダーを導入する |
 | Render Objects の上書きの Material やシェーダーが Scene BRG と両立しない | エラーの理由に従って上書きを直す |
@@ -118,7 +118,7 @@ Scene View の Picking は、結果を `Hit`、`Miss`、`Unavailable` の 3 つ�
 - 写像するカメラの描画、影、Picking、選択の輪郭では、Scene BRG はカリングの平面で物を外しません。写像後の位置を平面で判定できないためです。写像しないカメラだけが、Unity の平面で外します。
 - ハードウェアの Near は、論理 Near より奥を切らない側へ倒します([View Scale と Near・Far](view-scale-and-clipping.md))。
 - 2 つの論理の殻(距離の範囲)の比べ方が計算の失敗で決まらないときは、見える側として扱います。
-- 写像するカメラへ渡す Renderer の Bounds は、写像後の位置を必ず含む保守的な箱です。
+- 写像するカメラで物理 Bounds を使うと表示が欠けるおそれがある場合は、写像後の位置を含む保守的な箱を使います。Forward で物理範囲を使える条件は[Renderer の Bounds](rendering-pipeline.md)を参照してください。
 
 ## 実装の式
 

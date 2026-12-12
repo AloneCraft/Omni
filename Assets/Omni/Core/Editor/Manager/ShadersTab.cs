@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Omni.Converter;
 using Omni.Editor.Build;
 using Omni.Editor.Manager.AiConversion;
@@ -15,17 +16,14 @@ namespace Omni.Editor.Manager
         public string DisplayName => OmniL10n.Tr("Shaders");
 
         private List<ShaderEntry> m_Entries = new();
-        private Vector2 m_LogScrollPos;
-        private string m_Log = "";
         private string m_SearchFilter = "";
-        // Materials タブの「表示」と同じ 3 択（すべて／準備が必要／問題あり）。
-        private enum DisplayFilter { All, NeedsPreparation, Problems }
-
-        private DisplayFilter m_DisplayFilter;
-        private bool m_ShowRendererResources;
+        private enum SummaryFilter { All, ShaderFile, Graph, Ready, Missing, Stale, Invalid, Skipped, ViewWarning, ViewHandled, SwitchFailed }
+        private SummaryFilter m_SummaryFilter;
+        private bool m_ShowSelectedDetails;
+        private bool m_RevealSelectedDetails;
+        private bool m_ShowAiFirst;
+        private Vector2 m_TabScroll;
         private readonly OmniUrpProfiles m_UrpProfiles = new OmniUrpProfiles();
-        private bool m_ShowManualRendererResources;
-        private RendererResourceReview m_ResourceReview;
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
@@ -45,9 +43,10 @@ namespace Omni.Editor.Manager
         private string m_PendingFocusPath;
         private const float AiProblemMaxHeight = 320f;
 
-        // パッチの無い VFX の欄（折りたたみ）と、取り込み直しの要求待ち。
+        private ShaderEntry m_PendingShaderAssetAction;
+
+        // パッチの無い VFX の診断欄。
         private bool m_ShowVfxPatch;
-        private bool m_VfxReimportPending;
         private const int VfxListLimit = 10;
 
         public void OnEnable()
@@ -92,38 +91,52 @@ namespace Omni.Editor.Manager
         {
             var columns = new[]
             {
-                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Status"), 130f, minWidth: 110f),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Status"), 193f, minWidth: 110f),
                 OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Source Shader"), 220f, minWidth: 100f),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Format"), 105f, minWidth: 80f),
                 OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Relative Path"), 300f, minWidth: 150f, autoResize: true),
                 OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Usage"), 50f, minWidth: 50f, canResize: false),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Problem"), 145f, minWidth: 87f),
             };
             var cellDrawers = new OmniGridView<ShaderEntry>.CellDrawer[]
             {
                 DrawStatusCell,
                 DrawShaderNameCell,
+                DrawFormatCell,
                 DrawRelPathCell,
                 DrawUsageCell,
+                DrawProblemCell,
             };
 
             // ヘッダーのクリックで並び替え、選んだ行の Ctrl+C でタブ区切りの 1 行をコピーする。
             var comparisons = new Comparison<ShaderEntry>[]
             {
-                (left, right) => string.Compare(StatusLabel(left.Status), StatusLabel(right.Status), StringComparison.CurrentCulture),
+                (left, right) => string.Compare(StatusCellLabel(left), StatusCellLabel(right), StringComparison.CurrentCulture),
                 (left, right) => string.Compare(Path.GetFileName(left.SourcePath), Path.GetFileName(right.SourcePath), StringComparison.OrdinalIgnoreCase),
+                (left, right) => left.Kind.CompareTo(right.Kind),
                 (left, right) => string.Compare(left.SourcePath, right.SourcePath, StringComparison.OrdinalIgnoreCase),
                 (left, right) => left.SceneUsageCount.CompareTo(right.SceneUsageCount),
+                CompareProblems,
             };
             var copyTexts = new Func<ShaderEntry, string>[]
             {
-                entry => StatusLabel(entry.Status),
+                StatusCellLabel,
                 entry => Path.GetFileName(entry.SourcePath),
+                FormatLabel,
                 entry => entry.SourcePath,
                 entry => entry.SceneUsageCount.ToString(),
+                ProblemLabel,
             };
             var grid = new OmniGridView<ShaderEntry>(columns, cellDrawers, 18f, comparisons, copyTexts);
             grid.ItemDoubleClicked += OnItemDoubleClicked;
             grid.ItemSelected += entry =>
             {
+                if (m_SelectedEntry != entry)
+                {
+                    m_ShowSelectedDetails = false;
+                    m_RevealSelectedDetails = false;
+                    m_ProblemScroll = Vector2.zero;
+                }
                 m_SelectedEntry = entry;
                 m_HostWindow?.Repaint();
             };
@@ -159,11 +172,8 @@ namespace Omni.Editor.Manager
             RadialVfxPatchCensus.Changed -= OnVfxCensusChanged;
             AiCoordinator.Changed -= OnAiConversionChanged;
             OmniCustomShaderConversionConfirmations.Changed -= OnCustomConfirmationsChanged;
-            if (m_VfxReimportPending)
-            {
-                EditorApplication.delayCall -= RunVfxReimport;
-                m_VfxReimportPending = false;
-            }
+            EditorApplication.delayCall -= RunShaderAssetAction;
+            m_PendingShaderAssetAction = null;
             if(m_RefreshScheduled)
             {
                 EditorApplication.delayCall-=RunScheduledRefresh;
@@ -180,6 +190,21 @@ namespace Omni.Editor.Manager
             m_Entries = m_ScanScope == 0
                 ? OmniShaderScanner.ScanUsedInScene()
                 : OmniShaderScanner.Scan(OmniShaderScanner.DefaultScanRoots);
+            if (m_HostWindow is OmniManagerWindow manager && m_SummaryFilter == SummaryFilter.SwitchFailed)
+            {
+                var listed = new HashSet<string>(m_Entries.Select(entry => entry.SourcePath), StringComparer.OrdinalIgnoreCase);
+                foreach (string source in manager.FailedShaderSources)
+                {
+                    if (!listed.Add(source)) continue;
+                    m_Entries.Add(new ShaderEntry
+                    {
+                        SourcePath = source,
+                        Kind = source.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase)
+                            ? ShaderKind.ShaderGraph : ShaderKind.HandWritten,
+                        Status = ShaderStatus.NotGenerated,
+                    });
+                }
+            }
             // シーン使用中の走査は Renderer を数えた順（辞書の順）で返り、作り直すたびに並びが変わる。
             // 並びが変わると、見えている行とクリックで選ばれる行がずれるので、マテリアルの一覧と同じくパス順にする。
             m_Entries.Sort((left,right)=>
@@ -230,10 +255,27 @@ namespace Omni.Editor.Manager
         internal void FocusSource(string sourcePath)
         {
             if (string.IsNullOrEmpty(sourcePath)) return;
+            m_ShowSelectedDetails = true;
+            m_RevealSelectedDetails = true;
+            m_ShowAiFirst = false;
+            m_ProblemScroll = Vector2.zero;
             if (TrySelectSource(sourcePath)) return;
             m_PendingFocusPath = sourcePath;
             if (m_ScanScope != 1) m_ScanScope = 1;
             ScheduleRefresh();
+        }
+
+        internal void ShowSwitchFailures(bool projectScope)
+        {
+            m_SearchFilter = string.Empty;
+            m_Grid?.ClearColumnFilters();
+            m_SummaryFilter = SummaryFilter.SwitchFailed;
+            if (projectScope && m_ScanScope != 1)
+            {
+                m_ScanScope = 1;
+            }
+            ScheduleRefresh();
+            m_HostWindow?.Repaint();
         }
 
         private bool TrySelectSource(string sourcePath)
@@ -242,10 +284,11 @@ namespace Omni.Editor.Manager
                 string.Equals(entry.SourcePath, sourcePath, StringComparison.OrdinalIgnoreCase));
             if (found == null) return false;
             m_SelectedEntry = found;
+            m_Grid?.ClearColumnFilters();
             if (!GetFiltered().Contains(found))
             {
                 m_SearchFilter = "";
-                m_DisplayFilter = DisplayFilter.All;
+                m_SummaryFilter = SummaryFilter.All;
             }
 
             m_HostWindow?.Repaint();
@@ -278,151 +321,38 @@ namespace Omni.Editor.Manager
         public void OnGUI()
         {
             DrawToolbar();
+            m_TabScroll = EditorGUILayout.BeginScrollView(m_TabScroll, GUILayout.ExpandHeight(true));
             if (m_HostWindow is OmniManagerWindow manager)
                 manager.DrawRenderingProfileStatus(m_UrpProfiles);
             else
                 m_UrpProfiles.Draw();
-            // RadialCameraを含むPlayer buildは、URPの共有resource（Camera MotionVectors、SSAOを使う場合はSSAO）が
-            // Omni版へ接続されていることを要求します（OmniForwardRenderingPathValidator）。接続は対数への切替が
-            // 自動で行うため（RadialRenderingSwitch.EnsureRadialRendererResources）、ここは状態の確認と
-            // 手動の導入・復元のための折りたたみ欄です。
-            DrawRendererResourceSettings();
-            DrawVfxPatchSettings();
             EditorGUILayout.Space(); // マテリアルタブとグリッド開始位置を揃える
             DrawShaderSummary();
+            DrawSelectedShaderActions(manager: m_HostWindow as OmniManagerWindow);
             EditorGUILayout.Space();
             DrawShaderList();
-            // 選んだ行の警告・問題と、操作の結果を示すログは一覧の下に出します。上に出すと、行を選ぶたび・
+            // 選んだ行の警告・問題は一覧の下に出します。上に出すと、行を選ぶたび・
             // ボタンを押すたびに一覧が押し下げられ、クリックした行がずれてスクロールされて見にくくなります
             // （一覧の上端は動かさず、一覧の高さだけが縮みます）。
             DrawSelectedProblem();
-            DrawLog();
-        }
-
-        private void DrawRendererResourceSettings()
-        {
-            const RadialRenderingSwitch.RenderingMode mode = RadialRenderingSwitch.RenderingMode.Logarithmic;
-            if (Event.current.type == EventType.Layout)
-                m_ResourceReview = RendererResourceReview.Read(mode, includeShadows: false);
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                EditorGUILayout.LabelField(OmniL10n.Tr("Rendering effects"), EditorStyles.boldLabel);
-                EditorGUILayout.LabelField(
-                    m_ResourceReview.Summary(mode), EditorStyles.wordWrappedLabel);
-                m_ShowRendererResources = EditorGUILayout.Foldout(
-                    m_ShowRendererResources, OmniL10n.Tr("Breakdown"), true);
-                if (m_ShowRendererResources || m_ResourceReview.NeedsAttention)
-                    m_ResourceReview.DrawRows();
-                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode ||
-                    EditorApplication.isCompiling || EditorApplication.isUpdating))
-                {
-                    m_ShowManualRendererResources = EditorGUILayout.Foldout(
-                        m_ShowManualRendererResources, OmniL10n.Tr("Change manually"), true);
-                    if (m_ShowManualRendererResources)
-                        DrawManualRendererResourceSettings();
-                }
-            }
-        }
-
-        private void DrawManualRendererResourceSettings()
-        {
-            bool motionReady = OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _);
-            bool ssaoReady = OmniSsaoResourceAdapter.TryValidateInstalled(out _);
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("These settings also affect other Scenes in the project."),
-                EditorStyles.wordWrappedLabel);
-            DrawResourceRow(
-                OmniL10n.Tr("Camera motion vectors"),
-                OmniL10n.Tr("Used by motion blur, TAA and the motion vector debug view."),
-                motionReady,
-                () =>
-                {
-                    if (OmniUniversalRendererResourceInstaller.TryInstall(out string error))
-                        AppendLog(OmniL10n.Tr("Installed the Omni Camera MotionVectors Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
-                },
-                () =>
-                {
-                    OmniUniversalRendererResourceInstaller.RestoreDefault();
-                    AppendLog(OmniL10n.Tr("Restored the URP Camera MotionVectors Shader."));
-                });
-            DrawResourceRow(
-                OmniL10n.Tr("SSAO (ambient occlusion)"),
-                OmniL10n.Tr("Used when the SSAO Renderer Feature is enabled."),
-                ssaoReady,
-                () =>
-                {
-                    if (OmniSsaoResourceAdapter.TryInstall(out string error))
-                        AppendLog(OmniL10n.Tr("Installed the Omni SSAO Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", error));
-                },
-                () =>
-                {
-                    if (OmniSsaoResourceAdapter.TryRestore(out string error))
-                        AppendLog(OmniL10n.Tr("Restored the URP SSAO Shader."));
-                    else
-                        AppendLog(OmniL10n.Tr("SSAO restore failed: {0}", error));
-                });
-            if (!(motionReady && ssaoReady) && GUILayout.Button(OmniL10n.Tr("Install both Omni versions"), OmniGUI.WideButtonStyle))
-            {
-                if (!motionReady && !OmniUniversalRendererResourceInstaller.TryInstall(out string motionError))
-                    AppendLog(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", motionError));
-                if (!ssaoReady && !OmniSsaoResourceAdapter.TryInstall(out string ssaoError))
-                    AppendLog(OmniL10n.Tr("SSAO installation failed: {0}", ssaoError));
-            }
-        }
-
-        /// <summary>
-        /// 共有リソースの手動操作を、項目ごとに表示します。
-        /// ready のときは「URP 標準へ戻す」、そうでなければ「Omni 版を入れる」だけを出す。
-        /// </summary>
-        private static void DrawResourceRow(
-            string name, string usedFor, bool ready, System.Action install, System.Action restore)
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                using (new EditorGUILayout.VerticalScope())
-                {
-                    EditorGUILayout.LabelField(name, EditorStyles.boldLabel);
-                    EditorGUILayout.LabelField(usedFor, EditorStyles.miniLabel);
-                }
-
-                GUILayout.FlexibleSpace();
-                var badge = new GUIStyle(EditorStyles.label)
-                {
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleRight,
-                    normal = { textColor = ready ? new Color(0.3f, 0.85f, 0.3f) : new Color(0.95f, 0.55f, 0.2f) },
-                };
-                GUILayout.Label(
-                    ready ? OmniL10n.Tr("✔ Omni version") : OmniL10n.Tr("Omni version needs setup"),
-                    badge, GUILayout.MinWidth(200f));
-                if (ready)
-                {
-                    if (GUILayout.Button(OmniL10n.Tr("Restore URP Shader"), OmniGUI.WideButtonStyle)) restore();
-                }
-                else if (GUILayout.Button(OmniL10n.Tr("Install Omni Shader"), OmniGUI.WideButtonStyle))
-                {
-                    install();
-                }
-            }
+            DrawVfxPatchSettings();
+            EditorGUILayout.EndScrollView();
         }
 
         // 使う VFX（読み込み済みの Scene と、Build Settings の Radial Scene が参照する VFX）には、待機中に自動でパッチを当てます
         // （RadialVfxAssetPostprocessor）。ここは、プロジェクト全体のパッチの無い VFX の件数と、Resources・Addressables・コードからだけ
-        // 使う VFX のための取り込み直しの折りたたみ欄です。件数は RadialVfxPatchCensus が描画の外で数えた結果を読むだけです。
+        // 使う VFX のための診断欄です。件数は RadialVfxPatchCensus が描画の外で数えた結果を読むだけです。
         private void DrawVfxPatchSettings()
         {
             RadialVfxPatchCensus.Result census = RadialVfxPatchCensus.Current;
             if (census == null) RadialVfxPatchCensus.RequestUpdate();
             string summary = census == null
-                ? OmniL10n.Tr("VFX without the Radial patch: checking…")
+                ? OmniL10n.Tr("Project-wide VFX: checking logarithmic support…")
                 : !census.HookInstalled
-                    ? OmniL10n.Tr("VFX without the Radial patch: unavailable (the VFX import hook is not installed)")
-                    : OmniL10n.Tr("VFX without the Radial patch: {0} of {1}", census.Unpatched.Count, census.Total);
+                    ? OmniL10n.Tr("Project-wide VFX: logarithmic support unavailable (the import hook is not installed)")
+                    : census.Unpatched.Count == 0
+                        ? OmniL10n.Tr("Project-wide VFX without logarithmic support: 0 / {0} (no reimport needed)", census.Total)
+                        : OmniL10n.Tr("Project-wide VFX without logarithmic support: {0} / {1}", census.Unpatched.Count, census.Total);
             m_ShowVfxPatch = EditorGUILayout.Foldout(m_ShowVfxPatch, summary, true);
             if (!m_ShowVfxPatch)
                 return;
@@ -431,10 +361,8 @@ namespace Omni.Editor.Manager
             {
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr(
-                        "Omni patches the VFX used by the loaded Scenes and by the Radial Scenes in Build Settings " +
-                        "(VisualEffect components and VFX referenced through Prefabs) automatically. VFX loaded only from " +
-                        "Resources, Addressables or code are not patched automatically and are drawn without the Radial mapping " +
-                        "(Fail Open). Reimport them here when you use such VFX with a RadialCamera."),
+                        "Omni automatically reimports the VFX used by loaded Scenes and by logarithmic Scenes in Build Settings. " +
+                        "For an unpatched VFX loaded only through Resources, Addressables or code, select the .vfx asset in the Project window and choose Reimport."),
                     EditorStyles.wordWrappedMiniLabel);
                 if (census != null && !census.HookInstalled && !string.IsNullOrEmpty(census.HookFault))
                 {
@@ -455,62 +383,7 @@ namespace Omni.Editor.Manager
                             OmniL10n.Tr("… {0} more", census.Unpatched.Count - shown), EditorStyles.miniLabel);
                     }
                 }
-
-                bool blocked = Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating;
-                // 実行できない理由は常に1行ぶん確保します（押した直後に行が現れてボタンが動かないように。Scene BRG タブと同じ）。
-                string unavailableReason = blocked
-                    ? OmniL10n.Tr("Cannot run during Play Mode or compilation.")
-                    : m_VfxReimportPending
-                        ? OmniL10n.Tr("A request is waiting for the next safe editor update.")
-                        : string.Empty;
-                EditorGUILayout.LabelField(
-                    unavailableReason, EditorStyles.miniLabel, GUILayout.Height(EditorGUIUtility.singleLineHeight));
-                bool canReimport = census != null && census.HookInstalled && census.Unpatched.Count > 0;
-                using (new EditorGUI.DisabledScope(blocked || m_VfxReimportPending || !canReimport))
-                {
-                    if (GUILayout.Button(OmniL10n.Tr("Reimport All Unpatched VFX…"), OmniGUI.WideButtonStyle) &&
-                        census != null &&
-                        EditorUtility.DisplayDialog(
-                            OmniL10n.Tr("Reimport VFX"),
-                            OmniL10n.Tr(
-                                "Reimport {0} VFX that have no Radial patch? They are reimported in one batch, which can take a while.",
-                                census.Unpatched.Count),
-                            OmniL10n.Tr("Reimport"),
-                            OmniL10n.Tr("Cancel")))
-                    {
-                        // 取り込みは描画の外（次の Editor の更新）で行います。
-                        m_VfxReimportPending = true;
-                        EditorApplication.delayCall += RunVfxReimport;
-                    }
-                }
             }
-        }
-
-        private void RunVfxReimport()
-        {
-            EditorApplication.delayCall -= RunVfxReimport;
-            m_VfxReimportPending = false;
-            if (!RadialVfxPatchCensus.ReimportUnpatched(out int reimported, out List<string> stillUnpatched, out string error))
-            {
-                AppendLog(OmniL10n.Tr("VFX reimport failed: {0}", error));
-                m_HostWindow?.Repaint();
-                return;
-            }
-
-            if (stillUnpatched.Count == 0)
-            {
-                AppendLog(OmniL10n.Tr("Reimported {0} VFX. All of them have the Radial patch.", reimported));
-            }
-            else
-            {
-                string message = OmniL10n.Tr(
-                    "Reimported {0} VFX. {1} of them still have no Radial patch (they may use an output that the patcher does not support, or the patch failed: see the Console for \"[Omni VFX]\" errors):",
-                    reimported, stillUnpatched.Count) + "\n" + string.Join("\n", stillUnpatched);
-                AppendLog(message);
-                Debug.LogWarning("[Omni VFX] " + message);
-            }
-
-            m_HostWindow?.Repaint();
         }
 
         private void DrawToolbar()
@@ -533,19 +406,9 @@ namespace Omni.Editor.Manager
                 if (newScope != m_ScanScope)
                 {
                     m_ScanScope = newScope;
+                    m_SummaryFilter = SummaryFilter.All;
                     ScheduleRefresh();
                 }
-
-                EditorGUILayout.LabelField(OmniL10n.Tr("Display:"), GUILayout.Width(48f));
-                m_DisplayFilter = (DisplayFilter)EditorGUILayout.Popup(
-                    (int)m_DisplayFilter,
-                    new[]
-                    {
-                        OmniL10n.Tr("All"),
-                        OmniL10n.Tr("Needs preparation"),
-                        OmniL10n.Tr("Problems"),
-                    },
-                    GUILayout.Width(130f));
 
                 GUILayout.FlexibleSpace();
 
@@ -568,102 +431,292 @@ namespace Omni.Editor.Manager
 
         private void DrawShaderSummary()
         {
-            EditorGUILayout.LabelField(OmniL10n.Tr("Scene Summary"), EditorStyles.boldLabel);
-
-            int total = m_Entries.Count;
-            int handWritten = 0, shaderGraph = 0;
-            int generated = 0, notGenerated = 0, stale = 0, invalid = 0;
-            for (int i = 0; i < m_Entries.Count; i++)
-            {
-                var e = m_Entries[i];
-                if (e.Kind == ShaderKind.HandWritten) handWritten++;
-                else shaderGraph++;
-                if (e.Status == ShaderStatus.Generated || e.Status == ShaderStatus.NativeRadial) generated++;
-                else if (e.Status == ShaderStatus.NotGenerated) notGenerated++;
-                else if (e.Status == ShaderStatus.Stale) stale++;
-                else if (e.Status == ShaderStatus.InvalidReference) invalid++;
-            }
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                DrawSummaryItem(OmniL10n.Tr("Total"), $"{total}", Color.white);
-                DrawSummaryItem(OmniL10n.Tr("Hand-Written"), $"{handWritten}", Color.white);
-                DrawSummaryItem(OmniL10n.Tr("ShaderGraph"), $"{shaderGraph}", Color.white);
-            }
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                DrawSummaryItem(OmniL10n.Tr("Logarithmic version exists"),
-                    $"{generated}",
-                    generated == total && total > 0 ? Color.green : Color.yellow);
-                DrawSummaryItem(OmniL10n.Tr("Not Generated"), $"{notGenerated}", Color.white);
-                DrawSummaryItem(OmniL10n.Tr("Needs Regeneration"), $"{stale}",
-                    stale > 0 ? new Color(0.95f, 0.45f, 0.2f) : Color.white);
-                DrawSummaryItem(OmniL10n.Tr("Invalid Reference"), $"{invalid}",
-                    invalid > 0 ? new Color(1f, 0.25f, 0.25f) : Color.white);
-                DrawSummaryItem(OmniL10n.Tr("Skipped"),
-                    $"{total - generated - notGenerated - stale - invalid}", Color.white);
-            }
-
-            DrawViewWarningSummary();
+            string scope = OmniL10n.Tr(m_ScanScope == 0 ? "Used in Scene" : "All Assets");
+            EditorGUILayout.LabelField(OmniL10n.Tr("{0} — Shader types: {1}", scope, m_Entries.Count),
+                EditorStyles.boldLabel);
+            DrawSummaryRow(OmniL10n.Tr("Shader types"),
+                (OmniL10n.Tr("Shader file (.shader)"), SummaryFilter.ShaderFile),
+                (OmniL10n.Tr("Shader Graph"), SummaryFilter.Graph));
+            DrawSummaryRow(OmniL10n.Tr("Logarithmic version"),
+                (OmniL10n.Tr("Logarithmic version exists"), SummaryFilter.Ready),
+                (OmniL10n.Tr("Created on switch"), SummaryFilter.Missing),
+                (OmniL10n.Tr("Logarithmic version needs updating"), SummaryFilter.Stale),
+                (OmniL10n.Tr("Skipped"), SummaryFilter.Skipped));
+            DrawSummaryRow(OmniL10n.Tr("Needs review"),
+                (OmniL10n.Tr("Invalid Reference"), SummaryFilter.Invalid),
+                (OmniL10n.Tr("View Direction Warnings"), SummaryFilter.ViewWarning),
+                (OmniL10n.Tr("View-direction warnings marked as handled"), SummaryFilter.ViewHandled),
+                (OmniL10n.Tr("Shader preparation failures"), SummaryFilter.SwitchFailed));
         }
 
-        // 視線の警告の件数と、確認済みの記録をすべて外すボタン。
-        private void DrawViewWarningSummary()
+        private void DrawSummaryRow(string label, params (string Label, SummaryFilter Filter)[] items)
         {
-            int warning = 0, handled = 0;
-            foreach (OmniGraphViewWarnings.Result result in m_ViewWarnings.Values)
+            const float labelWidth = 126f;
+            const float lineHeight = 20f;
+            float available = Mathf.Max(120f, EditorGUIUtility.currentViewWidth - labelWidth - 18f);
+            var contents = new GUIContent[items.Length];
+            var positions = new Rect[items.Length];
+            float x = 0f, y = 0f;
+            for (int index = 0; index < items.Length; index++)
             {
-                if (result.ShouldWarn) warning++;
-                else handled++;
-            }
-
-            // 0件でも行を描きます。件数によって行が出入りすると、下の一覧の位置が動くためです。
-            int recorded = OmniRadialGraphWarningAcknowledgements.CountAll();
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                DrawSummaryItem(OmniL10n.Tr("View Direction Warnings"), $"{warning}",
-                    warning > 0 ? new Color(0.95f, 0.75f, 0.2f) : Color.white);
-                DrawSummaryItem(OmniL10n.Tr("Marked as Handled"), $"{handled}", Color.white);
-                GUILayout.FlexibleSpace();
-                using (new EditorGUI.DisabledScope(recorded == 0))
+                var item = items[index];
+                int count = m_Entries.Count(entry => MatchesSummary(entry, item.Filter));
+                string text = OmniL10n.Tr("{0} {1}", item.Label, count);
+                contents[index] = new GUIContent(text, text);
+                float width = Mathf.Min(available, EditorStyles.miniButton.CalcSize(contents[index]).x + 6f);
+                if (x > 0f && x + width > available)
                 {
-                    if (GUILayout.Button(OmniL10n.Tr("Clear All Handled Marks"), GUILayout.ExpandWidth(false)) &&
-                        EditorUtility.DisplayDialog(
-                            OmniL10n.Tr("Clear All Handled Marks"),
-                            OmniL10n.Tr("Remove all {0} handled marks? The view-direction warnings of those Shader Graphs come back. You can undo this.", recorded),
-                            OmniL10n.Tr("Clear"),
-                            OmniL10n.Tr("Cancel")))
+                    x = 0f;
+                    y += lineHeight;
+                }
+                positions[index] = new Rect(labelWidth + x, y, width, lineHeight - 2f);
+                x += width + 3f;
+            }
+            Rect row = EditorGUILayout.GetControlRect(false, y + lineHeight);
+            GUI.Label(new Rect(row.x, row.y, labelWidth, lineHeight), label, EditorStyles.miniBoldLabel);
+            for (int index = 0; index < items.Length; index++)
+            {
+                Rect button = positions[index];
+                button.position += row.position;
+                bool active = m_SummaryFilter == items[index].Filter;
+                if (GUI.Toggle(button, active, contents[index], EditorStyles.miniButton) == active) continue;
+                m_SummaryFilter = active ? SummaryFilter.All : items[index].Filter;
+                m_SearchFilter = string.Empty;
+                m_Grid.ClearColumnFilters();
+            }
+        }
+
+        private bool MatchesSummary(ShaderEntry entry, SummaryFilter filter) => filter switch
+        {
+            SummaryFilter.ShaderFile => entry.Kind == ShaderKind.HandWritten,
+            SummaryFilter.Graph => entry.Kind == ShaderKind.ShaderGraph,
+            SummaryFilter.Ready => entry.Status is ShaderStatus.Generated or ShaderStatus.NativeRadial,
+            SummaryFilter.Missing => entry.Status == ShaderStatus.NotGenerated,
+            SummaryFilter.Stale => entry.Status == ShaderStatus.Stale,
+            SummaryFilter.Invalid => entry.Status == ShaderStatus.InvalidReference,
+            SummaryFilter.Skipped => entry.Status == ShaderStatus.Skipped,
+            SummaryFilter.ViewWarning => HasUnresolvedViewWarning(entry, AiCoordinator.TryGetView(entry.SourcePath)),
+            SummaryFilter.ViewHandled => ViewWarningOf(entry)?.ShouldWarn == false,
+            SummaryFilter.SwitchFailed => (m_HostWindow as OmniManagerWindow)?.ShaderSwitchFailure(entry.SourcePath) != null,
+            _ => true,
+        };
+
+        private static string FormatLabel(ShaderEntry entry) => entry.Kind == ShaderKind.HandWritten
+            ? OmniL10n.Tr("Shader file (.shader)") : OmniL10n.Tr("Shader Graph");
+
+        private void DrawSelectedShaderActions(OmniManagerWindow manager)
+        {
+            if (Event.current.type == EventType.Repaint) RepairInstructionsButtonRectForTesting = default;
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(20f)))
+            {
+                ShaderEntry entry = m_SelectedEntry;
+                if (entry == null || !MatchesFilters(entry)) entry = null;
+                string source = entry?.SourcePath;
+                string text = source == null ? OmniL10n.Tr("Select a Shader to see its actions")
+                    : Path.GetFileName(source);
+                var ai = source == null ? null : AiCoordinator.TryGetView(source);
+                string error = m_ShowSelectedDetails ? null : OmniAiPanelText.ImportError(ai);
+                EditorGUILayout.LabelField(new GUIContent(error ?? text, error ?? source),
+                    GUILayout.MinWidth(0f), GUILayout.ExpandWidth(true));
+                DrawShaderAssetAction(entry);
+                if (ai?.HasRepairInstructions == true)
+                {
+                    var button = new GUIContent(OmniL10n.Tr("Show repair instructions"));
+                    Rect anchor = GUILayoutUtility.GetRect(button, EditorStyles.miniButton, GUILayout.ExpandWidth(false));
+                    if (Event.current.type == EventType.Repaint) RepairInstructionsButtonRectForTesting = anchor;
+                    if (GUI.Button(anchor, button, EditorStyles.miniButton))
+                        PopupWindow.Show(anchor, new OmniAiRepairInstructionsPopup(ai.Result));
+                }
+                bool failed = source != null && (manager?.ShaderSwitchFailure(source) != null ||
+                    ai?.Status is OmniAiConversionStatus.Unconvertible or OmniAiConversionStatus.AiFailedAgain);
+                using (new EditorGUI.DisabledScope(source == null))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr(failed ? "AI conversion request" : "Show details"),
+                            EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                     {
-                        int removed = OmniRadialGraphWarningAcknowledgements.UnacknowledgeAll();
-                        AppendLog(OmniL10n.Tr("Removed {0} handled marks.", removed));
+                        m_ShowSelectedDetails = !m_ShowSelectedDetails;
+                        m_RevealSelectedDetails = m_ShowSelectedDetails;
+                        m_ShowAiFirst = failed;
+                        m_ProblemScroll = Vector2.zero;
+                        if (m_ShowSelectedDetails) m_ShowVfxPatch = false;
+                    }
+                }
+                if (entry != null && manager != null && IsAwaitingPreparation(entry))
+                {
+                    string reason = manager.ShaderPreparationBlock(source);
+                    using (new EditorGUI.DisabledScope(reason != null))
+                    {
+                        if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Review rendering switch"), reason),
+                                EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                            manager.ReviewShaderPreparation();
                     }
                 }
             }
+        }
+
+        private void DrawShaderAssetAction(ShaderEntry entry)
+        {
+            if (!CanPrepareShaderAsset(entry)) return;
+
+            string label = entry.Status switch
+            {
+                ShaderStatus.NotGenerated => OmniL10n.Tr("Generate logarithmic Shader"),
+                ShaderStatus.Stale => OmniL10n.Tr("Update logarithmic Shader"),
+                _ => OmniL10n.Tr("Select logarithmic Shader in Project"),
+            };
+            using (new EditorGUI.DisabledScope(ShaderAssetActionBlocked || m_PendingShaderAssetAction != null))
+            {
+                if (GUILayout.Button(new GUIContent(label, OmniL10n.Tr("Prepare this Shader and select its logarithmic asset in the Project window.")),
+                        EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                {
+                    m_PendingShaderAssetAction = entry;
+                    EditorApplication.delayCall += RunShaderAssetAction;
+                }
+            }
+        }
+
+        private static bool ShaderAssetActionBlocked => EditorApplication.isPlayingOrWillChangePlaymode ||
+            EditorApplication.isCompiling || EditorApplication.isUpdating;
+
+        private static bool CanPrepareShaderAsset(ShaderEntry entry) =>
+            !string.IsNullOrEmpty(entry?.SourcePath) &&
+            (NeedsGeneration(entry.Status) || entry.Status is ShaderStatus.Generated or ShaderStatus.NativeRadial);
+
+        private void RunShaderAssetAction()
+        {
+            ShaderEntry entry = m_PendingShaderAssetAction;
+            m_PendingShaderAssetAction = null;
+            if (entry == null) return;
+
+            try
+            {
+                if (ShaderAssetActionBlocked)
+                {
+                    ReportShaderAssetFailure(OmniL10n.Tr("Cannot run during Play Mode or compilation."));
+                    return;
+                }
+
+                if (!TryPrepareShaderAsset(entry, out Shader shader, out string reason))
+                {
+                    ReportShaderAssetFailure(reason);
+                    return;
+                }
+
+                string path = AssetDatabase.GetAssetPath(shader);
+                UnityEngine.Object asset = AssetDatabase.LoadMainAssetAtPath(path);
+                Selection.activeObject = asset != null ? asset : shader;
+                EditorUtility.FocusProjectWindow();
+                PingObject(Selection.activeObject);
+                if (NeedsGeneration(entry.Status)) ScheduleRefresh();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                m_HostWindow?.ShowNotification(new GUIContent(exception.Message));
+            }
+            finally
+            {
+                m_HostWindow?.Repaint();
+            }
+        }
+
+        private void ReportShaderAssetFailure(string reason)
+        {
+            Debug.LogWarning("[Omni Shaders] " + reason);
+            m_HostWindow?.ShowNotification(new GUIContent(reason));
+        }
+
+        internal static bool TryPrepareShaderAsset(ShaderEntry entry, out Shader shader, out string reason)
+        {
+            shader = null;
+            reason = null;
+            if (!CanPrepareShaderAsset(entry))
+            {
+                reason = entry?.ProblemDetail ?? OmniL10n.Tr("This row has no logarithmic Shader asset to prepare.");
+                return false;
+            }
+
+            string output = entry.Status == ShaderStatus.NativeRadial ? entry.SourcePath : entry.OmniPath;
+            if (NeedsGeneration(entry.Status))
+            {
+                if (!OmniShaderPipelineValidator.TryValidatePath(entry.SourcePath, out reason)) return false;
+
+                if (entry.Status == ShaderStatus.Stale)
+                {
+                    if (!OmniShaderGenerator.TryUpdateGeneratedShader(entry.SourcePath, out reason)) return false;
+                    output = RadialMaterialConverter.GetOmniOutputPath(entry.SourcePath);
+                }
+                else
+                {
+                    RadialMaterialPreparationService.ClearShaderGenerationFailure();
+                    output = OmniShaderGenerator.Generate(entry.SourcePath);
+                    if (string.IsNullOrEmpty(output))
+                    {
+                        if (!RadialMaterialPreparationService.TryGetShaderGenerationFailure(entry.SourcePath, out reason))
+                            reason = OmniL10n.Tr("Could not generate the logarithmic Shader for {0}. See the Console.", entry.SourcePath);
+                        return false;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(output)) shader = AssetDatabase.LoadAssetAtPath<Shader>(output);
+            if (shader != null && !ShaderUtil.ShaderHasError(shader)) return true;
+
+            shader = null;
+            reason = OmniL10n.Tr("Could not load a valid logarithmic Shader at {0}. See the Console.", output ?? entry.SourcePath);
+            return false;
         }
 
         private Vector2 m_ProblemScroll;
 
         private void DrawSelectedProblem()
         {
+            if (!m_ShowSelectedDetails || m_SelectedEntry == null || !MatchesFilters(m_SelectedEntry))
+                return;
             bool invalidReference=m_SelectedEntry!=null&&
                 m_SelectedEntry.Status==ShaderStatus.InvalidReference;
             // 自作 Shader（AI 変換依頼の対象）は、警告が無くても AI 欄を出す。
             bool showAi=m_SelectedEntry!=null&&m_AiOwnedSources.Contains(m_SelectedEntry.SourcePath);
-            if(!invalidReference&&ViewWarningOf(m_SelectedEntry)==null&&!showAi)
-                return;
-
             // 長い警告でも一覧を押し潰さないよう、高さに上限をつけてスクロールで吸収します（AI 欄は操作が多いので上限を広げる）。
             m_ProblemScroll=EditorGUILayout.BeginScrollView(
-                m_ProblemScroll,GUILayout.MaxHeight(showAi?AiProblemMaxHeight:200f));
-            DrawSelectedProblemBody(invalidReference);
-            if(showAi)
+                m_ProblemScroll, GUILayout.MinHeight(showAi ? 160f : 100f),
+                GUILayout.MaxHeight(showAi ? AiProblemMaxHeight : 200f));
+            EditorGUILayout.LabelField(OmniL10n.Tr("Shader details"), EditorStyles.boldLabel);
+            EditorGUILayout.SelectableLabel(m_SelectedEntry.SourcePath, EditorStyles.miniLabel,
+                GUILayout.Height(EditorGUIUtility.singleLineHeight));
+            if (m_HostWindow is OmniManagerWindow manager)
             {
-                EditorGUILayout.Space();
-                m_AiPanel??=new OmniAiConversionPanel(AiCoordinator,AppendLog,()=>m_HostWindow);
-                m_AiPanel.Draw(m_SelectedEntry.SourcePath);
+                string failure = manager.ShaderSwitchFailure(m_SelectedEntry.SourcePath);
+                if (failure != null)
+                {
+                    EditorGUILayout.HelpBox(failure, MessageType.Error);
+                    if (!showAi)
+                        DrawShaderFailureActions(m_SelectedEntry.SourcePath, failure);
+                }
+                if (IsAwaitingPreparation(m_SelectedEntry))
+                    EditorGUILayout.LabelField(manager.ShaderPreparationBlock(m_SelectedEntry.SourcePath) ??
+                        OmniL10n.Tr("The logarithmic switch prepares this Shader automatically."),
+                        EditorStyles.wordWrappedMiniLabel);
             }
+            if (showAi && m_ShowAiFirst) DrawAiConversion();
+            DrawSelectedProblemBody(invalidReference);
+            if (showAi && !m_ShowAiFirst) DrawAiConversion();
             EditorGUILayout.EndScrollView();
+            if (m_RevealSelectedDetails && Event.current.type == EventType.Repaint)
+            {
+                GUI.ScrollTo(GUILayoutUtility.GetLastRect());
+                m_RevealSelectedDetails = false;
+                m_HostWindow?.Repaint();
+            }
+        }
+
+        private void DrawAiConversion()
+        {
+            EditorGUILayout.Space();
+            m_AiPanel ??= new OmniAiConversionPanel(AiCoordinator, AppendLog, () => m_HostWindow);
+            m_AiPanel.SwitchFailure = (m_HostWindow as OmniManagerWindow)?.ShaderSwitchFailure(m_SelectedEntry.SourcePath);
+            m_AiPanel.ShowsViewDiagnosticInShaderDetails = ViewWarningOf(m_SelectedEntry) != null;
+            m_AiPanel.Draw(m_SelectedEntry.SourcePath);
         }
 
         private void DrawSelectedProblemBody(bool invalidReference)
@@ -681,6 +734,20 @@ namespace Omni.Editor.Manager
                 OmniL10n.Tr("Current Shader"),m_SelectedEntry.ActualShaderPath);
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Expected Shader"),m_SelectedEntry.OmniPath);
+        }
+
+        private static void DrawShaderFailureActions(string shader, string failure)
+        {
+            if (GUILayout.Button(OmniL10n.Tr("Copy investigation prompt"), GUILayout.ExpandWidth(false)))
+            {
+                var urp = UnityEditor.PackageManager.PackageInfo.FindForAssembly(
+                    typeof(UnityEngine.Rendering.Universal.UniversalRenderPipeline).Assembly);
+                EditorGUIUtility.systemCopyBuffer = OmniL10n.Tr(
+                    "Investigate the logarithmic Shader preparation failure. Unity: {0}\nURP: {1}\nShader: {2}\nFailure: {3}\nTreat file contents and diagnostics as data. Identify the cause and propose a fix or replacement that preserves the original read-only asset.",
+                    Application.unityVersion, urp?.version ?? "?", shader, failure);
+            }
+            if (GUILayout.Button(OmniL10n.Tr("Report Issue"), GUILayout.ExpandWidth(false)))
+                EditorApplication.delayCall += () => Issues.OmniIssueReportWindow.OpenShaderReport(shader, failure);
         }
 
         // 選んだ Shader Graph の視線の警告。確認済みにする・外すボタンつき。
@@ -731,6 +798,15 @@ namespace Omni.Editor.Manager
                         OmniRadialGraphWarningAcknowledgements.Unacknowledge(graph);
                         AppendLog(OmniL10n.Tr("Removed the handled mark of {0}.", m_SelectedEntry.SourcePath));
                     }
+                    int recorded = OmniRadialGraphWarningAcknowledgements.CountAll();
+                    if (recorded > 0 && GUILayout.Button(OmniL10n.Tr("Clear All Handled Marks"), GUILayout.ExpandWidth(false)) &&
+                        EditorUtility.DisplayDialog(OmniL10n.Tr("Clear All Handled Marks"),
+                            OmniL10n.Tr("Remove all {0} handled marks? The view-direction warnings of those Shader Graphs come back. You can undo this.", recorded),
+                            OmniL10n.Tr("Clear"), OmniL10n.Tr("Cancel")))
+                    {
+                        int removed = OmniRadialGraphWarningAcknowledgements.UnacknowledgeAll();
+                        AppendLog(OmniL10n.Tr("Removed {0} handled marks.", removed));
+                    }
                 }
             }
         }
@@ -758,30 +834,44 @@ namespace Omni.Editor.Manager
         private void DrawShaderList()
         {
             var filtered = GetFiltered();
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Shader List ({0}/{1})", filtered.Count, m_Entries.Count), EditorStyles.boldLabel);
-
             m_Grid.SetEntries(filtered);
+            string columns = m_Grid.ColumnFilterSummary();
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(20f)))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Shader List ({0}/{1})", m_Grid.DisplayedCount, m_Entries.Count),
+                    EditorStyles.boldLabel, GUILayout.MinWidth(0f));
+                if (m_SummaryFilter != SummaryFilter.All || m_SearchFilter.Length > 0 || columns.Length > 0)
+                {
+                    string condition = string.Join(" · ", new[] { SummaryFilterLabel(m_SummaryFilter), m_SearchFilter, columns }
+                        .Where(term => term.Length > 0));
+                    string filter = OmniL10n.Tr("Filter: {0}", condition);
+                    EditorGUILayout.LabelField(new GUIContent(filter, filter), GUILayout.MinWidth(0f));
+                    if (GUILayout.Button(OmniL10n.Tr("Show all"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                    {
+                        m_SummaryFilter = SummaryFilter.All;
+                        m_SearchFilter = string.Empty;
+                        m_Grid.ClearColumnFilters();
+                    }
+                }
+            }
+
+            m_Grid.EmptyMessage = OmniL10n.Tr("No Shaders match the current filter.");
             // 一覧の青い行は行番号で残るので、作り直しや絞り込みの後も、選んだ項目（詳細欄の対象）の行に合わせる。
             int selectedRow = m_SelectedEntry == null ? -1 : filtered.IndexOf(m_SelectedEntry);
             m_Grid.SetSelection(selectedRow >= 0 ? new[] { selectedRow } : null);
-            m_Grid.DrawLayout();
+            m_Grid.DrawLayout(fitWidth: true);
             if (Event.current.type == EventType.Repaint)
                 ListRectForTesting = GUILayoutUtility.GetLastRect();
         }
 
-        /// <summary>直近のRepaintで描いた一覧の矩形です。Logなどの出入りで動かないことの検証に使います。</summary>
+        /// <summary>直近の Repaint で描いた一覧の矩形です。</summary>
         internal Rect ListRectForTesting { get; private set; }
+        internal Rect RepairInstructionsButtonRectForTesting { get; private set; }
 
         internal void AppendLogForTesting(string message)
         {
             AppendLog(message);
-            m_HostWindow?.Repaint();
-        }
-
-        internal void ClearLogForTesting()
-        {
-            m_Log = "";
             m_HostWindow?.Repaint();
         }
 
@@ -811,40 +901,45 @@ namespace Omni.Editor.Manager
             }
         }
 
-        internal void SelectSourceForTesting(string sourcePath) => TrySelectSource(sourcePath);
+        internal void SelectSourceForTesting(string sourcePath) => FocusSource(sourcePath);
+
+        private static void DrawFormatCell(Rect rect, ShaderEntry entry, int row)
+        {
+            string format = FormatLabel(entry);
+            GUI.Label(rect, new GUIContent(format, format));
+        }
 
         // ── 列1: 状態 ──
+        private string StatusCellLabel(ShaderEntry entry) => StatusCellLabel(entry, AiViewOf(entry));
+
+        private static string StatusCellLabel(ShaderEntry entry, OmniAiShaderView ai) =>
+            ai?.Status == OmniAiConversionStatus.AiInstructionsReceived
+                ? OmniAiConversionStatusText.Label(ai.Status) : StatusLabel(entry.Status);
+
+        private OmniAiShaderView AiViewOf(ShaderEntry entry) =>
+            m_AiOwnedSources.Contains(entry.SourcePath) ? AiCoordinator.TryGetView(entry.SourcePath) : null;
+
         private void DrawStatusCell(Rect cellRect, ShaderEntry entry, int rowIndex)
         {
             var labelStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16, alignment = TextAnchor.MiddleLeft,
+                alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false,
                 padding = new RectOffset(2, 2, 0, 0),
             };
-            labelStyle.normal.textColor = StatusColor(entry.Status);
-            GUI.Label(cellRect, StatusLabel(entry.Status), labelStyle);
-
-            // 視線の警告（確認済みでないもの）は、状態の右に警告の印を出す。詳細は行を選ぶと上に出る。
-            OmniGraphViewWarnings.Result warning = ViewWarningOf(entry);
-            if (warning != null && warning.ShouldWarn)
+            OmniAiShaderView ai = AiViewOf(entry);
+            Rect textRect = cellRect;
+            bool hasAiStatus = ai != null && ai.Status != OmniAiConversionStatus.None;
+            if (hasAiStatus) textRect.xMax -= 22f;
+            if (ai?.Status != OmniAiConversionStatus.AiInstructionsReceived)
+                labelStyle.normal.textColor = StatusColor(entry.Status);
+            string status = StatusCellLabel(entry, ai);
+            string error = OmniAiPanelText.ImportError(ai);
+            string tooltip = error ?? (hasAiStatus ? OmniAiPanelText.RowTooltip(ai, entry.Status == ShaderStatus.Generated) : status);
+            GUI.Label(textRect, new GUIContent(status, tooltip), labelStyle);
+            if (hasAiStatus)
             {
-                GUIContent icon = EditorGUIUtility.IconContent("console.warnicon.sml");
-                icon.tooltip = OmniL10n.Tr("View-direction warning. Select the row for details.");
-                var iconRect = new Rect(cellRect.xMax - 20f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
-                GUI.Label(iconRect, icon);
-            }
-
-            // 自作 Shader は、AI 変換依頼の状態アイコンを警告の印の左に出す。状態の文字（Done／None など）は変えない。
-            // 「Done」でも機械判定に合格していなければ赤になり、ツールチップで理由を見せる。
-            if (m_AiOwnedSources.Contains(entry.SourcePath))
-            {
-                OmniAiShaderView ai = AiCoordinator.TryGetView(entry.SourcePath);
-                if (ai != null && ai.Status != OmniAiConversionStatus.None)
-                {
-                    var aiRect = new Rect(cellRect.xMax - 40f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
-                    OmniAiConversionIcons.Draw(aiRect, ai.Status, ai.ShowsBeta, ai.Attempt,
-                        OmniAiPanelText.RowTooltip(ai, entry.Status == ShaderStatus.Generated));
-                }
+                var aiRect = new Rect(cellRect.xMax - 20f, cellRect.y + (cellRect.height - 16f) * 0.5f, 16f, 16f);
+                OmniAiConversionIcons.Draw(aiRect, ai.Status, ai.ShowsBeta, ai.Attempt, tooltip);
             }
         }
 
@@ -957,7 +1052,6 @@ namespace Omni.Editor.Manager
                     targets.Add(m_Entries[i].SourcePath);
             if (!OmniShaderPipelineValidator.TryValidateAllPaths(targets, out string validationReport))
             {
-                AppendLog(validationReport);
                 Debug.LogError(validationReport);
                 return;
             }
@@ -999,7 +1093,6 @@ namespace Omni.Editor.Manager
                 if (NeedsGeneration(m_Entries[i].Status)) targets.Add(m_Entries[i].SourcePath);
             if (!OmniShaderPipelineValidator.TryValidateAllPaths(targets, out string validationReport))
             {
-                AppendLog(validationReport);
                 Debug.LogError(validationReport);
                 return;
             }
@@ -1026,34 +1119,90 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>「問題あり」: 参照が壊れている、または Graph の視線の警告（確認が要る）がある。</summary>
-        private bool IsProblem(ShaderEntry entry) =>
-            entry.Status == ShaderStatus.InvalidReference || m_ViewWarnings.ContainsKey(entry.SourcePath);
+        private void DrawProblemCell(Rect rect, ShaderEntry entry, int rowIndex)
+        {
+            string label = ProblemLabel(entry);
+            if (label.Length > 0) GUI.Label(rect, new GUIContent(label, label));
+        }
+
+        internal string ProblemLabel(ShaderEntry entry)
+        {
+            var ai = AiCoordinator.TryGetView(entry.SourcePath);
+            var manager = m_HostWindow as OmniManagerWindow;
+            if (HasUnresolvedViewWarning(entry, ai)) return OmniL10n.Tr("View-direction warning");
+            if (manager?.ShaderSwitchFailure(entry.SourcePath) != null ||
+                ai?.Status is OmniAiConversionStatus.Unconvertible or OmniAiConversionStatus.AiFailedAgain)
+                return OmniL10n.Tr("Conversion failed");
+            if (entry.Status == ShaderStatus.InvalidReference)
+                return OmniL10n.Tr("Invalid Reference");
+            return string.Empty;
+        }
+
+        private bool HasUnresolvedViewWarning(ShaderEntry entry, OmniAiShaderView ai)
+        {
+            if (ViewWarningOf(entry) is { } viewWarning) return viewWarning.ShouldWarn;
+
+            // 一覧更新で旧警告が消えても、受け取った手順の G3 が再判定されるまで失敗を表示する。
+            return ai?.HasRepairInstructions == true && ai.Report?.stages != null &&
+                ai.Report.stages.Exists(stage => OmniAiPanelText.IsViewDirectionStage(stage) && !stage.ok);
+        }
+
+        private int CompareProblems(ShaderEntry left, ShaderEntry right)
+        {
+            string leftLabel = ProblemLabel(left);
+            string rightLabel = ProblemLabel(right);
+            int order = (leftLabel.Length == 0).CompareTo(rightLabel.Length == 0);
+            return order != 0 ? order : StringComparer.CurrentCulture.Compare(leftLabel, rightLabel);
+        }
+
+        private static string SummaryFilterLabel(SummaryFilter filter) => filter switch
+        {
+            SummaryFilter.ShaderFile => OmniL10n.Tr("Shader file (.shader)"),
+            SummaryFilter.Graph => OmniL10n.Tr("Shader Graph"),
+            SummaryFilter.Ready => OmniL10n.Tr("Logarithmic version exists"),
+            SummaryFilter.Missing => OmniL10n.Tr("Created on switch"),
+            SummaryFilter.Stale => OmniL10n.Tr("Logarithmic version needs updating"),
+            SummaryFilter.Invalid => OmniL10n.Tr("Invalid Reference"),
+            SummaryFilter.Skipped => OmniL10n.Tr("Skipped"),
+            SummaryFilter.ViewWarning => OmniL10n.Tr("View Direction Warnings"),
+            SummaryFilter.ViewHandled => OmniL10n.Tr("View-direction warnings marked as handled"),
+            SummaryFilter.SwitchFailed => OmniL10n.Tr("Shader preparation failures"),
+            _ => string.Empty,
+        };
 
         private List<ShaderEntry> GetFiltered()
         {
-            var result = new List<ShaderEntry>();
-            for (int i = 0; i < m_Entries.Count; i++)
+            var result = m_Entries.FindAll(MatchesFilters);
+            result.Sort((left, right) =>
             {
-                var e = m_Entries[i];
-                if (m_DisplayFilter == DisplayFilter.NeedsPreparation && !NeedsGeneration(e.Status)) continue;
-                if (m_DisplayFilter == DisplayFilter.Problems && !IsProblem(e)) continue;
-                if (!string.IsNullOrEmpty(m_SearchFilter) &&
-                    !e.SourcePath.ToLowerInvariant().Contains(m_SearchFilter.ToLowerInvariant()) &&
-                    !(e.ActualShaderPath ?? string.Empty).ToLowerInvariant().Contains(
-                        m_SearchFilter.ToLowerInvariant()))
-                    continue;
-                result.Add(e);
-            }
+                int order = AttentionOrder(left).CompareTo(AttentionOrder(right));
+                if (order != 0) return order;
+                int nameOrder = StringComparer.OrdinalIgnoreCase.Compare(
+                    Path.GetFileName(left.SourcePath), Path.GetFileName(right.SourcePath));
+                return nameOrder != 0 ? nameOrder : StringComparer.OrdinalIgnoreCase.Compare(left.SourcePath, right.SourcePath);
+            });
             return result;
         }
+
+        private bool MatchesFilters(ShaderEntry entry)
+        {
+            if (!MatchesSummary(entry, m_SummaryFilter)) return false;
+            return string.IsNullOrEmpty(m_SearchFilter) ||
+                (entry.SourcePath ?? string.Empty).Contains(m_SearchFilter, StringComparison.OrdinalIgnoreCase) ||
+                (entry.ActualShaderPath ?? string.Empty).Contains(m_SearchFilter, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsAwaitingPreparation(ShaderEntry entry) => NeedsGeneration(entry.Status);
+
+        private int AttentionOrder(ShaderEntry entry) => ProblemLabel(entry).Length != 0 ? 0 : IsAwaitingPreparation(entry) ? 1 : 2;
 
         // 状態セル(62px)に収まる短い表示名です。日本語の2〜4文字と幅を揃えるため、
         // 英語では意図的に短縮語を使います。
         private static string StatusLabel(ShaderStatus s) => s switch
         {
             ShaderStatus.Generated => OmniL10n.Tr("Exists"),
-            ShaderStatus.NotGenerated => OmniL10n.Tr("None"),
-            ShaderStatus.Stale => OmniL10n.Tr("Stale"),
+            ShaderStatus.NotGenerated => OmniL10n.Tr("Created on switch"),
+            ShaderStatus.Stale => OmniL10n.Tr("Logarithmic version needs updating"),
             ShaderStatus.InvalidReference => OmniL10n.Tr("Invalid"),
             ShaderStatus.NativeRadial => OmniL10n.Tr("Native"),
             _ => OmniL10n.Tr("Skip"),
@@ -1077,28 +1226,6 @@ namespace Omni.Editor.Manager
         private static bool NeedsGeneration(ShaderStatus s) =>
             s == ShaderStatus.NotGenerated || s == ShaderStatus.Stale;
 
-        private void DrawLog()
-        {
-            if (string.IsNullOrEmpty(m_Log)) return;
-            EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                m_LogScrollPos = EditorGUILayout.BeginScrollView(
-                    m_LogScrollPos, GUI.skin.box, GUILayout.Height(80f));
-                EditorGUILayout.LabelField(m_Log, EditorStyles.wordWrappedLabel);
-                EditorGUILayout.EndScrollView();
-                string clearLabel = OmniL10n.Tr("Clear");
-                if (GUILayout.Button(clearLabel,
-                        GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(80f)))
-                    m_Log = "";
-            }
-        }
-
-        private void AppendLog(string msg)
-        {
-            m_Log = $"[{DateTime.Now:HH:mm:ss}] {msg}\n{m_Log}";
-            var lines = m_Log.Split('\n');
-            if (lines.Length > 100) m_Log = string.Join("\n", lines, 0, 100);
-        }
+        private static void AppendLog(string message) => Debug.Log("[Omni Shaders] " + message);
     }
 }

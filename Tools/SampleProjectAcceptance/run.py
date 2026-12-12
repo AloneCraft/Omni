@@ -107,7 +107,7 @@ def source_project(name):
     return source
 
 
-def normalize_owned_sample(project, run, name, *, source=None):
+def normalize_owned_sample(project, run, name, *, source=None, order_speaker_led=False):
     """原本を保った検証用コピーで、既知の互換修正とcaseの描画条件を明記する。"""
     source = source if source is not None else source_project(name)
     if project.resolve() == source.resolve():
@@ -133,6 +133,24 @@ def normalize_owned_sample(project, run, name, *, source=None):
             changes.append({'path': relative, 'beforeSha256': expected,
                             'afterSha256': hashlib.sha256(normalized).hexdigest(),
                             'reason': 'Initialize renderer-list arrays before RenderGraph as well as compatibility execution.'})
+    if order_speaker_led:
+        if name != 'vfx':
+            raise ValueError('The speaker LED material belongs to the VFX Learning Templates sample')
+        relative = ('Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/'
+                    'Shaders/M_SoundSystem_Lamp_URP.mat')
+        material = project / relative
+        original = material.read_bytes()
+        expected = '6525fe1c7d7b9bd5ea69c20c4d39fc5344c56c4a0cf7c6d204ce3614474a883b'
+        old_queue, old_offset = b'  m_CustomRenderQueue: 3000', b'    - _QueueOffset: 0'
+        if (hashlib.sha256(original).hexdigest() != expected or original.count(old_queue) != 1
+                or original.count(old_offset) != 1):
+            raise RuntimeError('The authored LED cover does not match the photographed material')
+        # URP recomputes the saved queue from the surface type and sorting priority on import.
+        normalized = original.replace(old_queue, b'  m_CustomRenderQueue: 2999').replace(old_offset, b'    - _QueueOffset: -1')
+        material.write_bytes(normalized)
+        changes.append({'path': relative, 'beforeSha256': expected,
+                        'afterSha256': hashlib.sha256(normalized).hexdigest(),
+                        'reason': 'Draw the transparent speaker cover before the additive LED particles.'})
     # 元のGraphics/Quality設定が空のconversion caseにも、検証対象を名前の意図に従って明示する。
     # アルファベット順で最初のDecals assetを選び、Forward+等の検証と誤認しない。
     cases = {'conv2d': 'URP2D', 'convdef': 'URP3D_Deferred',
@@ -162,9 +180,10 @@ def prepare(run, name, work_root=None):
     marker = project / 'acceptance-prepared.json'
     if marker.exists():
         for source, target in [('SampleAcceptance.cs', 'Assets/OmniAcceptance/Editor/SampleAcceptance.cs'),
+                               ('SampleRsuvInput.cs', 'Assets/OmniAcceptance/Editor/SampleRsuvInput.cs'),
                                ('SamplePlayerAcceptance.cs', 'Assets/OmniAcceptance/SamplePlayerAcceptance.cs')]:
             harness, source_harness = project / target, Path(__file__).with_name(source)
-            if harness.read_bytes() != source_harness.read_bytes():
+            if not harness.is_file() or harness.read_bytes() != source_harness.read_bytes():
                 shutil.copyfile(source_harness, harness)
         return project
     if project.exists():
@@ -207,6 +226,7 @@ def prepare(run, name, work_root=None):
     editor = project / 'Assets/OmniAcceptance/Editor'
     editor.mkdir(parents=True)
     shutil.copyfile(Path(__file__).with_name('SampleAcceptance.cs'), editor / 'SampleAcceptance.cs')
+    shutil.copyfile(Path(__file__).with_name('SampleRsuvInput.cs'), editor / 'SampleRsuvInput.cs')
     runtime = project / 'Assets/OmniAcceptance/SamplePlayerAcceptance.cs'
     shutil.copyfile(Path(__file__).with_name('SamplePlayerAcceptance.cs'), runtime)
     # Retain supplied build helpers for sample-specific resource preparation; the new
@@ -289,6 +309,11 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
     args = [str(editor or default_editor()), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
             '-job-worker-count', '4', '-background-job-worker-count', '2',
             '-acceptanceOutput', str(result), '-acceptanceStep', step]
+    if '-acceptanceTerrainDrawEvents' in extra:
+        if os.environ.get('OMNI_ACCEPT_ISOLATION_REQUIRED') != '1' or not method:
+            raise RuntimeError('The graphics event diagnostic requires an isolated Editor and an explicit entry point')
+        args.remove('-batchmode')
+        args.append('-force-gfx-mt')
     if '-nographics' not in extra:
         args += ['-force-d3d12']
     if method:
@@ -384,7 +409,7 @@ def install_core(project, package):
     write(manifest_path, manifest)
 
 
-def player(run, name, project, build_step, *, temp_root=None):
+def player(run, name, project, build_step, *, temp_root=None, render_frames=False):
     result = run / 'results' / name
     record = json.loads((result / f'{build_step}.json').read_text(encoding='utf-8-sig'))
     executable = Path(record['executable'])
@@ -393,9 +418,14 @@ def player(run, name, project, build_step, *, temp_root=None):
     if receipt.exists():
         return
     output.mkdir(exist_ok=True)
-    args = [str(executable), '-batchmode', '-force-d3d12', '-screen-width', '1280',
+    args = [str(executable), '-force-d3d12', '-screen-width', '1280',
             '-screen-height', '720', '-screen-fullscreen', '0', '-logFile', str(output / 'player.log'),
             '-sampleAcceptanceOutput', str(output)]
+    if render_frames:
+        if os.environ.get('OMNI_ACCEPT_ISOLATION_REQUIRED') != '1':
+            raise RuntimeError('A normal-frame acceptance Player requires an isolated desktop')
+    else:
+        args.insert(1, '-batchmode')
     print(f'START {name} {build_step} Player', flush=True)
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     env = os.environ.copy()
@@ -474,6 +504,7 @@ def main():
                 continue
             # prepare() が毎回最新へ写し直すハーネスも、この段の入力に数える。
             step_inputs = [project / 'Assets/OmniAcceptance/Editor/SampleAcceptance.cs',
+                           project / 'Assets/OmniAcceptance/Editor/SampleRsuvInput.cs',
                            project / 'Assets/OmniAcceptance/SamplePlayerAcceptance.cs']
             if args.only_step in ['store-tests', 'vfx-tests']:
                 tests = project / 'Assets/OmniAcceptance/Tests/Editor'

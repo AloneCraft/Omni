@@ -143,7 +143,7 @@ public static class WithoutAutoApply
 
 ## 不具合報告の撮影を自動で行う
 
-`OmniIssueReport` は、Omni Manager の Report Issue と同じ報告を、コードから作ります。比較画像と環境情報を、プロジェクトの `Library/OmniIssueReports/<報告 ID>/` に保存します。ネットワークへは送信しません。報告の中身と読み方は、[不具合を報告する](../Support/Troubleshooting/report-an-issue.md) を見てください。
+`OmniIssueReport` は、Omni Manager の「不具合を報告する」と同じ報告を、コードから作ります。比較画像と環境情報を、プロジェクトの `Library/OmniIssueReports/<報告 ID>/` に保存します。サポートへ送る操作は報告ウィンドウにあります。報告の中身と読み方は、[不具合を報告する](../Support/Troubleshooting/report-an-issue.md) を見てください。
 
 | メンバー | 内容 |
 | --- | --- |

@@ -26,12 +26,14 @@ namespace Omni.BatchRendering
         }
 
         [SerializeField] private List<RadialBrgMaterialManifestEntry> m_Entries = new();
+        [SerializeField] private bool m_PreparedForBuild;
         // PlayerではMeshRendererの静的バッチ範囲長を公開APIから取得できません。
         [SerializeField] private List<StaticBatchRange> m_StaticBatchRanges = new();
         private Dictionary<MeshRenderer, StaticBatchRange> m_StaticBatchRangeIndex;
 
         /// <summary>このSceneがPlayerへ持ち込むMaterial対応です。</summary>
         internal IReadOnlyList<RadialBrgMaterialManifestEntry> Entries => m_Entries;
+        internal bool PreparedForBuild => m_PreparedForBuild;
 
 #if UNITY_EDITOR
         /// <summary>Build対象Sceneの一時コピーへ検証済みentryを設定します。</summary>
@@ -41,6 +43,7 @@ namespace Omni.BatchRendering
             m_Entries = entries ?? new List<RadialBrgMaterialManifestEntry>();
             m_StaticBatchRanges = staticBatchRanges ?? new List<StaticBatchRange>();
             m_StaticBatchRangeIndex = null;
+            m_PreparedForBuild = true;
         }
 
         internal static int ReadNativeStaticBatchSubmeshCount(MeshRenderer renderer)

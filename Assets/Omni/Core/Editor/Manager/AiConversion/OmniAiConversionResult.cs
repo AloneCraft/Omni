@@ -69,8 +69,8 @@ namespace Omni.Editor.Manager.AiConversion
         private static readonly string s_RouteLetters = "ABCDEFGHI";
 
         /// <summary>
-        /// <see cref="OmniAiConversionState"/> へ渡す action です。Shader Graph の手順書（action が "none" で手順がある）は、
-        /// 「対応不可」ではなく人が手順を行うのを待っている状態なので "modified" として扱います。
+        /// 手順書を "modified" として扱っていた呼び出し元のための互換プロパティです。
+        /// Manager は <see cref="action"/> と <see cref="HasManualSteps"/> から受信状態を判断します。
         /// </summary>
         public string EffectiveAction
         {
@@ -84,7 +84,7 @@ namespace Omni.Editor.Manager.AiConversion
         /// <summary>Shader Graph の手順書として、人が行う手順を持っているか。</summary>
         public bool HasManualSteps =>
             graph != null && string.Equals(graph.mode, "manual", StringComparison.Ordinal) &&
-            graph.steps != null && graph.steps.Count > 0;
+            graph.steps != null && graph.steps.Exists(step => !string.IsNullOrWhiteSpace(step));
 
         /// <summary>結果が FAIL と答えた最初の規則。無ければ null。</summary>
         public OmniAiRuleResult FirstFailedRule()
@@ -163,7 +163,7 @@ namespace Omni.Editor.Manager.AiConversion
             return false;
         }
 
-        private static bool TryParse(string json, out OmniAiConversionResult result, out string error)
+        internal static bool TryParse(string json, out OmniAiConversionResult result, out string error)
         {
             result = null;
             error = null;
@@ -269,14 +269,14 @@ namespace Omni.Editor.Manager.AiConversion
 
             if (!OmniAiPathRules.AreSame(result.source, expectedSource))
             {
-                error = OmniL10n.Tr("The source \"{0}\" is not the requested Shader.", result.source);
+                error = OmniL10n.Tr("The result is for \"{0}\", but the request is for \"{1}\".", result.source, expectedSource);
                 return false;
             }
 
             if (result.attempt < 1 || (expectedAttempt > 0 && result.attempt != expectedAttempt))
             {
                 error = expectedAttempt > 0
-                    ? OmniL10n.Tr("The attempt number must be {0}.", expectedAttempt)
+                    ? OmniL10n.Tr("The result is for attempt {0}, but the current request is attempt {1}.", result.attempt, expectedAttempt)
                     : OmniL10n.Tr("The attempt number must be 1 or more.");
                 return false;
             }

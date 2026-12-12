@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from verdict import expected_release_scenes
+from work_plan import UNSUPPORTED_SAMPLE_SCENES
 
 
 HERE = Path(__file__).resolve().parent
@@ -33,15 +34,18 @@ def release_scenes(catalog_path):
     roster = [item["name"] for item in catalog["samples"] if item["role"] == "convert"]
     scope = json.loads((HERE / "release-scope.example.json").read_text(encoding="utf-8"))
     pin = scope["sceneInventory"]
-    return expected_release_scenes({**pin, "path": ROOT / pin["path"]}, roster)
+    selected, _ = expected_release_scenes({**pin, "path": ROOT / pin["path"]}, roster)
+    return selected
 
 
 def probe_source(scenes):
     source = (HERE / "SampleAcceptance.cs").read_text(encoding="utf-8")
     start = source.index("    static string Exclusion(string path)")
-    end = source.index("\n    static void Run(string mode)", start)
+    end = source.index("\n    static void", start)
     selected = ",\n".join(f"        ({json.dumps(sample)}, {json.dumps(path)})" for sample, path in scenes)
     excluded = ", ".join(map(json.dumps, GENERATED_SCENES))
+    pipeline_exclusions = ",\n".join(
+        f"        ({json.dumps(path)}, {json.dumps(reason)})" for path, reason in UNSUPPORTED_SAMPLE_SCENES.items())
     return f"""using System;
 class Test {{
 {source[start:end]}
@@ -52,7 +56,11 @@ class Test {{
             if (Exclusion(path) != null) throw new Exception($"Sample scene was excluded: {{sample}}/{{path}}");
         foreach (string path in new[] {{ {excluded} }})
             if (Exclusion(path) == null) throw new Exception($"Generated fixture was included: {{path}}");
-        Console.WriteLine("Passed: {len(scenes)} expected sample scene entries and {len(GENERATED_SCENES)} generated fixture controls");
+        foreach (var (path, reason) in new (string, string)[] {{
+{pipeline_exclusions}
+        }})
+            if (Exclusion(path) != reason) throw new Exception($"Pipeline exclusion reason changed: {{path}}");
+        Console.WriteLine("Passed: {len(scenes)} expected sample entries, {len(GENERATED_SCENES)} generated fixture controls, {len(UNSUPPORTED_SAMPLE_SCENES)} pipeline exclusions");
         return 0;
     }}
 }}

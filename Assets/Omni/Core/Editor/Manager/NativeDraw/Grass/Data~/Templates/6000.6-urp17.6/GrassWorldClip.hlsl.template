@@ -7,10 +7,34 @@ float4x4 _OmniGrass_NativeWorldToOwner;
 float4 _OmniGrass_AnchorRelative, _OmniGrass_AnchorExponents;
 float4 _OmniGrass_AnchorBasis0, _OmniGrass_AnchorBasis1, _OmniGrass_AnchorBasis2;
 
-float4 OmniGrassWorldClip(float3 nativeWorldPosition)
+bool OmniGrassUsePhysicalRaster()
 {
+#if defined(UNITY_REVERSED_Z)
+    return OmniRadialCameraStateValue().x > 0.5f && OmniRadialSplitProjectionEnabled() &&
+        unity_OrthoParams.w < 0.5f && !OmniRadialCameraEyeOffCenter() &&
+        all(_OmniGrass_NativeCameraPosition == _WorldSpaceCameraPos);
+#else
+    return false;
+#endif
+}
+
+float4 OmniGrassWorldClip(float3 nativeWorldPosition, out float3 eyeRelative)
+{
+    eyeRelative = 0.0f;
     if (OmniRadialCameraStateValue().x < 0.5f)
         return mul(UNITY_MATRIX_VP, float4(nativeWorldPosition, 1.0f));
+    if (OmniGrassUsePhysicalRaster())
+    {
+        // Keep the native homogeneous W on both sides of the eye plane. The
+        // reversed-Z near plane clips the original triangle, and mapped depth
+        // tests the far plane after interpolation.
+        eyeRelative = nativeWorldPosition - _OmniGrass_NativeCameraPosition;
+        // Match the source Grass vertex projection's floating-point operations.
+        float4 raster = mul(UNITY_MATRIX_VP, float4(nativeWorldPosition, 1.0f));
+        raster.z = _RadialGlobal_LogicalNearClip > 0.0f ? _RadialGlobal_LogicalNearClip : _ProjectionParams.y;
+        return raster;
+    }
+
     float3 local = mul(_OmniGrass_NativeWorldToOwner, float4(nativeWorldPosition, 1.0f)).xyz;
     float3 basis = float3(dot(_OmniGrass_AnchorBasis0.xyz, local),
         dot(_OmniGrass_AnchorBasis1.xyz, local), dot(_OmniGrass_AnchorBasis2.xyz, local));
@@ -20,20 +44,21 @@ float4 OmniGrassWorldClip(float3 nativeWorldPosition)
         basis, _OmniGrass_AnchorExponents.x, relative, exponent);
     float4 curve = OmniRadialCameraCurveValue();
     RadialMapSample sample = RadialSampleRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
-    float4 mappedClip = OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
-    // A centered perspective preserves the physical ray. Reuse native interpolation
-    // only when the camera is also in the source's retained native coordinate frame.
-    if (OmniRadialSplitProjectionEnabled() && unity_OrthoParams.w < 0.5f &&
-        !OmniRadialCameraEyeOffCenter() && all(_OmniGrass_NativeCameraPosition == _WorldSpaceCameraPos))
-    {
-        float4 physicalClip = mul(UNITY_MATRIX_VP, float4(nativeWorldPosition, 1.0f));
-        if (all(isfinite(physicalClip.xyw)) && physicalClip.w > 0.0f && mappedClip.w > 0.0f)
-        {
-            float preservedDepth = mappedClip.z * (physicalClip.w / mappedClip.w);
-            if (isfinite(preservedDepth))
-                return float4(physicalClip.xy, preservedDepth, physicalClip.w);
-        }
-    }
-    return mappedClip;
+    return OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
+}
+
+float OmniGrassFragmentDepth(float3 eyeRelative, float rasterDepth)
+{
+    if (!OmniGrassUsePhysicalRaster())
+        return rasterDepth;
+
+    float4 curve = OmniRadialCameraCurveValue();
+    RadialMapSample sample = RadialSampleRelativeExponent(eyeRelative, 0.0f, curve.x, curve.y, curve.z, curve.w);
+    precise float3 view = OmniRadialCameraRelativeToView(sample.mappedRelative);
+    precise float4 projected = mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(view, 1.0f));
+    if (!(projected.w > 0.0f) || !all(isfinite(projected)))
+        clip(-1.0f);
+    clip(projected.z);
+    return OmniRadialEncodeCameraDepth(-view.z, OmniRadialProjectedRawDepth(projected), _RadialGlobal_LinearDepthRange);
 }
 #endif

@@ -7,6 +7,8 @@ description: "標準と対数を切り替えたとき、Material に何が起き
 
 対数レンダリングへ切り替えると、Omni は、Material の Shader を、対数版へ入れ替えます。このページは、そのとき Material に何が起き、どうすれば元へ戻せるかを説明します。
 
+URP Water System 3.0.0 の水面は、実行時に Material を作ります。水面を含むシーンを開いて対数へ切り替えると、Omni は水面用 Shader を生成し、Play と Player でその Shader を使います。標準に戻すと、水面は元の Shader で描かれます。
+
 ## 元の材質と現在の Shader の対応
 
 一覧から一つの Material を選び、その行の状態と詳細の元シェーダーを対応させます。標準に戻ったか調べるときも同じ行を見ます。
@@ -54,13 +56,15 @@ Material には、切り替えのための設定の項目はありません。�
 
 ### 切り替えで Material に起きること
 
-書き換えられる普通の Material は、複製しません。同じ `.mat` ファイルと、Renderer のスロットの参照を保ったまま、Shader だけを切り替えます。
+書き換えられる普通の Material では、同じ `.mat` ファイルと Renderer のスロットの参照を保ったまま、Shader を切り替えます。
+
+Surface が固定の Shader Graph で、Render Queue が自動でも Material に数値が保存されている場合、対数への切り替え中はその値を手動設定として保持します。再取り込みやビルドで URP が描画順を計算し直すのを防ぐためです。描画順を編集せずに標準へ戻すと、自動設定に戻ります。
 
 保たれるもの: Shader、テクスチャと Scale・Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定または明示した Render Queue。
 
 | Material の種類 | 切り替えのときの扱い |
 | --- | --- |
-| 書き換えられる Material(`Assets/`) | 同じ Material のまま、Shader だけ替える |
+| 書き換えられる Material(`Assets/`) | 同じ Material のまま Shader を替える |
 | 読み取り専用の Material、Package や組み込みの Material | 「開いているシーン」の範囲では、`Assets/Radial/ManagedBuiltInMaterials` の管理用の Material へ、参照を差し替える。対数版が無ければ、診断表示にする。「プロジェクト全体」の範囲では、対象外 |
 | 変換できない Material | 診断表示(黄色と黒の斜線に赤い X)に替える。元の Material は保たれる |
 | 変換が要らない Material | そのまま(物の位置に関わらない全画面の Shader、Skybox、URP 標準の 2D の Shader) |

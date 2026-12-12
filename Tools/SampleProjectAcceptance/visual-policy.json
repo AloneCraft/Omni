@@ -1,9 +1,411 @@
 {
   "version": 1,
+  "requireRsuvState": true,
   "channelThreshold": 16,
+  "requireFixedClock": true,
   "maxDifferentFraction": 0.001,
   "minSubjectFraction": 0.01,
+  "perceptualLimits": {
+    "fractionAtLeast1": 0.06905815972222222,
+    "fractionAtLeast2": 0.012291666666666666,
+    "fractionAtLeast5": 0.0023350694444444443,
+    "mean": 0.23395305063450875,
+    "maximum": 12.787601472744386
+  },
+  "perceptualBasis": "2026-12-08 に合格した6組（640×360、SDR sRGB）の指標ごとの最大値。変換・再変換・対数再適用に共通。",
   "largeWorldThinPlateSceneSha256": "d91e1363a2e53a3d980c2b2e98808da00d1704af217cc80f9c33d06a519f04b3",
+  "urpFogHorizonAllowance": {
+    "row": 25,
+    "maxPixels": 538,
+    "maxChannelDelta": 23,
+    "reason": "urpfog の SampleScene（640×360）で、標準の遠端と対数の既定の遠端を比べたときに地平線の1行だけに出る差。遠端をそろえた対照では差は0画素。",
+    "agreedBy": "ユーザー",
+    "agreedAt": "2026-12-08"
+  },
   "basis": "初期値。Run231（Core 521ec8f4）の206組で、標準どうし・標準と復元の組は大半がバイト一致し、残りもこの範囲内に収まった。緩める変更はユーザーの合意を記録する。",
-  "agreements": []
+  "agreements": [],
+  "perceptualMaximumAllowances": [
+    {
+      "samples": ["shadingrate"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-12",
+      "evidence": "TestResults/Review103-668/human-decisions.json#c89022a6f0a3db57e8884cfe36549605a86ca6c1ddb4b4cd37cf5661d5e20e30",
+      "reason": "MDI-Demoの対数再適用を利用者が目視で合格とした。標準と対数の全RGBが両方とも確認した画像と完全一致する場合に限り、最大色差を許容する。",
+      "captures": [
+        {
+          "scene": "Assets/ThirdParty/ShadingRateDemo/Scenes/MDI-Demo.unity",
+          "capture": "b0e43d2ce65dde641a09ca70c5fead04-0",
+          "rgbSha256": [
+            "685634870700d2b8e8652317c62693b6bc12b70b91830b9c6296774afce0d02a",
+            "6eeb35172bdfaa6a7abf74c0014e95134b8d69ff6d893462e9e87bfca12a0434"
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["rsuv"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-10",
+      "evidence": "TestResults/Review103-668/human-decisions.json#fa7f931efc7ae8aa8dfd661a88805f81450adbccb5fe8ec5a2ffeefe549b5e88; TestResults/Review103-668/履歴・診断PNG/rsuv-Agora-対数再適用-最大色差の拡大.png",
+      "reason": "Agora の固定1秒の比較を利用者が合格とした。確認画像で最大色差を超えた1画素に、座標と両方のRGB値が一致した場合だけ適用する。",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal Render Pipeline/17.6.0/Renderer Shader User Value Samples/Scenes/Agora.unity",
+          "capture": "4760627bc6393c1438677399c6690f99-0",
+          "pixels": [
+            {"xy": [162, 230], "standardRgb": [113, 111, 109], "logRgb": [65, 64, 63]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convdecal"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-07",
+      "evidence": "TestResults/EffectParityDiagnostics/acceptance-handoff-glitch-tolerance-receipt.json; TestResults/g668/glitch-historical-diagnostic-parity.json",
+      "reason": "以前に許容された GlitchEffect のラスタ深度対照と同じ座標・RGB の画素。0.13秒で15画素、0.41秒で19画素。",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "capture": "c0e9be82721bd47f6a4027845a5d4c21-0",
+          "pixels": [
+            {"xy": [385, 120], "standardRgb": [206, 138, 144], "logRgb": [188, 63, 65]},
+            {"xy": [427, 130], "standardRgb": [200, 225, 248], "logRgb": [115, 194, 244]},
+            {"xy": [408, 147], "standardRgb": [127, 132, 139], "logRgb": [176, 109, 113]},
+            {"xy": [409, 147], "standardRgb": [127, 132, 139], "logRgb": [160, 120, 130]},
+            {"xy": [427, 157], "standardRgb": [125, 129, 136], "logRgb": [124, 161, 189]},
+            {"xy": [292, 191], "standardRgb": [119, 121, 126], "logRgb": [150, 121, 117]},
+            {"xy": [299, 192], "standardRgb": [119, 121, 126], "logRgb": [165, 121, 111]},
+            {"xy": [305, 193], "standardRgb": [119, 121, 125], "logRgb": [208, 120, 85]},
+            {"xy": [306, 193], "standardRgb": [119, 121, 125], "logRgb": [214, 120, 80]},
+            {"xy": [312, 194], "standardRgb": [118, 121, 125], "logRgb": [163, 121, 111]},
+            {"xy": [313, 194], "standardRgb": [118, 121, 125], "logRgb": [178, 120, 103]},
+            {"xy": [319, 195], "standardRgb": [118, 121, 125], "logRgb": [180, 120, 102]},
+            {"xy": [320, 195], "standardRgb": [118, 121, 125], "logRgb": [193, 120, 95]},
+            {"xy": [326, 196], "standardRgb": [118, 121, 125], "logRgb": [163, 121, 111]},
+            {"xy": [327, 196], "standardRgb": [118, 121, 125], "logRgb": [167, 121, 109]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity",
+          "capture": "c0e9be82721bd47f6a4027845a5d4c21-1",
+          "pixels": [
+            {"xy": [385, 120], "standardRgb": [231, 226, 234], "logRgb": [188, 63, 65]},
+            {"xy": [408, 147], "standardRgb": [127, 132, 139], "logRgb": [190, 99, 100]},
+            {"xy": [409, 147], "standardRgb": [127, 132, 139], "logRgb": [179, 107, 110]},
+            {"xy": [427, 157], "standardRgb": [125, 129, 136], "logRgb": [127, 162, 189]},
+            {"xy": [215, 164], "standardRgb": [229, 232, 236], "logRgb": [239, 214, 98]},
+            {"xy": [216, 165], "standardRgb": [228, 231, 236], "logRgb": [244, 216, 74]},
+            {"xy": [245, 165], "standardRgb": [130, 186, 49], "logRgb": [179, 161, 80]},
+            {"xy": [246, 165], "standardRgb": [131, 187, 49], "logRgb": [179, 161, 80]},
+            {"xy": [247, 165], "standardRgb": [147, 184, 58], "logRgb": [179, 161, 80]},
+            {"xy": [292, 191], "standardRgb": [119, 121, 126], "logRgb": [219, 120, 76]},
+            {"xy": [299, 192], "standardRgb": [119, 121, 126], "logRgb": [164, 121, 111]},
+            {"xy": [305, 193], "standardRgb": [119, 121, 125], "logRgb": [181, 120, 102]},
+            {"xy": [306, 193], "standardRgb": [119, 121, 125], "logRgb": [181, 120, 102]},
+            {"xy": [312, 194], "standardRgb": [118, 121, 125], "logRgb": [163, 121, 111]},
+            {"xy": [313, 194], "standardRgb": [118, 121, 125], "logRgb": [163, 121, 111]},
+            {"xy": [319, 195], "standardRgb": [118, 121, 125], "logRgb": [180, 120, 102]},
+            {"xy": [320, 195], "standardRgb": [118, 121, 125], "logRgb": [180, 120, 102]},
+            {"xy": [326, 196], "standardRgb": [118, 121, 125], "logRgb": [210, 121, 83]},
+            {"xy": [327, 196], "standardRgb": [118, 121, 125], "logRgb": [210, 121, 83]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": [
+        "cinemachine",
+        "cmnosprite",
+        "cmnosprite660"
+      ],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "5シーンの標準・対数・色付き差分を確認し、表示された境界差を許容した。",
+      "evidence": "s668-877d7f5d4f-direct/cinemachine-rgb-deltae-threshold-full.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FlyAround.unity",
+          "capture": "434259b236a4d1a449fb55c46da8640d-0",
+          "pixels": [
+            {
+              "xy": [113, 218],
+              "standardRgb": [82, 93, 105],
+              "logRgb": [214, 215, 211]
+            }
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Cinemachine/6.6.0/3D Samples/FreeLook Deoccluder.unity",
+          "capture": "bfeacd1ee4d9548088f511187a26e202-0",
+          "pixels": [
+            {
+              "xy": [301, 186],
+              "standardRgb": [108, 131, 150],
+              "logRgb": [163, 182, 185]
+            },
+            {
+              "xy": [308, 186],
+              "standardRgb": [125, 146, 160],
+              "logRgb": [172, 191, 191]
+            }
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Cinemachine/6.6.0/3D Samples/RunningRace.unity",
+          "capture": "7892859b465654880a1f6cfcb522b62c-0",
+          "pixels": [
+            {
+              "xy": [237, 183],
+              "standardRgb": [74, 76, 79],
+              "logRgb": [225, 227, 227]
+            },
+            {
+              "xy": [402, 183],
+              "standardRgb": [67, 69, 72],
+              "logRgb": [227, 229, 229]
+            }
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Cinemachine/6.6.0/3D Samples/SplitScreenCar.unity",
+          "capture": "ce55d503fab1c1a438c23c5717b834f0-0",
+          "pixels": [
+            {
+              "xy": [312, 90],
+              "standardRgb": [253, 60, 65],
+              "logRgb": [166, 28, 32]
+            }
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Cinemachine/6.6.0/3D Samples/ThirdPersonWithRoadieRun.unity",
+          "capture": "5c0817c13dcee9a489ef55dc4912493c-0",
+          "pixels": [
+            {
+              "xy": [219, 153],
+              "standardRgb": [247, 91, 60],
+              "logRgb": [114, 48, 42]
+            },
+            {
+              "xy": [232, 154],
+              "standardRgb": [158, 62, 48],
+              "logRgb": [255, 95, 62]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "samples": [
+        "convdecal",
+        "convfplus",
+        "convfwd",
+        "convlarge",
+        "convssao"
+      ],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "SSAO の建物の縁に出た1画素を色付き拡大で確認し、同じ座標と標準・対数の色の組み合わせを許容した。",
+      "evidence": "s668-877d7f5d4f-direct/convlarge-ssao-rgb-deltae-zoom.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "capture": "a06de2668e5751c46b1a227ca804bd6a-0",
+          "pixels": [
+            {
+              "xy": [139, 101],
+              "standardRgb": [198, 208, 225],
+              "logRgb": [99, 111, 128]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convrg"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "Render Graph の全画面着色を使う SSAO の建物の縁について、色付き拡大で確認した1画素の座標と標準・対数の色を許容した。",
+      "evidence": "s668-877d7f5d4f-direct/convrg-ssao-tint-boundary-zoom.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "capture": "a06de2668e5751c46b1a227ca804bd6a-0",
+          "pixels": [
+            {
+              "xy": [139, 101],
+              "standardRgb": [198, 124, 89],
+              "logRgb": [99, 64, 47]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "samples": [
+        "convdecal",
+        "convfplus",
+        "convfwd",
+        "convlarge",
+        "convssao"
+      ],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "薄板の前後順を除いて残った、距離10 m・板間隔1 mmの矩形下辺の縦1画素幅を利用者が許容した。",
+      "evidence": "s668-877d7f5d4f-direct/convdecal-largeworld-bottom-edge-zoom.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "capture": "649c9fc6423ff2849bb37df1ac6c012f-0",
+          "pixels": [
+            {"xy": [370, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 45]},
+            {"xy": [371, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 45]},
+            {"xy": [372, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [373, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [374, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [375, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [376, 57], "standardRgb": [40, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [377, 57], "standardRgb": [40, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [378, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [379, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [380, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [381, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [382, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [383, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [384, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [385, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [386, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [387, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [388, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [389, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [390, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [391, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [392, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [393, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [394, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [395, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [396, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [397, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [398, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [399, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [400, 57], "standardRgb": [41, 44, 106], "logRgb": [113, 44, 47]},
+            {"xy": [401, 57], "standardRgb": [41, 44, 106], "logRgb": [113, 44, 47]},
+            {"xy": [402, 57], "standardRgb": [41, 44, 106], "logRgb": [114, 44, 47]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": [
+        "convrg"
+      ],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "薄板の前後順を除いて残った、距離10 m・板間隔1 mmの矩形下辺の縦1画素幅を利用者が許容した。",
+      "evidence": "s668-877d7f5d4f-direct/convdecal-largeworld-bottom-edge-zoom.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "capture": "649c9fc6423ff2849bb37df1ac6c012f-0",
+          "pixels": [
+            {"xy": [370, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 11]},
+            {"xy": [371, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 11]},
+            {"xy": [372, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [373, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [374, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [375, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [376, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [377, 57], "standardRgb": [40, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [378, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [379, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [380, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [381, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [382, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [383, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [384, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [385, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [386, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [387, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [388, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [389, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [390, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [391, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [392, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [393, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [394, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [395, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [396, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [397, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [398, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [399, 57], "standardRgb": [41, 21, 38], "logRgb": [113, 21, 12]},
+            {"xy": [400, 57], "standardRgb": [41, 22, 38], "logRgb": [113, 22, 12]},
+            {"xy": [401, 57], "standardRgb": [41, 22, 38], "logRgb": [113, 22, 12]},
+            {"xy": [402, 57], "standardRgb": [41, 22, 38], "logRgb": [114, 22, 12]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": [
+        "convdecal",
+        "convssao"
+      ],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "確認した輪郭の1画素差を利用者が許容した。MixedFOVの1画素とPaintSplatで互いに離れた縁の3画素は、画素の隣に両方の色が存在した。",
+      "evidence": "s668-877d7f5d4f-direct/convdecal-rgb-deltae-threshold-zoom.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "capture": "48080bb42ca764d16b01109d0a6133cf-0",
+          "pixels": [
+            {"xy": [125, 300], "standardRgb": [137, 143, 150], "logRgb": [182, 101, 69]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "capture": "43da964a9f8d64b21bcfe5ecded1f664-0",
+          "pixels": [
+            {"xy": [452, 67], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]},
+            {"xy": [130, 119], "standardRgb": [50, 132, 160], "logRgb": [98, 98, 98]},
+            {"xy": [439, 124], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convdecal", "convssao"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-09",
+      "reason": "両サンプルの Lit の提示済み比較が合格。手前の橙色物体の輪郭と、床の文字・模様の色差は提示済みの座標とRGB値に限る。",
+      "evidence": "s668-877d7f5d4f-direct/lit-residual-recurrence.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "capture": "9acd9e0559b154c41b9864a33e171300-0",
+          "pixels": [
+            {"xy": [360, 241], "standardRgb": [94, 94, 82], "logRgb": [126, 126, 99]},
+            {"xy": [352, 285], "standardRgb": [120, 122, 128], "logRgb": [159, 160, 162]},
+            {"xy": [281, 302], "standardRgb": [171, 172, 173], "logRgb": [119, 121, 125]},
+            {"xy": [282, 302], "standardRgb": [155, 156, 158], "logRgb": [111, 113, 118]},
+            {"xy": [310, 308], "standardRgb": [111, 113, 118], "logRgb": [156, 157, 159]},
+            {"xy": [311, 308], "standardRgb": [117, 119, 123], "logRgb": [171, 172, 173]},
+            {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]},
+            {"xy": [431, 234], "standardRgb": [144, 146, 148], "logRgb": [108, 111, 117]}
+          ]
+        }
+      ]
+    }
+  ]
 }

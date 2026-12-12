@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Omni.Editor.Diagnostics;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -28,7 +29,7 @@ namespace Omni.Editor.Manager.Issues
         internal static IssueComparison Take(Camera requested)
         {
             if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset)
-                throw new InvalidOperationException("URP がアクティブな状態で撮影してください。");
+                throw new InvalidOperationException(OmniL10n.Tr("Activate URP before capturing comparison images."));
             if (requested == null && ReadPresentedColumns?.Invoke() is IssueComparison displayed)
                 return displayed;
 
@@ -40,13 +41,13 @@ namespace Omni.Editor.Manager.Issues
                 if (cameras.Length == 1) source = cameras[0];
             }
             if (source == null || !source.TryGetComponent<RadialCamera>(out var radial) || !radial.isActiveAndEnabled)
-                throw new InvalidOperationException("対数描画中の Game Camera を選択するか、3カメラ比較を開いてください。");
+                throw new InvalidOperationException(OmniL10n.Tr("Select a Game Camera with logarithmic rendering enabled or open a three-camera comparison."));
             if (source.stereoEnabled)
-                throw new InvalidOperationException("XR の左右の視点には個別の撮影が必要です。");
+                throw new InvalidOperationException(OmniL10n.Tr("XR views must be captured separately."));
             var additional = source.GetComponent<UniversalAdditionalCameraData>();
             if (additional != null && (additional.renderType != CameraRenderType.Base ||
                 additional.cameraStack?.Count > 0))
-                throw new InvalidOperationException("カメラスタックの合成結果はこの比較では撮影できません。");
+                throw new InvalidOperationException(OmniL10n.Tr("This comparison cannot capture a composited camera stack."));
 
             int w = Math.Max(1, source.pixelWidth), h = Math.Max(1, source.pixelHeight);
             float scale = Mathf.Min(1f, 1920f / Mathf.Max(w, h));
@@ -72,14 +73,14 @@ namespace Omni.Editor.Manager.Issues
                 target = RenderTexture.GetTemporary(pair.Width, pair.Height, 24, RenderTextureFormat.ARGB32);
                 var request = new RenderPipeline.StandardRequest { destination = target };
                 if (!RenderPipeline.SupportsRenderRequest(standard, request) || !RenderPipeline.SupportsRenderRequest(source, request))
-                    throw new InvalidOperationException("この Renderer はオフスクリーン撮影に対応していません。");
+                    throw new InvalidOperationException(OmniL10n.Tr("This Renderer does not support offscreen capture."));
                 RenderPipeline.SubmitRenderRequest(standard, request);
                 var left = OmniIssuePixels.Read(target, out pair.Standard);
                 RadialViewRegistry.TryGetLatest(source.GetEntityId(), out var before);
                 RenderPipeline.SubmitRenderRequest(source, request);
                 if (!RadialViewRegistry.TryGetLatest(source.GetEntityId(), out var after) ||
                     !after.IsRadialActive || before.FrameRevision == after.FrameRevision)
-                    throw new InvalidOperationException("撮影フレームの対数描画を確認できませんでした。");
+                    throw new InvalidOperationException(OmniL10n.Tr("Logarithmic rendering could not be confirmed for the captured frame."));
                 var right = OmniIssuePixels.Read(target, out pair.Omni);
                 pair.Difference = OmniIssuePixels.EncodeDifference(left, right, pair.Width, pair.Height);
                 return pair;

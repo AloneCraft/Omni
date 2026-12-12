@@ -43,18 +43,24 @@ internal static class ManagerEvidence
         Require(String(profile, "environment") == environment, $"No registered UnityUpgrade environment: {environment}");
         string unity = String(profile, "unity");
         string revision = String(profile, "revision");
-        string corpus = Path.Combine(ResolvePath(String(draft, "corpus")), "source");
-        string source = ResolvePath(Path.Combine(corpus, environment, String(profile, "representative")));
-        Require(IsStrictChild(corpus, source), "The sample source is outside the corpus.");
+        bool useOriginal = draft.ContainsKey("projectInputs");
+        string sourceRoot = useOriginal ? ResolvePath(String(draft, "projectInputs"))
+            : Path.Combine(ResolvePath(String(draft, "corpus")), "source");
+        string source = ResolvePath(useOriginal ? Path.Combine(sourceRoot, "Universal3Dsample")
+            : Path.Combine(sourceRoot, environment, String(profile, "representative")));
+        Require(IsStrictChild(sourceRoot, source), "The sample source is outside the configured input directory.");
         ValidateProject(source);
         var packages = ReadObject(Path.Combine(source, "Packages", "manifest.json"))["dependencies"]!.AsObject();
         Require(!packages.ContainsKey("com.omni.rendering") &&
             !Directory.Exists(Path.Combine(source, "Packages", "com.omni.rendering")), $"Sample must start without Omni: {source}");
-        Require(String(packages, "com.unity.render-pipelines.universal") == String(profile, "urp"),
-            $"Unexpected URP declaration: {source}");
-        string projectVersion = File.ReadAllText(Path.Combine(source, "ProjectSettings", "ProjectVersion.txt"));
-        Require(Regex.IsMatch(projectVersion, @"(?m)^m_EditorVersion:\s*" + Regex.Escape(unity) + @"\s*$"),
-            $"Unexpected source Editor version: {source}");
+        if (!useOriginal)
+        {
+            Require(String(packages, "com.unity.render-pipelines.universal") == String(profile, "urp"),
+                $"Unexpected URP declaration: {source}");
+            string projectVersion = File.ReadAllText(Path.Combine(source, "ProjectSettings", "ProjectVersion.txt"));
+            Require(Regex.IsMatch(projectVersion, @"(?m)^m_EditorVersion:\s*" + Regex.Escape(unity) + @"\s*$"),
+                $"Unexpected source Editor version: {source}");
+        }
         string baseline = DigestTree(source);
         string candidate = ResolvePath(String(draft, "package"));
         string sha = FileSha(candidate);

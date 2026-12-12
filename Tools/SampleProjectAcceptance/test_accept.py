@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 from types import SimpleNamespace
@@ -15,6 +17,206 @@ import accept
 import progress
 import run
 import ui_compatibility
+
+
+class VfxStandardFrameSelectionTests(unittest.TestCase):
+    def run_resumed_playback(self, change_prior_plan=None, *, capture_unmatched_standard=False):
+        scene = "Assets/Exhibits.unity"
+        cases = [{"slot": 0, "asset": "Playback", "id": "playback", "frames": [60]},
+                 {"slot": 1, "asset": "Reapply", "id": "reapply", "frames": [60]}]
+        actions = []
+
+        def complete(run, _name, _project, step, _method, args):
+            selected = accept.read(Path(args[-1]))["targets"]
+            actions.append((step, [entry["asset"] for entry in selected]))
+            for entry in selected:
+                receipt = run / "results/vfx/vx" / f"{entry['slot']:02}" / "60"
+                receipt.mkdir(parents=True, exist_ok=True)
+                (receipt / f"{step}.done").write_text("", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "new"
+            prior = Path(temporary) / "old"
+            for entry in cases:
+                source = prior / "vx" / f"{entry['slot']:02}" / "60"
+                source.mkdir(parents=True)
+                for step in ("baseline", "installed"):
+                    (source / f"{step}.done").write_text("", encoding="utf-8")
+            for step in ("baseline", "installed"):
+                prior_cases = change_prior_plan(step, cases) if change_prior_plan else cases
+                accept.harness.write(prior / f"{step}-vfx-batch.json", {"targets": prior_cases})
+            runner = SimpleNamespace(inputs={"packageSha256": "archive"}, profile={"converterProfile": "profile"},
+                                     lease=None, install=mock.Mock(), prepare_converter=mock.Mock(return_value=()),
+                                     unity=complete,
+                                     inspect_identity=lambda _directory, step: {"step": step, "errors": [],
+                                                                                "scenes": [{"path": scene}]})
+            presence = {"outcome": "Passed", "rows": [{"reason": ""}]}
+            comparison = {"outcome": "Passed", "reason": "", "rows": [], "vfxParticles": {"rows": []}}
+            def inspect(*_args, compared_steps, **_kwargs):
+                if capture_unmatched_standard and not compared_steps:
+                    return {**comparison, "outcome": "Unavailable", "reason": "Standard launches differ"}
+                return comparison.copy()
+
+            with mock.patch.object(accept.sample_visual, "load_policy", return_value={"sha256": "policy"}), \
+                 mock.patch.object(accept.sample_visual, "subject_presence", return_value=presence), \
+                 mock.patch.object(accept.sample_visual, "inspect_vfx_target", side_effect=inspect):
+                result = accept.capture_vfx_batch(runner, output / "project", output, "vfx",
+                    {"scene": scene, "camera": "Main", "exhibits": cases, "flipbookPlayback": True,
+                     "reapplyAssets": ["Reapply"]}, output, baseline_reference=prior, installed_reference=prior,
+                    on_initial_conversion=lambda _directory, _policy: actions.append(("published", [])),
+                    capture_unmatched_standard=capture_unmatched_standard)
+            runner.install.assert_called_once()
+            imported = runner.install.call_args.kwargs.get("run_import", True)
+            if capture_unmatched_standard:
+                summary = accept.read(output / "results/vfx/vfx-batch-summary.json")
+                for row in summary["rows"]:
+                    self.assertEqual(row["standard"]["outcome"], "Unavailable")
+                    self.assertEqual(row["stages"]["convert"]["outcome"], "Unavailable")
+
+        self.assertEqual(2 if capture_unmatched_standard else 0, result)
+        return actions, imported
+
+    def test_depth_contrast_can_capture_unmatched_standard_without_granting_parity(self):
+        actions, imported = self.run_resumed_playback(capture_unmatched_standard=True)
+        self.assertFalse(imported)
+        self.assertEqual(actions, [("convert", ["Playback", "Reapply"]), ("published", [])])
+
+    def test_resumed_playback_reuses_verified_standard_and_reapplies_only_the_requested_exhibit(self):
+        actions, imported = self.run_resumed_playback()
+        self.assertFalse(imported)
+        self.assertEqual(actions, [("convert", ["Playback", "Reapply"]), ("published", []),
+                                   ("repeat", ["Reapply"]), ("restore", ["Reapply"]), ("reenter", ["Reapply"])])
+
+    def test_resumed_playback_recaptures_standard_if_order_or_batch_membership_differs(self):
+        for mode in ("extra-exhibit", "different-order"):
+            with self.subTest(mode=mode):
+                extra = {"slot": 2, "asset": "Prior", "id": "prior", "frames": [60]}
+                actions, imported = self.run_resumed_playback(
+                    lambda _step, cases: [extra, *cases] if mode == "extra-exhibit" else list(reversed(cases)))
+                self.assertTrue(imported)
+                self.assertEqual(actions[:3], [(step, ["Playback", "Reapply"])
+                    for step in ("baseline", "installed", "convert")])
+
+    def test_resumed_playback_recaptures_only_installed_if_its_plan_differs(self):
+        actions, imported = self.run_resumed_playback(
+            lambda step, cases: list(reversed(cases)) if step == "installed" else cases)
+        self.assertTrue(imported)
+        self.assertEqual(actions[:2], [(step, ["Playback", "Reapply"]) for step in ("installed", "convert")])
+
+    def test_captures_every_required_frame_and_selects_one_fallback_frame(self):
+        scene = "Assets/Exhibits.unity"
+        target = {"slot": 0, "asset": "Exhibit", "id": "effect", "frames": [60, 61],
+                  "captureStandardAlternates": True}
+        fixed = {"slot": 4, "asset": "Animated Exhibit", "id": "animated", "frames": [61, 62],
+                 "captureEachFrame": True}
+        observed = {}
+
+        def complete_captures(_output, _name, _project, step, _method, options):
+            observed[step] = []
+            for entry in accept.read(Path(options[-1]))["targets"]:
+                for index, frames in enumerate(entry["frames"]):
+                    observed[step].append((entry["id"], frames))
+                    receipt = result_dir / "vx" / f"{entry['slot']:02}" / str(frames)
+                    receipt.mkdir(parents=True, exist_ok=True)
+                    (receipt / f"{step}.done").write_text("", encoding="utf-8")
+                    if step in ("baseline", "installed") and index < len(entry["frames"]) - 1:
+                        decision = receipt / f"{step}.accepted"
+                        deadline = time.monotonic() + 5
+                        while not decision.exists() and time.monotonic() < deadline:
+                            time.sleep(0.01)
+                        self.assertTrue(decision.exists(), f"No decision for {step} at frame {frames}")
+                        if decision.read_text(encoding="ascii") == "yes":
+                            break
+
+        def inspect_standard(_receipt, _scene, _target, frames, _policy, *, sample, compared_steps):
+            if not compared_steps and frames == 60:
+                reason = "Particle state differs across the two standard captures"
+                return {"outcome": "Unavailable", "reason": reason, "vfxParticles": {"rows": [{"reason": reason}]}}
+            return {"outcome": "Passed", "reason": "", "rows": [], "vfxParticles": {"rows": []}}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            result_dir = output / "results" / "vfx"
+            runner = SimpleNamespace(inputs={"packageSha256": "archive"}, profile={"converterProfile": "profile"},
+                                     lease=None, install=mock.Mock(), prepare_converter=mock.Mock(return_value=()),
+                                     unity=complete_captures,
+                                     inspect_identity=lambda _directory, step: {"step": step, "errors": [],
+                                                                                "scenes": [{"path": scene}]})
+            presence = {"outcome": "Passed", "rows": [{"reason": ""}]}
+            with mock.patch.object(accept.sample_visual, "load_policy", return_value={"sha256": "policy"}), \
+                 mock.patch.object(accept.sample_visual, "subject_presence", return_value=presence), \
+                 mock.patch.object(accept.sample_visual, "inspect_vfx_target", side_effect=inspect_standard):
+                result = accept.capture_vfx_batch(runner, output / "project", output, "vfx",
+                                                  {"scene": scene, "camera": "Main", "exhibits": [target, fixed]}, output)
+            rows = accept.read(result_dir / "vfx-batch-summary.json")["rows"]
+
+        self.assertEqual(result, 0)
+        expected = [("effect", 61), ("animated", 61), ("animated", 62)]
+        self.assertEqual(observed["baseline"], [("effect", 60), *expected])
+        self.assertEqual(observed["installed"], [("effect", 60), *expected])
+        self.assertEqual([observed[stage] for stage in ("convert", "repeat", "restore", "reenter")], [expected] * 4)
+        self.assertEqual([(row["id"], row["frames"]) for row in rows], expected)
+        row = rows[0]
+        self.assertEqual(row["frames"], 61)
+        self.assertEqual([attempt["outcome"] for attempt in row["standardAttempts"]], ["Unavailable", "Passed"])
+
+
+class AcceptanceWorkCleanupTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows extended filesystem namespace")
+    def test_owned_work_with_long_nested_paths_is_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            run = base / "result"
+            run.mkdir()
+            root = accept.acceptance_work_root(base, "long-path")
+            folder = root / ("a" * 110) / ("b" * 110)
+            native_folder = accept.filesystem_path(folder)
+            native_folder.mkdir(parents=True)
+            source = native_folder / "read-only-assembly-definition.asmdef"
+            source.write_text("temporary")
+            source.chmod(0o444)
+            accept.harness.write(root / accept.WORK_OWNER, {"run": str(run.resolve()), "runId": "long-path"})
+            self.assertGreater(len(str(folder / source.name)), 260)
+            self.assertEqual(accept.clean_acceptance_work(base, "long-path", run), 0)
+            self.assertFalse(root.exists())
+
+    def test_only_owned_work_is_removed_and_evidence_survives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            run = base / "evidence" / "one"
+            run.mkdir(parents=True)
+            root = accept.acceptance_work_root(base, "one")
+            root.mkdir()
+            (root / "scratch.txt").write_text("temporary")
+            (run / "capture.png").write_bytes(b"evidence")
+            self.assertEqual(accept.clean_acceptance_work(base, "one", run), 0)
+            self.assertTrue(root.is_dir())
+            accept.harness.write(root / accept.WORK_OWNER, {"run": str(run.resolve()), "runId": "one"})
+            if os.name == "nt":
+                (root / "scratch.txt").chmod(0o444)
+            self.assertEqual(accept.clean_acceptance_work(base, "one", run), 0)
+            self.assertFalse(root.exists())
+            self.assertEqual((run / "capture.png").read_bytes(), b"evidence")
+            self.assertEqual(accept.read(run / "work-cleanup.json")["status"], "Passed")
+
+    def test_only_pending_player_checkpoint_folders_are_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            run = base / "result"
+            run.mkdir()
+            root = accept.acceptance_work_root(base, "staged")
+            project = root / "samples-current" / "water"
+            project.mkdir(parents=True)
+            (root / "environment-old").mkdir()
+            (root / "samples-old").mkdir()
+            accept.harness.write(root / accept.WORK_OWNER, {"run": str(run.resolve()), "runId": "staged"})
+            accept.harness.write(run / "sample-progress.json", {"samples": {
+                "water": {"status": "Passed", "project": {"path": str(project)}},
+            }})
+            self.assertEqual(accept.clean_acceptance_work(base, "staged", run, preserve_checkpoints=True), 0)
+            self.assertEqual({item.name for item in root.iterdir()}, {accept.WORK_OWNER, "samples-current"})
+            self.assertEqual(accept.clean_acceptance_work(base, "staged", run), 0)
+            self.assertFalse(root.exists())
 
 
 GRASS_PROFILE = {"unity": "6000.6.8f1", "revision": "237b6593792b", "urp": "17.6.0"}
@@ -69,10 +271,18 @@ class FullCandidateTests(unittest.TestCase):
         expected = stock + "@" + "a" * 64
         profile = {**GRASS_PROFILE, "converterProfile": expected}
         root = "package/VersionedUrp~/Compatibility/"
+        shader = b"representative shader input\n"
+        shader_root = "package/Runtime/Sharders/"
+        shader_name = "fixture.hlsl"
+        injection_hash = hashlib.sha256(shader_name.encode() + b"\0" + hashlib.sha256(shader).digest()).hexdigest()
+        dependencies = [{"name": "urp", "version": "17.6.0", "contentSha256": "d" * 64}]
+        payload = {"converterResolvedHash": "a" * 64, "shadersResolvedHash": "b" * 64,
+                   "injectionSha256": injection_hash, "runtimeContract": "radial-v1",
+                   "controllerInterfaceVersion": 1, "dependencies": dependencies}
         rendered = {"unityVersion": profile["unity"], "unityRevision": profile["revision"], "status": "rendered",
-                    "runId": "fixture", "testedCases": ["Lit"]}
-        descriptor = {"profileId": expected, "unityVersion": profile["unity"], "verification": [rendered]}
-        for filenames, payload, error in (
+                    "runId": "fixture", "testedCases": ["Lit"], **payload}
+        descriptor = {"profileId": expected, "unityVersion": profile["unity"], "verification": [rendered], **payload}
+        for filenames, entry_data, error in (
             ([expected], descriptor, None),
             ([stock], descriptor, "exactly one"),
             ([expected, expected], descriptor, "exactly one"),
@@ -81,11 +291,26 @@ class FullCandidateTests(unittest.TestCase):
             ([expected], {**descriptor, "verification": [{**rendered, "unityRevision": "1" * 12}]},
              "no rendering verification"),
             ([expected], {**descriptor, "verification": [{**rendered, "runId": ""}]}, "no rendering verification"),
+            ([expected], {**descriptor, "converterResolvedHash": "e" * 64}, "no rendering verification"),
+            ([expected], {**descriptor, "shadersResolvedHash": "e" * 64}, "no rendering verification"),
+            ([expected], {**descriptor, "injectionSha256": "e" * 64}, "no rendering verification"),
+            ([expected], {**descriptor, "runtimeContract": "radial-v2"}, "no rendering verification"),
+            ([expected], {**descriptor, "controllerInterfaceVersion": 2}, "no rendering verification"),
+            ([expected], {**descriptor, "dependencies": [{**dependencies[0], "contentSha256": "e" * 64}]},
+             "no rendering verification"),
+            ([expected], {**descriptor, "verification": [{**rendered, "dependencies": dependencies * 2}]},
+             "no rendering verification"),
+            ([expected], {**descriptor, "verification": [{**rendered, "dependencies": [
+                {"name": "core", "version": "17.6.0", "contentSha256": "f" * 64},
+                {**dependencies[0], "contentSha256": "D" * 64}]}]}, None),
         ):
-            with self.subTest(filenames=filenames, payload=payload):
+            with self.subTest(filenames=filenames, payload=entry_data):
                 buffer = io.BytesIO()
-                content = json.dumps(payload).encode()
+                content = json.dumps(entry_data).encode()
                 with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                    runtime = tarfile.TarInfo(shader_root + shader_name)
+                    runtime.size = len(shader)
+                    archive.addfile(runtime, io.BytesIO(shader))
                     for filename in filenames:
                         entry = tarfile.TarInfo(root + filename + ".json")
                         entry.size = len(content)
@@ -97,6 +322,28 @@ class FullCandidateTests(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, error):
                             accept.require_candidate_converter_profile(archive, profile)
+
+        for require_rendered, shader_bytes, error in (
+            (True, shader + b"// changed after qualification\n", "runtime shader archive"),
+            (False, shader + b"// changed before qualification\n", "runtime shader archive"),
+            (False, shader, None),
+        ):
+            with self.subTest(require_rendered=require_rendered, error=error):
+                candidate = descriptor if require_rendered else {**descriptor, "verification": []}
+                buffer = io.BytesIO()
+                with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                    for name, content in ((root + expected + ".json", json.dumps(candidate).encode()),
+                                          (shader_root + shader_name, shader_bytes)):
+                        entry = tarfile.TarInfo(name)
+                        entry.size = len(content)
+                        archive.addfile(entry, io.BytesIO(content))
+                buffer.seek(0)
+                with tarfile.open(fileobj=buffer, mode="r:gz") as archive:
+                    if error is not None:
+                        with self.assertRaisesRegex(ValueError, error):
+                            accept.require_candidate_converter_profile(archive, profile, require_rendered=require_rendered)
+                    else:
+                        accept.require_candidate_converter_profile(archive, profile, require_rendered=require_rendered)
 
 
 class ProfileSelectionTests(unittest.TestCase):
@@ -533,7 +780,7 @@ class StageTests(unittest.TestCase):
             phases.append("prepare")
             return converter_args
 
-        worker = SimpleNamespace(profile={"converterProfile": converter}, inputs={}, new_project=lambda *_: Path("project"),
+        worker = SimpleNamespace(profile={"converterProfile": converter}, config={}, inputs={}, new_project=lambda *_: Path("project"),
                                  install=lambda *_: phases.append("import"), unity=unity,
                                  prepare_converter=mock.Mock(side_effect=prepare),
                                  sample_runner=SimpleNamespace(inspect_stage=lambda *_: "Passed"),
@@ -568,10 +815,12 @@ class StageTests(unittest.TestCase):
 
     def test_worker_receives_stop_and_resume(self):
         args = SimpleNamespace(profile="OmniRelease", config=Path("config.json"), run_id="run-1",
-                               sha256="a" * 64, samples=None, full=True, resume=True, stop_after="shaders")
+                               sha256="a" * 64, samples=None, full=True, corpus_projects=True,
+                               resume=True, stop_after="shaders")
         worker = accept.worker_arguments(args)
         self.assertIn("--resume", worker)
         self.assertIn("--full", worker)
+        self.assertIn("--corpus-projects", worker)
         self.assertEqual(worker[worker.index("--stop-after") + 1], "shaders")
 
     def test_worker_receives_the_selected_environment(self):
@@ -580,6 +829,14 @@ class StageTests(unittest.TestCase):
                                full=True, resume=False, stop_after=None)
         worker = accept.worker_arguments(args)
         self.assertEqual(worker[worker.index("--environment") + 1], "6.6.9")
+
+    def test_vfx_batch_stage_uses_sample_report_without_a_passed_field(self):
+        scene = "Assets/Exhibit.unity"
+        report = {"step": "baseline", "errors": [], "scenes": [{"path": scene, "exclusion": ""}]}
+        accept.validate_vfx_batch_stage(report, "baseline", scene)
+        for changed in ({"step": "convert"}, {"errors": ["script error"]}, {"scenes": []}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(RuntimeError, "baseline"):
+                accept.validate_vfx_batch_stage({**report, **changed}, "baseline", scene)
 
     def test_qualification_passes_only_the_distinct_preparation_flag_and_keeps_its_own_evidence(self):
         converter = "6000.6.9f1-URP17.6.0@" + "a" * 64
@@ -745,6 +1002,13 @@ class WithPlayerTests(unittest.TestCase):
         args.with_player = False
         self.assertNotIn("--with-player", accept.worker_arguments(args))
 
+    def test_worker_receives_near_view_request_independently_of_its_environment(self):
+        args = SimpleNamespace(profile="OmniRelease", config=Path("c.json"), run_id="r", sha256="a" * 64,
+                               samples=["grass"], full=False, resume=False, stop_after=None,
+                               with_player=True, grass_near_view=True)
+        with mock.patch.dict(os.environ, {accept.GRASS_NEAR_VIEW_VARIABLE: "0"}):
+            self.assertIn("--grass-near-view", accept.worker_arguments(args))
+
 
 class BuildSettingsSnapshotTests(unittest.TestCase):
     def test_player_restores_the_authored_snapshot_not_the_live_corpus(self):
@@ -790,6 +1054,268 @@ class PlayerInspectionTests(unittest.TestCase):
                 (output / f"scene-{index}.png").write_bytes(b"png")
         return accept.inspect_player(result, "build", set(expected), expected_unity=PLAYER_ENVIRONMENT["unity"])
 
+    def test_diagnostic_player_uses_its_own_build_method_and_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            stage = "build-authored-queues"
+            directory = root / "results/fantasy"
+            accept.harness.write(directory / f"{stage}-player/process.json", {"exitCode": 0})
+            execution = SimpleNamespace(lease=None, config={}, profile={"unity": PLAYER_ENVIRONMENT["unity"]},
+                                        temp=root, unity=mock.Mock())
+            with (mock.patch.object(accept, "memory_ready"), mock.patch.object(accept.harness, "player") as launch,
+                  mock.patch.object(accept, "check_process_isolation"),
+                  mock.patch.object(accept, "inspect_player", return_value=("Passed", "Captured"))):
+                outcome = accept.Execution.build_player(execution, root, "fantasy", root, step=stage,
+                                                        build_method="Probe.Build", build_args=("-probe", "1"))
+            self.assertEqual(outcome, ("Passed", "Captured"))
+            execution.unity.assert_called_once_with(root, "fantasy", root, stage, "Probe.Build",
+                                                   ("-acceptanceBuildOrder", "authored", "-probe", "1"))
+            launch.assert_called_once_with(root, "fantasy", root, stage, temp_root=root, render_frames=False)
+            self.assertTrue((directory / f"{stage}-player-check.json").is_file())
+            self.assertFalse((directory / "standard-player-check.json").exists())
+
+    def test_player_checks_the_clock_for_the_selected_camera(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.player(folder, ["Assets/Main.unity"], ["Main Camera"])
+
+            def inspect():
+                return accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                             require_clock=True)[0]
+
+            path = root / "build-player/scene-0.clock.json"
+            self.assertEqual(inspect(), "Unavailable")
+            clock = {"stage": "player", "file": "scene-0.png", "camera": "Main Camera", "seconds": 1.0,
+                     "previousSeconds": 1 - 1 / 60, "deltaSeconds": 1 / 60, "beforeShadows": 1, "afterShadows": 1}
+            run.write(path, clock)
+            self.assertEqual(inspect(), "Passed")
+            run.write(path, {**clock, "camera": "Other Camera"})
+            self.assertEqual(inspect(), "Unavailable")
+
+    def test_fantasy_vfx_player_requires_the_camera_mode_during_rendering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = accept.sample_visual.FANTASY_VFX_TEST_SCENE
+            self.player(folder, [scene], ["Main Camera"])
+            build = root / "build.json"
+            report = accept.read(build)
+            path = root / "build-player/scene-0.clock.json"
+            clock = {"stage": "player", "file": "scene-0.png", "camera": "Main Camera", "seconds": 1.0,
+                     "previousSeconds": 1 - 1 / 60, "deltaSeconds": 1 / 60, "beforeShadows": 1, "afterShadows": 1}
+
+            for radial in (True, False):
+                run.write(build, {**report, "radialPreparation": radial})
+                for fields, expected in (({}, "Unavailable"),
+                                         ({"radialCameraObserved": False, "radialCameraEnabled": radial}, "Unavailable"),
+                                         ({"radialCameraObserved": True, "radialCameraEnabled": not radial}, "Failed"),
+                                         ({"radialCameraObserved": True, "radialCameraEnabled": radial}, "Passed")):
+                    with self.subTest(radial=radial, fields=fields):
+                        run.write(path, {**clock, **fields})
+                        outcome, _ = accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                                           require_clock=True)
+                        self.assertEqual(outcome, expected)
+
+    def test_formal_fantasy_player_requires_a_working_visible_floor(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = accept.sample_visual.FANTASY_VFX_TEST_SCENE
+            self.assertEqual(self.player(folder, [scene], ["Main Camera"])[0], "Passed")
+            output = root / "build-player"
+            proof = {}
+
+            def inspect():
+                outcome, reason = accept.inspect_player(root, "build", (), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                                        require_fantasy_floor=True, scene_evidence=proof)
+                self.assertEqual((proof[scene]["index"], proof[scene]["outcome"]), (0, outcome))
+                if outcome != "Passed":
+                    self.assertEqual(proof[scene]["reason"], reason)
+                return outcome, reason
+
+            self.assertEqual(inspect()[0], "Unavailable")
+            floor_path = output / "scene-0-floor.json"
+            floor = {"renderer": "Plane", "mesh": "Plane", "forceRenderingOffRestored": True,
+                     "materials": [{"name": "", "shader": "", "shaderSupported": False, "passCount": 0}]}
+            run.write(floor_path, floor)
+            self.assertEqual(inspect(), ("Unavailable", "Fantasy VFXTestScene floor has no usable rendered material"))
+            floor["materials"] = [{"name": "Floor", "shader": "URP/Lit", "shaderSupported": True, "passCount": 1}]
+            run.write(floor_path, floor)
+            visible = (1280, 720, bytes([150, 160, 170]) * (1280 * 720))
+            hidden = (1280, 720, bytes(1280 * 720 * 3))
+            frames = {output / "scene-0.png": visible}
+            for condition, frame in (("visible", visible), ("hidden", hidden), ("restored", visible)):
+                image = output / f"scene-0-floor-{condition}.png"
+                run.write(image.with_suffix(".clock.json"), {"stage": condition, "file": image.name,
+                          "camera": "Main Camera", "seconds": 1.0, "previousSeconds": 1 - 1 / 60,
+                          "deltaSeconds": 1 / 60, "beforeShadows": 1, "afterShadows": 1})
+                frames[image] = frame
+            with mock.patch.object(accept.sample_visual, "decode_png", side_effect=frames.__getitem__):
+                self.assertEqual(inspect()[0], "Passed")
+                frames[output / "scene-0.png"] = hidden
+                self.assertEqual(inspect()[0], "Unavailable")
+                frames[output / "scene-0.png"] = visible
+                frames[output / "scene-0-floor-restored.png"] = hidden
+                self.assertEqual(inspect()[0], "Failed")
+                frames[output / "scene-0-floor-restored.png"] = visible
+                frames[output / "scene-0-floor-hidden.png"] = visible
+                self.assertEqual(inspect()[0], "Failed")
+
+    def test_fog_player_pair_requires_the_rendered_overlay_in_both_modes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scenes = [accept.sample_visual.URP_FOG_SAMPLE_SCENE, "Assets/URPFog/Scenes/TransparentScene.unity"]
+            camera = "Main Camera"
+            for step, radial in (("build-standard", False), ("build", True)):
+                run.write(root / (step + ".json"), {"scenes": scenes})
+                output = root / (step + "-player")
+                for index, scene in enumerate(scenes):
+                    prefix = output / f"scene-{index}"
+                    run.write(prefix.with_suffix(".camera.json"), {"scene": scene, "camera": camera})
+                    run.write(prefix.with_suffix(".fog.json"), {"scene": scene, "radialCamera": radial,
+                              "renderedCameras": [camera, "Overlay Camera"] if index == 1 else [camera],
+                              "targetsRestored": True})
+                    run.write(prefix.with_suffix(".clock.json"), {"stage": "player", "file": prefix.name + ".png",
+                              "camera": camera, "seconds": 1.0, "previousSeconds": 1 - 1 / 60,
+                              "deltaSeconds": 1 / 60, "beforeShadows": 1, "afterShadows": 1})
+                    if index == 1:
+                        run.write(output / f"{prefix.name}-fog-overlay.json", {
+                            "baseOnlyCameras": [camera], "restoredCameras": [camera, "Overlay Camera"],
+                            "restoredStackAndTargets": True})
+                        for condition in ("base-only", "overlay-restored"):
+                            image = output / f"{prefix.name}-fog-{condition}.png"
+                            run.write(image.with_suffix(".clock.json"), {
+                                **accept.read(prefix.with_suffix(".clock.json")), "stage": condition, "file": image.name})
+            pixels = bytes(640 * 360 * 3)
+            overlay_absent = bytes([20] * 3) + pixels[3:]
+
+            def decode_control(path):
+                return 640, 360, overlay_absent if path.stem.endswith("-base-only") else pixels
+
+            with mock.patch.object(accept.sample_visual, "decode_png", side_effect=decode_control):
+                verdict = accept.compare_fog_player_pair(root)
+                self.assertEqual(verdict["outcome"], "Passed", verdict["reason"])
+                self.assertEqual(verdict["rows"][1]["overlayControls"]["build"]["contributionPixels"], 1)
+                receipt = root / "build-player/scene-1.fog.json"
+                correct = accept.read(receipt)
+                for change in ({"renderedCameras": [camera]}, {"targetsRestored": False}, {"radialCamera": False}):
+                    with self.subTest(change=change):
+                        run.write(receipt, {**correct, **change})
+                        self.assertNotEqual(accept.compare_fog_player_pair(root)["outcome"], "Passed")
+                run.write(receipt, correct)
+                for index in range(len(scenes)):
+                    with self.subTest(missingFogReceipt=scenes[index]):
+                        missing = root / f"build-player/scene-{index}.fog.json"
+                        payload = missing.read_bytes()
+                        missing.unlink()
+                        verdict = accept.compare_fog_player_pair(root)
+                        missing.write_bytes(payload)
+                        rows = {row["scene"]: row for row in verdict["rows"]}
+                        self.assertEqual(verdict["outcome"], "Unavailable")
+                        self.assertEqual(set(rows), set(scenes))
+                        self.assertEqual(rows[scenes[index]]["outcome"], "Unavailable")
+                        self.assertIn(missing.name, rows[scenes[index]]["reason"])
+                        self.assertNotIn("differentPixels", rows[scenes[index]])
+                        self.assertTrue(rows[scenes[1 - index]]["passed"])
+            with mock.patch.object(accept.sample_visual, "decode_png", return_value=(640, 360, pixels)):
+                verdict = accept.compare_fog_player_pair(root)
+                self.assertEqual(verdict["outcome"], "Failed")
+                self.assertEqual(verdict["rows"][1]["overlayControls"]["build-standard"]["contributionPixels"], 0)
+            start = 25 * 640 * 3
+            single_row = pixels[:start] + bytes([20]) * (300 * 3) + pixels[start + 300 * 3:]
+            for index, outcome in ((0, "Passed"), (1, "Failed")):
+                with self.subTest(scene=scenes[index]):
+                    def decode(path):
+                        observed = path.parent.name == "build-player" and path.stem == f"scene-{index}"
+                        return (640, 360, single_row) if observed else decode_control(path)
+
+                    with mock.patch.object(accept.sample_visual, "decode_png", side_effect=decode):
+                        verdict = accept.compare_fog_player_pair(root)
+                    self.assertEqual(verdict["outcome"], outcome, verdict["reason"])
+                    self.assertEqual(verdict["rows"][index]["differentPixels"], 300)
+            for standard, radial in ((list(reversed(scenes)), scenes), (None, None)):
+                with self.subTest(standard=standard, radial=radial):
+                    run.write(root / "build-standard.json", {"scenes": standard})
+                    run.write(root / "build.json", {"scenes": radial})
+                    verdict = accept.compare_fog_player_pair(root)
+                    self.assertEqual(verdict["outcome"], "Unavailable")
+                    self.assertIn("both authored scenes in the same order", verdict["reason"])
+                    self.assertEqual(verdict["rows"], [])
+
+    def test_water_pair_checks_fixed_clock_for_every_control_in_each_player(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = accept.sample_visual.WATER_SCENE
+            camera = "Water Camera"
+            for step, radial in (("build-standard", False), ("build", True)):
+                run.write(root / (step + ".json"), {"scenes": [scene]})
+                output = root / (step + "-player")
+                run.write(output / "scene-0-water.json", {"scene": scene, "camera": camera,
+                          "radialCamera": radial, "shaderTimeSeconds": 1})
+                for control in accept.sample_visual.WATER_CONTROLS:
+                    run.write(output / f"scene-0-water-{control}.clock.json",
+                              {"stage": control, "file": f"scene-0-water-{control}.png", "camera": camera,
+                               "seconds": 1, "previousSeconds": 1 - 1 / 60, "deltaSeconds": 1 / 60,
+                               "beforeShadows": 1, "afterShadows": 1})
+
+            with mock.patch.object(accept.sample_visual, "compare_water_controls",
+                                   return_value={"outcome": "Passed"}) as compare:
+                self.assertEqual(accept.compare_water_player_pair(root)["outcome"], "Passed")
+                self.assertEqual(compare.call_count, 1)
+                for step in ("build-standard", "build"):
+                    for control in accept.sample_visual.WATER_CONTROLS:
+                        receipt = root / (step + "-player") / f"scene-0-water-{control}.clock.json"
+                        correct = accept.read(receipt)
+                        for change in (None, {"camera": "Other Camera"}, {"stage": "wrong"},
+                                       {"file": "other.png"}, {"seconds": 2}, {"afterShadows": 0}):
+                            with self.subTest(step=step, control=control, change=change):
+                                if change is None:
+                                    receipt.unlink()
+                                else:
+                                    run.write(receipt, {**correct, **change})
+                                outcome = accept.compare_water_player_pair(root)
+                                run.write(receipt, correct)
+                                self.assertEqual(outcome["outcome"], "Unavailable")
+                                self.assertIn(control, outcome["reason"])
+                self.assertEqual(compare.call_count, 1)
+
+    def test_vfx_player_needs_visible_and_restorable_particles_at_fixed_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = accept.sample_visual.VFX_LEARNING_SCENE
+            camera = "Main Camera"
+            output = root / "build-player"
+            phases = {"shown": 120, "shown-repeat": 120, "hidden": 0, "hidden-repeat": 0,
+                      "restored-transition": 0, "restored": 120}
+            self.player(folder, [scene], [camera])
+
+            def save_clock(path, stage, file, seconds=1.0):
+                run.write(path, {"stage": stage, "file": file, "camera": camera, "seconds": seconds,
+                                 "previousSeconds": seconds - 1 / 60, "deltaSeconds": 1 / 60,
+                                 "beforeShadows": 1, "afterShadows": 1})
+
+            def inspect(values=phases):
+                def pixels(path):
+                    phase = path.stem.removeprefix("scene-0-vfx-")
+                    return 1, 1, bytes((values[phase],) * 3)
+                with mock.patch.object(accept.sample_visual, "decode_png", side_effect=pixels):
+                    return accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                                 require_clock=True)
+
+            save_clock(output / "scene-0.clock.json", "player", "scene-0.png")
+            self.assertEqual(inspect()[0], "Unavailable")
+            receipt = {"scene": scene, "camera": camera, "radial": True, "graphCount": 2,
+                       "frameParticleCounts": [50] * 6, "simulationSeconds": 1, "taaHistoryReset": True}
+            run.write(output / "scene-0-vfx.json", receipt)
+            for phase in phases:
+                save_clock(output / f"scene-0-vfx-{phase}.clock.json", phase, f"scene-0-vfx-{phase}.png")
+            self.assertEqual(inspect()[0], "Passed")
+            self.assertEqual(inspect(dict.fromkeys(phases, 120))[0], "Failed")
+            self.assertEqual(inspect({**phases, "restored": 0})[0], "Unavailable")
+            run.write(output / "scene-0-vfx.json", {**receipt, "frameParticleCounts": [0] * 6})
+            self.assertEqual(inspect()[0], "Unavailable")
+            run.write(output / "scene-0-vfx.json", receipt)
+            save_clock(output / "scene-0-vfx-hidden.clock.json", "hidden", "scene-0-vfx-hidden.png", seconds=2)
+            self.assertEqual(inspect()[0], "Unavailable")
+
     def test_player_environment_is_observed_in_the_running_player(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -811,6 +1337,32 @@ class PlayerInspectionTests(unittest.TestCase):
             build_path = root / "build.json"
             run.write(build_path, {**accept.read(build_path), "unity": "6000.6.6f1"})
             self.assertEqual(inspect(), "Failed")
+
+    def test_player_retains_individual_results_after_a_scene_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scenes = ["Assets/First.unity", "Assets/Failed.unity", "Assets/Last.unity"]
+            self.player(folder, scenes, ["Main Camera"] * 3)
+            output = root / "build-player"
+            # A scene-load failure can be recorded before a capture camera exists.
+            (output / "scene-1.camera.json").unlink()
+            (output / "scene-1.errors.txt").write_text("Loaded the wrong scene.", encoding="utf-8")
+            (output / "scene-2.png").unlink()
+            completed = accept.read(output / "completed.json")
+            run.write(output / "completed.json", {**completed, "failedScenes": 1})
+            run.write(output / "process.json", {"exitCode": 1})
+            evidence = {}
+            result = accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                           scene_evidence=evidence)
+            self.assertEqual(result[0], "Failed")
+            self.assertEqual({scene: record["outcome"] for scene, record in evidence.items()},
+                             dict(zip(scenes, ("Passed", "Failed", "Unavailable"), strict=True)))
+            self.assertIn("Loaded the wrong scene", evidence[scenes[1]]["reason"])
+            self.assertEqual(evidence[scenes[2]]["index"], 2)
+            run.write(output / "completed.json", {**completed, "environment": {}})
+            evidence.clear()
+            accept.inspect_player(root, "build", set(), expected_unity=PLAYER_ENVIRONMENT["unity"], scene_evidence=evidence)
+            self.assertFalse(evidence)
 
     def test_grass_requires_visible_body_shadow_and_restored_state(self):
         scene = "Assets/Grass.unity"
@@ -862,12 +1414,161 @@ class PlayerInspectionTests(unittest.TestCase):
                       {"scene": scene, "camera": "Main Camera", "captureState": [1, 2, 4]})
             self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Unavailable")
 
+    def test_grass_pair_uses_render_time_aspect_for_each_control(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = "Assets/Grass.unity"
+            phases = ("on", "repeat", "shadow-off", "grass-off", "return")
+            for step, radial in (("build-standard", False), ("build", True)):
+                run.write(root / (step + ".json"), {"scenes": [scene], "radialPreparation": radial})
+
+            def save(step, aspect, far, *, shadow_off=None):
+                run.write(root / (step + "-player") / "scene-0.grass-controls.json", {
+                    "scene": scene, "camera": "Main Camera", "captureState": {"aspect": 4 / 3},
+                    "shadowStates": [{"phase": phase, "cameraFar": far,
+                                      "cameraAspect": shadow_off if phase == "shadow-off" and shadow_off is not None else aspect}
+                                     for phase in phases],
+                })
+
+            save("build-standard", 16 / 9, 100)
+            with mock.patch.object(accept.sample_visual, "decode_png", return_value=(1, 1, bytes(3))) as decode:
+                save("build", 16 / 9, 10000)
+                self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Passed")
+                decode.reset_mock()
+                save("build", 4 / 3, 10000)
+                mismatch = accept.compare_grass_player_pair(root)
+                self.assertEqual(mismatch["outcome"], "Unavailable")
+                self.assertIn("aspect", mismatch["reason"])
+                save("build", 16 / 9, 10000, shadow_off=4 / 3)
+                mismatch = accept.compare_grass_player_pair(root)
+                self.assertEqual(mismatch["outcome"], "Unavailable")
+                self.assertIn("shadow-off", mismatch["reason"])
+                path = root / "build-player/scene-0.grass-controls.json"
+                receipt = accept.read(path)
+                receipt.pop("shadowStates")
+                run.write(path, receipt)
+                self.assertEqual(accept.compare_grass_player_pair(root)["outcome"], "Unavailable")
+                decode.assert_not_called()
+
     def test_camera_less_loader_passes_only_when_editor_expected_it(self):
         scenes = ["Assets/Loader.unity", "Assets/Main.unity"]
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(self.player(folder, scenes, ["", "Main Camera"], expected={"Assets/Loader.unity"})[0], "Passed")
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(self.player(folder, scenes, ["", "Main Camera"])[0], "Failed")
+
+    def test_grass_editor_requires_visible_grass_and_shadow_in_both_views(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = "Assets/Grass.unity"
+            for mode in ("standard", "radial"):
+                output = root / f"grass-editor-{mode}-captures"
+                run.write(output / "scene-0.camera.json", {"camera": "Main Camera"})
+                for tag in ("grass", "grass-near"):
+                    run.write(output / f"scene-0.{tag}-controls.json", {
+                        "scene": scene, "camera": "Main Camera", "restored": True, "captured": True,
+                        "readyDraws": 4, "depthWidth": 1280, "generatedBindings": 4 if mode == "radial" else 0,
+                        "radialCamera": mode == "radial", "captureState": {"nearClip": 0.3},
+                    })
+
+            def inspect(hidden_in_near=False):
+                def pixels(path):
+                    phase = next(key for key in ("shadow-off", "grass-off", "repeat", "return", "on")
+                                 if path.name.endswith(f"-{key}.png"))
+                    value = {"on": 120, "repeat": 120, "return": 120, "shadow-off": 60, "grass-off": 0}[phase]
+                    if hidden_in_near and "grass-near-" in path.name and phase == "shadow-off":
+                        value = 0
+                    return 1, 1, bytes((value,) * 3)
+
+                with mock.patch.object(accept.sample_visual, "decode_png", side_effect=pixels):
+                    return accept.inspect_grass_editor_pair(root, scene)
+
+            self.assertEqual(inspect()["outcome"], "Passed")
+            invisible = inspect(hidden_in_near=True)
+            self.assertEqual(invisible["views"]["authored"]["outcome"], "Passed")
+            self.assertEqual(invisible["views"]["near"]["outcome"], "Unavailable")
+            self.assertEqual(accept.combine_visual(None, {"outcome": "Passed"},
+                                                   grass_editor=invisible)["outcome"], "Unavailable")
+            (root / "grass-editor-radial-captures/scene-0.grass-near-controls.json").unlink()
+            self.assertEqual(inspect()["views"]["near"]["outcome"], "Unavailable")
+
+    def test_grass_capture_proof_binds_each_image_to_its_shadow_state_and_clock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = "Assets/Grass.unity"
+            camera = "Main Camera"
+            prefix = "scene-0.grass-near-"
+            phases = {"on": (True, 120), "repeat": (True, 120), "shadow-off": (False, 60),
+                      "grass-off": (False, 0), "return": (True, 120)}
+            run.write(root / "scene-0.camera.json", {"camera": camera})
+            path = root / (prefix + "controls.json")
+            receipt = {"scene": scene, "camera": camera, "restored": True, "captured": True,
+                       "readyDraws": 4, "depthWidth": 1280, "generatedBindings": 0,
+                       "radialCamera": False, "captureState": {"nearClip": 0.3, "logicalNear": 0.3}}
+            states = [{"phase": phase, "mainLightShadows": True, "castGrassShadows": casting,
+                       "cameraAspect": 16 / 9}
+                      for phase, (casting, _) in phases.items()]
+            for phase in phases:
+                image = prefix + phase + ".png"
+                run.write(root / (prefix + phase + ".clock.json"),
+                          {"stage": phase, "file": image, "camera": camera, "seconds": 1.0,
+                           "previousSeconds": 1 - 1 / 60, "deltaSeconds": 1 / 60,
+                           "beforeShadows": 1, "afterShadows": 1})
+
+            def inspect(shadow_states):
+                run.write(path, {**receipt, "shadowStates": shadow_states})
+                pixels = [(1, 1, bytes((value,) * 3)) for _, value in phases.values()]
+                with mock.patch.object(accept.sample_visual, "decode_png", side_effect=pixels):
+                    return accept.inspect_grass_player(root, [scene], "standard", near_view=True,
+                                                       require_capture_proof=True)
+
+            self.assertEqual(inspect(states)[0], "Passed")
+            self.assertEqual(inspect(states[:-1])[0], "Unavailable")
+            self.assertEqual(inspect([*states, states[0]])[0], "Unavailable")
+            for aspect in (0, -1, None, float("inf"), float("nan"), True):
+                with self.subTest(aspect=aspect):
+                    self.assertEqual(inspect([{**states[0], "cameraAspect": aspect}, *states[1:]])[0], "Unavailable")
+            for setting in ("mainLightShadows", "castGrassShadows"):
+                outcome, reason = inspect([{**states[0], setting: False}, *states[1:]])
+                self.assertEqual(outcome, "Unavailable")
+                self.assertIn("on", reason)
+            clock_path = root / (prefix + "shadow-off.clock.json")
+            run.write(clock_path, {**accept.read(clock_path), "camera": "Other Camera"})
+            outcome, reason = inspect(states)
+            self.assertEqual(outcome, "Unavailable")
+            self.assertIn("shadow-off", reason)
+
+    def test_fantasy_loader_requires_the_authored_startup_load_and_demo_capture(self):
+        loader = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
+        demo = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity"
+        extra = "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity"
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.player(folder, [loader, demo, extra], ["", "Demo Camera", "Extra"],
+                                         expected={loader})[0], "Unavailable")
+            output = Path(folder) / "build-player"
+            def inspect():
+                return accept.inspect_player(folder, "build", {loader}, expected_unity=PLAYER_ENVIRONMENT["unity"])[0]
+            camera = output / "scene-0.camera.json"
+            run.write(camera, {"scene": loader, "camera": "Demo Camera", "cameraScene": demo, "expectedNoCamera": False})
+            (output / "scene-0.png").write_bytes(b"png")
+            path = output / "scene-0.loader.json"
+            receipt = {"scene": loader, "loadedScenes": [loader, demo, extra], "fadeObserved": True, "ready": True}
+            run.write(path, receipt)
+            self.assertEqual(inspect(), "Passed")
+            for change in ({"loadedScenes": [loader, demo]}, {"loadedScenes": [loader, demo, extra, loader]},
+                           {"fadeObserved": False}, {"ready": False}):
+                with self.subTest(change=change):
+                    run.write(path, {**receipt, **change})
+                    self.assertEqual(inspect(), "Failed")
+            run.write(path, receipt)
+            run.write(camera, {**accept.read(camera), "cameraScene": extra})
+            self.assertEqual(inspect(), "Failed")
+
+    def test_fantasy_loader_must_not_start_again_as_an_additive_destination(self):
+        loader = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
+        demo = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity"
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.player(folder, [demo, loader], ["Demo Camera", ""], expected={loader})[0], "Failed")
 
     def test_camera_less_scene_still_needs_zero_errors(self):
         scenes = ["Assets/Loader.unity"]
@@ -925,6 +1626,18 @@ class EditorPrefsTests(unittest.TestCase):
         for name in (approval + "_h123_extra", approval + ".Pending_h123",
                      "Omni.RenderingProfile.Enabled_h123"):
             self.assertTrue(accept.is_acceptance_editor_pref(name))
+
+    def test_shader_stripping_recovery_marker_only_affects_its_existing_project(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "isolated-project"
+            project.mkdir()
+            prefix = "Omni.BrgShaderStripping.Original:"
+            marker = f"{prefix}{project.as_posix()}/Assets_h123"
+            self.assertTrue(accept.is_acceptance_editor_pref(marker))
+            project.rmdir()
+            self.assertFalse(accept.is_acceptance_editor_pref(marker))
+            self.assertTrue(accept.is_acceptance_editor_pref(f"{marker}_extra"))
+            self.assertTrue(accept.is_acceptance_editor_pref(f"{prefix}relative/Assets_h123"))
 
     def test_accepts_explicit_defaults_without_allowing_experimental_conversion(self):
         accept.require_default_editor_prefs({})
@@ -992,6 +1705,31 @@ class SampleIsolationTests(unittest.TestCase):
             self.assertEqual(result["notRun"], ["base"])
             self.assertIn("80% >= 80%", result["infrastructureFailure"])
 
+    def test_editor_waits_for_a_late_heartbeat_before_launching(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.temp = Path(folder)
+            instance.config = {"editor": Path("Unity.exe")}
+            instance.profile = {"unity": "6000.6.8f1", "revision": "test-revision"}
+            instance.lease = accept.ActivityLease()
+            log = instance.temp / "unity.log"
+            log.write_text("6000.6.8f1 (test-revision)", encoding="utf-8")
+            result = {"exitCode": 0, "log": str(log), "compileErrors": [], "lastCompileError": -1}
+            ready = {"healthy": True, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
+            statuses = [{**ready, "healthy": False}] * 17 + [ready]
+
+            def launch_after_heartbeat(*_args, **_kwargs):
+                self.assertEqual(guard.call_count, len(statuses))
+                return result
+
+            with mock.patch.object(accept, "guard_call", side_effect=statuses) as guard, \
+                    mock.patch.object(accept.time, "sleep") as delay, \
+                    mock.patch.object(run, "unity", side_effect=launch_after_heartbeat) as launch:
+                self.assertIs(instance.unity(instance.temp, "grass", instance.temp, "prepare-converter"), result)
+
+            self.assertEqual(delay.call_count, 17)
+            launch.assert_called_once()
+
     def test_editor_nonzero_isolation_failure_stops_later_samples(self):
         with tempfile.TemporaryDirectory() as folder:
             instance = accept.Execution.__new__(accept.Execution)
@@ -1057,6 +1795,25 @@ class SampleIsolationTests(unittest.TestCase):
             active = progress.summarize(root)
             self.assertIsNone(active["progress"]["interrupted"])
             self.assertEqual(active["progress"]["running"], "grass")
+
+    def test_sample_stage_freezes_rsuv_input_for_legacy_corpus_adapter(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = object.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.names = ["rsuv"]
+            instance.args = SimpleNamespace(first_samples=[])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda run: (run / "harness").mkdir())
+
+            def sample(run, name):
+                self.assertEqual(name, "rsuv")
+                self.assertEqual((run / "harness/SampleRsuvInput.cs").read_bytes(),
+                                 (accept.HERE / "SampleRsuvInput.cs").read_bytes())
+                return {"outcome": "Unavailable", "reason": "test does not launch Unity"}
+
+            instance.sample = sample
+            result = instance.sample_stage("samples")
+
+            self.assertEqual(result["visual"]["rsuv"]["reason"], "test does not launch Unity")
 
     def test_unexpected_error_fails_one_sample_and_history_keeps_every_attempt(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1125,6 +1882,48 @@ class SampleIsolationTests(unittest.TestCase):
                     with self.assertRaises(accept.SharedInfrastructureError):
                         accept.require_process_isolation(receipt, value)
 
+    def test_activity_refresh_retries_share_contention_on_its_own_lease_only(self):
+        token = "a" * 32
+        stopped = mock.Mock()
+        stopped.wait.return_value = False
+        detail = f"PermissionError: [WinError 5] '{token}.tmp' -> '{token}.json'"
+        contention = accept.subprocess.CalledProcessError(1, "refresh", stderr=detail)
+        timeout = accept.subprocess.TimeoutExpired("refresh", 12)
+        for failure in (contention, timeout):
+            stopped.wait.reset_mock()
+            with self.subTest(recovery=type(failure)), \
+                    mock.patch.object(accept, "guard_call", side_effect=(failure, {"refreshed": True})) as guard:
+                accept.refresh_activity({}, token, stopped)
+                self.assertEqual(guard.call_args_list, [mock.call({}, "--activity-refresh", token)] * 2)
+                stopped.wait.assert_called_once_with(0.25)
+        for failure, tries in ((contention, 3), (accept.subprocess.CalledProcessError(
+                1, "refresh", stderr="FileNotFoundError: activity lease not found"), 1)):
+            with self.subTest(failure=failure.stderr), mock.patch.object(accept, "guard_call", side_effect=failure) as guard, \
+                    mock.patch("sys.stderr"):
+                with self.assertRaises(accept.subprocess.CalledProcessError):
+                    accept.refresh_activity({}, token, stopped)
+                self.assertEqual(guard.call_count, tries)
+
+    def test_review_only_applies_to_the_same_candidate_and_capture_pair(self):
+        with tempfile.TemporaryDirectory() as folder:
+            review = Path(folder)
+            entry = {"candidateSha256": "candidate", "scene": "Assets/A.unity", "asset": "Effect",
+                     "stage": "reenter", "sourceSha256": ["standard", "radial"], "decision": "Approved",
+                     "simulationFrames": 60, "camera": "GameCamera"}
+            run.write(review / "vfx-human-review.json", {"decisions": [entry]})
+            self.assertEqual(accept.vfx_human_review(review, "candidate", "Assets/A.unity", "Effect", "reenter",
+                                                     ["standard", "radial"], simulation_frames=60, camera="GameCamera"), entry)
+            self.assertIsNone(accept.vfx_human_review(review, "candidate", "Assets/A.unity", "Effect", "reenter",
+                                                       ["standard", "new capture"], simulation_frames=60, camera="GameCamera"))
+            self.assertIsNone(accept.vfx_human_review(review, "new candidate", "Assets/A.unity", "Effect", "reenter",
+                                                       ["standard", "radial"], simulation_frames=60, camera="GameCamera"))
+            self.assertIsNone(accept.vfx_human_review(review, "candidate", "Assets/A.unity", "Effect", "reenter",
+                                                       ["standard", "radial"], simulation_frames=120, camera="GameCamera"))
+        self.assertEqual(accept.vfx_assessment("Failed", "Approved"), "Passed")
+        self.assertEqual(accept.vfx_assessment("Unavailable", "Approved"), "Unavailable")
+        self.assertEqual(accept.vfx_assessment("Passed", "Rejected"), "Failed")
+        self.assertEqual(accept.vfx_assessment("Passed", "RetakeWithAlignedTime"), "Unavailable")
+
     def test_malformed_memory_guard_status_is_shared_infrastructure_failure(self):
         valid = {"healthy": True, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
         invalid = (None, [], {**valid, "lastStatus": None}, {**valid, "lastStatus": []},
@@ -1136,6 +1935,34 @@ class SampleIsolationTests(unittest.TestCase):
                     accept.memory_ready({})
         with mock.patch.object(accept, "guard_call", return_value=valid):
             accept.memory_ready({})
+
+    def test_next_heartbeat_can_recover_but_high_memory_stops_immediately(self):
+        ready = {"healthy": True, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
+        stale = {**ready, "healthy": False}
+        with mock.patch.object(accept, "guard_call", side_effect=(stale, ready)) as guard, \
+                mock.patch.object(accept.time, "sleep") as delay:
+            accept.memory_ready({}, retries=15)
+            self.assertEqual(guard.call_count, 2)
+            delay.assert_called_once_with(1)
+        with mock.patch.object(accept, "guard_call", return_value={**ready, "currentUsedPercent": 80}) as guard, \
+                mock.patch.object(accept.time, "sleep") as delay:
+            with self.assertRaisesRegex(accept.SharedInfrastructureError, "80% memory use"):
+                accept.memory_ready({}, retries=15)
+            guard.assert_called_once()
+            delay.assert_not_called()
+
+    def test_heartbeat_wait_stops_when_process_activity_is_lost(self):
+        lease = accept.ActivityLease()
+        stale = {"healthy": False, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
+
+        def lose_activity(_seconds):
+            lease.lost = "test expiry"
+
+        with mock.patch.object(accept, "guard_call", return_value=stale) as guard, \
+                mock.patch.object(accept.time, "sleep", side_effect=lose_activity):
+            with self.assertRaisesRegex(accept.SharedInfrastructureError, "test expiry"):
+                accept.memory_ready({}, retries=15, lease=lease)
+            guard.assert_called_once()
 
     def test_missing_isolation_receipt_is_shared_infrastructure_failure(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1344,6 +2171,13 @@ class BrokerIsolationTests(unittest.TestCase):
         self.assertEqual(('C', 'isolated-desktop', True, True),
                          (spec['classification'], spec['method'], spec['mayActivateWindow'], spec['memoryPressureCancel']))
         self.assertIn({'id': 'gpu:primary', 'mode': 'X'}, spec['resources'])
+
+    def test_shared_cpu_preflight_requires_registered_file_transport(self):
+        status = {"isolatedRenderProtocol": 1, "sharedCpuBudget": 16}
+        with self.assertRaisesRegex(RuntimeError, "registered mailbox.*file"):
+            accept.require_isolated_broker(status, transport="pipe")
+        accept.require_isolated_broker(status, transport="file")
+        accept.require_isolated_broker({**status, "sharedCpuBudget": 0}, transport="pipe")
 
     def test_worker_requires_matching_isolation_lease(self):
         task = {'operation': 'omni-accept-run-1', 'status': 'Running', 'childPid': 123,

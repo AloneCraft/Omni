@@ -16,7 +16,8 @@ REPO = Path(__file__).resolve().parents[2]
 def developer_cli():
     developer = REPO / 'Developer'
     subprocess.run(['dotnet', 'build', str(developer / 'Omni.Developer.Cli.csproj'), '--nologo', '--configuration', 'Release'],
-                   cwd=REPO, env=dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1'), capture_output=True, text=True, check=True)
+                   cwd=REPO, env=dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT='1'),
+                   capture_output=True, encoding='utf-8', check=True)
     return developer / 'bin/Release/net10.0/Omni.Developer.Cli.dll'
 
 

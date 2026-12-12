@@ -466,32 +466,114 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// Player Build開始時は全体Manifestを同期準備してから存在を検証します。
-        /// package import直後やbatchmode起動直後は、InitializeOnLoadの遅延更新より先に
-        /// Build Pipelineが開始されることがあるため、初回だけBuild Settingsとロード済み
-        /// Sceneからsidecarを生成します。Build対象Sceneのsidecar不足・古いHash・
+        /// Player Build開始時にManifestを準備します。未作成ならBuild Settingsとロード済みSceneから生成します。
+        /// ビルドで使う変換済みMaterialに未保存の取り込み結果がある場合は、
+        /// そのMaterialを同期保存し、影響するsidecarを確定した依存Hashで更新します。
+        /// Build対象Sceneのsidecar不足・古いHash・
         /// 未対応ShaderはIProcessSceneWithReportで、そのSceneコピーに対して厳格に
         /// 検証します。EditorBuildSettings外の明示Scene buildが無関係なSceneへ依存しない
         /// ための境界です。
         /// </summary>
-        internal static bool TryValidateBuildManifestAvailability(out string reason)
+        internal static bool TryValidateBuildManifestAvailability(
+            IReadOnlyList<string> buildScenes, out string reason)
         {
             reason = string.Empty;
-            if (LoadEditorManifest() != null) return true;
-
             try
             {
-                GenerateSidecars();
+                RadialBrgMaterialManifest manifest = LoadEditorManifest();
+                if (manifest == null)
+                {
+                    GenerateSidecars();
+                    manifest = LoadEditorManifest();
+                }
+
+                if (manifest == null)
+                {
+                    reason = "Scene BRG manifest is missing.";
+                    return false;
+                }
+
+                HashSet<Material> committed = CommitDirtyBuildMaterialSources(manifest, buildScenes);
+                if (committed.Count != 0)
+                {
+                    RefreshCommittedBuildSidecars(committed);
+                }
+                return true;
             }
             catch (Exception exception)
             {
                 reason = "Scene BRG manifest preparation failed: " + exception.Message;
                 return false;
             }
+        }
 
-            if (LoadEditorManifest() != null) return true;
-            reason = "Scene BRG manifest is missing.";
-            return false;
+        /// <summary>
+        /// 選択したBuild Sceneが参照する、変換台帳に登録済みの未保存な元Materialだけを確定します。
+        /// </summary>
+        internal static HashSet<Material> CommitDirtyBuildMaterialSources(
+            RadialBrgMaterialManifest manifest, IReadOnlyList<string> buildScenes)
+        {
+            var committed = new HashSet<Material>();
+            if (buildScenes == null || buildScenes.Count == 0) return committed;
+
+            HashSet<string> dependencies = null;
+            foreach (RadialBrgMaterialManifestEntry entry in manifest.Entries)
+            {
+                Material source = entry?.SourceMaterial;
+                if (source == null || !EditorUtility.IsDirty(source) || committed.Contains(source)) continue;
+
+                string path = AssetDatabase.GetAssetPath(source);
+                if (string.IsNullOrEmpty(path) || !path.StartsWith("Assets/", StringComparison.Ordinal) ||
+                    !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) ||
+                    AssetDatabase.IsSubAsset(source) ||
+                    !OmniMaterialShaderSwitchService.IsApplied(source)) continue;
+
+                if (dependencies == null)
+                {
+                    var paths = new List<string>(buildScenes);
+                    paths.RemoveAll(string.IsNullOrEmpty);
+                    dependencies = new HashSet<string>(
+                        AssetDatabase.GetDependencies(paths.ToArray(), recursive: true),
+                        StringComparer.OrdinalIgnoreCase);
+                }
+                if (!dependencies.Contains(path)) continue;
+
+                // Unityがビルド途中で書き込む前に、取り込み済みの元Materialと依存Hashをそろえます。
+                AssetDatabase.SaveAssetIfDirty(source);
+                if (EditorUtility.IsDirty(source))
+                    throw new BuildFailedException($"Scene BRG source material could not be saved: {path}");
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+                if (source == null || EditorUtility.IsDirty(source))
+                    throw new BuildFailedException($"Scene BRG source material did not settle after import: {path}");
+
+                committed.Add(source);
+            }
+            return committed;
+        }
+
+        private static void RefreshCommittedBuildSidecars(HashSet<Material> committed)
+        {
+            using IDisposable preparation = RadialMaterialPreparationState.Begin();
+            if (s_IsGeneratingSidecars)
+                throw new InvalidOperationException("Sidecar generation is already in progress.");
+
+            s_IsGeneratingSidecars = true;
+            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+            try
+            {
+                var result = new SidecarPreparationResult();
+                if (!TryPrepareSidecars(committed, forceRewrite: false, replaceEntries: false,
+                        retryFailedRadialBases: true, result))
+                    throw new BuildFailedException(result.Failure.ToString());
+
+                RadialSceneBatchRendererService.SetEditorManifest(result.Manifest);
+                Debug.Log($"[Omni][Scene BRG] Prepared sidecars for {committed.Count} saved build materials.");
+            }
+            finally
+            {
+                s_HasReconciledSourceSet = false;
+                s_IsGeneratingSidecars = false;
+            }
         }
 
         internal static bool TryBuildSceneManifestEntries(
@@ -3432,6 +3514,7 @@ namespace Omni.Editor.BatchRendering
                     out string compatibilityReason))
                 throw new BuildFailedException(compatibilityReason);
             if (!RadialSceneBrgEditorIntegration.TryValidateBuildManifestAvailability(
+                    OmniBuildRadialScope.IsPlayerBuild(report) ? OmniBuildRadialScope.ForBuild(report).Scenes : null,
                     out string reason))
                 throw new BuildFailedException(reason);
         }

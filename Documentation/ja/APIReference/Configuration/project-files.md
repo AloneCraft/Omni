@@ -146,7 +146,7 @@ Player で Verification Hub を動かしたときは、`Application.persistentDa
 | Scene と、Material を参照する Asset(Prefab など) | 標準と対数の切り替え | 書き換えられない Material の参照を管理 Material へ、変換できない Material の参照を診断用の Material へ差し替える。「標準レンダリング」で元に戻す |
 | Scene | 標準と対数の切り替え | 対象の Camera へ RadialCamera を追加して有効にする(標準では無効にする)。Undo に記録される |
 | Scene | ベイク | RadialBakeBinding を持つ GameObject を作り、ベイクのデータを参照させる |
-| URP の Global Settings の Asset | 対数への切り替え、Shaders タブの「Omni Shader を導入」「URP Shader へ復元」 | Camera MotionVectors と SSAO の共有 resource の Shader の参照 |
+| URP の Global Settings の Asset | 描画方式の切り替え | Camera MotionVectors と SSAO の共有 resource の Shader の参照 |
 
 ## Omni を削除する前に
 

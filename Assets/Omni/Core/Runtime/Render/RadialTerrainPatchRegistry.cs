@@ -103,8 +103,11 @@ namespace Omni
         private const string ConvertedTerrainLit =
             "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit";
         private const string NativePerPixelNormal = "_TERRAIN_INSTANCED_PERPIXEL_NORMAL";
+        private const string GraphPatchPerPixelNormal = "ENABLE_TERRAIN_PERPIXEL_NORMAL";
         private static readonly int s_PatchNormalMapId = Shader.PropertyToID("_OmniTerrainPatchNormalMap");
         private static readonly int s_PatchNormalUvId = Shader.PropertyToID("_OmniTerrainPatchNormalUv");
+        private static readonly int s_GraphNormalMapId = Shader.PropertyToID("_TerrainNormalmapTexture");
+        private static readonly int s_GraphHeightmapRecipSizeId = Shader.PropertyToID("_TerrainHeightmapRecipSize");
 
         private sealed class PatchRecord
         {
@@ -737,9 +740,16 @@ namespace Omni
             Material source = record.MaterialTemplate;
             if (source == null) return;
 
-            RenderTexture surfaceNormalMap = source.shader != null && source.shader.name == ConvertedTerrainLit &&
+            if (source.shader == null) return;
+            bool terrainLitGraph = IsTerrainLitGraph(source);
+            var graphNormalKeyword = source.shader.keywordSpace.FindKeyword(GraphPatchPerPixelNormal);
+            bool graphSupportsPixelNormals = terrainLitGraph && graphNormalKeyword.isValid;
+            RenderTexture surfaceNormalMap = (source.shader.name == ConvertedTerrainLit || graphSupportsPixelNormals) &&
                 record.Terrain.drawInstanced && source.IsKeywordEnabled(NativePerPixelNormal)
                 ? record.Terrain.normalmapTexture : null;
+            bool useGraphPixelNormals = graphSupportsPixelNormals && surfaceNormalMap != null &&
+                surfaceNormalMap.width == record.HeightmapResolution && surfaceNormalMap.height == record.HeightmapResolution &&
+                record.HeightmapResolution > 1;
             Vector4 surfaceNormalUv = Vector4.zero;
             if (surfaceNormalMap != null)
             {
@@ -772,7 +782,10 @@ namespace Omni
                 !source.IsKeywordEnabled("_NORMALMAP");
             bool needsMask = hasMask && source.shader.keywordSpace.FindKeyword("_MASKMAP").isValid &&
                 !source.IsKeywordEnabled("_MASKMAP");
-            if (record.PatchMaterial == null && (needsNormal || needsMask))
+            // TerrainLit Graph のインスタンス頂点処理は Native Terrain のパッチ座標を使う。
+            // ここで描く MeshRenderer の頂点には、すでに高さと地形上の位置が入っている。
+            bool disableNativeInstancing = source.enableInstancing && terrainLitGraph;
+            if (record.PatchMaterial == null && (needsNormal || needsMask || disableNativeInstancing || useGraphPixelNormals))
             {
                 record.PatchMaterial = new Material(source)
                 {
@@ -785,12 +798,16 @@ namespace Omni
             if (record.PatchMaterial != null)
             {
                 long crc = source.ComputeCRC();
-                if (mapsChanged || record.MaterialTemplateCrc != crc || record.PatchMaterial.shader != source.shader)
+                bool patchInstancing = source.enableInstancing && !disableNativeInstancing;
+                if (mapsChanged || record.MaterialTemplateCrc != crc || record.PatchMaterial.shader != source.shader ||
+                    record.PatchMaterial.enableInstancing != patchInstancing)
                 {
                     record.PatchMaterial.shader = source.shader;
                     record.PatchMaterial.CopyPropertiesFromMaterial(source);
+                    record.PatchMaterial.enableInstancing = patchInstancing;
                     if (needsNormal) record.PatchMaterial.EnableKeyword("_NORMALMAP");
                     if (needsMask) record.PatchMaterial.EnableKeyword("_MASKMAP");
+                    if (graphSupportsPixelNormals) record.PatchMaterial.SetKeyword(graphNormalKeyword, useGraphPixelNormals);
                     record.MaterialTemplateCrc = crc;
                 }
             }
@@ -801,6 +818,9 @@ namespace Omni
                 CopyTerrainMaterialState(record, patch.Renderer);
             }
         }
+
+        private static bool IsTerrainLitGraph(Material material) => material != null &&
+            material.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
 
         private static void CopyTerrainMaterialState(TerrainRecord record, MeshRenderer renderer)
         {
@@ -816,13 +836,20 @@ namespace Omni
             // Terrainが描画時に渡す制御テクスチャやレイヤーの値を含みません。patchはTerrainの外で描くため、
             // それらをTerrainDataから明示的に写します（写さないとTerrainLitのアルベドが0になり黒く描かれました）。
             terrain.GetSplatMaterialPropertyBlock(block);
-            bool terrainLitGraph = renderer.sharedMaterial != null &&
-                renderer.sharedMaterial.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
-            WriteTerrainSplatInputs(terrain.terrainData, block, terrainLitGraph);
+            WriteTerrainSplatInputs(terrain.terrainData, block, IsTerrainLitGraph(renderer.sharedMaterial));
             // MeshRendererにはTerrainの高さ由来の法線テクスチャが自動で渡らない。
             block.SetVector(s_PatchNormalUvId, record.SurfaceNormalUv);
             if (record.SurfaceNormalMap != null)
+            {
                 block.SetTexture(s_PatchNormalMapId, record.SurfaceNormalMap);
+                if (renderer.sharedMaterial.IsKeywordEnabled(GraphPatchPerPixelNormal))
+                {
+                    float size = record.HeightmapResolution;
+                    block.SetTexture(s_GraphNormalMapId, record.SurfaceNormalMap);
+                    block.SetVector(s_GraphHeightmapRecipSizeId, new Vector4(1f / size, 1f / size,
+                        1f / (size - 1f), 1f / (size - 1f)));
+                }
+            }
             renderer.SetPropertyBlock(block);
         }
 

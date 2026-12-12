@@ -36,7 +36,9 @@ namespace Omni.Editor.Build
 
         /// <summary>交点方式の SubShader を残してよいシェーダーの対象(Direct3D 11/12・Vulkan)。</summary>
         internal static bool SupportsFacePlane(ShaderCompilerPlatform platform) =>
-            platform == ShaderCompilerPlatform.D3D || platform == ShaderCompilerPlatform.Vulkan;
+            platform == ShaderCompilerPlatform.D3D11 ||
+            platform == ShaderCompilerPlatform.D3D12 ||
+            platform == ShaderCompilerPlatform.Vulkan;
 
         /// <summary><paramref name="subShaderIndex"/> 番目の SubShader が交点方式(タグ "OmniRadialDepth" = "FacePlane")か。</summary>
         internal static bool IsFacePlaneSubShader(Shader shader, int subShaderIndex)

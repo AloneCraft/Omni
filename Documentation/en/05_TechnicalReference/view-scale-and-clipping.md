@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: 77cb37ff585b9785
+translationOf: b5c12c429724de8b
 ---
 # View Scale, near and far
 
@@ -13,6 +13,7 @@ The mapping itself is defined in [The radial logarithmic mapping](radial-mapping
 ## Key points
 
 - $M = n_c / N$. $n_c$ is the Near in the Camera Inspector (render space), and $N$ is `RadialCamera.nearClip` (logical space, in m). Omni does not rewrite $n_c$.
+- When you add a `RadialCamera`, its logical near starts at the Camera's Near. Re-enabling the same component keeps any later edits. Reopening the scene also keeps values saved in the scene.
 - The mapping also compresses the very near range, so the logical near plane cannot be represented by a single hardware near plane. Omni places the hardware near at a position $n_{hw}$ that does not over-clip the corners of the screen. As a result, at the center of the screen things remain slightly in front of the logical near (the center under-clip).
 - The logical far $L$ takes effect in two ways: a per-object test (a sphere in logical space) and the hardware far (chosen from the mapped distance $F(L)$).
 
@@ -119,12 +120,15 @@ $$
 For supported perspective cameras in Logarithmic Rendering, Omni uses $f_{\text{need}}$ as the base render far and includes requirements from lights or auxiliary rendering. The authored Camera Far $f_c$ is restored after rendering.
 When URP shadows are enabled for a camera, Omni also accounts for the shorter of the URP Asset's Shadow Distance and the authored Camera Far when determining the render far.
 
+For monoscopic game cameras using automatic projection with Forward, the authored Camera Far also limits the main light's shadows when it is within the configured shadow distance. Omni retains the logarithmic depth projection and the expanded culling volume used to select visible objects.
+
 $$
 \frac{f_{hw}}{n_{hw}} > 2^{20} \;\Rightarrow\; f_{hw} = n_{hw}\cdot 2^{20}
 $$
 
 - The last formula is an upper limit that keeps the single-precision perspective projection matrix from degenerating. It protects the near and shrinks only the far.
 - On a Camera that renders with the mapping, when the far is too short only for the range lit by point lights and spot lights, the ratio limit is relaxed to $2^{22}$ and the far is extended to the depth the light needs.
+- When Forward+ reflection probe blending and the atlas are enabled, Omni preserves probes whose entire influence volume would fall beyond the shortened rendering far plane. This applies to probes that intersect the authored camera frustum and respects the authored far plane and the usual projection precision limit. The logical far still controls how far objects are drawn.
 - The hardware far is a plane. Unless it is shrunk by the limits ($10^{6}$ and the ratio limit), $f_{hw}$ is at least 5% beyond $F(L)$, so the far never clips a point inside the logical far sphere. Conversely, a point slightly outside the logical far can remain as a pixel (when the per-object test does not remove it).
 
 The default logical far is the largest representable value (about $3.96\times10^{28}$ m), which is effectively unlimited.

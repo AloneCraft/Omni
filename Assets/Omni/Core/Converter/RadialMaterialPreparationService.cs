@@ -46,6 +46,7 @@ namespace Omni.Converter
         // 生成器が直前に失敗したときの元のパスと理由です（生成器の戻り値はパスだけなので、理由はここで受け取ります）。
         private static string s_FailedGenerationSource;
         private static string s_FailedGenerationReason;
+        internal static event Action<string, string> ShaderGenerationFailed;
 
         /// <summary>
         /// 生成器が、元の Shader を変換できなかった理由を知らせます（Console の <c>[OmniShaderGen]</c> と同じ理由）。
@@ -106,6 +107,7 @@ namespace Omni.Converter
                 reason += " " + OmniL10n.Tr("(see the Console for the cause)");
             }
 
+            ShaderGenerationFailed?.Invoke(shaderPath, reason);
             return null;
         }
 

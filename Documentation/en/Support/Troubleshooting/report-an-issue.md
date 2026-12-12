@@ -2,11 +2,11 @@
 id: support.report-issue
 status: draft
 description: Steps for capturing a rendering bug with comparison images and environment information, checking it in an independent project, and submitting it to the developers.
-translationOf: dd0e8fa3c3b925f6
+translationOf: 0ea4591b0566a400
 ---
 # Report an issue
 
-Capture a rendering bug with **Report Issue** in the Omni Manager, and then submit it. Comparison images and environment information are saved locally. The first capture does not need an AI account or credentials. Omni does not send anything over the network or create an issue.
+Open **Report Issue** in the Omni Manager to capture a rendering comparison. Omni saves the images and environment information in your project. Review the report text and attachments before choosing **Send report** to email the report to Omni support through Cloudflare.
 
 They are saved in `Library/OmniIssueReports/<report ID>/` in the project. You can open this folder with "Show local investigation folder" on the report screen.
 
@@ -14,12 +14,12 @@ They are saved in `Library/OmniIssueReports/<report ID>/` in the project. You ca
 | --- | --- | --- |
 | Run comparison capture from one viewpoint | The visual difference and environment information | Do the images show the symptom? |
 | Try an isolated candidate if needed | Evidence of whether the symptom survives replacing original assets | Record the conditions that reproduced it |
-| Export the selected contents | A local folder for submission | Inspect the contents and choose files to share |
+| Review the report, select attachments and send | An email acceptance receipt | Retry with the same contents if you cannot confirm acceptance |
 
 ## Capture
 
-1. Press **Report Issue** at the top of the Omni Manager.
-2. When you capture, comparison images for Standard, Logarithmic and the CPU reference, and environment information (`environment.json`), are saved.
+1. Press **Report Issue** at the top of the Omni Manager. If the initial capture fails, select a Game Camera with logarithmic rendering enabled or open a three-camera comparison, then choose **Capture comparison images**.
+2. Omni saves the Unity standard and Omni logarithmic images, the difference image, and environment information (`environment.json`). A three-camera comparison also saves the CPU reference. Choose **Recapture comparison images** to create a new report after changing the view or settings.
 3. Select a file name in the list to check its image or text.
 
 ### Reading the capture results
@@ -82,11 +82,14 @@ In the following cases, the report stays at Level 2.
 
 ## Submit to the developers
 
-1. Check that the images in the list do not show customer names, UI, or third-party work.
-2. Press **Export developer package**. Only the files you have checked are copied to `exports/<ID>/OmniBugReport/`.
-3. Get the body text with **Copy Issue body**.
+**Report Issue** in a rendering-settings notice opens a text preview with the affected feature, Unity, URP, and Omni versions, the failed step, and diagnostic details. A report opened from a Shader conversion failure includes the affected Shader and the reason. You can send these reports without capturing comparison images.
 
-Omni does not send anything over the network, create an issue, or attach whole folders. `local`, the whole project and Shader source are not included in the submission.
+1. Review the text in `issue.md`. For a rendering report, use **Symptoms, possible cause and urgency** to add the expected and actual results.
+2. Choose the environment information and comparison images to attach. Review images for customer names or third-party work before sharing them. Attachments may total up to 8 MiB.
+3. Choose **Send report** and then **Send** in the confirmation dialog. The receipt number means the relay accepted the report for email delivery.
+4. If acceptance is unconfirmed, retry with the same text and attachments. If you cannot use Unity, email `support@alonecraft.com` and include your receipt number if you have one.
+
+Choose **Export and show report files** to make a local copy in `exports/<ID>/OmniBugReport/`. Choose **Copy report text** to copy the body. If the Asset Store product page is configured, you can also use its publisher contact.
 
 ### Report levels
 

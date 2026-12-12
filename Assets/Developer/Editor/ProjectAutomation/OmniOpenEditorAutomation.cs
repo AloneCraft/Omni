@@ -2686,6 +2686,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.OmniLightProbeSpaceTests",
                         "Omni.BatchRendering.Tests.RadialBrgDirectDrawTests",
                         "Omni.BatchRendering.Tests.RadialBrgSceneManifestTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests.ProcessPendingChanges_EmptyBuildManifest_ReportsOnlyAnUnverifiedScene",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests.DirectDraw_MixedSlotsRetainNativeAcrossReactivation",
                         "Omni.Editor.Manager.Tests.RadialBrgCompileDecisionTests",
                         "Omni.Editor.Manager.Tests.OmniBrgDirectDrawShaderPolicyTests",

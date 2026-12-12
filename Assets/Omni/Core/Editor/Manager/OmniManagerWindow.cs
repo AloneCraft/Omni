@@ -30,7 +30,20 @@ namespace Omni.Editor.Manager
         private IOmniManagerTab[] m_Tabs;
         private int m_SelectedTabIndex;
         private RadialSwitchStateCache m_RadialSwitchStateCache;
-        private int m_RenderingDestination;
+        private Mode? m_RenderingDestination;
+        private readonly Dictionary<string, string> m_ShaderSwitchFailures = new(StringComparer.OrdinalIgnoreCase);
+        private RendererResourceReview m_RendererResourceAttention;
+        private OmniManagerNotice m_FirstRendererResourceNotice;
+        private bool m_ScrollToRendererResourceNotice;
+        private Shader m_KeepCameraMotionShader;
+        private Shader m_KeepSsaoShader;
+        private bool RendererResourcesBlockApply =>
+            (m_RendererResourceAttention.MotionIssue != null &&
+                !KeptOverride(m_RendererResourceAttention.MotionOverride, m_KeepCameraMotionShader)) ||
+            (m_RendererResourceAttention.SsaoIssue != null &&
+                !KeptOverride(m_RendererResourceAttention.SsaoOverride, m_KeepSsaoShader));
+
+        private static bool KeptOverride(Shader current, Shader chosen) => current != null && current == chosen;
 
         /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
         private bool m_SwitchPending;
@@ -358,7 +371,7 @@ namespace Omni.Editor.Manager
         private const float HeaderLabelWidth = 130f;
         private const float HeaderPadding = 28f;
         private const float NoticeGutter = 4f;
-        private const float NoticePanelMinWidth = 220f;
+        private const float NoticePanelMinWidth = 360f;
         private const float NoticePanelMaxWidth = 640f;
         // 切替の失敗理由（箇条書きを含む）が、ヘッダの高さに収まらずスクロールの奥に隠れないための最低高さです。
         private const float NoticePanelMinHeight = 160f;
@@ -455,24 +468,8 @@ namespace Omni.Editor.Manager
             float availableRow = HeaderLabelWidth +
                 EditorStyles.miniLabel.CalcSize(new GUIContent(ProfileConclusionText(shortForm: true))).x +
                 MiniButtonWidth(OmniL10n.Tr("Check again")) +
-                (m_ProfileNotice != null ? MiniButtonWidth(OmniL10n.Tr("Reasons and fixes")) : 0f) +
-                (CanRunLocalQualification ? MiniButtonWidth(OmniL10n.Tr("Run rendering verification")) : 0f);
+                (m_ProfileNotice != null ? MiniButtonWidth(OmniL10n.Tr("Reasons and fixes")) : 0f);
             return Mathf.Max(modeRow, availableRow) + HeaderPadding;
-        }
-
-        internal const string LocalQualificationMenu = "Window/Omni Development/対数レンダリングの描画確認";
-
-        private bool CanRunLocalQualification
-        {
-            get
-            {
-#if UNITY_EDITOR_WIN && OMNI_DEVELOPMENT
-                return !OmniProductPaths.IsPackage && m_ProfileStatus?.Environment != null &&
-                    m_ProfileStatus.MatchCount == 0;
-#else
-                return false;
-#endif
-            }
         }
 
         private static float MiniButtonWidth(string label) =>
@@ -524,16 +521,6 @@ namespace Omni.Editor.Manager
                     if (GUILayout.Button(OmniL10n.Tr("Check again"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
                         ScheduleDelayCall(RefreshRenderingProfileFresh);
                 }
-                if (CanRunLocalQualification)
-                {
-                    using (new EditorGUI.DisabledScope(EditorApplication.isCompiling || EditorApplication.isUpdating ||
-                        EditorApplication.isPlayingOrWillChangePlaymode || m_SwitchPending))
-                    {
-                        if (GUILayout.Button(OmniL10n.Tr("Run rendering verification"), EditorStyles.miniButton,
-                            GUILayout.ExpandWidth(false)))
-                            ScheduleDelayCall(() => EditorApplication.ExecuteMenuItem(LocalQualificationMenu));
-                    }
-                }
             }
 
             // Material の走査が不確定でも、同時に数えた Camera の設定は表示できます。
@@ -567,11 +554,13 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr("Target scope:"),GUILayout.Width(HeaderLabelWidth));
                 int currentScope = scope == MaterialScanScope.ProjectAssets ? 1 : 0;
                 int selectedScope = EditorGUILayout.Popup(currentScope, new[] {
-                    OmniL10n.Tr("Open Scenes"), OmniL10n.Tr("Project-wide (writable Assets)") });
+                    new GUIContent(DescribeOpenScenes(materials, compact: true),
+                        DescribeOpenScenes(materials, compact: false)),
+                    new GUIContent(ProjectScopeLabel()) });
                 DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
                 if (selectedScope != currentScope)
                 {
-                    m_RenderingDestination = 0;
+                    m_RenderingDestination = null;
                     ClearSwitchFailure();
                     SetGrassAwareScanScope(materials,
                         selectedScope == 0 ? MaterialScanScope.LoadedScenes : MaterialScanScope.ProjectAssets);
@@ -581,7 +570,14 @@ namespace Omni.Editor.Manager
             string materialLabel = materials == null || materials.ScopeRefreshPending || materials.SceneRefreshPending
                 ? OmniL10n.Tr("Scanning...")
                 : MaterialRenderingLabel(materials.RenderingCompositionSnapshot);
-            EditorGUILayout.LabelField(OmniL10n.Tr("Target Materials"), materialLabel,
+            string materialDetails = materialLabel;
+            if (scope == MaterialScanScope.ProjectAssets && materials != null &&
+                !materials.ScopeRefreshPending && !materials.SceneRefreshPending)
+            {
+                materialDetails += "\n" + DescribeProjectMaterialCounts(materials);
+            }
+            EditorGUILayout.LabelField(new GUIContent(OmniL10n.Tr("Target Materials"), materialDetails),
+                new GUIContent(materialLabel, materialDetails), EditorStyles.label,
                 GUILayout.Height(HeaderRowHeight));
 
             SwitchAvailability availability = ReadSwitchAvailability(in state, scope, materials);
@@ -589,28 +585,52 @@ namespace Omni.Editor.Manager
             using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
                 EditorGUILayout.LabelField(OmniL10n.Tr("Switch to"), GUILayout.Width(HeaderLabelWidth));
-                m_RenderingDestination = EditorGUILayout.Popup(m_RenderingDestination, new[] {
-                    OmniL10n.Tr("Select rendering mode"), ModeLabel(Mode.Standard), ModeLabel(Mode.Logarithmic) });
-                DrawGuideHighlight(GuideLogarithmicRendering, GUILayoutUtility.GetLastRect());
-                DrawGuideHighlight(GuideProjectLogarithmicRendering, GUILayoutUtility.GetLastRect());
-
-                Mode destination = m_RenderingDestination == 2 ? Mode.Logarithmic : Mode.Standard;
-                string reason = destination == Mode.Logarithmic ? availability.LogarithmicReason : availability.StandardReason;
-                reasons = m_RenderingDestination == 0 ? availability.Describe() : reason;
-                using (new EditorGUI.DisabledScope(m_RenderingDestination == 0 || reason != null))
+                Rect destinationRect = EditorGUILayout.GetControlRect(false);
+                string current = m_RadialSwitchStateCache?.HasReliableState == true
+                    ? CurrentRenderingLabel(materials, in state)
+                    : cameraLabel;
+                // 選択前は現在の状態を表示し、メニューには実際に選べる描画方式を並べます。
+                string label = m_RenderingDestination is Mode selected ? ModeLabel(selected) : current;
+                if (EditorGUI.DropdownButton(destinationRect, new GUIContent(label), FocusType.Keyboard))
                 {
-                    if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Apply"), reason), GUILayout.ExpandWidth(false)))
+                    var menu = new GenericMenu();
+                    menu.AddItem(new GUIContent(ModeLabel(Mode.Standard)), m_RenderingDestination == Mode.Standard,
+                        () => SelectRenderingDestination(Mode.Standard));
+                    menu.AddItem(new GUIContent(ModeLabel(Mode.Logarithmic)), m_RenderingDestination == Mode.Logarithmic,
+                        () => SelectRenderingDestination(Mode.Logarithmic));
+                    menu.DropDown(destinationRect);
+                }
+                DrawGuideHighlight(GuideLogarithmicRendering, destinationRect);
+                DrawGuideHighlight(GuideProjectLogarithmicRendering, destinationRect);
+
+                Mode? destination = m_RenderingDestination;
+                string reason = destination == Mode.Logarithmic ? availability.LogarithmicReason : availability.StandardReason;
+                reasons = destination.HasValue ? reason : availability.Describe();
+                using (new EditorGUI.DisabledScope(!destination.HasValue || reason != null))
+                {
+                    if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Apply"), reason), GUILayout.ExpandWidth(false)) &&
+                        destination is Mode mode)
                     {
-                        m_RenderingDestination = 0;
+                        m_RenderingDestination = null;
                         ClearGuideForSwitch();
-                        OpenSwitchReview(destination, materials);
+                        OpenSwitchReview(mode, materials);
                     }
                 }
+                if (destination != Mode.Standard && RendererResourcesBlockApply &&
+                    GUILayout.Button(OmniL10n.Tr("See rendering settings notice"), EditorStyles.miniButton,
+                        GUILayout.ExpandWidth(false)))
+                    ScrollToRendererResourceNotice();
             }
             EditorGUILayout.LabelField(new GUIContent(reasons, reasons), EditorStyles.miniLabel,
                 GUILayout.Height(HeaderRowHeight));
 
             DrawRenderingModeSetting();
+        }
+
+        private void SelectRenderingDestination(Mode mode)
+        {
+            m_RenderingDestination = mode;
+            Repaint();
         }
 
         /// <summary>
@@ -658,6 +678,13 @@ namespace Omni.Editor.Manager
                     Rect top = GUILayoutUtility.GetRect(0f, 0f);
                     if (Event.current.type == EventType.Repaint && m_Notices[index] == m_ProfileNotice)
                         m_ProfileNoticeY = top.y;
+                    if (m_ScrollToRendererResourceNotice && Event.current.type == EventType.Repaint &&
+                        m_Notices[index] == m_FirstRendererResourceNotice)
+                    {
+                        m_NoticeScroll.y = top.y;
+                        m_ScrollToRendererResourceNotice = false;
+                        Repaint();
+                    }
                     DrawNotice(m_Notices[index]);
                 }
 
@@ -805,7 +832,7 @@ namespace Omni.Editor.Manager
         /// 重大度の高い順に並べます。
         /// </summary>
         private void RebuildNotices(
-            in RadialRenderingSwitch.State state, MaterialsTab materials)
+            in RadialRenderingSwitch.State state, MaterialsTab materials, bool includeRendererSettings = true)
         {
             m_Notices ??= new List<OmniManagerNotice>();
             m_Notices.Clear();
@@ -850,6 +877,7 @@ namespace Omni.Editor.Manager
             }
             CollectOrphanSweepNotice(m_Notices);
             CollectSwitchMaintenanceNotices(m_Notices);
+            if (includeRendererSettings) CollectRendererResourceNotices(m_Notices);
             materials?.CollectStatusNotices(m_Notices);
             m_Notices.AddRange(InjectedNoticesForTesting);
 
@@ -913,6 +941,38 @@ namespace Omni.Editor.Manager
             Repaint();
         }
 
+        internal string ShaderSwitchFailure(string path) =>
+            path != null && m_ShaderSwitchFailures.TryGetValue(path, out string reason) ? reason : null;
+        internal IEnumerable<string> FailedShaderSources => m_ShaderSwitchFailures.Keys;
+
+        internal string ShaderPreparationBlock(string path)
+        {
+            MaterialsTab materials = MaterialsTabForTesting;
+            if (!CanReviewSwitch(materials))
+                return OmniL10n.Tr("Waiting for Unity or Omni to finish the current work.");
+            if (!materials.ContainsShaderSource(path))
+                return materials.ScanScope == MaterialScanScope.LoadedScenes
+                    ? OmniL10n.Tr("This Shader is outside the open Scenes. Check the Project-wide scope.")
+                    : OmniL10n.Tr("No switchable Material in this scope uses this Shader.");
+            RadialRenderingSwitch.State state = m_RadialSwitchStateCache?.State ?? default;
+            return ReadSwitchAvailability(in state, materials.ScanScope, materials).LogarithmicReason;
+        }
+
+        internal void ReviewShaderPreparation() => OpenSwitchReview(Mode.Logarithmic, MaterialsTabForTesting);
+
+        private void CollectShaderSwitchFailure(string path, string reason)
+        {
+            if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(reason))
+                m_ShaderSwitchFailures[path] = reason;
+        }
+
+        private void OpenShaderSwitchFailures()
+        {
+            SelectTab<ShadersTab>();
+            TabForTesting<ShadersTab>()?.ShowSwitchFailures(
+                MaterialsTabForTesting?.ScanScope == MaterialScanScope.ProjectAssets);
+        }
+
         /// <summary>直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を通知にします。</summary>
         private void CollectSwitchMaintenanceNotices(List<OmniManagerNotice> notices)
         {
@@ -921,11 +981,81 @@ namespace Omni.Editor.Manager
             {
                 notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info,reconciled));
             }
-            string resourceWarning=RadialRenderingSwitch.LastRendererResourceWarning;
+            string resourceWarning=RadialRenderingSwitch.LastOtherRendererResourceWarning;
             if(!string.IsNullOrEmpty(resourceWarning))
             {
-                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning, resourceWarning,
-                    actionLabel: OmniL10n.Tr("Open Shaders tab"), action: SelectTab<ShadersTab>));
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning, resourceWarning));
+            }
+        }
+
+        private void RefreshRendererResourceAttention()
+        {
+            m_RendererResourceAttention = RendererResourceReview.Read(Mode.Logarithmic, includeShadows: false);
+            if (m_KeepCameraMotionShader != m_RendererResourceAttention.MotionOverride)
+                m_KeepCameraMotionShader = null;
+            if (m_KeepSsaoShader != m_RendererResourceAttention.SsaoOverride)
+                m_KeepSsaoShader = null;
+        }
+
+        private void ScrollToRendererResourceNotice()
+        {
+            m_ScrollToRendererResourceNotice = true;
+            Repaint();
+        }
+
+        private void CollectRendererResourceNotices(List<OmniManagerNotice> notices)
+        {
+            m_FirstRendererResourceNotice = null;
+            if (m_SwitchPending) return;
+            RendererResourceReview current = m_RendererResourceAttention;
+            string motion = current.MotionIssue ?? (current.MotionReady ? null : RadialRenderingSwitch.LastMotionVectorFailure);
+            bool ssaoFailed = RadialRenderingSwitch.LastSsaoRestoreFailed
+                ? OmniSsaoResourceAdapter.IsConnectedToGenerated()
+                : !current.SsaoReady;
+            string ssao = current.SsaoIssue ?? (current.SsaoRenderer != null && ssaoFailed
+                ? RadialRenderingSwitch.LastSsaoFailure : null);
+            if (!KeptOverride(current.MotionOverride, m_KeepCameraMotionShader))
+                AddIssue(motion, current.MotionIssue != null, OmniL10n.Tr("Camera motion vectors"),
+                    current.MotionOverride, OmniL10n.Tr("Project Settings / Graphics / URP / Universal Renderer Resources"),
+                    () => SettingsService.OpenProjectSettings("Project/Graphics"),
+                    shader => m_KeepCameraMotionShader = shader,
+                    RadialRenderingSwitch.LastMotionVectorFailureStage);
+            if (!KeptOverride(current.SsaoOverride, m_KeepSsaoShader))
+                AddIssue(ssao, current.SsaoIssue != null, OmniL10n.Tr("SSAO (ambient occlusion)"),
+                    current.SsaoOverride, OmniL10n.Tr("Project Settings / Graphics / URP / SSAO resources (used by {0})",
+                        current.SsaoRenderer != null ? current.SsaoRenderer.name : "?"),
+                    () => SettingsService.OpenProjectSettings("Project/Graphics"),
+                    shader => m_KeepSsaoShader = shader, RadialRenderingSwitch.LastSsaoFailureStage);
+
+            void AddIssue(string reason, bool blocks, string name, Shader custom, string location,
+                Action open, Action<Shader> keep, string failureStage)
+            {
+                if (string.IsNullOrEmpty(reason)) return;
+                string stage = blocks ? OmniL10n.Tr("Renderer setup check") :
+                    failureStage ?? OmniL10n.Tr("Renderer resource connection");
+                string message = custom != null
+                    ? OmniL10n.Tr("{0}: custom Shader {1} is assigned at {2}. Choose whether to keep it or restore the URP default.", name, custom.name, location)
+                    : OmniL10n.Tr("{0}: Omni setup failed during {1}. {2}", name, stage, reason);
+                var notice = new OmniManagerNotice(blocks ? OmniNoticeSeverity.Error : OmniNoticeSeverity.Warning, message,
+                    actionLabel: OmniL10n.Tr(custom != null ? "Review custom setting" : "Report Issue"), action: () =>
+                    {
+                        if (custom == null)
+                        {
+                            Issues.OmniIssueReportWindow.OpenRendererSettingsReport(name, stage, reason);
+                            return;
+                        }
+                        int choice = EditorUtility.DisplayDialogComplex(name,
+                            OmniL10n.Tr("How should Omni handle this Shader when switching?"),
+                            OmniL10n.Tr("Open settings"), OmniL10n.Tr("Cancel"), OmniL10n.Tr("Keep the custom Shader"));
+                        if (choice == 0) open();
+                        if (choice == 2)
+                        {
+                            keep(custom);
+                            Repaint();
+                        }
+                    });
+                notices.Add(notice);
+                m_FirstRendererResourceNotice ??= notice;
             }
         }
 
@@ -969,6 +1099,10 @@ namespace Omni.Editor.Manager
         /// <summary>切替の失敗、または診断表示つきの完了を通知にします。長い詳細は折りたたみにします。</summary>
         private void CollectSwitchFailureNotice(List<OmniManagerNotice> notices)
         {
+            if (m_ShaderSwitchFailures.Count != 0)
+                notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Warning,
+                    OmniL10n.Tr("Shader preparation failed for {0} Shaders.", m_ShaderSwitchFailures.Count),
+                    actionLabel: OmniL10n.Tr("Open affected Shaders"), action: OpenShaderSwitchFailures));
             if(string.IsNullOrEmpty(m_SwitchFailureReason))
             {
                 return;
@@ -1263,7 +1397,7 @@ namespace Omni.Editor.Manager
         private void RequestSwitch(
             RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope,
             IReadOnlyList<MaterialEntry> reviewedEntries = null, PendingGrassRenderingSwitch grassResume = null,
-            bool requireConverter = false)
+            bool requireConverter = false, IReadOnlyList<string> reviewedShaderUpdates = null)
         {
             if (!CanReviewSwitch(MaterialsTabForTesting))
             {
@@ -1302,6 +1436,23 @@ namespace Omni.Editor.Manager
                         ? RequireApprovedRenderingProfile(requireConverter) : null;
                     if (grassResume != null)
                         RequireMatchingGrassResume(grassResume, materials.ScanScope, converterStamp);
+                    if (mode == Mode.Logarithmic)
+                    {
+                        RefreshRendererResourceAttention();
+                        if (RendererResourcesBlockApply)
+                        {
+                            ScrollToRendererResourceNotice();
+                            return;
+                        }
+                        m_ShaderSwitchFailures.Clear();
+                        RadialMaterialPreparationService.ShaderGenerationFailed += CollectShaderSwitchFailure;
+                        if (reviewedShaderUpdates != null && !UpdateReviewedShaders(reviewedShaderUpdates))
+                        {
+                            m_SwitchFailureReason = OmniL10n.Tr("Shader preparation failed. Open the affected Shaders for details.");
+                            m_SwitchFailureStage = RadialRenderingSwitch.DescribeStage(RadialRenderingSwitch.FailureStage.Generation);
+                            return;
+                        }
+                    }
                     if (TryHandleGrassSwitch(mode, scope, converterStamp, requireConverter)) return;
                     string refusal=null;
                     RadialRenderingSwitch.RadialRenderingSwitchResult? result =
@@ -1346,6 +1497,7 @@ namespace Omni.Editor.Manager
                 }
                 finally
                 {
+                    RadialMaterialPreparationService.ShaderGenerationFailed -= CollectShaderSwitchFailure;
                     m_SwitchPending = false;
                     OmniSwitchActivity.Begin(OmniL10n.Tr("Omni: Updating Omni Manager"));
                     try
@@ -1366,6 +1518,16 @@ namespace Omni.Editor.Manager
                     Repaint();
                 }
             });
+        }
+
+        private bool UpdateReviewedShaders(IReadOnlyList<string> sources)
+        {
+            foreach (string source in sources)
+            {
+                if (!OmniShaderGenerator.TryUpdateGeneratedShader(source, out string reason))
+                    CollectShaderSwitchFailure(source, reason);
+            }
+            return m_ShaderSwitchFailures.Count == 0;
         }
 
         private bool TryHandleGrassSwitch(RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope,
@@ -1403,22 +1565,40 @@ namespace Omni.Editor.Manager
             return true;
         }
 
+        private static string ProjectScopeLabel() => OmniL10n.Tr("Project-wide (writable Assets)");
+
+        internal static string DescribeOpenScenes(MaterialsTab materials, bool compact)
+        {
+            IReadOnlyList<Scene> scenes = materials?.TargetSceneSnapshot;
+            int count = scenes?.Count ?? 0;
+            string names = count == 0 ? OmniL10n.Tr("None") : materials.TargetScenesSnapshot;
+            if (compact && count > 1)
+            {
+                Scene active = SceneManager.GetActiveScene();
+                Scene first = scenes[0];
+                for (int index = 0; index < count; index++)
+                {
+                    if (scenes[index] != active) continue;
+                    first = active;
+                    break;
+                }
+                names = OmniL10n.Tr("{0} and {1} more", MaterialsTab.SceneDisplayName(first), count - 1);
+            }
+            return OmniL10n.Tr("Open Scenes ({0})", names);
+        }
+
+        private static string DescribeProjectMaterialCounts(MaterialsTab materials) =>
+            OmniL10n.Tr(
+                "Switch targets (writable Assets): {0} / Excluded: {1} (unsupported Shader {2}; read-only, embedded or generated {3})",
+                materials.SwitchTargetCount, materials.ExcludedMaterialCount,
+                materials.ShaderExcludedCount, materials.AssetExclusionCount);
+
         private string DescribeLoadedSceneTarget()
         {
-            if(m_Tabs!=null&&m_Tabs.Length>0&&m_Tabs[0] is MaterialsTab materials)
-            {
-                if(materials.ScanScope==MaterialScanScope.ProjectAssets)
-                {
-                    return OmniL10n.Tr(
-                        "Target: {0} writable Material(s) under Assets / Excluded: {1}",
-                        materials.SwitchTargetCount,
-                        materials.ExcludedMaterialCount);
-                }
-                return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",
-                    materials.TargetSceneCountSnapshot,materials.TargetScenesSnapshot);
-            }
-
-            return OmniL10n.Tr("Target: {0} loaded Scene(s) [{1}]",0,OmniL10n.Tr("None"));
+            MaterialsTab materials = MaterialsTabForTesting;
+            return materials?.ScanScope == MaterialScanScope.ProjectAssets
+                ? ProjectScopeLabel() + "\n" + DescribeProjectMaterialCounts(materials)
+                : DescribeOpenScenes(materials, compact: false);
         }
 
         /// <summary>
@@ -1594,6 +1774,7 @@ namespace Omni.Editor.Manager
 
         private void RefreshRadialSwitchState(bool reuseMaterialsSnapshot)
         {
+            RefreshRendererResourceAttention();
             if (m_RadialSwitchStateCache == null)
             {
                 return;
@@ -1634,7 +1815,10 @@ namespace Omni.Editor.Manager
         {
             EditorSceneManager.sceneOpened += OnSceneOpened;
             EditorSceneManager.sceneClosed += OnSceneClosed;
+            EditorSceneManager.newSceneCreated += OnTargetSceneCreated;
+            EditorSceneManager.sceneSaved += OnTargetSceneSaved;
             SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
@@ -1648,7 +1832,10 @@ namespace Omni.Editor.Manager
         {
             EditorSceneManager.sceneOpened -= OnSceneOpened;
             EditorSceneManager.sceneClosed -= OnSceneClosed;
+            EditorSceneManager.newSceneCreated -= OnTargetSceneCreated;
+            EditorSceneManager.sceneSaved -= OnTargetSceneSaved;
             SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
             Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
@@ -1743,12 +1930,18 @@ namespace Omni.Editor.Manager
             ScheduleSceneDependentTabRefresh();
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next)
+        private void OnTargetSceneSaved(Scene scene)
         {
-            ClearSwitchFailure();
+            Repaint();
+        }
+
+        private void OnTargetSceneCreated(Scene scene, NewSceneSetup setup, NewSceneMode mode)
+        {
             InvalidateRadialSwitchState();
             ScheduleSceneDependentTabRefresh();
         }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next) => Repaint();
 
         /// <summary>
         /// シーン構成が変わったとき、Scene依存タブ（Material・Shader・Bake最適化）を
@@ -2013,6 +2206,7 @@ namespace Omni.Editor.Manager
 
         private void DrawTabBar()
         {
+            const float singleRowWidth = 800f;
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 GUIStyle tabStyle = GetTabStyle();
@@ -2048,10 +2242,10 @@ namespace Omni.Editor.Manager
                 if (Event.current.type == EventType.Repaint)
                     LastTabRectForTesting = GUILayoutUtility.GetLastRect();
                 GUILayout.FlexibleSpace();
-                if (position.width >= 680f)
+                if (position.width >= singleRowWidth)
                     DrawTabActions();
             }
-            if (position.width < 680f)
+            if (position.width < singleRowWidth)
             {
                 using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
                 {

@@ -441,11 +441,14 @@ namespace Omni.Editor.Manager.Tests
                 camera.aspect,
                 camera.nearClipPlane,
                 camera.farClipPlane);
-            Matrix4x4 expectedCulling = camera.projectionMatrix * camera.worldToCameraMatrix;
+            // 方向光の影のために Camera の Far だけを戻す経路でも、カリングは元の距離を使う。
+            float cullingFar = RadialCameraProjectionOverrides.GetCullingFar(camera);
+            Matrix4x4 expectedCulling = Matrix4x4.Perspective(
+                camera.fieldOfView, camera.aspect, camera.nearClipPlane, cullingFar) * camera.worldToCameraMatrix;
             Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, expectedProjection), Is.True,
                 "near/farプロパティとGPU投影行列が同期していません。");
             Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, expectedCulling), Is.True,
-                "Camera.cullingMatrixがUnity標準のprojection × worldToCameraと一致しません。");
+                "Camera.cullingMatrix がカリング距離で作った標準透視投影 × worldToCamera と一致しません。");
             Assert.That(IsFinite(camera.cullingMatrix), Is.True);
             Assert.That(camera.TryGetCullingParameters(false, out _), Is.True,
                 "同期済みnear/farと標準cullingMatrixでCullingParametersを取得できません。");
@@ -702,6 +705,83 @@ namespace Omni.Editor.Manager.Tests
             SkinnedMeshRenderer missingBone = CreateSkin("MissingBone_Skin", mesh, opaque, out _);
             missingBone.bones = new Transform[] { ordinaryBone, null };
             Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(missingBone), Is.False);
+        }
+
+        /// <summary>Forward の照明選択には、骨の移動後も各 Camera の描画時の物理範囲を渡す。</summary>
+        [UnityTest]
+        public System.Collections.IEnumerator ForwardSkin_UsesCurrentBoneBoundsAndKeepsDistantCameraCoverage()
+        {
+            var mesh = CreateMesh();
+            var weight = new BoneWeight { boneIndex0 = 0, weight0 = 1f };
+            mesh.bindposes = new[] { Matrix4x4.identity };
+            mesh.boneWeights = new[] { weight, weight, weight };
+            var skin = CreateSkin("ForwardSkin", mesh, CreateRadialMaterial(), out var bone);
+            // 初期 Mesh は平面。スキニング用の範囲は奥行きがあり、中心も異なる。
+            skin.localBounds = new Bounds(Vector3.up, Vector3.one * 2f);
+            bone.position = Vector3.forward * 10f;
+            var near = CreateOwnerCamera("SkinNear");
+            var far = CreateOwnerCamera("SkinFar");
+            near.enabled = far.enabled = false;
+            RadialGlobalRenderSystem.MarkDirty();
+            var original = skin.bounds;
+            CheckCamera(near, true);
+            bone.position += Vector3.right * 2f;
+            // 次のフレームで Unity が骨の移動を自動 Bounds へ反映する。
+            yield return null;
+            Assert.That(skin.bounds.center, Is.EqualTo(original.center + Vector3.right * 2f));
+            far.transform.position = Vector3.back * 2000f;
+            CheckCamera(far, false);
+            // 同じ Camera が物理カリングの Far 内に戻ると、一時 Bounds は解放できる。
+            far.transform.position = Vector3.back * 5f;
+            CheckCamera(far, true);
+            CheckCamera(near, true);
+
+            void CheckCamera(Camera camera, bool expectPhysical)
+            {
+                var physical = skin.bounds;
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                float depth = physical.max.z - camera.transform.position.z;
+                float farClip = Mathf.Min(camera.farClipPlane, RadialCameraProjectionOverrides.GetCullingFar(camera));
+                Assert.That(depth < farClip, Is.EqualTo(expectPhysical), "テスト対象の骨格が想定した Far の内外にあること");
+                Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformBoundsTarget(skin), Is.True);
+                var mapped = skin.bounds;
+                Assert.That(mapped, Is.Not.EqualTo(physical));
+                RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+                Assert.That(skin.bounds, Is.EqualTo(expectPhysical ? physical : mapped));
+                RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+                Assert.That(skin.bounds, Is.EqualTo(physical));
+            }
+        }
+
+        /// <summary>透明材質が一つでもある場合はソート用の写像中心を保ち、外部の所有権を守る。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ForwardSkin_CustomBoundsRespectTransparentSlotsAndExternalOwner(bool transparent)
+        {
+            var skin = CreateSkin("CustomSkin", CreateMesh(), CreateRadialMaterial(), out _);
+            if (transparent)
+            {
+                var second = CreateRadialMaterial();
+                second.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                skin.sharedMaterials = new[] { skin.sharedMaterial, second };
+            }
+            var camera = CreateOwnerCamera("SkinCamera");
+            var physical = new Bounds(Vector3.forward * 8f, Vector3.one);
+            skin.bounds = physical;
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var mapped = skin.bounds;
+            Assert.That(mapped, Is.Not.EqualTo(physical));
+            RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+            Assert.That(skin.bounds, Is.EqualTo(transparent ? mapped : physical));
+            // 終了通知を待たずに次の描画が始まっても、保守範囲を元の範囲として取り込まない。
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+            Assert.That(skin.bounds, Is.EqualTo(transparent ? mapped : physical));
+            var external = new Bounds(Vector3.up * 3f, Vector3.one * 2f);
+            skin.bounds = external;
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(skin.bounds, Is.EqualTo(external));
         }
 
         private SkinnedMeshRenderer CreateSkin(string name, Mesh mesh, Material material, out Transform bone)

@@ -43,7 +43,7 @@ description: "対数描画で、Motion Vectors(物体とカメラ)、深度を�
 
 1. Omni Manager を開き、「対数レンダリング」を選んで適用します([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。
 2. 対数レンダリングへの切替で、カメラの Motion Vectors と SSAO に Omni のシェーダーが自動で接続されます。標準レンダリングへ戻すと、Omni が接続した SSAO は URP 標準に戻り、カメラの Motion Vectors は現在の接続を保持します。
-3. 接続を手で確認または変更するには、Omni Manager の「シェーダー」タブで「描画効果」の「手動で変更」を開きます。プロジェクト内の他のシーンを含めて対数レンダリングの使用を終えた場合は、「カメラのモーションベクトル」の「URP Shaderへ復元」で共有の参照を戻せます。カメラの Motion Vectors と SSAO は、ここから個別に導入・復元できます。
+3. 接続に手動対応が必要な場合は、Omni Manager 上部の通知を確認します。独自シェーダーの通知から設定場所を開けます。Omni の準備や接続が失敗したときは、通知の **不具合を報告する** で診断を確認できます。
 4. SSAO を使う Renderer で、Omni 版の SSAO が接続されていないと、Player Build は止まります。Console の案内に従って、導入してください。
 
 ### OmniMotionBlur(深度を見る Motion Blur)を使う

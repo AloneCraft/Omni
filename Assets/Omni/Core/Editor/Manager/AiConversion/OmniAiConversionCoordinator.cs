@@ -128,6 +128,11 @@ namespace Omni.Editor.Manager.AiConversion
 
         public int Attempt => Request != null ? Request.attempt : 0;
 
+        internal OmniAiConversionResult CurrentResult => Request != null && Result != null &&
+            Result.attempt == Request.attempt && OmniAiPathRules.AreSame(Result.source, Path) ? Result : null;
+
+        internal bool HasRepairInstructions => CurrentResult?.HasManualSteps == true;
+
         /// <summary>依頼があり、まだ確認済みでない（見張りの対象）。</summary>
         public bool IsWatched => Request != null && (Status != OmniAiConversionStatus.Confirmed || Result == null);
     }
@@ -598,7 +603,8 @@ namespace Omni.Editor.Manager.AiConversion
         /// <summary>
         /// 依頼のプロンプトを組み立てます（まだ記録しない）。利用者へ含めるファイルと警告を見せて、了承されたら <see cref="CommitRequest"/> で確定します。
         /// </summary>
-        internal OmniAiPreparedRequest PrepareRequest(string path, string mode, bool experimental)
+        internal OmniAiPreparedRequest PrepareRequest(string path, string mode, bool experimental,
+            string switchFailure = null)
         {
             try
             {
@@ -633,6 +639,7 @@ namespace Omni.Editor.Manager.AiConversion
                     UnityVersion = unityVersion,
                     UrpVersion = urpVersion,
                     Judge = view.Report,
+                    SwitchFailure = switchFailure,
                     Attempt = attempt,
                     PreviousResult = attempt > 1 ? view.Result : null,
                     GraphMode = string.IsNullOrEmpty(graphMode) ? OmniAiRequest.GraphDirect : graphMode,
@@ -747,10 +754,9 @@ namespace Omni.Editor.Manager.AiConversion
                     if (!OmniAiConversionResult.TryExtract(pastedText, out result, out error))
                         return Reject(view, error);
                 }
-                else
+                else if (!m_Store.TryReadResult(view.Guid, out result, out error))
                 {
-                    result = m_Store.LoadResult(view.Guid);
-                    if (result == null) return Reject(view, OmniL10n.Tr("result.json is missing or could not be read."));
+                    return Reject(view, error ?? OmniL10n.Tr("result.json is missing."));
                 }
 
                 if (!OmniAiConversionResult.TryValidate(result, key, view.Request.watchedPaths, out error,
@@ -968,7 +974,7 @@ namespace Omni.Editor.Manager.AiConversion
         /// <summary>保存済みのデータと現在の指紋から、状態を求めます（入出力は確認済みの表の参照だけ）。</summary>
         private void Recompute(OmniAiShaderView view)
         {
-            if (view.Request != null && view.Result != null && view.Result.attempt != view.Request.attempt) view.Result = null;
+            view.Result = view.CurrentResult;
             view.ReportComplete = OmniAiJudgeReportRules.IsCompileVerified(view.Report);
             view.OutputDrifted = view.Report != null && view.ReportComplete &&
                 !string.IsNullOrEmpty(view.Report.outputFingerprint) && !string.IsNullOrEmpty(view.CurrentOutputFingerprint) &&
@@ -996,10 +1002,11 @@ namespace Omni.Editor.Manager.AiConversion
                 inputs.Attempt = view.Request.attempt;
                 inputs.RequestSourceFingerprint = view.Request.sourceFingerprintAtRequest;
                 inputs.Experimental = view.Request.experimental;
-                if (view.Result != null && view.Result.attempt == view.Request.attempt)
+                if (view.CurrentResult is { } result)
                 {
                     inputs.HasResult = true;
-                    inputs.ResultAction = view.Result.EffectiveAction;
+                    inputs.ResultAction = result.action;
+                    inputs.HasManualSteps = result.HasManualSteps;
                 }
             }
 
@@ -1101,9 +1108,12 @@ namespace Omni.Editor.Manager.AiConversion
             view.Report = m_Store.LoadJudge(view.Guid);
             if (view.Request == null) return;
 
-            OmniAiConversionResult result = m_Store.LoadResult(view.Guid);
-            if (result == null) return;
-            if (OmniAiConversionResult.TryValidate(result, view.Path, view.Request.watchedPaths, out string error,
+            if (!m_Store.TryReadResult(view.Guid, out OmniAiConversionResult result, out string error))
+            {
+                view.ResultError = error;
+                return;
+            }
+            if (OmniAiConversionResult.TryValidate(result, view.Path, view.Request.watchedPaths, out error,
                     view.Request.attempt, view.Request.experimental))
                 view.Result = result;
             else

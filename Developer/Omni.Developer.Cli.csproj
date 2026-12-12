@@ -26,6 +26,7 @@
     <Compile Include="GaiaFetch.cs" />
     <Compile Include="AcceptanceSummary.cs" />
     <Compile Include="AcceptanceSummaryVisuals.cs" />
+    <Compile Include="ManualAcceptance.cs" />
     <Compile Include="PackageArchiveChecks.cs" />
     <Compile Include="CompanionPackageBuild.cs" />
     <Compile Include="DemoArchiveBuild.cs" />
@@ -37,6 +38,7 @@
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="DepthFixture.cs" />
+    <Compile Include="SampleInspection.cs" />
     <Compile Include="VerificationToolInventory.cs" />
     <Compile Include="OutlineSampleFix.cs" />
     <Compile Include="UrpProfileRecovery.cs" />

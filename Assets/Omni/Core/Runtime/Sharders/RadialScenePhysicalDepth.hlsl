@@ -8,7 +8,8 @@
 // 標準の前提「描く物は手前と遠くの面の間にあり、何も描かれていない画素はカメラの遠くの面にある(いちばん奥)」を守る。
 // Radial は論理の Far Clip より遠い物を描かないので、何も描かれていない画素はいつもいちばん奥になる。
 // 論理の Far Clip の既定は実質無制限(約 3.96e28 m)なので、霧のように距離で決まる効果を標準の far に合わせたい Scene では、
-// RadialCamera.farClip を設定する。Linear01 の深度(距離 ÷ 遠くの面)も、この遠くの面に対する割合になる。
+// RadialCamera.farClip を設定する。ここで作る Linear01 は論理 Far に対する割合です。
+// 深度を書かない Fullscreen Graph の Linear01 ノードは、その出力を元の Unity Camera Far に対する割合へ変換します。
 #ifndef OMNI_RADIAL_SCENE_PHYSICAL_DEPTH_INCLUDED
 #define OMNI_RADIAL_SCENE_PHYSICAL_DEPTH_INCLUDED
 

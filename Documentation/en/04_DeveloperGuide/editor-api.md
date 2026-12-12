@@ -2,7 +2,7 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: e061f25bba983f3c
+translationOf: 7f2f9f273e6e51cd
 ---
 # Using the editor API
 
@@ -144,7 +144,7 @@ public static class WithoutAutoApply
 
 ## Automate the capture for an issue report
 
-`OmniIssueReport` creates, from code, the same report as Report Issue in the Omni Manager. It saves the comparison images and the environment information in the project's `Library/OmniIssueReports/<report ID>/`. It does not send anything over the network. For the contents of a report and how to read it, see [Report an issue](../Support/Troubleshooting/report-an-issue.md).
+`OmniIssueReport` creates, from code, the same report as **Report Issue** in the Omni Manager. It saves the comparison images and the environment information in the project's `Library/OmniIssueReports/<report ID>/`. The report window provides the action for sending it to support. For the contents of a report and how to read it, see [Report an issue](../Support/Troubleshooting/report-an-issue.md).
 
 | Member | Content |
 | --- | --- |

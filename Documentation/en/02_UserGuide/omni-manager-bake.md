@@ -2,7 +2,7 @@
 id: guide.omni-manager-bake
 status: draft
 description: "The Precompute (Bake) tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
-translationOf: 2effd93fe75f15e7
+translationOf: 9d4665997257100d
 ---
 # Precompute (Bake) tab
 
@@ -24,7 +24,7 @@ You do not need to bake first. Check that rendering is correct, and then use it 
 1. In the row of tabs of the Omni Manager, choose "Precompute (Bake)".
 2. To bake the current Scene, press "Bake Active Scene".
 3. To bake all open Scenes, press "Bake All Loaded Scenes".
-4. The result appears in the "Active Scene" section and in the "Log".
+4. The "Active Scene" section shows the bake state. The Unity Console shows the operation result.
 
 Baking needs an enabled RadialCamera. Without one, the bake buttons cannot be pressed, and the reason appears in the row just below them. Switch to Logarithmic Rendering first ([Omni Manager overview](omni-manager.md)). When only other open Scenes have one, only "Bake All Loaded Scenes" can be pressed.
 
@@ -76,7 +76,6 @@ The result of baking is saved in `Assets/Radial/Bake/<Scene name>.RadialBake.ass
 
 ## Notes
 
-- The log holds at most 100 lines, newest first. You can clear it with "Clear".
 - An out-of-date bake is not rebuilt automatically. After you switch to logarithmic, if the registered bake is out of date, the Console shows `[RadialSwitch] Bake needed` with a reason. When you change the Scene, press the button again.
 - This document has not measured how large the effect of baking is. No numbers are given.
 

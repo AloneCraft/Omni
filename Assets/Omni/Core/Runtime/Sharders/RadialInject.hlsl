@@ -147,7 +147,8 @@ bool OmniRadialDiagnosticFeatureEnabled(int feature)
 // これにより、同じEditor frameでGame/Preview/Scene Viewが描画されても、後続Cameraの
 // global packetでScene Viewの頂点変換が上書きされません。
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
+// SpeedTree の風データが使う UserPropertyMetadata と別の定数バッファにします。
+UNITY_DOTS_INSTANCING_START(OmniPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_UseRadialTransform)
     UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_RadialTransformRelative)
     UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_RadialTransformExponents)
@@ -177,7 +178,7 @@ UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow1)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow2)
 #endif
-UNITY_DOTS_INSTANCING_END(UserPropertyMetadata)
+UNITY_DOTS_INSTANCING_END(OmniPropertyMetadata)
 #endif
 
 float4 OmniRadialCameraStateValue()
@@ -440,6 +441,16 @@ bool OmniRadialUsesSharedUnityTransform()
 // 互換性を保つため、precise Logicalだけでなくshared Unity Transformもtrueにします。
 bool OmniRadialUsesLogicalTransform()
 {
+#if !defined(UNITY_DOTS_INSTANCING_ENABLED)
+    // RenderSingleCamera の平面反射では主カメラ用の Renderer 設定が残る。
+    // 鏡映で座標系の向きが逆なら、頂点の投影と画素深度の両方に実描画カメラを使う。
+    bool useCameraPacket = OmniRadialUsesSharedUnityTransform();
+    float3 row0 = useCameraPacket ? _OmniRadialCamera_ViewRow0.xyz : _RadialGlobal_ViewRow0.xyz;
+    float3 row1 = useCameraPacket ? _OmniRadialCamera_ViewRow1.xyz : _RadialGlobal_ViewRow1.xyz;
+    float3 row2 = useCameraPacket ? _OmniRadialCamera_ViewRow2.xyz : _RadialGlobal_ViewRow2.xyz;
+    if (determinant((float3x3)UNITY_MATRIX_V) * dot(cross(row0, row1), row2) < 0.0f)
+        return false;
+#endif
     return OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY) &&
         (OmniRadialUsesPreciseLogicalTransform() ||
          OmniRadialUsesSharedUnityTransform());

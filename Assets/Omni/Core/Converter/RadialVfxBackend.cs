@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.VFX;
 
 namespace Omni.Converter
@@ -68,6 +70,40 @@ namespace Omni.Converter
             return ScanAssets(assets, managedMaterials);
         }
 
+        internal static bool HasReadyRenderOutputs(Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded || EditorSceneManager.IsPreviewScene(scene) ||
+                !RadialSwitchSceneScope.Includes(scene) || !RadialVfxImportHook.IsInstalled)
+            {
+                return false;
+            }
+
+            var assets = new HashSet<VisualEffectAsset>();
+            bool hasRenderOutputs = false;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (VisualEffect effect in root.GetComponentsInChildren<VisualEffect>(true))
+                {
+                    VisualEffectAsset asset = effect.visualEffectAsset;
+                    if (asset == null || !assets.Add(asset))
+                    {
+                        continue;
+                    }
+
+                    CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+                    if (patchedShaders != renderShaders)
+                    {
+                        return false;
+                    }
+
+                    hasRenderOutputs |= renderShaders > 0;
+                }
+            }
+
+            return hasRenderOutputs &&
+                CheckStaticMeshGraphShaders(assets, radial: true, apply: false, out _, out _);
+        }
+
         /// <summary>読み込み中の Scene（切替の対象）が参照する VFX 資産のパス（パスの順）。</summary>
         public static IReadOnlyList<string> CollectLoadedSceneAssetPaths()
         {
@@ -79,6 +115,126 @@ namespace Omni.Converter
                 if (!string.IsNullOrEmpty(path)) paths.Add(path);
             }
             return paths;
+        }
+
+        internal static bool IsStaticMeshShaderGraphSource(string path)
+        {
+            return !string.IsNullOrEmpty(path) && path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) &&
+                !path.StartsWith(OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool PrepareStaticMeshGraphShadersForLoadedScenes(out Action rollback, out string error)
+        {
+            rollback = null;
+            List<VisualEffectAsset> assets = CollectLoadedSceneAssets(out _);
+            if (assets.Count > 0 && !RadialVfxImportHook.IsInstalled)
+            {
+                error = RadialVfxImportHook.Fault ?? "VFX import hook is unavailable.";
+                return false;
+            }
+            return CheckStaticMeshGraphShaders(assets, radial: true, apply: true, out rollback, out error);
+        }
+
+        public static bool RestoreStaticMeshGraphShadersForLoadedScenes(out Action rollback, out string error) =>
+            CheckStaticMeshGraphShaders(CollectLoadedSceneAssets(out _), radial: false, apply: true, out rollback, out error);
+
+        internal static bool ValidateStaticMeshGraphShaders(IEnumerable<string> assetPaths, out string error) =>
+            CheckStaticMeshGraphShaders(CollectAssetPathAssets(assetPaths), radial: true, apply: false, out _, out error);
+
+        private static bool CheckStaticMeshGraphShaders(IEnumerable<VisualEffectAsset> assets, bool radial, bool apply,
+            out Action rollback, out string error)
+        {
+            rollback = null;
+            Action undoSelection = null;
+            try
+            {
+                var shaders = new Dictionary<string, string>(StringComparer.Ordinal);
+                var expected = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+                foreach (VisualEffectAsset asset in assets)
+                {
+                    string path = AssetDatabase.GetAssetPath(asset);
+                    object graph = VfxGraphReflection.ReadGraph(VfxGraphReflection.GetResourceAtPath(path));
+                    if (graph == null || !(VfxGraphReflection.ReadProperty(graph, "children") is IEnumerable children)) continue;
+                    foreach (object node in children)
+                    {
+                        if (node?.GetType().FullName != "UnityEditor.VFX.VFXStaticMeshOutput") continue;
+                        object data = VfxGraphReflection.Invoke(node, "GetData");
+                        if (data == null || !(VfxGraphReflection.ReadProperty(data, "shader") is Shader source) || !source) continue;
+                        string sourcePath = AssetDatabase.GetAssetPath(source);
+                        if (!IsStaticMeshShaderGraphSource(sourcePath)) continue;
+                        if (!shaders.TryGetValue(sourcePath, out string generated))
+                        {
+                            generated = radial && apply ? RadialMaterialConverter.ConvertShaderGraph(sourcePath)
+                                : RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+                            if (radial)
+                            {
+                                Shader converted = string.IsNullOrEmpty(generated) ? null : AssetDatabase.LoadAssetAtPath<Shader>(generated);
+                                if (!converted || ShaderUtil.ShaderHasError(converted))
+                                    throw new InvalidOperationException($"{path}: no valid Radial shader for Output Single Mesh using {sourcePath}.");
+                            }
+                            shaders.Add(sourcePath, generated);
+                        }
+                        if (!expected.TryGetValue(path, out var dependencies))
+                            expected.Add(path, dependencies = new Dictionary<string, string>(StringComparer.Ordinal));
+                        dependencies[sourcePath] = generated;
+                    }
+                }
+
+                if (apply && expected.Count != 0)
+                {
+                    SortedSet<string> previous = RadialVfxImportHook.ReadStaticMeshSelection();
+                    var selection = new SortedSet<string>(previous, StringComparer.Ordinal);
+                    var changed = new List<string>();
+                    foreach (string path in expected.Keys)
+                    {
+                        string guid = AssetDatabase.AssetPathToGUID(path);
+                        if (string.IsNullOrEmpty(guid)) throw new InvalidOperationException($"{path}: VFX asset GUID is unavailable.");
+                        if (radial ? selection.Add(guid) : selection.Remove(guid)) changed.Add(path);
+                    }
+                    if (changed.Count != 0)
+                    {
+                        undoSelection = () =>
+                        {
+                            RadialVfxImportHook.WriteStaticMeshSelection(previous);
+                            ForceReimport(changed);
+                        };
+                        RadialVfxImportHook.WriteStaticMeshSelection(selection);
+                    }
+                }
+
+                var stale = new List<string>();
+                foreach (var pair in expected)
+                {
+                    if (!HasStaticMeshShaderDependencies(pair.Key, pair.Value, radial)) stale.Add(pair.Key);
+                }
+                if (apply) ForceReimport(stale);
+                foreach (string path in stale)
+                {
+                    if (!HasStaticMeshShaderDependencies(path, expected[path], radial))
+                    {
+                        string dependency = radial ? "its imported Radial shader" : "the original shader";
+                        throw new InvalidOperationException($"{path}: Output Single Mesh does not reference {dependency}.");
+                    }
+                }
+                rollback = undoSelection;
+                error = string.Empty;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception.GetBaseException().Message;
+                try { undoSelection?.Invoke(); }
+                catch (Exception recovery) { error += " VFX import rollback failed: " + recovery.GetBaseException().Message; }
+                return false;
+            }
+        }
+
+        private static bool HasStaticMeshShaderDependencies(string path,
+            Dictionary<string, string> originalAndGenerated, bool radial)
+        {
+            var dependencies = new HashSet<string>(AssetDatabase.GetDependencies(path, false), StringComparer.Ordinal);
+            return radial ? dependencies.IsSupersetOf(originalAndGenerated.Values) :
+                dependencies.IsSupersetOf(originalAndGenerated.Keys) && !dependencies.Overlaps(originalAndGenerated.Values);
         }
 
         /// <summary>指定した VFX 資産の状態（Build の対象など）。</summary>

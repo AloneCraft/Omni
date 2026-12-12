@@ -53,18 +53,14 @@ namespace Omni.Editor.BatchRendering
                 throw new BuildFailedException(ComposeFailureMessage(reason));
             }
 
-            if (entries.Count == 0)
-            {
-                return;
-            }
-
+            // 0件もビルド時の検証結果です。Playerは未準備のSceneと区別します。
             var owner = new GameObject("__OmniRadialBrgSceneManifest")
             {
                 hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable
             };
             SceneManager.MoveGameObjectToScene(owner, scene);
             RadialBrgSceneManifest manifest = owner.AddComponent<RadialBrgSceneManifest>();
-            manifest.InitializeForBuild(entries, CollectStaticBatchRanges(scene));
+            manifest.InitializeForBuild(entries, entries.Count == 0 ? null : CollectStaticBatchRanges(scene));
         }
 
         internal static bool IsEditorPlaySceneProcessing(bool hasBuildReport, bool playRequested, bool buildInProgress)

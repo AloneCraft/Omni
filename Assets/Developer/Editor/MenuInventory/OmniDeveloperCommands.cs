@@ -232,7 +232,7 @@ namespace Omni.Development.MenuInventory
         }
 
         private static void ShowManagerEvidence(VisualElement parent, Label status, string evidence,
-            string environment, string package, string corpus, string hash, string attempt)
+            string environment, string package, string projectInputs, string hash, string attempt)
         {
             string output = Path.GetDirectoryName(evidence);
             var panel = new Foldout { text = "Manager の操作確認記録を取得する", value = false };
@@ -303,7 +303,7 @@ namespace Omni.Development.MenuInventory
                 try
                 {
                     SaveAcceptanceConfig(draft, new Newtonsoft.Json.Linq.JObject { ["environment"] = environment,
-                        ["package"] = package, ["corpus"] = corpus, ["packageSha256"] = hash, ["cases"] = cases.DeepClone() });
+                        ["package"] = package, ["projectInputs"] = projectInputs, ["packageSha256"] = hash, ["cases"] = cases.DeepClone() });
                     Run(status, "manager-evidence", new[] { "manager-evidence", "assemble", draft, evidence });
                 }
                 catch (IOException error) { status.text = error.Message; }
@@ -347,6 +347,9 @@ namespace Omni.Development.MenuInventory
             FillPath("licenseEvidence", File.Exists, Path.Combine(host, "unity-license-ready.txt"));
             config["transport"] ??= (string)broker?["transport"] ?? "file";
             config["results"] ??= Path.Combine(Root, "TestResults", "OmniAcceptance");
+            config["projectInputs"] ??= @"D:\Unity\Omni検証\Omni受け入れテスト\1,読み込みプロジェクト";
+            FillPath("corpus", path => File.Exists(Path.Combine(path, "_maintenance", "run_conversion.py")),
+                @"G:\Unity\6.3\SampleProjects");
 
             const string urpPackage = "com.unity.render-pipelines.universal";
             string editor = (string)config["editor"];
@@ -381,7 +384,7 @@ namespace Omni.Development.MenuInventory
             string previousConfig = EditorPrefs.GetString(pref, SessionState.GetString(Key + "AcceptanceConfig", ""));
             var body = new VisualElement();
             var status = new Label();
-            Note(panel, "起動する Unity、配布する Omni 本体、サンプル集を選ぶと、検証用の JSON が自動で保存されます。");
+            Note(panel, "起動する Unity、配布する Omni 本体、読み込みプロジェクトを選ぶと、検証用の JSON が自動で保存されます。");
             panel.Add(body);
             AddStatus(panel, status);
             ShowVerifiedUrp(panel, status);
@@ -412,19 +415,8 @@ namespace Omni.Development.MenuInventory
                     });
                     var target = targets[unity.index];
                     string env = (string)target["environment"];
-                    bool canUseStandardUrp = ((string)target["converterProfile"])?.Contains("@54fef06b") == true;
-                    bool useStandardUrp = canUseStandardUrp && SessionState.GetBool(Key + "StandardUrpConfig", false);
-                    if (canUseStandardUrp)
-                    {
-                        var standard = new Toggle("256灯の基本構成で検証する") { value = useStandardUrp };
-                        standard.RegisterValueChangedCallback(change =>
-                        {
-                            SessionState.SetBool(Key + "StandardUrpConfig", change.newValue);
-                            Rebuild();
-                        });
-                        body.Add(standard);
-                        Note(body, "基本構成を選ぶと、テスト用コピーが Unity 標準の URP Config を使います。");
-                    }
+                    if (((string)target["converterProfile"])?.Contains("@54fef06b") == true)
+                        Note(body, "受入用コピーは Unity 標準の URP Config で確認します。");
                     var config = File.Exists(configPath) ? ReadObject(configPath) :
                         File.Exists(previousConfig) ? ReadObject(previousConfig) : new Newtonsoft.Json.Linq.JObject();
                     string urpVersion = (string)target["urp"];
@@ -510,10 +502,11 @@ namespace Omni.Development.MenuInventory
                     }
                     Picker(body, "editor", "起動する Unity Editor（Unity.exe）を選ぶ", "exe");
                     Picker(body, "package", "テストする Omni 本体（.tgz）を選ぶ", "tgz");
-                    Picker(body, "corpus", "サンプル集のフォルダーを選ぶ");
+                    Picker(body, "projectInputs", "読み込みプロジェクトのフォルダーを選ぶ");
                     var host = new Foldout { text = "検証に使う補助ファイルと保存先", value = false };
                     var hostPaths = new (string Key, string Title, string Extension)[]
                     {
+                        ("corpus", "受入ランナー（_maintenance があるフォルダー）", null),
                         ("results", "結果を保存するフォルダー", null),
                         ("urpContents", "照合用の URP パッケージのフォルダー", null),
                         ("licenseEvidence", "Unity ライセンスの準備を確認した記録", ""),
@@ -557,17 +550,7 @@ namespace Omni.Development.MenuInventory
                         valid = false;
                         Note(body, "配布タブで署名付きの .tgz を書き出して選んでください。");
                     }
-                    string corpus = ShowPath("corpus", "動作を確かめる場所 ／ サンプル集", true);
-                    if (Directory.Exists(corpus))
-                    {
-                        string samples = Path.Combine(corpus, "source", env);
-                        Note(body, samples);
-                        if (!Directory.Exists(samples))
-                        {
-                            valid = false;
-                            Note(body, "この Unity 用のサンプルが見つかりません。サンプル集のフォルダーと選択した Unity を確認してください。");
-                        }
-                    }
+                    string projectInputs = ShowPath("projectInputs", "受入に使う Unity プロジェクトの原本", true);
                     string editorPath = ShowPath("editor", "起動する Unity Editor", false);
                     if (File.Exists(editorPath))
                     {
@@ -598,7 +581,7 @@ namespace Omni.Development.MenuInventory
                         using var sha = System.Security.Cryptography.SHA256.Create();
                         hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
                     }
-                    string identity = string.Join("|", profile, env, configPath, config.ToString(), hash, useStandardUrp);
+                    string identity = string.Join("|", profile, env, configPath, config.ToString(), hash);
                     if (SessionState.GetString(Key + "Inputs", "") != identity)
                     {
                         SessionState.SetString(Key + "Inputs", identity);
@@ -607,9 +590,9 @@ namespace Omni.Development.MenuInventory
                     string run = SessionState.GetString(Key + "Run", "");
                     string output = Path.Combine(results, run);
                     string evidence = Path.Combine(Root, "TestResults", "OmniDeveloper", "ManagerEvidence",
-                        env + "-" + hash + "-" + Hash128.Compute(corpus), "manager-ui.json");
-                    if (needsCompatibilityEvidence && hash.Length == 64 && Directory.Exists(corpus))
-                        ShowManagerEvidence(body, status, evidence, env, package, corpus, hash, run);
+                        env + "-" + hash + "-" + Hash128.Compute(projectInputs), "manager-ui.json");
+                    if (needsCompatibilityEvidence && hash.Length == 64 && Directory.Exists(projectInputs))
+                        ShowManagerEvidence(body, status, evidence, env, package, projectInputs, hash, run);
                     var resultLocation = Note(body, "今回の結果フォルダー  " + output);
                     var details = new Foldout { text = "識別名とファイルの確認値", value = false };
                     body.Add(details);
@@ -637,8 +620,7 @@ namespace Omni.Development.MenuInventory
                         catch (Exception error) { EditorUtility.DisplayDialog("検証用 JSON を保存できません", error.Message, "閉じる"); return; }
                         if (Run(status, "acceptance", new[] { "acceptance", profile, "--config", snapshot,
                             "--environment", env, "--run-id", run, "--sha256", hash, option }
-                            .Concat(option == "--preflight" ? new[] { "--full" } : Array.Empty<string>())
-                            .Concat(useStandardUrp ? new[] { "--standard-urp-config" } : Array.Empty<string>()).ToArray()))
+                            .Concat(option == "--preflight" ? new[] { "--full" } : Array.Empty<string>()).ToArray()))
                         {
                             string receipt = SessionState.GetString(Key + "Log", "");
                             SessionState.SetString(Key + "Result", option == "--preflight" ? receipt : output);
@@ -679,6 +661,9 @@ namespace Omni.Development.MenuInventory
             string LastResult()
             {
                 string path = SessionState.GetString(Key + "Result", "");
+                string index = Path.Combine(path, "index.html");
+                if (File.Exists(index))
+                    return index;
                 return Directory.Exists(path) ? path : SessionState.GetString(Key + "ResultLog", "");
             }
             var open = new Button(() => Reveal(LastResult(), status)) { text = "今回の結果を開く" };

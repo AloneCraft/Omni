@@ -265,9 +265,20 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
-                RadialRenderingSwitchResult result = mode == RenderingMode.Logarithmic
-                    ? EnsureRendererResourcesAfterRadial(TrySwitchToRadial(bakeAfterSwitch))
-                    : TrySwitchToUnity();
+                Action rollbackVfx = null;
+                RadialRenderingSwitchResult result;
+                try
+                {
+                    result = mode == RenderingMode.Logarithmic
+                        ? TrySwitchToRadial(bakeAfterSwitch, out rollbackVfx)
+                        : TrySwitchToUnity(out rollbackVfx);
+                    if (result.IsCompleted) rollbackVfx = null;
+                }
+                finally
+                {
+                    rollbackVfx?.Invoke();
+                }
+                if (mode == RenderingMode.Logarithmic) result = EnsureRendererResourcesAfterRadial(result);
                 RadialRenderingSwitchResult switched = RecordRenderingMode(mode, result);
                 if (switched.Succeeded)
                 {
@@ -419,6 +430,12 @@ namespace Omni.Editor.Manager
         /// 接続できなかった理由です。接続済み、または接続できたときは空です。
         /// </summary>
         public static string LastRendererResourceWarning { get; private set; } = string.Empty;
+        internal static string LastMotionVectorFailure { get; private set; }
+        internal static string LastSsaoFailure { get; private set; }
+        internal static string LastMotionVectorFailureStage { get; private set; }
+        internal static string LastSsaoFailureStage { get; private set; }
+        internal static bool LastSsaoRestoreFailed { get; private set; }
+        internal static string LastOtherRendererResourceWarning { get; private set; }
 
         private static RadialRenderingSwitchResult EnsureRendererResourcesAfterRadial(
             RadialRenderingSwitchResult result)
@@ -443,18 +460,25 @@ namespace Omni.Editor.Manager
         /// </summary>
         internal static void EnsureRadialRendererResources()
         {
+            OmniSwitchActivity.Report(OmniL10n.Tr("Configuring URP rendering resources"), 0, 0);
+            LastMotionVectorFailure = LastSsaoFailure = LastOtherRendererResourceWarning = null;
+            LastMotionVectorFailureStage = LastSsaoFailureStage = null;
+            LastSsaoRestoreFailed = false;
             var warnings = new List<string>();
+            string motionStage = OmniL10n.Tr("Connect camera motion vectors");
             try
             {
                 if (!Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryValidateInstalled(out _))
                 {
                     string current = CurrentCameraMotionVectorPath();
                     if (!string.IsNullOrEmpty(current) &&
-                        current != Omni.Editor.Build.OmniUniversalRendererResourceInstaller.DefaultCameraMotionShaderPath)
+                        current != Omni.Editor.Build.OmniUniversalRendererResourceInstaller.DefaultCameraMotionShaderPath &&
+                        current != Omni.Editor.Build.OmniUniversalRendererResourceInstaller.RadialCameraMotionShaderPath)
                     {
-                        warnings.Add(OmniL10n.Tr(
+                        LastMotionVectorFailure = OmniL10n.Tr(
                             "Camera MotionVectors uses a Shader set by another owner; Omni did not overwrite it: {0}",
-                            current));
+                            current);
+                        warnings.Add(LastMotionVectorFailure);
                     }
                     else if (Omni.Editor.Build.OmniUniversalRendererResourceInstaller.TryInstall(out string error))
                     {
@@ -462,18 +486,32 @@ namespace Omni.Editor.Manager
                     }
                     else
                     {
+                        LastMotionVectorFailure = error;
+                        LastMotionVectorFailureStage = motionStage;
                         warnings.Add(OmniL10n.Tr("Camera MotionVectors installation failed: {0}", error));
                     }
                 }
-
+            }
+            catch (Exception exception)
+            {
+                LastMotionVectorFailure = exception.GetBaseException().Message;
+                LastMotionVectorFailureStage = motionStage;
+                warnings.Add(LastMotionVectorFailure);
+            }
+            string ssaoStage = OmniL10n.Tr("Generate and connect the Omni SSAO Shader");
+            try
+            {
                 if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryValidateInstalled(out _))
                 {
-                    if (Omni.Editor.Build.OmniSsaoResourceAdapter.TryInstall(out string error))
+                    if (Omni.Editor.Build.OmniSsaoResourceAdapter.CanInstallFromCurrentResource(out string error) &&
+                        Omni.Editor.Build.OmniSsaoResourceAdapter.TryInstall(out error))
                     {
                         Debug.Log(OmniL10n.Tr("[RadialSwitch] Installed the Omni SSAO Shader."));
                     }
                     else
                     {
+                        LastSsaoFailure = error;
+                        LastSsaoFailureStage = ssaoStage;
                         warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", error));
                     }
                 }
@@ -481,28 +519,55 @@ namespace Omni.Editor.Manager
                 // 判定の無いまま使い続けないため。決定13・F1'）。失敗したら古い生成物は外れます。
                 else if (!Omni.Editor.Build.OmniSsaoResourceAdapter.TryRegenerateConnected(out string regenerateError))
                 {
+                    LastSsaoFailure = regenerateError;
+                    LastSsaoFailureStage = ssaoStage;
                     warnings.Add(OmniL10n.Tr("SSAO installation failed: {0}", regenerateError));
                 }
-
+            }
+            catch (Exception exception)
+            {
+                LastSsaoFailure = exception.GetBaseException().Message;
+                LastSsaoFailureStage = ssaoStage;
+                warnings.Add(LastSsaoFailure);
+            }
+            try
+            {
                 OmniDepthBlitFeatureAdapter.SetRadial(true);
 
                 // URPのScreenSpaceShadows Featureは、元のShaderが歪めた深度を物理座標として扱い影が消えるので、
                 // Radial対応のShaderへ接続します。接続するFeatureが無ければ何もしません。
                 if (!Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.TryInstall(out string screenSpaceShadowsError))
                 {
-                    warnings.Add("ScreenSpaceShadows installation failed: " + screenSpaceShadowsError);
+                    LastOtherRendererResourceWarning = "ScreenSpaceShadows installation failed: " + screenSpaceShadowsError;
+                    warnings.Add(LastOtherRendererResourceWarning);
                 }
             }
             catch (Exception exception)
             {
-                warnings.Add(exception.Message);
+                LastOtherRendererResourceWarning = exception.Message;
+                warnings.Add(LastOtherRendererResourceWarning);
             }
 
+            ApplyFogResources(true, (resource, reason) =>
+            {
+                string message = resource + ": " + reason;
+                warnings.Add(message);
+                LastOtherRendererResourceWarning = string.IsNullOrEmpty(LastOtherRendererResourceWarning)
+                    ? message : LastOtherRendererResourceWarning + Environment.NewLine + message;
+            });
             LastRendererResourceWarning = string.Join(Environment.NewLine, warnings);
             if (warnings.Count > 0)
             {
                 Debug.LogWarning("[RadialSwitch] " + LastRendererResourceWarning);
             }
+        }
+
+        private static void ApplyFogResources(bool enabled, Action<string, string> warn)
+        {
+            try { OmniVolumetricFogAdapter.SetRadial(enabled); }
+            catch (Exception exception) { warn("Volumetric fog", exception.Message); }
+            try { OmniFullScreenFogAdapter.SetRadial(enabled); }
+            catch (Exception exception) { warn("FullScreenFog", exception.Message); }
         }
 
         private static string CurrentCameraMotionVectorPath()
@@ -649,6 +714,9 @@ namespace Omni.Editor.Manager
         {
             // 前の対数切替の警告を、標準の結果として残さないため、先に空にします。
             LastRendererResourceWarning = string.Empty;
+            LastMotionVectorFailure = LastSsaoFailure = LastOtherRendererResourceWarning = null;
+            LastMotionVectorFailureStage = LastSsaoFailureStage = null;
+            LastSsaoRestoreFailed = false;
             try
             {
                 if (Omni.Editor.Build.OmniSsaoResourceAdapter.IsConnectedToGenerated() &&
@@ -668,6 +736,7 @@ namespace Omni.Editor.Manager
             {
                 RecordWarning("DepthBlit", exception.Message);
             }
+            ApplyFogResources(false, RecordWarning);
 
             try
             {
@@ -684,6 +753,14 @@ namespace Omni.Editor.Manager
             {
                 string message = OmniL10n.Tr(
                     "[RadialSwitch] {0} could not be restored to the standard URP shader: {1}", resource, reason);
+                if (resource == "SSAO")
+                {
+                    LastSsaoFailure = message;
+                    LastSsaoFailureStage = OmniL10n.Tr("Restore the standard SSAO Shader");
+                    LastSsaoRestoreFailed = true;
+                }
+                else LastOtherRendererResourceWarning = string.IsNullOrEmpty(LastOtherRendererResourceWarning)
+                    ? message : LastOtherRendererResourceWarning + Environment.NewLine + message;
                 if (LastRendererResourceWarning.Length != 0)
                     LastRendererResourceWarning += Environment.NewLine;
                 LastRendererResourceWarning += message;
@@ -691,8 +768,9 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static RadialRenderingSwitchResult TrySwitchToRadial(bool bakeAfterSwitch)
+        private static RadialRenderingSwitchResult TrySwitchToRadial(bool bakeAfterSwitch, out Action rollbackVfx)
         {
+            rollbackVfx = null;
             // Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。
             // Scene・Material・Cameraへ触れる前にFail Closedで止めます。
             if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
@@ -731,8 +809,8 @@ namespace Omni.Editor.Manager
             }
 
             RadialVfxSceneState vfxState = RadialVfxBackend.ScanLoadedScenes();
-            if (!vfxState.IsReady &&
-                !RadialVfxBackend.GenerateForLoadedScenes(out string vfxError))
+            if (!RadialVfxBackend.PrepareStaticMeshGraphShadersForLoadedScenes(out rollbackVfx, out string vfxError) ||
+                (!vfxState.IsReady && !RadialVfxBackend.GenerateForLoadedScenes(out vfxError)))
             {
                 Debug.LogError(OmniL10n.Tr(
                     "[RadialSwitch] VFX preparation failed. Scene state was not changed: {0}",
@@ -787,6 +865,8 @@ namespace Omni.Editor.Manager
             {
             OmniCameraScanner.AddRadialCameraComponents(missing);
             OmniCameraScanner.EnableRadialCameraComponents(disabled);
+
+            OmniWaterSurfaceConverter.Switch(true);
 
             OmniMaterialShaderSwitchService.Result materialResult=
                 OmniMaterialShaderSwitchService.Apply(materialPlan);
@@ -922,8 +1002,9 @@ namespace Omni.Editor.Manager
         /// 確認を挟まなくても安全に元へ戻せます。
         /// </para>
         /// </summary>
-        private static RadialRenderingSwitchResult TrySwitchToUnity()
+        private static RadialRenderingSwitchResult TrySwitchToUnity(out Action rollbackVfx)
         {
+            rollbackVfx = null;
             // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
             // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
             _ = RadialSourceResolver.BackfillSourceIds();
@@ -1012,6 +1093,7 @@ namespace Omni.Editor.Manager
 
             // Material復元の成功を確認した後にだけCameraを無効化します。
             OmniCameraScanner.DisableRadialCameraComponents(present);
+            OmniWaterSurfaceConverter.Switch(false);
 
             // ベイクデータは生成物（Assets/Radial、追跡しない）なので、標準状態のSceneに参照を残しません。
             // 次にRadialへ戻したときの陳腐化判定（データ欠落）で作り直されます。
@@ -1085,6 +1167,13 @@ namespace Omni.Editor.Manager
                     "Radial Materials remain after the standard restore: " +
                     string.Join(", ", remainingMaterials),
                     rollbackSucceeded);
+            }
+
+            if (!RadialVfxBackend.RestoreStaticMeshGraphShadersForLoadedScenes(out rollbackVfx, out string vfxError))
+            {
+                bool rollbackSucceeded = TryRollbackUndoGroup(undoGroup);
+                Debug.LogError("[RadialSwitch] VFX shader restoration failed: " + vfxError);
+                return Failed(FailureStage.PostValidation, vfxError, rollbackSucceeded);
             }
 
             RestoreStandardRendererResources();

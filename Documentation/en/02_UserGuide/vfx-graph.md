@@ -2,11 +2,13 @@
 id: guide.vfx-graph
 status: draft
 description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the patch applied at every import, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: e8352eb26f2ed006
+translationOf: e81c1276ff40d3ed
 ---
 # VFX Graph
 
 Omni adds logarithmic (Radial) processing to the display shaders of VFX Graph, and draws VFX in Logarithmic Rendering. The addition is done automatically at every VFX import. No operation is needed.
+
+With Logarithmic Rendering and automatic RadialCamera setup enabled, scenes containing only prepared VFX outputs also get a RadialCamera when opened, played, or built. Convert any eligible standard materials remaining in the scene first.
 
 ## Trace a Lit Quad output
 
@@ -40,7 +42,7 @@ VFX that are loaded only from Resources, Addressables or code are not re-importe
 
 1. Open the Shaders tab of the Omni Manager.
 2. In the "Unpatched VFX: N (of M)" section, check the VFX without a patch.
-3. Press "Reimport All Unpatched VFX…" and proceed in the confirmation window. The result appears in the log inside the tab.
+3. Use the listed path to find the `.vfx` asset in the Project window, then right-click and choose "Reimport". For a VFX used by a Prefab, choose the `.vfx` asset the Prefab references.
 
 ## Supported outputs
 
@@ -71,6 +73,8 @@ The verification Scenes have a mechanism that captures and scores whether the st
 - When Omni's shader injection changes, VFX are also re-imported.
 - The runtime Materials that VFX Graph holds, which are not Assets, do not appear in the Material list of the Omni Manager. Check them by VFX status.
 - The patch uses an internal call of VFX Graph 17.6 as its foothold. In a version where that call cannot be found, it stops without applying the patch (Fail Closed).
+
+For VFX that use a Shader Graph with `Output Single Mesh`, open a scene that references the VFX and switch rendering modes in Omni Manager. Logarithmic Rendering imports the generated Shader Graph, and switching back to Standard restores the original Shader Graph. The `.vfx` file and its GUID are the same in both modes.
 
 ## How to read the status
 
@@ -116,7 +120,6 @@ VFX Graph has no Omni-specific settings. The Omni Manager operations are as foll
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | Unpatched VFX: N (of M) | Of all the VFX in the project, the number that have no patch | Counted automatically | 0 or more |
-| Reimport All Unpatched VFX… | After a confirmation, re-imports the unpatched VFX together in one go | Runs only when pressed | Button |
 
 ## What happens when you change a setting
 

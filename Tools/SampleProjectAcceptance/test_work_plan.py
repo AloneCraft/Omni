@@ -39,6 +39,20 @@ class WorkPlanTests(unittest.TestCase):
         stated = re.findall(r'path\.StartsWith\("([^"]+)"', method)
         self.assertEqual(tuple(stated), work_plan.EXCLUDED_SCENE_PREFIXES)
 
+    def test_pipeline_exclusion_keeps_slot_and_reason_without_scheduling_rendering(self):
+        relative, reason = next(iter(work_plan.UNSUPPORTED_SAMPLE_SCENES.items()))
+        scene = self.sources["variant"] / relative
+        scene.parent.mkdir(parents=True)
+        scene.write_text("out of scope", encoding="utf-8")
+        stages = ({"stage": "samples", "action": "Execute"}, {"stage": "player", "action": "Execute"})
+        result = work_plan.build(self.inputs, self.sources, stages)
+        self.assertEqual(result["counts"]["sceneSlots"], 3)
+        self.assertEqual(result["counts"]["outOfScopeSceneSlots"], 1)
+        self.assertEqual(result["counts"]["editorSceneOperations"], 12)
+        self.assertEqual(result["counts"]["playerSceneOperations"], 3)
+        excluded, = (row for row in result["samples"]["variant"]["scenes"] if row["path"] == relative)
+        self.assertEqual(excluded["exclusion"], reason)
+
     def test_grass_player_has_two_builds_and_two_separate_executions(self):
         result = work_plan.build(self.inputs, self.sources, ({"stage": "player", "action": "Execute"},))
         self.assertEqual(result["counts"]["playerBuilds"], 3)
@@ -47,6 +61,28 @@ class WorkPlanTests(unittest.TestCase):
         grass = result["samples"]["grass"]["player"]
         self.assertEqual([item["mode"] for item in grass["builds"]], ["standard", "omni"])
         self.assertEqual(result["platforms"]["WebGPU"], "OutOfScope")
+
+    def test_water_player_has_standard_and_omni_builds(self):
+        sources = {"water": self.sources["variant"]}
+        inputs = {**self.inputs, "sources": {"water": self.inputs["sources"]["variant"]}}
+        result = work_plan.build(inputs, sources, ({"stage": "samples", "action": "Execute"},
+                                                   {"stage": "player", "action": "Execute"}))
+        self.assertEqual(result["samples"]["water"]["editor"]["launches"][:2], ["prepare-water-baseline", "baseline"])
+        self.assertEqual(result["counts"]["editorSceneOperations"], 6)
+        self.assertEqual(result["counts"]["playerBuilds"], 2)
+        self.assertEqual(result["counts"]["playerLaunches"], 2)
+        self.assertEqual(result["counts"]["playerSceneOperations"], 2)
+        builds = result["samples"]["water"]["player"]["builds"]
+        self.assertEqual([item["mode"] for item in builds], ["standard", "omni"])
+
+    def test_fantasy_prepares_the_loader_pipeline_before_the_baseline(self):
+        sources = {"fantasy": self.sources["variant"]}
+        inputs = {**self.inputs, "sources": {"fantasy": self.inputs["sources"]["variant"]}}
+        result = work_plan.build(inputs, sources, ({"stage": "samples", "action": "Execute"},))
+        editor = result["samples"]["fantasy"]["editor"]
+        self.assertEqual(editor["launches"][:2], ["prepare-loader-pipeline", "baseline"])
+        self.assertEqual(editor["sceneSteps"], list(work_plan.EDITOR_SCENE_STEPS))
+        self.assertEqual(result["counts"]["editorLaunches"], 8)
 
     def test_same_run_uses_only_the_explicitly_verified_checkpoint(self):
         steps = ({"stage": "samples", "action": "Execute", "samples": {"grass": "Reuse", "variant": "Execute"},
@@ -64,6 +100,14 @@ class WorkPlanTests(unittest.TestCase):
         grass = result["samples"]["grass"]["editor"]
         self.assertEqual(grass["launches"], ["baseline", "import", "installed", "prepare-converter", "grass-lifecycle"])
         self.assertEqual(result["counts"]["editorLaunchesToExecute"], 13)
+
+    def test_grass_editor_views_add_two_independent_capture_launches(self):
+        self.inputs["grassNearView"] = True
+        result = work_plan.build(self.inputs, self.sources, ({"stage": "samples", "action": "Execute"},))
+        grass = result["samples"]["grass"]["editor"]
+        self.assertEqual(grass["launches"][-2:], ["grass-editor-standard", "grass-editor-radial"])
+        self.assertEqual(grass["grassEditorViews"], ["authored", "near"])
+        self.assertEqual(grass["sceneSteps"][-2:], ["grass-editor-standard", "grass-editor-radial"])
 
     def test_legacy_preview_uses_only_reuse_decisions_verified_by_the_saved_runner(self):
         inputs = {**self.inputs, "requested": list(self.sources)}

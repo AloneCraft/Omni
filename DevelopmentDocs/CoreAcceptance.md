@@ -23,7 +23,9 @@
 ./Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config <ホストJSON> -RunId <ID> -Sha256 <SHA> -Full -PlanOnly
 ```
 
-`-PlanOnly` の `workPlan` は、元のシーン枠数、Editor の起動とシーン処理、Windows x64／Mono／D3D12 Player のビルド・起動・シーン処理の件数を出す。Grass の標準と Omni は別ビルドとして数える。既存の同一 Run で入力と合格証跡を照合できた工程には証跡の場所を付ける。同じシーンファイルが複数プロジェクトにあっても、確認済みの同等性がない段階では独立実行として計画する。計画に使う台帳は原本の静的な一覧で、実際のシーン範囲は Editor と Player の記録で照合する。
+`-PlanOnly` の `workPlan` は、元のシーン枠数、Editor の起動とシーン処理、Windows x64／Mono／D3D12 Player のビルド・起動・シーン処理の件数を出す。Grass・Water・urpfog の標準とOmniはそれぞれ別ビルドとして数える。29サンプルすべてでPlayer工程まで到達した場合は32ビルドとなる。既存の同一 Run で入力と合格証跡を照合できた工程には証跡の場所を付ける。同じシーンファイルが複数プロジェクトにあっても、確認済みの同等性がない段階では独立実行として計画する。計画に使う台帳は原本の静的な一覧で、実際のシーン範囲は Editor と Player の記録で照合する。
+
+`urpfog` のPlayerでは `SampleScene` と `TransparentScene` を標準・対数とも640×360、シェーダー時刻1秒で撮る。`TransparentScene` はMain Cameraに続くOverlay Cameraの描画を記録し、同じ条件でOverlayを外した画像と戻した画像も撮る。`fog-player-pair.json` に標準・対数間の画素判定、各モードでOverlayが変えた画素数、復帰後の差分画素数を残す。ビルドのシーン一覧が一致していれば、片方のシーンで証跡が欠けても、該当シーンの判定不能理由と、撮影済みのもう片方の結果をそれぞれ台帳に残す。両シーンの証跡がそろい、基準を満たすとPlayer工程が合格する。配布可否の集計でも両Playerの実行証跡を確認し、元画像とOverlayの対照から採点結果を再計算する。カメラスタックと撮影先の復元も確認する。合意済みの地平線1行の許容は `SampleScene` に限って適用する。
 
 中断した Run の再開を見積もる場合は、正式実行と同じユーザー環境・入力指定で `-Resume -PlanOnly` を使う。保存済みハーネスの指紋を照合し、再開時に実際に使う手順で合格証跡と残りの工程を確認する。
 保存済みハーネスが工程別のシーン・起動・ビルド件数を出さない場合は、照合済みの再利用判定と保存された原本一覧から `workPlan` を作る。
@@ -44,11 +46,13 @@ issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence
 
 画像の分類は `-ImageManifest <JSON> -ImageOutput <新しいフォルダ>` で実行する。manifestの `pairs` に一意な `id`、`reference`、`actual`、各SHA (`referenceSha256`, `actualSha256`)、`visibility` と `visibilitySha256`、専用不変条件の `invariantOutcome` を記録する。visibility JSONは同じ画像SHAと正の `referenceSubjectPixels`／`actualSubjectPixels` を持つ必要がある。初期許容差は0。変更する場合は `channelTolerance`、`allowedChangedFraction`、`toleranceReason` を明示する。対象画素・専用条件は実際のfixtureで検証した証拠から設定する。
 
-出力は撮影不能、不一致率10%以上、1%以上、1%未満の失敗、許容内、完全一致に分かれ、各組の基準・今回・差分画像と `summary.csv` を保存する。Pillowが必要。これは実画像比較であり、合成画像による制御テストの成功を製品受入へ広げない。
+出力は撮影不能、不一致率10%以上、1%以上、1%未満の失敗、許容内、完全一致に分かれる。各組のフォルダーに移行前、移行後、差分4段階を順に表示する比較 GIF を1枚保存し、`summary.csv` に判定結果を残す。移行の採点は従来どおりαを含む最大チャンネル差を使う。GIF の作成には Pillow と Windows のメイリオが必要。これは実画像比較であり、合成画像による制御テストの成功を製品受入へ広げない。
 
 制御検証は `python -B Tools/SampleProjectAcceptance/test_iteration.py` と既存の `test_accept.py` を実行する。持続Editor、クリーン導入方式の変更、並列化は実Unityの失敗検出・復元・所有Job終了・時間比較を確認してから採用する。旧版の受入はその版のコードと設定を固定して再実行し、新版の実装へ自動追従させない。
 
 Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-OmniAcceptance.ps1` から開始する。候補は正式エクスポーターで作った Core `.tgz` とし、エクスポート時に控えた SHA-256 を指定する。試験用のプロジェクトには版別コーパスの `Assets`、`Packages`、`ProjectSettings` をコピーする。既存の `Library`、生成済みの Omni 作業コピー、別 Run の結果は使わない。
+
+受入終了時は、隔離ワーカーと子プロセスの終了を確認してから、その Run が所有する作業用複製を削除する。途中で止めた工程から Windows Player を再開する場合は、完了したサンプルの Player 入力を保持する。Player の合格後はその作業用入力も削除する。撮影画像・ログ・採点記録は証跡フォルダに残り、作業フォルダの削除結果は `work-cleanup.json` に記録する。
 
 この手順は配布候補を受け入れる入口です。日常の修正では [段階別の検証規約](Verification.md#段階別の検証規約)に従い、コード、生成済みシェーダー、変換器のうち変更に近い狭い工程から確認します。
 
@@ -93,6 +97,8 @@ JSON の最上位には `schemaVersion: 1`、同じ署名済み Core の `packag
 
 ### 署名前の変換器の描画確認
 
+同じ Unity 版の版別生成が依存構成の途中で止まった場合は、終了コードと隔離証跡がそろった構成の出力を保全する。`urp generate --unity <版> --reuse-variant <出力フォルダー> --reuse-sha256 <ツリーのSHA-256>` はその出力を固定して残りの構成を生成する。ツリーの指紋は `PackageContentDigest` の規約に従う。再利用する構成の依存情報を生成要求と照合し、新しく生成した構成の変換器・シェーダー・実行時契約が一致した場合に限り、全構成の候補を確定する。`--plan-only` で再利用の選択を確認できる。
+
 #### 開発プロジェクトで確認する
 
 対象の Unity Editor で開発プロジェクトを開き、**Window → Omni Developer → 同梱用シェーダー → このプロジェクトで代表シェーダーの描画を確認する** を選ぶ。開いている Editor の完全版・リビジョンと解決済み URP を使う。適合する描画確認記録が既にあればその場で通知して終了する。未確認なら既存の適合候補を使い、候補がなければ隔離コピー内で生成する。
@@ -105,7 +111,7 @@ Windows ホストでは Python、MemoryGuard、隔離描画対応の BackgroundO
 
 #### 検証用 Core で確認する
 
-まだ描画確認記録がない候補は、`-QualifyConverter` を付けて専用の Run ID で環境、代表シェーダー、代表描画を実行する。`-Full`、`-Samples`、`-WithPlayer` はこの実行方式と併用できない。隔離コピーの準備時に、解決済み依存のバージョンと内容が完全に一致する候補が一つだけあり、その ID が版別定義と一致した場合に展開する。正式受入と同じ GPU 隔離と代表画像判定を使う。
+まだ描画確認記録がない候補は、`-QualifyConverter` を付けて専用の Run ID で環境、代表シェーダー、代表描画を実行する。`-Full`、`-Samples`、`-WithPlayer` はこの実行方式と併用できない。Unity を起動する前に、候補プロファイルとアーカイブ内の共通シェーダーのハッシュを照合する。隔離コピーの準備時に、解決済み依存のバージョンと内容が完全に一致する候補が一つだけあり、その ID が版別定義と一致した場合に展開する。正式受入と同じ GPU 隔離と代表画像判定を使う。
 
 ```powershell
 ./Tools/Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.12 -QualifyConverter -Config <ホストJSON> -RunId <ID> -Sha256 <診断候補のSHA-256>
@@ -140,17 +146,40 @@ Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpComp
 
 端末から同じ処理を実行する入口は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp` の各サブコマンド。たとえば `generate --unity 6000.6.8f1` で指定版、`generate` でインストール済みの全版の完全版候補を作る。追加の依存パッケージの場所は `--package-root` で指定する。候補を `plan --candidate <フォルダー>` で確認し、同じ候補を `apply --candidate <フォルダー> --require-plan <planToken>` で反映する。既存プロファイルの更新は両方に `--replace` を付ける。描画確認は同梱対象を確定してから行い、完成版ハッシュが変わった組では検証記録を取り直す。
 
+既存プロファイルの再生成には、互換性台帳にあるバージョンと SHA-256 の両方が一致する依存パッケージを使う。同じバージョンの別の内容を取り込まないよう、現在のチェックアウトの `Packages`・`Library/PackageCache` に該当するものがなければ、保全したパッケージの親フォルダーまたはパッケージ自体のフォルダーを `--package-root` で指定する。複数の場所を使う場合はオプションを繰り返す。生成 Run の `request.json` で、対象構成に必要な指紋と実際の検索先を確認できる。
+
 Unity Editor または URP の更新時は、パッチ更新も含め、比較シーンのデカール登録に関する公式修正情報を確認する。同じ不具合の修正が公表されたときも、[デカール登録の回避策を外す条件](CurrentWork.md#デカール登録の回避策を外す条件)に従って見直す。
 
 公開項目と認定条件は [版別変換器の設計](Plans/0.2.0/VersionedConverterIsolation.md#リリース時の検証状況の公開)を参照する。
 
 ## 外部入力と起動
 
-全件実行前の明示的な先行Gateは `-Full -FirstSamples grass,outline` のように指定する。対象集合は維持し、その先行集合が不合格または判定不能なら残りを `notRun` として保留する。Resumeでは合格済みサンプルを照合して再利用し、失敗した先行集合を再確認する。順序と先行集合も入力指紋に含める。
+正式受入と手動確認の共通原本は `D:\Unity\Omni検証\Omni受け入れテスト\1,読み込みプロジェクト`。正式受入の `-Full` はその直下の Unity プロジェクトを列挙し、実行・工程ごとに専用コピーを作る。原本より古い Editor との組み合わせは `NotApplicable` として記録する。代表工程には `Universal3Dsample` を使う。別のマシンでは `projectInputs` に原本フォルダーの絶対パスを指定する。既存ランナーの依存スクリプトは `corpus/_maintenance` から取得する。従来の個別 fixture を試すときは `projectInputs` を省いた設定で `-Samples` を使う。Grass・Terrain・SpeedTree の配布判定には R7 の個別証跡を使う。
 
-**Omni Developer → 配布前のテスト** では、最初に更新した Omni を試すか新しい Unity 対応を試すかを選ぶ。「起動する Unity Editor」「テストする Omni 本体」「サンプル集のフォルダー」を画面で選ぶと、検証用の JSON を `UserSettings/OmniDeveloperAcceptance.json` に自動で保存する。不足している項目は「検証に使う補助ファイルと保存先」から指定する。既存の JSON も同じ欄から取り込める。SHA-256 と実行の記録名は自動で表示する。準備確認の結果はログから、正式実行の結果は実行ごとのフォルダーから開ける。
+正式受入は、登録した Unity／URP の組み合わせごとに、対象 Editor と URP を指定した設定および固有の Run ID で実行する。基準環境は `-Profile OmniRelease`、他の登録環境は `-Profile UnityUpgrade -Environment <登録名>` を使う。配布候補の SHA-256 は全環境で揃える。各コピーで対象プロファイルの URP を指定し、解決した実体を照合する。UnityUpgrade の Manager 操作記録は対象 Editor・候補・原本の組み合わせで取得する。
 
-「配布前のテストをすべて実行する」は、環境から全サンプル・Player までを含む正式受入を開始する。事前確認でも署名済みパッケージ、対象 Unity の描画検証記録、サンプルを照合する。「描画を検証済みの Unity・URP」から、組み合わせごとの記録ファイルを直接開ける。
+### 手動確認
+
+```bat
+Tools\Run-OmniManualAcceptance.bat manual-001 --plan-only
+Tools\Run-OmniManualAcceptance.bat manual-001
+```
+
+Unity Hub の標準インストール先にある Editor と原本の組み合わせを列挙する。実行すると Enter ごとに作業コピーを用意して対象 Editor を一つ開き、閉じた後に合否とメモを記録する。各版で同じ候補を使い、標準状態、Omni 導入後、対数変換後の Play・描画・操作と Console を確認する。確認したシーンと工程、候補の SHA-256 は結果のメモに記録する。中断後は同じ Run ID で再開できる。対象一覧が変わった場合は新しい Run ID を使う。
+
+手動結果は `TestResults/ManualAcceptance/<Run ID>/index.html` に表示する。画面を PNG または JPEG で各組の `captures` に保存すると、判定入力後に `Failed__<Unity版>__<プロジェクト>__<画像名>.webp` などを生成する。画像が無いケースも、判定・理由・Editor ログを一覧で確認できる。正式受入は `<results>/<Run ID>/index.html` に工程別の判定と証跡を表示する。画像比較の不合格はファイル名が `-不合格.webp` で終わる。正式判定と試行履歴の正本は同じフォルダーの `report.json` と `sample-attempts.json`。
+
+`-Full` の受入では開始時に候補、原本プロジェクト、対象シーンと対象外の理由を `scene-inventory.json` に固定する。`index.html` から開ける `scene-ledger.csv` に、対象外と未実行を含む全シーンの Editor・Windows Player 判定、理由、証跡を記録する。Editor の画素数は各比較工程で記録された視点の最大値で、画素数を確定できない場合は空欄になる。Player が読み込むシーンはビルド報告に従い、ビルドに含まれないシーンも理由を記録する。Player がシーン単位のエラーを検出し終了した場合、実行環境とシーン件数を確認できれば、個々の読込・撮影結果を `player-check.json` から台帳に記録する。草・水面・霧では対象シーンの比較試験も用い、草の近接比較を予定した実行ではその結果も必要になる。Player 全体の判定はシーン単位の結果と併記し、シーンの証跡が不足している行は不足の理由とともに判定不能として記録する。
+
+前回と今回の正式Runは `python -B Tools/SampleProjectAcceptance/image_report.py --compare-runs <前回Run> <今回Run> --output <新規フォルダー>` で照合できる。同じUnity・URPと対象プロジェクト集合を使い、両方のCoreのハッシュを照合する。`sample-comparison.csv` に各RunのEditorとPlayerの最新の試行、未実行理由、原本プロジェクトの指紋が同じかを記録する。`comparison.json` には判定ごとの集計と入力の指紋を残す。
+
+### 正式受入の設定
+
+全件実行前に実プロジェクトを先に検証する場合は `-Full -FirstSamples Universal3Dsample` のように指定する。対象集合は維持し、その先行集合が不合格または判定不能なら残りを `notRun` として保留する。Resumeでは合格済みサンプルを照合して再利用し、失敗した先行集合を再確認する。順序と先行集合も入力指紋に含める。
+
+**Omni Developer → 配布前のテスト** では、最初に更新した Omni を試すか新しい Unity 対応を試すかを選ぶ。「起動する Unity Editor」「テストする Omni 本体」「読み込みプロジェクトのフォルダー」を画面で選ぶと、検証用の JSON を `UserSettings/OmniDeveloperAcceptance.json` に自動で保存する。不足している項目は「検証に使う補助ファイルと保存先」から指定する。既存の JSON も同じ欄から取り込める。SHA-256 と実行の記録名は自動で表示する。準備確認の結果はログから、正式実行の結果は「今回の結果を開く」で一覧から確認する。
+
+「配布前のテストをすべて実行する」は、環境から全サンプル・Player までを含む正式受入を開始する。事前確認で署名済みパッケージ、対象 Unity の描画検証記録、サンプルを照合する。描画検証記録は Editor のリビジョン、版別の変換器とシェーダー、実行時の共通シェーダー、実行時契約、依存パッケージが候補の定義と一致する場合に使う。アーカイブ内の共通シェーダーも読み、内容が記録と異なる場合は Unity の起動前に止める。「描画を検証済みの Unity・URP」から、組み合わせごとの記録ファイルを直接開ける。
 
 ライセンスの確認記録と隔離実行サービスの場所は、既存のホスト設定から補完する。既定の参照先は `F:\OmniAcceptanceHost`。別の場所を使うPCでは `OMNI_ACCEPTANCE_HOST` で指定できる。登録済みの受付フォルダーはローカル描画確認の設定からも取得する。照合用 URP はサンプル集の対象 Unity の `base/Library/PackageCache` を優先する。新しい Unity への正式な対応確認に使う Manager の操作結果は、対象の Unity と Omni 配布パッケージで取得した記録を使う。
 
@@ -160,13 +189,15 @@ Unity Editor または URP の更新時は、パッチ更新も含め、比較�
 
 ```powershell
 $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-001 -Sha256 $sha -Preflight
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-001 -Sha256 $sha -Samples grass,fantasy
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Config F:\OmniAcceptanceHost\upgrade.json -RunId upgrade-001 -Sha256 $sha -Preflight
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Config F:\OmniAcceptanceHost\upgrade.json -RunId upgrade-001 -Sha256 $sha
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-668-001 -Sha256 $sha -Full -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-668-001 -Sha256 $sha -Full
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.9 -Config F:\OmniAcceptanceHost\upgrade-669.json -RunId release-669-001 -Sha256 $sha -Full -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.9 -Config F:\OmniAcceptanceHost\upgrade-669.json -RunId release-669-001 -Sha256 $sha -Full
 ```
 
 `-Preflight` は入力、候補 SHA、共有 BGO の隔離描画 protocol、MemoryGuard の確認までで、Unity は起動しない。通常実行は隔離 desktop の `C/isolated-desktop` と GPU 排他を要求し、worker も自身の Running 状態と隔離・GPU の保留を照合する。protocol が未対応なら Unity 起動前に停止し、A/cli への fallback はしない。protocol の応答は実 Unity／GPU の非干渉・終了保証の受入証跡ではないので、実行経路が受入済みであることを別途確認する。Python が PATH にない場合は `-Python` で実行ファイルを指定する。実行中の他のジョブは操作しない。通信は `transport` で指定する。登録済み mailbox を使う `file` と、同じ共有 state への名前付きパイプを使う `pipe` を選べる。通信断時は台帳で元ジョブの終端を確認してから新しい Run ID を使う。
+
+共有 CPU 配分が有効なブローカーでは、登録済み mailbox と `transport: "file"` が必要になる。`pipe` の設定は事前確認の時点で停止する。
 
 ### サンプルの依存アセットを事前確認する
 
@@ -192,6 +223,14 @@ $plan.sampleDependencies | Select-Object status, failedReferences
 
 `-Full` では共有ブローカーと `-Direct` の両方で、候補の SHA-256 とアーカイブの署名ファイルを、ジョブの登録前と worker の事前確認で検査する。配布元のコミットと書き出し証跡は、後述の受取証で照合する。
 
+版別コーパス全体の正式受入には `-Full -CorpusProjects` を指定する。Unity 6.6.8の従来の29サンプル・251シーン枠は、ホスト設定の `corpus` にある `convert` プロジェクトから選ぶ。署名、描画検証記録、環境、代表シェーダー、代表描画、サンプル、Windows Playerのゲートは全件実行の手順に従う。事前に同じ引数で `-PlanOnly` を使い、コーパスのシーン数と対象外を確かめる。
+
+Fantasy KingdomのLoaderが使う `HeightFog` と `CubeMapFog` は、配布サンプルに含まれる品質別のレンダラーにある。受入では、初回の標準撮影より前に隔離コピーの各品質設定を対応するパイプラインに接続し、パイプラインのパスを `prepare-loader-pipeline.json` に記録する。このコピーを変換とWindows Playerの入力に使用する。
+
+Fantasy Kingdomの `VFXTestScene` は、Windows Playerで床のマテリアルとシェーダーが有効であり、1秒固定の表示・非表示・再表示で床の画素への寄与と復帰を確認できた場合に合格する。素材を解決できない場合や撮影証跡が足りない場合は、そのシーンを判定不能として台帳に残す。Loaderのロード結果と他のシーンの判定はそれぞれ記録する。
+
+URP の KeepFrame と TrailEffect は、各 Editor 工程で通常の Play Mode の連続フレームを撮る。KeepFrame は固定シードの粒子を先に描き、粒子を隠した最終フレームの履歴を比較する。TrailEffect は元の Sphere のアニメーションを固定時刻で進め、Main Camera と TrailCam の履歴マップを保存する。両方で同じ最終フレームの履歴あり、履歴なし、履歴再作成を照合し、履歴が表示されていること、同じ履歴を再現できること、標準と各工程が共通の画素差基準を満たすことを求める。標準へ復元した画像は、基準を超えた画素が0であることを確認する。正式判定は保存済み画像から履歴の寄与と画素差を再計算する。
+
 ### 描画差分の切り分け
 
 原因が分からない描画差は、元の画角で再現させてから、差が出る要素や描画パスを一つずつ切り分ける。
@@ -201,15 +240,28 @@ $plan.sampleDependencies | Select-Object status, failedReferences
 3. **要素やパスの入出力を比べる。** 差の位置に応じて、材質のレイヤー、輪郭、深度・遮蔽、法線、影、霧、反射などから対象を一つ選び、両モードで同じ要素だけを無効にするか、パスの出力を個別に取得する。色は RGB と色差、深度は共通の物理距離と遮蔽、影は形・濃さ・落ちる位置など、出力に合う指標を使う。差が減った対照はその要素の関与を示す。原因の特定には、最初に差が発生した箇所と最終画像への影響を照合する。
 4. **通常の条件に戻して再検証する。** 一時設定を復元し、元の症状を同じ条件と基準で修正前後比較する。閲覧用は標準 → 対数 → 誤差の可逆WebPとし、切り替えた要素、見る箇所、再現した差、確認できた範囲を添える。要素ごとの診断結果と、通常の合成画面の判定を記録する。
 
-Grass 本体と影を近くから確認する場合は、新しい検証 Run の起動環境で `OMNI_ACCEPT_GRASS_NEAR_VIEW=1` を指定する。Player は元の視点での撮影後、地面から約0.8 mの位置へ移動し、手前3 mの地表に向けて、草と影あり・影なし・草なし・復帰を撮る。標準と Omni のカメラ条件を照合し、近接結果を `grass-near-player-pair.json` に記録する。近接画像は `scene-*.grass-near-*.png`。元の視点と近接視点の結果をそれぞれ確認できる。
+正式受入の Grass Player は、元の視点と近接視点を両方検証する。サンプルを絞った実行でも、起動環境で `OMNI_ACCEPT_GRASS_NEAR_VIEW=1` を指定すれば近接視点を追加できる。Player は元の視点での撮影後、地面から約0.8 mの位置へ移動し、手前3 mの地表に向けて、草と影あり・影なし・草なし・復帰を撮る。標準と Omni のカメラ条件を照合し、近接結果を `grass-near-player-pair.json`、画像を `scene-*.grass-near-*.png` に記録する。両視点を同じ許容値で採点し、差が範囲外か撮影証拠がそろわなければ Player 検証は不合格または判定不能になる。
 
-正式受入の画像照合で差が基準を超えた場合は、シーン・工程と、標準・実測・差分を左から並べた画像を報告に添える。確定済みのサンプル結果から `image_report.py --formal-visual <visual-parity.json> --policy <Run に固定した visual-policy.json> --output <新規出力フォルダー>` で作成できる。元画像は判定時の SHA-256 と照合する。画像のピンクは RGB の差が閾値を超えた全画素で、LargeWorld の薄板の除外は `report.json` の `thinPlateOrderOnlyPixels` と `scoredDifferentFraction` で確認できる。元画像が不足している工程は比較図を生成できない理由を記録する。
+同じ条件では Editor の Play Mode でも両視点を撮る。導入済み標準と対数再適用後それぞれのプロジェクトから起動し、Player と同じ撮影コードで草本体と影の寄与、撮影の安定、設定の復帰を確認する。標準と Omni のカメラ・描画条件を照合した採点は `grass-editor-pair.json` に保存し、サンプルの Editor 判定に含める。
+正式判定（R6）では両 Editor の終了記録を確認し、採点を保存画像と撮影条件から計算し直す。
+
+正式受入の保存済み画像から、`image_report.py --formal-visual <visual-parity.json> --policy <Run に固定した visual-policy.json> --all-steps --output <新規出力フォルダー>/WebP` で可逆の比較 WebP を1組につき1ファイル作成する。Pillow と Windows のメイリオが必要。元画像は記録済みの SHA-256 と照合し、各工程の記録済み判定を使う。標準・指定工程に続き、全差分・中間差・判定閾値の超過・最大差の4コマを表示する。RGB最大差16超が判定条件の場合、差分の3コマ目は17以上を示し、該当がなければ0画素と表示する。差分は RGB 各値を半分にした標準画像に、最小差を青 (127,127,255)、画像内最大差を赤 (255,127,127) とする共通の色尺度で重ねる。強調が1〜8画素のコマでは黄色い輪で位置を示す。画像下にしきい値、画素数・割合、差の指標を記録する。ファイル名にはシーン、記録済みの視点や時刻、工程を入れ、不合格は `-不合格.webp`、判定不能は `-判定不能.webp` で終える。元画像や照合情報が不足している工程には理由を記録する。
+
+Toon の KageBall は、元の `Main Camera` の 640×360 撮影がそろったとき、球の下端と床の影を同じ範囲で切り出した標準・対数・差分の WebP を `詳細/` に追加する。`report.json` に領域ごとの超過画素数と RGB 最大差を残し、全画面は Run に記録した基準で判定する。
+
+`review.md` には各画像の比較工程、記録から確認できる共通のカメラと時刻、見る箇所、差分画素数を添える。近距離の対照がある場合は撮影位置も記載する。機械処理では `report.json` の `comparisonContext` から両画像の撮影条件を参照できる。
+
+修正前後を示す場合は、同じシーン・カメラ・時刻・解像度の標準画像を両方の参考にする。`Tools/SampleProjectAcceptance/image_report.py --compare-revisions <標準.png> <旧対数.png> <新対数.png> --output <出力.webp> --scene <シーン名> --threshold <RunのRGB閾値>` で、標準、旧対数とその差分4段階、新対数とその差分4段階を1ファイルに保存する。
 
 Base の Cockpit と Oasis は時刻で描画が変わるため、各工程で 1 秒と 2 秒の画像を撮り、同じ時刻同士を既存の画素閾値で比較する。入力プロジェクトが解決した URP と各シーンのカメラで撮り、シェーダー時刻は撮影中にだけ Renderer Feature から設定する。画像が両方そろわない工程は失敗とする。
 
 Base の ShipSetup はカメラを持たないモデル設定用シーンなので、全工程で試験専用の一時カメラを使う。Worm の表示・非表示・再表示を撮り、被写体が実際に映っていることと標準および各工程の画像が一致することを既存の閾値で確認する。Player のシーン読み込みでは元のカメラ構成を使う。
 
-LargeWorld の Editor 撮影では、サンプルの初回 `LateUpdate` が行う `FloatingOriginShift.ShiftIfNeeded()` を描画要求の前に呼ぶ。標準、変換、復元の各工程で同じカメラを使い、キャプチャの後はルート座標を戻し、シーン資産の内容が一致することを確認する。元シーンの SHA-256 が判定ポリシーと一致する場合、間隔5 cm以下と確認済みの五組について、赤のみ・青のみ・両方非表示の撮影で重なりを確かめる。両方の薄板の対照が背景と互いに区別でき、標準と変換後の色がそれぞれ異なる片方の対照だけに閾値内で一致する画素を除外する。同じ判定を変換・再変換・再適用に使う。全画面の色調補正がある場合も、その描画条件で撮った対照画像の色を使う。各工程で生の差分・除外・判定対象に残った画素数を記録し、使用した対照画像の SHA-256 を残す。対照を使えない場合、標準どうしの比較、標準復元の比較には従来の閾値を全画素に適用する。Player はサンプルの通常のライフサイクルで原点を移動する。
+`water / WaterEffectBuffers` の水面判定は、表示・非表示・再表示の画素比較に加え、撮影の工程記録にある有効な対数カメラ数を照合する。変換・再変換・再適用は1台、標準・導入後・標準復元は0台を要求する。台数が異なる工程は不合格、記録がない工程は判定不能とする。
+
+水面はシェーダー時刻を1秒に固定し、Play ModeとWindows Playerの通常フレームを640×360で撮影する。各工程で水面のみ、非表示、再表示、遮蔽物と水面、遮蔽物のみ、両方を復帰した画像を保存する。水面と遮蔽物それぞれの寄与、表示復帰、標準と対数の全6条件を共通閾値で採点する。Windowsの再集計には両方のビルドの撮影画像、対象カメラの記録、`water-player-pair.json`を使う。
+
+LargeWorld の Editor 撮影では、サンプルの初回 `LateUpdate` が行う `FloatingOriginShift.ShiftIfNeeded()` を描画要求の前に呼ぶ。標準、変換、復元の各工程で同じカメラを使い、キャプチャの後はルート座標を戻し、シーン資産の内容が一致することを確認する。元シーンの SHA-256 が判定ポリシーと一致する場合、間隔5 cm以下と確認済みの五組について、赤のみ・青のみ・両方非表示の撮影で重なりを確かめる。両方の薄板の対照が背景と互いに区別でき、標準と変換後の色がそれぞれ異なる片方の対照だけに閾値内で一致する画素を、RGB 差分画素数と ΔE00 の採点から除外する。同じ判定を変換・再変換・再適用に使う。全画面の色調補正がある場合も、その描画条件で撮った対照画像の色を使う。各工程で生の差分・除外・判定対象に残った画素数を記録し、使用した対照画像の SHA-256 を残す。対照を使えない場合、標準どうしの比較、標準復元の比較には従来の閾値を全画素に適用する。Player はサンプルの通常のライフサイクルで原点を移動する。
 
 - **条件をそろえ、差を分類する。** 標準と対数でカメラ・時刻・照明をそろえ、差分画素数と、差が属するオブジェクト・メッシュ・マテリアルを記録する。意図した仕様差を除き、同条件で LOD の選択・切替、影の表示範囲、対象の表示／非表示が異なる場合は、少数画素でも不具合とする。輪郭、深度・遮蔽・前後関係、透過・切り抜き、面内の色・霧・反射・SSAO、テクスチャ mip、影の形・濃さ、移動時の点滅や飛びも確認する。対象や材質に再現する系統差は画素数にかかわらず調査する。
 - **元の距離と近接の両方で確認する。** 差が出た遠景の距離・視点と原画像を保存し、その前後の微小移動も両経路で同じ条件にして比較する。次に対象へ近づいて差の箇所と原因を切り分ける。必要に応じて対象だけを隠した対照や影だけを無効にした対照を撮る。LOD が疑わしいときは、遠景で差が出た LOD を近接でも強制し、距離だけを変えた比較と、同じ距離で LOD だけを変えた比較を分ける。自然な LOD の選択は強制を解除して確認する。ランダムに発生するパーティクルは、標準・対数でシード、再生開始点、撮影時刻をそろえる。別の対象を切り分ける場合は、両経路でパーティクルだけを一時非表示にした対照も撮り、撮影後に表示・再生・シード設定を戻す。パーティクル自体は、シードを固定して表示した画像で判定する。近づくと LOD、影距離、mip が変わるため、近接で差が消えた場合も、遠景は元の距離とその前後の証跡で判定する。
@@ -219,18 +271,40 @@ LargeWorld の Editor 撮影では、サンプルの初回 `LateUpdate` が行�
 1. **環境**。Unity の起動ログから完全版と revision、Editor から解決済み URP の版・パス・由来を記録する。OmniRelease では、選択された URP ルールがプロファイルの指定と一致し、判定が `InRange` の場合だけ後続へ進む。UnityUpgrade では展開先の `Omni.ActiveShaderConverter.asmdef` にある Unity・URP の完全一致制約を、Editor コンパイル時の定義と実際のロード結果に照合する。対象版のプロファイルが有効で、展開が確定済みであり、記録済みの MVID とロードされたアセンブリの MVID が一致することも確認する。候補がゼロ・複数の場合の停止と未対応環境の案内にも実機の証拠が必要で、判定不能のまま後続を許可しない。
 2. **代表シェーダーと復元**。Terrain Lit、SpeedTree 7 のメッシュ・ビルボード、SpeedTree 8、BakedLit、粒子3種、SSAO／GTAO を候補 Core で生成する。URP 用 SubShader を明示して全 Pass の頂点・フラグメントをコンパイルし、SSAO と GTAO はキーワードを分けて確認する。Face Plane は D3D12 で対象 SubShader が実際に選ばれたこととパスの順序を照合し、その全 Pass を Unity の通常描画経路で同期コンパイルする。パス名・段階・キーワード・診断を残し、元 Material と Shader の参照が復元されることを調べる。
 3. **小規模描画**。URP Lit の専用シーンで霧と太陽影を有効にし、標準近距離・Omni 近距離・100m・共通論理座標 `1e21` を撮影する。標準100mも比較用に撮影する。対象あり・非表示の対照画像で RGB の最大チャンネル差が16を超える画素を数え、対象が描かれたことを先に確かめる。標準と Omni のそれぞれで、近距離では太陽影を切った画像、100mでは霧を切った画像を撮り、各対照で同じ指標の画素が16を超えて変わることを確かめる。標準と Omni の対応比較および Omni 近距離と巨大座標では、同じ指標の画素が0を合格条件とする。この専用試験は実サンプルの Terrain、LOD、ビルボード描画を代替しない。
-4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を確認し、既存の版別ランナーの工程を使う。Grass の変換以降は一つの Editor セッションで Manager と共通の切り替え処理を呼び、Grass 生成後の再コンパイルをまたいで４工程を確認する。ほかのサンプルは各工程を別々の Editor 起動で確認する。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・再適用・標準復元の画像でRGBの最大チャンネル差が16を超える画素が0.1%以下なら一致とする。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。不一致を合意で合格に変えることはできない。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。代表の工程（環境・代表シェーダー・小規模描画）の試行も、代表サンプルの名前で同じファイルに追記する。`report.json` の工程は再開で上書きされるが、この履歴は消えない。Pillowは不要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。永続 ID を持つ Renderer の素材スロットと Terrain の materialTemplate も、導入直後と復元後で照合する。永続 ID を取得できない参照は件数を記録する。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
-5. **Player**。`-Full` の全サンプル工程に合格してから、保存済みの変換状態とハッシュが一致する専用コピーで Player をビルドして起動する。既存の Player ハーネスの完了結果、カメラ、画像、エラーを確認する。サンプル工程の開始時に退避した元の `EditorBuildSettings.asset`（SHA-256 付き）を専用コピーへ戻し、有効かつ受入対象の Scene を元の起動順で先に並べる。続けて元の Build Settings にない受入対象の Scene も `Assets/` から追加する。正式判定では Build の Scene 一覧と Player がロードした各 Scene を、固定した対象表および実行結果と照合する。Editor の標準撮影で Game Camera が無かった Scene（Loader 等）だけは、Player でも読込とエラー0を確認し、画像を求めない。Omni の Build 準備 API が見つからない場合はビルドせずに失敗とする。
+4. **サンプル**。明示 `-Samples` はその集合のみを確認する。`-Full` を付けた新しい Run ID で全変換対象を走らせる。標準・導入後・変換・再変換・標準復元・再適用を確認し、既存の版別ランナーの工程を使う。Grass の変換以降は一つの Editor セッションで Manager と共通の切り替え処理を呼び、Grass 生成後の再コンパイルをまたいで４工程を確認する。ほかのサンプルは各工程を別々の Editor 起動で確認する。画像は全サンプルで標準との一致を判定する（`sample_visual.py`、閾値は `visual-policy.json`）。導入後（標準）の画像を基準に、変換・再変換・対数再適用は RGB の共通画素数と CIEDE2000 の共通上限を両方満たした場合に合格とする。標準復元と標準どうしの再現性は RGB で判定する。比較工程が不合格の場合は比較 WebP を自動保存し、結果の `comparisonImage` から確認できる。標準の2回の起動（標準・導入後）で画像が食い違う場面、背景だけの場面、撮影できるCameraが無い場面は判定不能とし、合格に数えない。判定不能は `visual-policy.json` の `agreements` に理由・合意者・日付を記録した場合だけ許す。色差の個別許容は採点時に指定の撮影範囲と画素を照合する。Cinemachine、SSAO、LargeWorld、MixedFOV、PaintSplat、Agora の確認済み境界差はサンプル、シーン、撮影枠、解像度、座標、標準と対数の RGB 値がすべて一致した画素を ΔE00 最大値の集計から外す。RGB の全画面判定と ΔE00 の平均・画素割合には元の値を使用する。結果の `maximumAllowance` に適用座標と補正前の最大値を記録する。fixture専用の判定（outlineの水色画素）がある場合は両方の合格を要する。各サンプルの結果は `visual-parity.json`、サンプルごとの試行の履歴は Run 直下の `sample-attempts.json` に追記する。代表の工程（環境・代表シェーダー・小規模描画）の試行も、代表サンプルの名前で同じファイルに追記する。`report.json` の工程は再開で上書きされるが、この履歴は消えない。WebPの書き出しにはPillowが必要。復元後はシーン別の Material・Shader・Queue・keyword の観測を導入直後と比較し、差があれば停止する。永続 ID を持つ Renderer の素材スロットと Terrain の materialTemplate も、導入直後と復元後で照合する。永続 ID を取得できない参照は件数を記録する。Omni が Terrain の植生を一部だけ準備した警告（`[Omni] Terrain vegetation was partially prepared`）はエラーとして扱う。Grass は各工程の設定・Material・Shader の GUID を記録し、復元と再適用まで揃わなければ合格にしない。この記録は Grass の実描画や Player 動作の証明には代用しない。
+5. **Player**。`-Full` の全サンプル工程に合格してから、保存済みの変換状態とハッシュが一致する専用コピーで Player をビルドして起動する。既存の Player ハーネスの完了結果、カメラ、画像、エラーを確認する。サンプル工程の開始時に退避した元の `EditorBuildSettings.asset`（SHA-256 付き）を専用コピーへ戻し、有効かつ受入対象の Scene を元の起動順で先に並べる。続けて元の Build Settings にない受入対象の Scene も `Assets/` から追加する。正式判定では Build の Scene 一覧と Player がロードした各 Scene を、固定した対象表および実行結果と照合する。Editor の標準撮影で Game Camera が無かった Scene は、通常は Player で読込とエラー0を確認する。`fantasy / Loader` は起動後に追加ロードされた Demo のカメラでも撮影する。Omni の Build 準備 API が見つからない場合はビルドせずに失敗とする。
+
+Editor と Player の画像撮影では、画面出力用の有効なオーバーレイ Camera にも、ベース Camera と同じ撮影先の RenderTexture を描画中だけ設定する。画面表示と同様に、両 Camera が同じ出力寸法と深度バッファを使う状態で評価する。各描画の後に元の撮影先へ戻す。
+
+標準との画像比較では、対数カメラの追加時に Unity Camera に設定された Near を論理 Near の初期値に使う。撮影は通常の切り替えで設定された論理 Near を使う。Grass の Player 比較では、標準の Near と対数の論理 Near を記録し、撮影条件が一致することを確認する。
+
+`urpfog` の `Assets/URPFog/Scenes/SampleScene.unity` は、640×360 の対数への変換・再変換・再適用で、画面上端から数えた26行目に限り、RGB の最大差が23以下かつ差16超の画素が538以下の場合、その行の画素を合否の集計から除く。標準と同じ遠端を使うと差が0画素になることを確認し、既定の対数遠端との差を利用者が許容した。画像と結果 JSON に元の差を残し、行の外側と標準への復元には共通基準を適用する。
 
 `-Samples` と `-Full` を省くと工程3まで実行する。`-StopAfter shaders` のように指定するとその工程までで止まり、残りは `NotRun` とする。再開時は同じ候補と対象範囲で `-Resume` を指定し、`-StopAfter` を後の工程に変更または省略できる。指定工程が選択範囲外の場合は拒否する。`player` まで実行するには `-Full` が必要である。ただし `-Samples base,grass,outline -WithPlayer` のように指定すると、その集合だけで Player まで進む先行確認になる。これはリリースの証拠にはならない（正式な Player 受入は `-Full`）。`-StopAfter` は工程の選択であり、Unity の非干渉や GPU を使用しないことの保証ではない。現行の代表 Shader 工程も Direct3D を使うため、共有 BGO の描画経路が未受入の環境では実行しない。
 
 `outline` は PerObjectOutlineRenderGraph の `SampleScene.unity` を通常のサンプル工程で撮影する。640 × 360 の標準画像で球と立方体の内部、外周、背景、遮蔽位置の確認点が所定の色を示すことを確認し、変換・再変換・再適用では、全画面基準と各確認点の標準画像との一致を求める。標準復元は全画素の RGB 一致と共通のマテリアル参照の復元を求める。深度・ステンシルの直接観測は、修正の因果関係を確認する診断で採取する。
 
+`toon` の `MirrorTest.unity` は、主カメラを撮影解像度で一度描画してから鏡を更新し、全景を撮影する。同じカメラで反射テクスチャを黒に差し替えた対照と、元の反射を戻した画像を撮り、各 Editor 工程で反射が実際に画面に寄与し、戻した画像が再現することを確認する。標準・対数・標準への復元は全景に共通の画素差基準を適用する。
+
+`rsuv` の Editor 撮影は、頂点アニメーションを経過1秒に対応するフレームに合わせる。Agora では、シーン内の固定IDから個体ごとのシードを決め、描画モード切替前にサンプル本来の初期化で外見・スケール・再生オフセットを決定する。LookDev はシーン読み込み時の共通シードを使う。各段階で個体ID・外見・スケール・再生オフセット・描画フレームを記録する。記録の欠落や不一致がある組は判定不能とし、同じ入力がそろった標準の独立起動と対数・標準への復元に共通の画素差基準を適用する。
+
+`fantasy` の `Loader.unity` は、Player まで実行する受入で、全 Editor 工程に起動画面の Canvas と想定どおりの切替結果が残った場合に限り、撮影判定を Player 工程に引き継ぐ。Windows の試験ビルドでは Loader を先頭に置き、残りのシーンの相対順序を保つ。Player は Loader 本来の追加ロードで各シーンが一度ずつ読み込まれ、パネルのフェードが進んだことを確認し、ロードされた Demo のカメラで撮影する。ロードの証跡は `scene-0.loader.json` に記録する。
+
+`fantasy` の `Demo.unity` は、同じカメラでシェーダー時刻1秒と2秒を撮影する。各時刻で標準・対数・標準への復元を比較する。滝や植物の差が時刻によって移動するかは、同じ描画モードの1秒と2秒でも確認できる。
+
+`volumetric` の透視・正投影シーンでは、各 Editor 工程で同じカメラ・時刻を使い、霧あり、体積霧の描画機能だけ無効、描画機能を復帰した画像を撮る。通常画像と無効時の差で霧の寄与を確かめ、復帰画像と標準・対数の通常画像を共通の画素差基準で判定する。
+
 URP 17.6.0 の `GlitchEffect.unity` は同じカメラで 0.13 秒と 0.41 秒を撮影する。各時刻・工程で通常撮影後に `Render Glitch Objects` だけを無効にした対照を撮り、有効状態に戻す。標準2起動の効果の寄与が画素差の基準を超え、相互に再現することを確認する。変換・再変換・復元・再適用では、全画面画像の一致に加え、効果の寄与率が標準の寄与率から許容差内に収まることを求める。単色と深度比較の対照は、描画欠落の原因を調べる診断で使う。
 
-同じ公式サンプルの `DistortTunnel.unity` は、固定シードで粒子を時刻0からシミュレートし、1秒・2秒を撮影する。通常撮影の後、`ThrusterTrail_A` と `ThrusterTrail_B` の Renderer だけを非表示にして同じ条件で対照を撮る。標準で Trail が写り、変換経路でも全画面画像と Trail の寄与率が標準と許容差内で一致することを確認する。標準復元の全画面は、最大 RGB チャンネル差が16を超える画素を0とする。
+同じ公式サンプルの `DistortTunnel.unity` は、固定シードで粒子を時刻0からシミュレートし、サンプル既定の視点と `ThrusterTrail_B` までの距離を4分の1にした視点から、それぞれ1秒・2秒を撮影する。両視点で `ThrusterTrail_A` と `ThrusterTrail_B` の Renderer だけを非表示にした対照も撮る。標準の近距離画像が既定の視点と区別でき、標準・対数の各視点で Trail が描画されることを、画像と寄与率で確認する。標準復元の全画面は、最大 RGB チャンネル差が16を超える画素を0とする。
+
+正式判定（R6）は、GlitchEffect と DistortTunnel の全画面の一致と効果の寄与を、各工程の通常画像と効果を外した対照画像から再計算する。GlitchEffect で合意済みの差は、`visual-policy.json` に登録した撮影枠、座標、標準と対数の RGB がすべて一致した画素に適用する。
+
+全サンプルの Editor 比較と Windows Player の撮影では、シェーダー時刻を既定の1秒に固定し、前フレーム時刻を1/60秒前に設定する。変化を検証するシーンは各試験の時刻と手順を使う。Editor の `fixedTimeCaptures` と Player の `scene-*.clock.json` に、カメラ、時刻、時刻設定パスの実行回数を記録する。画像の記録が欠ける場合、またはカメラや時刻が所定の条件に合わない場合は判定不能とする。Player のロード待機と、スクリプト・物理・履歴が進む条件は、各試験の実行時の扱いに従う。
 
 対象固有の失敗・判定不能は対象別に記録し、同じ工程内の独立した後続対象を続行する。共通の隔離・メモリ監視などの障害で後続の結果を信頼できない場合や、明示した先行 Gate が通らない場合は、理由と未実行対象を記録する。失敗した工程に依存する後続工程は `NotRun` として残る。worker は最初に合格しなかった工程で止まり、その工程が Unavailable なら終了コード2、Failed なら1、選んだ工程が全て Passed なら0で終わる。Player 工程で受領記録や撮影が無い対象も、理由を残して Unavailable とする（メモリ監視が外れた工程は Failed）。BGO は worker の0以外の終了コードを全て Failed（1）にまとめるが、返事の `task.exitCode` に worker の終了コードを残す。入口はこれを `<results>/<RunId>/broker-result.json` の `workerExitCode` に写し、BGO が Failed で worker が2なら2を返す。そのため入口 `Invoke-OmniAcceptance.ps1` の終了コードでも1と2を区別できる。BGO 自身の取消・判定不能（メモリ圧迫による取消など）は BGO の終了コード2をそのまま返す。工程ごとの判定は `report.json` の工程の `status` で確かめる。結果の正本は `<results>/<RunId>/report.json` で、`sample-attempts.json` と工程別の `corpus-execution.json` を合わせて対象別の試行と中断範囲を照合する。`-Resume` は候補・Editor・URP 原本・コーパス入力・ランナー・ハーネス・選択サンプルの指紋と、合格済み工程の証跡ハッシュを照合する。失敗工程の再実行は新しい専用コピーを使う。入力を更新した場合は新しい Run ID を使う。
+
+同一条件の `-Resume` では、採点を完了したサンプルの画像と判定のハッシュを確認し、合格・不合格ともに引き継ぐ。不合格は再開後も不合格として集計し、Player の入力一覧に含めない。撮影中の停止、共有環境の障害、判定不能のサンプルは、再開時に専用コピーで実行する。候補や採点条件を変更した場合は新しい Run ID での検証が必要になる。
 
 候補に対象環境の認定 Grass プロファイルが0件の場合、Grass は Editor 起動前に `NotRun` とし、`report.json` の `notRunReasons` と試行履歴に理由を記録する。独立した後続対象は続行するが、Grass を `-FirstSamples` に指定した場合は後続対象を保留する。Grass が未実行のサンプル工程は合格にならない。
 
@@ -242,9 +316,19 @@ Grass は、固定した Core の同梱台帳について、全行の必須項�
 
 制御部分は Unity を起動せずに `python -B Tools/SampleProjectAcceptance/test_accept.py` と `test_visual.py` で確認できる。実行ログがない組合せや Pass は未検証として記録する。
 
-開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）と、ローカル描画報告の再開に使う照合キーは、判定と入力指紋から除外する。正式 Run は切替 API を直接呼ぶため、Manager だけが読むプロジェクト別の変換器承認も除外する。Manager の実操作は採取した画面・入力・資産の証跡で別途照合する。それ以外の Omni の設定は、言語の自動設定（`Omni.L10n.Locale_*` が空）のみ許可し、入力指紋に Python のバージョンと共に含める。
+開始前に、この Windows ユーザーの Omni の EditorPrefs を確認する。Unity が保存する Omni Manager、Menu Inventory、Light Probe Space Validation のウィンドウ配置の各5項目（`x`、`y`、`w`、`h`、`z`）と、ローカル描画報告の再開に使う照合キーは、判定と入力指紋から除外する。正式 Run は切替 API を直接呼ぶため、Manager だけが読むプロジェクト別の変換器承認も除外する。Manager の実操作は採取した画面・入力・資産の証跡で別途照合する。BRG シェーダーのストリッピング設定の復旧記録は、絶対パスで示された元プロジェクトのボリュームにアクセスでき、プロジェクトが存在しないことを確認できた場合に限り除外する。それ以外の Omni の設定は、既定値との一致を確認し、入力指紋に Python のバージョンと共に含める。
+
+実行中に MemoryGuard の状態記録が一時的に途絶えた場合、アクティビティ登録を維持できる間は、次の Editor／Player を起動する前に最大480回、1秒間隔で復帰を確認する。メモリ使用率が起動上限に達した場合、状態記録を読めない場合、アクティビティ登録が失効した場合は、その時点で起動を中止する。
 
 ## 共有ブローカーなしの Windows 実行
+
+VFX Learning Templates の個別比較は正式受入とは別の描画診断です。`TestResults/Review103-668/continue-direct.ps1 -VfxBatch -CheckOnly` で展示台帳、原本、Unity／URP、固定候補を読み取り照合し、実行時は `-CheckOnly` を外します。別の試行には `-VfxBatchRunId s668-vfx-b2` のように新しいIDを指定します。各工程のEditorで展示を巡回し、対象の `ViewPoint` と60 Hzの固定フレームで表示・非表示・復帰を撮影します。最初の標準で成立したフレーム数を後続工程に引き継ぎます。展示の撮影だけが時間切れになった場合は、カメラの撮影設定を戻し、取得済みフレーム数と理由を記録して巡回を続けます。工程別の画像、表示確認と機械判定、未計測理由は Run の `results/vfx/vfx-batch-summary.json` と `results/vfx/vx/` に保存します。閲覧用WebPは比較が成立した時点で公開し、差し替え前の画像はRunに保持します。
+
+個別比較の機械採点は、固定フレーム、シード、カメラ、シェーダー時刻、Animator の姿勢と粒子系ごとの描画状態を照合します。固定したシーン時刻や Animator の条件を照合できない撮影は判定不能です。表示・非表示・復帰で対象の描画を確認したうえで、1画素の境界帯を計測し、帯の外側の形状と色を採点します。Collision Advanced の作者視点・1秒・640×360では、手が粒子と独立して写っていることを各工程と再表示で計測します。標準で手が確認できた範囲のうち、対数側の輪郭から1画素を超えて欠ける部分があれば不合格です。機械結果と、元画像のハッシュにひも付く目視判断はそれぞれ記録します。
+
+一部の展示を再撮影するときは、新しい Run ID と `-VfxBatchConditions` に `Review103-668` 内の設定JSONを指定します。展示のグラフ名ごとに候補フレーム数 `frames`、必要に応じて画角 `fieldOfView` とシーン時刻の固定 `freezeScene` を設定します。視点は展示の `ViewPoint` を引き続き使い、撮影条件を Run の入力記録に保存します。`-VfxBatchRunId s668-duotone-vfx-b1` は Duotone の同じカメラで `Balls` と `Ribbons` を巡回します。`Balls` の GameObject と Renderer は撮影中だけ有効にし、画角とカメラの動きを固定します。原本シーンは保存し直さず、グラフの有効化は撮影記録に残します。
+
+Shader Graph の `URP_Particles_Shaders` は同じ実行入口の `-ParticleShowcases` で撮影します。6展示の各1秒・2秒で粒子を表示・非表示・復帰させ、粒子の描画が画像に寄与したかを `showcase-particle-visibility.json` に、標準と対数の比較結果を `showcase-parity.json` に記録します。
 
 共有ブローカーを使わずに実行するときは正式コマンドに `-Direct` を付けます。これにより、同じ凍結済みハーネスの worker を、この実行が所有する Windows Job と入力に使われない専用デスクトップで起動します。Editor／Player の PID、起動時刻、Job、実行デスクトップの照合と、全件の判定条件は共通です。署名済み Core の SHA-256 を固定し、`-Full` を指定してください。
 
@@ -267,12 +351,19 @@ Direct 設定で `bgo`、`bgoState`、`mailbox` は省略できます。実行�
 - 代表描画の原画像５枚、各画像の対象非表示対照、近距離の影と100mの霧の対照が欠けている、または保存画像の再比較が既定の条件を満たさない（R4）
 - Editor の導入前・導入直後・変換・再変換・復元・再適用の各工程、または Player のビルド対象が、固定した Scene 台帳と一致しない（R5、R8）
 - Player のビルド・起動・完了記録や、ビルド順に対応する各 Scene の読込、エラーログ、撮影記録が不足している。ビルド対象を Windows x64、バックエンドを Mono、描画 API を D3D12 に固定し、起動した Player の `completed.json` で環境とビルド時の Unity 版を照合する。撮影対象外とするカメラなし Scene は標準 Editor の観測と照合する（R8）
-- Grass Player の標準・Omni 双方で、草本体と影の寄与、撮影の安定、状態の復帰、同一カメラ条件の画像比較を保存された対照画像と実行記録から再確認できない（R8）
+- Grass Player の標準・Omni 双方で、元の視点と近接視点の草本体と影の寄与、撮影の安定、状態の復帰、同一カメラ条件の画像比較を保存された対照画像と実行記録から再確認できない（R8）
 - 同じ候補 SHA の Run を範囲表に列挙していない、または失敗した試行を environment／harness として理由付きで分類していない。代表の工程が一度失敗し、同じ Run の再開で合格した場合も、その失敗の分類が要る（`stage` は `environment`・`shaders`・`render`、`sample` は代表サンプル）。製品の失敗は分類で消せない（R5）
 - 標準との画像一致または Player の判定が Passed でないサンプルがある（R6、R8）
 - Water の Editor 画像に、各工程の Ocean 表示・非表示・再表示の対照がなく、水面の寄与と復元後の画像一致を保存画像から再計算できない（R6）
+- Per Object Outline の Editor 画像に、各工程の輪郭機能の表示・非表示・再表示の対照がなく、輪郭の寄与と復元後の画像一致を保存画像から再計算できない（R6）。外周・内部・遮蔽の確認点も引き続き検査する。
 - ShadingRateDemo の LOD シーンで、各工程の草メッシュの表示・非表示・再表示の対照がなく、草の寄与と復元後の画像一致を保存画像から再計算できない（R6）
+- ShadingRateDemo の `MDI-Demo` で、各工程の間接描画の草とトラクターを個別に表示・非表示・再表示した対照がなく、それぞれの描画への寄与と復元後の画像一致を保存画像から再計算できない（R6）
+- Visual Effect Graph の URP テンプレートで、各 Editor 工程の Play Mode における固定1秒の粒子シミュレーションと、カメラの標準・対数状態を確認できない。または、通常のカメラ描画で TAA 履歴とジッター位相をそろえた表示2枚、非表示2枚、再表示直後と次の各1枚を記録できず、保存画像から撮影の再現性・粒子の寄与・再表示後の一致を確かめられない（R6）
 - 機能 fixture、範囲の合意、clean import、UI の1回確認、文書の確認に、証拠ファイルと SHA-256 が無い（R7、R9〜R12）。R7 の証拠は候補 SHA-256 を示す `candidateSha256` と、`features` 内の `Terrain`、`SpeedTree`、`Grass` ごとの `status` を持つ JSON とする。各項目の `Passed` は同じ候補の実測記録を確認して付け、`artifacts` に実測ファイルの `path` と `sha256` を1件以上記録する。相対パスは R7 の JSON を基準とし、絶対パスも指定できる。判定時にファイルの存在、非空、SHA-256 の一致を確認する。合意済みの制限を示す `AgreedLimitation` は理由 `reason` と R9 の証拠の SHA-256 `scopeAgreementSha256` を記録する。
+
+Shader Graph 17.6.0 の HDRP 4シーンと Built-in 1シーン、Visual Effect Graph 17.6.0 の HDRP テンプレート1シーンは、元のシーン一覧に残し、工程記録にパイプライン対象外の理由を付ける。受入ランナーはこれらのシーンを開かず、Player ビルドには URP 対象のシーンを含める。除外は `SampleAcceptance.cs` の完全なパスに限り、似たファイル名やフォルダー名をまとめて除外しない。URP 対象シーンの欠落スクリプトや描画の失敗は通常の判定に従う。
+
+ShadingRateDemo の `LOD.unity` で、固定の `GrassLOD1` に元の間接描画用 `ParticleMat` が付いている場合、標準工程は受入用コピーのその参照を両面の URP Unlit に置き換える。テクスチャと α 閾値は `MDI-Demo` の草の遠景形状に合わせる。変更は `baseline.json` の `sourceAdjustment` に記録する。同じコピーで変換と復元を行い、Player は検証済みの変換後のコピーから作る。`MDI-Demo` の間接描画用マテリアルや元のコーパスには触れない。
 
 R7 の記入例では、実測を確認した項目だけに `Passed` を設定する。次の例は Terrain のみ確認済みで、R7 全体は保留となる。
 

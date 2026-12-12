@@ -162,7 +162,7 @@
 - **原因**: 「Unsupported」は、選んだ Renderer や実行経路を、今の環境では確認できない状態です。不具合ではありません。Entities、VFX Graph、Cinemachine など、任意の依存が入っていないと増えます。
 - **標準の Unity では**: Hub は Omni の検証の道具で、標準にはありません。
 - **Omni の対応**: 確認できない理由を、Case ごとに表示します。
-- **あなたがすること**: 使う機能の依存だけ入れてください。使わない機能の Unsupported は、無視して構いません。詳しくは[Verification README](../Verification/README.md)を見てください。
+- **あなたがすること**: 使う機能の依存だけ入れてください。使わない機能の Unsupported は、無視して構いません。詳しくは[Verification README](../../../Developer/Verification/Core/README.md)を見てください。
 
 ---
 

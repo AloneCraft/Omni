@@ -373,8 +373,7 @@ namespace Omni.Editor.Build
                 throw new BuildFailedException(
                     $"Omni camera '{camera.name}' in scene '{scenePath}' requires the " +
                     $"Omni-aware URP Camera MotionVectors resource. {resourceError} " +
-                    "Connect it with Omni Manager > Shaders > Camera MotionVectors > Install Omni Shader " +
-                    "before building.");
+                    "Check the rendering-settings notice in Omni Manager and apply logarithmic rendering before building.");
             }
 
             if (!TryValidateRenderingMode(universalRenderer.renderingMode, out string reason))
@@ -421,7 +420,7 @@ namespace Omni.Editor.Build
             return OmniL10n.Tr(
                 "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO " +
                 "resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > " +
-                "SSAO: Install Omni Shader (switching the scenes to logarithmic rendering also connects it), then build.",
+                "Apply logarithmic rendering in Omni Manager to connect the SSAO resource. See the rendering-settings notice if setup cannot finish, then build again.",
                 cameraName, scenePath, rendererName, detail);
         }
 

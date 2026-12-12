@@ -255,6 +255,15 @@ namespace Omni.Editor.Build
             return false;
         }
 
+        internal static Shader ReadCustomOverride()
+        {
+            if (!TryGetResources(out object resources, out _)) return null;
+            var current = (Shader)s_Field.GetValue(resources);
+            string path = AssetDatabase.GetAssetPath(current);
+            return !string.IsNullOrEmpty(path) && path != SourceShaderPath && path != GeneratedShaderPath
+                ? current : null;
+        }
+
         private static bool TryPrepareGeneratedShader(out Shader product, out string error)
         {
             product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);

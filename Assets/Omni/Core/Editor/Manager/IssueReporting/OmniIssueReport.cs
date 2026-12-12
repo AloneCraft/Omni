@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -18,6 +19,7 @@ namespace Omni.Editor.Manager.Issues
         internal string IssueBody { get; private set; }
         internal string Prompt { get; private set; }
         internal IEnumerable<string> Contents => files.Keys;
+        internal bool IsSetupDiagnostic => files.ContainsKey("diagnosis.md") && !files.ContainsKey("screenshots/Difference.png");
         public string DirectoryPath { get; }
         internal string PreviewPath => Path.Combine(DirectoryPath, "preview");
         internal string PrivatePath => Path.Combine(DirectoryPath, "local");
@@ -84,11 +86,46 @@ namespace Omni.Editor.Manager.Issues
             Seal();
         }
 
+        internal static OmniIssueReport CaptureSetupDiagnostic(
+            Category category, string feature, string stage, string diagnosis) =>
+            new(category, feature, stage, diagnosis);
+
+        private OmniIssueReport(Category candidate, string feature, string stage, string diagnosis)
+        {
+            environment = OmniIssueDiagnostics.Environment(null);
+            DirectoryPath = Path.GetFullPath(Path.Combine("Library/OmniIssueReports", Guid.NewGuid().ToString("N")));
+            Directory.CreateDirectory(PrivatePath);
+            category = candidate;
+            urgency = Urgency.Normal;
+            summary = DiagnosticText(feature);
+            actual = DiagnosticText(diagnosis);
+            string details = $"## {OmniL10n.Tr("Affected feature")}\n{summary}\n\n" +
+                $"## {OmniL10n.Tr("Failed step")}\n{DiagnosticText(stage)}\n\n" +
+                $"## {OmniL10n.Tr("Diagnostic details")}\n{actual}\n";
+            IssueBody = $"# Omni Report Issue\n\nUnity {environment.unity} / URP {environment.urp} / Omni {environment.omni}\n" +
+                $"Omni build {environment.omniBuild}\n\n{details}";
+            PutText("environment.json", JsonUtility.ToJson(environment, true));
+            PutText("issue.md", IssueBody);
+            PutText("diagnosis.md", details);
+            Seal();
+        }
+
+        private static string DiagnosticText(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return OmniL10n.Tr("Unavailable");
+            string sanitized = Regex.Replace(value, @"(?i)(?:[A-Z]:[\\/]|\\\\|(?<!\S)/(?:home|Users|private|tmp)/)[^\r\n]+",
+                "[local path omitted]");
+            sanitized = Regex.Replace(sanitized,
+                @"(?i)\b(?:bearer\s+|(?:token|password|api[_ -]?key)\s*[:=]\s*|(?:sk-|github_pat_|gh[pousr]_|AKIA))\S+",
+                "[credential omitted]");
+            return sanitized.Length > 12000 ? sanitized[..12000] : sanitized.Trim();
+        }
+
         /// <summary>現在表示中の比較を優先。明示 Camera はその視点の同一フレーム比較です。</summary>
         public static OmniIssueReport CaptureComparison(Camera camera = null)
         {
             if (EditorApplication.isCompiling || EditorApplication.isUpdating)
-                throw new InvalidOperationException("Editor の更新が終わった後に撮影してください。");
+                throw new InvalidOperationException(OmniL10n.Tr("Wait for the Editor to finish updating before capturing comparison images."));
             var groups = new SortedDictionary<string, OmniIssueDiagnostics.CaptureLogGroup>(StringComparer.Ordinal);
             void Observe(string message, string stack, LogType kind)
             {
@@ -337,18 +374,30 @@ namespace Omni.Editor.Manager.Issues
         /// <summary>プレビューした内容だけを新しいローカル提出フォルダーへ書き出します。</summary>
         public string ExportDiagnosticPackage()
         {
-            string parent = Path.Combine(DirectoryPath, "exports", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(parent);
-            string staging = Path.Combine(parent, ".partial");
-            foreach (var entry in files)
+            string exports = Path.GetFullPath(Path.Combine(DirectoryPath, "exports"));
+            string final = Path.Combine(exports, Guid.NewGuid().ToString("N"), "OmniBugReport");
+            try
             {
-                string path = Path.Combine(staging, entry.Key);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllBytes(path, entry.Value);
+                foreach (var entry in files)
+                {
+                    string path = Path.Combine(final, entry.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    File.WriteAllBytes(path, entry.Value);
+                }
+                // 書き込みが終わってから UI に公開します。同期ソフトが監視するフォルダーの移動は不要です。
+                return final;
             }
-            string final = Path.Combine(parent, "OmniBugReport");
-            Directory.Move(staging, final);
-            return final;
+            catch
+            {
+                if (final.StartsWith(exports + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                    Directory.Exists(final))
+                {
+                    try { Directory.Delete(final, recursive: true); }
+                    catch (IOException cleanup) { Debug.LogWarning(cleanup.Message); }
+                    catch (UnauthorizedAccessException cleanup) { Debug.LogWarning(cleanup.Message); }
+                }
+                throw;
+            }
         }
     }
 }

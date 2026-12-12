@@ -36,6 +36,15 @@
 | `alonecraft.com/Moon/` | Moon の WebGPU デモ(NASA LRO の高さと色のデータを、HTTP Range で取る) | `AloneCraft/Moon`(`deploy.yml` が、指定のコミットを取り出して `dist/Moon/` へ写す)。設計は開発用の `MoonDesign.md` に記録 | 現役。データの取得(Range)は、Worker(`worker/index.js`)が 206 で返す(2026-11-29 に確かめた) |
 | `alonecraft.github.io/omni-streaming-spike-test/` | ストリーミングの試験(Range の取得を測った) | — | **無い**。リポジトリが存在せず、公開も 404(2026-11-29 に確かめた)。経緯は開発用の `StreamingSpike.md` に記録 |
 
+## Omni の報告窓口
+
+| 役目 | 入口 | 状態 |
+| --- | --- | --- |
+| 公開サポート用メール | `support@alonecraft.com` | Cloudflare Email Routing の転送ルールが有効。2026-12-08 にテストメールの受信を確認。 |
+| Omni Editor の報告受付 | `reports.alonecraft.com/v1/reports` | Cloudflare Workers の専用 Worker `omni-issue-relay`。2026-12-08 に本番 HTTPS で受付番号の返却と、Cloudflare Email Sending 経由で日本語本文・PNG 添付が受信トレイに届くことを確認。 |
+
+報告用 Worker のソースと配置手順は [Cloudflare の報告受付手順](../Tools/OmniIssueRelay/README.md) にあります。
+
 ## 公開や差し替えをしたときの手順
 
 1. 内容を直したリポジトリで、検査を通します。文書なら `node Documentation/Tools/docs.mjs check --release` と `api --strict` です。

@@ -94,7 +94,8 @@ namespace Omni.Editor.Manager
         /// RadialCameraを付けると、LogicalTransform配下の標準Materialが安全側で非表示になり、
         /// Sceneを標準では見られなくなるためです。
         /// <para>
-        /// 対数のMaterial（適用済み・対数契約を直接実装・変換エラーの診断表示）が1つ以上あり、
+        /// 対数のMaterial（適用済み・対数契約を直接実装・変換エラーの診断表示）、または
+        /// 対数の描画準備が済んだVFX、または実行時に対数Materialを生成する設定済みの水面が1つ以上あり、
         /// 対数へ変換できるのに標準のままのMaterialが無いときだけtrueです。
         /// </para>
         /// </summary>
@@ -111,8 +112,9 @@ namespace Omni.Editor.Manager
             }
 
             Omni.Converter.RadialSceneState state = Omni.Converter.RadialSceneMaterialState.Scan(scene);
-            return state.AppliedSlots + state.NativeRadialSlots + state.DiagnosticSlots > 0 &&
-                state.ApplicableSlots == 0;
+            return state.ApplicableSlots == 0 && (state.AppliedSlots + state.NativeRadialSlots +
+                state.DiagnosticSlots > 0 || OmniWaterSurfaceConverter.HasSurface(scene) ||
+                Omni.Converter.RadialVfxBackend.HasReadyRenderOutputs(scene));
         }
 
         /// <summary>
@@ -144,7 +146,7 @@ namespace Omni.Editor.Manager
 
                     if (!camera.TryGetComponent(out RadialCamera radial))
                     {
-                        RadialCamera added = camera.gameObject.AddComponent<RadialCamera>();
+                        RadialCamera added = RadialCamera.GetOrAdd(camera);
                         onChanged?.Invoke(added, true);
                         changed++;
                     }
@@ -177,6 +179,7 @@ namespace Omni.Editor.Manager
                 RadialCamera added = Undo.AddComponent<RadialCamera>(cam.gameObject);
                 if (added != null)
                 {
+                    added.SetIdentityViewScale();
                     added.hideFlags |= HideFlags.DontSaveInEditor;
                 }
             }

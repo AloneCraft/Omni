@@ -7,7 +7,19 @@ from pathlib import Path
 
 
 EDITOR_SCENE_STEPS = ("baseline", "installed", "convert", "repeat", "restore", "reenter")
+BASELINE_PREPARATION = {
+    "water": ("prepare-water-baseline", "PrepareWaterBaseline"),
+    "fantasy": ("prepare-loader-pipeline", "PrepareFantasyLoaderPipeline"),
+}
 EXCLUDED_SCENE_PREFIXES = ("Assets/OmniAcceptance/", "Assets/BuildTools/", "Assets/Radial/")
+UNSUPPORTED_SAMPLE_SCENES = {
+    "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/BiRPFeatureExamplesScene.unity": "Built-in Render Pipeline sample outside URP support",
+    "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/HDRPFeatureExampleScene.unity": "HDRP sample outside URP support",
+    "Assets/Samples/Shader Graph/17.6.0/ParticleShaders/HDRP_Particles_Shaders.unity": "HDRP sample outside URP support",
+    "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/HDRPProductionReadyShaders.unity": "HDRP sample outside URP support",
+    "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainHDRP.unity": "HDRP sample outside URP support",
+    "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/HDRP_VFX_Learning_Templates.unity": "HDRP sample outside URP support",
+}
 RUNTIME_PROOF = (
     "effective Unity revision and resolved package contents",
     "complete scene dependencies and pre/post-conversion assets",
@@ -35,7 +47,10 @@ def inventory(source):
     for path in sorted((root / "Assets").rglob("*.unity")):
         relative = path.relative_to(root).as_posix()
         if path.is_file() and not relative.startswith(EXCLUDED_SCENE_PREFIXES):
-            result.append({"path": relative, "sha256": file_digest(path)})
+            scene = {"path": relative, "sha256": file_digest(path)}
+            if relative in UNSUPPORTED_SAMPLE_SCENES:
+                scene["exclusion"] = UNSUPPORTED_SAMPLE_SCENES[relative]
+            result.append(scene)
     settings = root / "ProjectSettings/EditorBuildSettings.asset"
     return result, file_digest(settings) if settings.is_file() else None
 
@@ -93,7 +108,7 @@ def candidate_groups(scene_groups, input_digests):
 def build(inputs, sources, stages):
     by_stage = {row["stage"]: row for row in stages}
     scene_groups = defaultdict(list)
-    counts = dict.fromkeys(("originalSamples", "sceneSlots", "distinctSceneContents", "editorSceneOperations",
+    counts = dict.fromkeys(("originalSamples", "sceneSlots", "outOfScopeSceneSlots", "distinctSceneContents", "editorSceneOperations",
                             "editorSceneOperationsToExecute", "editorLaunches", "editorLaunchesToExecute",
                             "playerBuilds", "playerBuildsToExecute",
                             "playerLaunches", "playerLaunchesToExecute", "playerSceneOperations",
@@ -106,6 +121,8 @@ def build(inputs, sources, stages):
         input_digests[name] = inputs["sources"].get(name, {}).get("sha256")
         counts["originalSamples"] += 1
         counts["sceneSlots"] += len(scenes)
+        eligible_count = sum(not scene.get("exclusion") for scene in scenes)
+        counts["outOfScopeSceneSlots"] += len(scenes) - eligible_count
         for scene in scenes:
             scene_groups[scene["sha256"]].append({"sample": name, "scene": scene["path"]})
         editor = stage_decision(by_stage.get("samples"), name)
@@ -113,30 +130,37 @@ def build(inputs, sources, stages):
         if editor["action"] != "NotScheduled":
             editor["sceneSteps"] = list(EDITOR_SCENE_STEPS)
             launches = ["baseline", "import", "installed"]
+            if preparation := BASELINE_PREPARATION.get(name):
+                launches.insert(0, preparation[0])
             if needs_converter:
                 launches.append("prepare-converter")
             launches.extend(("grass-lifecycle",) if name == "grass" else EDITOR_SCENE_STEPS[2:])
+            if name == "grass" and inputs.get("grassNearView"):
+                grass_editor_steps = ("grass-editor-standard", "grass-editor-radial")
+                launches.extend(grass_editor_steps)
+                editor["sceneSteps"].extend(grass_editor_steps)
+                editor["grassEditorViews"] = ["authored", "near"]
             editor["launches"] = launches
-            scene_count = len(scenes) * len(EDITOR_SCENE_STEPS)
+            scene_count = eligible_count * len(editor["sceneSteps"])
             counts["editorSceneOperations"] += scene_count
             counts["editorLaunches"] += len(launches)
             if editor["action"] == "Execute":
                 counts["editorSceneOperationsToExecute"] += scene_count
                 counts["editorLaunchesToExecute"] += len(launches)
         if player["action"] != "NotScheduled":
-            builds = [{"mode": "standard", "buildStep": "build-standard"}] if name == "grass" else []
+            builds = [{"mode": "standard", "buildStep": "build-standard"}] if name in ("grass", "water", "urpfog") else []
             builds.append({"mode": "omni", "buildStep": "build"})
             player.update(platform="Windows x64 / Mono / D3D12", builds=builds)
             for build in builds:
                 build["playerLaunches"] = 1
-                build["plannedScenes"] = len(scenes)
+                build["plannedScenes"] = eligible_count
             counts["playerBuilds"] += len(builds)
             counts["playerLaunches"] += len(builds)
-            counts["playerSceneOperations"] += len(builds) * len(scenes)
+            counts["playerSceneOperations"] += len(builds) * eligible_count
             if player["action"] == "Execute":
                 counts["playerBuildsToExecute"] += len(builds)
                 counts["playerLaunchesToExecute"] += len(builds)
-                counts["playerSceneOperationsToExecute"] += len(builds) * len(scenes)
+                counts["playerSceneOperationsToExecute"] += len(builds) * eligible_count
         projects[name] = {"source": str(source), "sourceTreeSha256": input_digests[name],
                           "authoredBuildSettingsSha256": authored_settings, "scenes": scenes,
                           "editor": editor, "player": player}

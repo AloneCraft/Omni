@@ -7,8 +7,14 @@ import local_urp_qualification as local
 
 
 class LocalQualificationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Keep nested profile paths short on Windows, including atomic-write suffixes.
+        cls.temp_root = Path(__file__).resolve().parents[2] / "Temp"
+        cls.temp_root.mkdir(exist_ok=True)
+
     def test_host_config_requires_an_enrolled_mailbox_separate_from_state(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2] / "Temp") as temp:
+        with tempfile.TemporaryDirectory(dir=self.temp_root) as temp:
             root = Path(temp)
             state = root / "state"
             mailbox = root / "mailbox"
@@ -26,7 +32,7 @@ class LocalQualificationTests(unittest.TestCase):
                     self.assertEqual(local.host_config()["mailbox"], override.resolve())
 
     def test_publish_existing_preserves_prior_record_and_rejects_concurrent_change(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2] / "Temp") as temp:
+        with tempfile.TemporaryDirectory(dir=self.temp_root) as temp:
             path = Path(temp) / "profile.json"
             original = {"profileId": "old", "verification": [{"runId": "previous"}]}
             local.write_json(path, original)
@@ -49,7 +55,7 @@ class LocalQualificationTests(unittest.TestCase):
         self.assertFalse(local.matches({**identity, "dependencies": []}, identity))
 
     def test_queued_run_is_rejected_if_another_run_already_published(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2] / "Temp") as temp:
+        with tempfile.TemporaryDirectory(dir=self.temp_root) as temp:
             root = Path(temp)
             request = {"catalogue": []}
             local.check_catalogue(root, request)
@@ -58,7 +64,7 @@ class LocalQualificationTests(unittest.TestCase):
                 local.check_catalogue(root, request)
 
     def test_new_unity_patch_uses_its_own_manifest_identity(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2] / "Temp") as temp:
+        with tempfile.TemporaryDirectory(dir=self.temp_root) as temp:
             root = Path(temp)
             original = "6000.6.99f1-URP17.6.0"
             profile = {"profileId": original, "injectionSha256": "a" * 64,
@@ -76,7 +82,7 @@ class LocalQualificationTests(unittest.TestCase):
                 self.assertEqual(manifest["profileId"], staged["profileId"])
 
     def test_failed_representative_render_never_publishes_record(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2] / "Temp") as temp:
+        with tempfile.TemporaryDirectory(dir=self.temp_root) as temp:
             root = Path(temp)
             source = root / "source"
             run = root / "run"

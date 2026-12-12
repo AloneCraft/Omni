@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: 895a90bb4de7dc66
+translationOf: 2eb6e24b8c211721
 ---
 # Files Omni creates in your project
 
@@ -147,7 +147,7 @@ In addition to the generated items, Omni rewrites the following project files. C
 | Scenes, and Assets that refer to Materials (such as Prefabs) | Switching between standard and logarithmic rendering | Replaces references to Materials that cannot be rewritten with managed Materials, and references to Materials that cannot be converted with diagnostic Materials. "Standard Rendering" restores them |
 | Scenes | Switching between standard and logarithmic rendering | Adds RadialCamera to the target Camera and enables it (it is disabled in standard rendering). Recorded in Undo |
 | Scenes | Baking | Creates a GameObject with RadialBakeBinding and makes it refer to the bake data |
-| URP Global Settings Asset | Switching to logarithmic rendering, and "Install Omni Shader" or "Restore URP Shader" in the Shaders tab | References to the Shaders of the shared resources for Camera MotionVectors and SSAO |
+| URP Global Settings Asset | Switching rendering modes | Shader references in the shared resources for camera motion vectors and SSAO |
 
 ## Before you remove Omni
 

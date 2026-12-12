@@ -8,11 +8,12 @@ internal static class Program
 {
     private const string Usage = """
         Omni Developer
-        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>]
+        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>] [--reuse-variant <dir> --reuse-sha256 <SHA-256>]
         urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         acceptance summarize <run-folder>
+        acceptance manual-matrix [<run-id>] [--plan-only]
         acceptance register-issue <report> --issue <id> --fixed-converter <build> --fixed-rule <rule> [--catalog <dir>]
         recording validate <standard/recording.json> <radial/recording.json>
         release check [--tag vX.Y.Z]
@@ -30,6 +31,9 @@ internal static class Program
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
         depth-fixture prepare <新規プロジェクトフォルダー> [--revision <Git のリビジョン>]
+        acceptance prepare-inspection <版別サンプルフォルダー> <シーン台帳.csv> <新規の出力フォルダー>
+        acceptance inject-inspection <サンプル名> <シーン台帳.csv> <既存のUnityプロジェクト>
+        acceptance export-inspection <版別サンプルフォルダー> <シーン台帳.csv> <新規の配布フォルダー>
         tools inventory --scope <リポジトリからの相対フォルダー> [--scope <dir>] [--observe-processes]
         acceptance apply-outline-sample-fix <隔離したサンプルプロジェクト>
         urp recover --project <Unity プロジェクト> [--plan-only]
@@ -80,9 +84,16 @@ internal static class Program
                         ["manager-evidence", "assemble", var observations, var output] =>
                             ManagerEvidence.Assemble(project, observations, output),
                         ["depth-fixture", "prepare", ..] => DepthFixture.Prepare(project, arguments.Skip(2).ToArray(), receipt),
+                        ["acceptance", "prepare-inspection", var corpus, var ledger, var output] =>
+                            SampleInspection.Prepare(project, corpus, ledger, output),
+                        ["acceptance", "inject-inspection", var sample, var ledger, var destination] =>
+                            SampleInspection.Inject(project, sample, ledger, destination),
+                        ["acceptance", "export-inspection", var corpus, var ledger, var output] =>
+                            SampleInspection.Export(project, corpus, ledger, output),
                         ["tools", "inventory", ..] => VerificationToolInventory.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["acceptance", "apply-outline-sample-fix", var sample] => OutlineSampleFix.Run(sample, receipt),
                         ["acceptance", "summarize", var folder] => AcceptanceSummary.Run(folder, receipt),
+                        ["acceptance", "manual-matrix", ..] => ManualAcceptance.Run(project, arguments.Skip(2).ToArray()),
                         ["acceptance", "register-issue", ..] => IssueCaseRegistration.Run(project, arguments.Skip(2).ToArray(), receipt),
                         _ => null
                     };

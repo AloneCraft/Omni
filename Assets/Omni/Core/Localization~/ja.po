@@ -3558,7 +3558,7 @@ msgid "Loaded Scenes"
 msgstr "ロード済みScene"
 
 msgid "Project-wide (writable Assets)"
-msgstr "プロジェクト全体（書換可能なAssets）"
+msgstr "プロジェクト全体（書き換え可能な Assets）"
 
 msgid "Rendering mode:"
 msgstr "描画方式:"
@@ -4467,29 +4467,8 @@ msgstr "パッチの無い VFX: 確認できません（VFX の取り込みの�
 msgid "VFX without the Radial patch: {0} of {1}"
 msgstr "パッチの無い VFX: {0} 件（全 {1} 件）"
 
-msgid "Omni patches the VFX used by the loaded Scenes and by the Radial Scenes in Build Settings (VisualEffect components and VFX referenced through Prefabs) automatically. VFX loaded only from Resources, Addressables or code are not patched automatically and are drawn without the Radial mapping (Fail Open). Reimport them here when you use such VFX with a RadialCamera."
-msgstr "読み込み済みの Scene と、Build Settings の Radial の Scene が使う VFX（VisualEffect コンポーネントと、Prefab 経由で参照する VFX）には、Omni が自動でパッチを当てます。Resources・Addressables・コードからだけ読み込む VFX には自動では当てず、Radial の写像なしで描かれます（Fail Open）。そうした VFX を RadialCamera で使うときは、ここで取り込み直してください。"
-
-msgid "Reimport All Unpatched VFX…"
-msgstr "パッチの無い VFX を全部取り込み直す…"
-
-msgid "Reimport VFX"
-msgstr "VFX の取り込み直し"
-
-msgid "Reimport {0} VFX that have no Radial patch? They are reimported in one batch, which can take a while."
-msgstr "Radial のパッチの無い VFX {0} 件を取り込み直しますか？まとめて1回で取り込み直しますが、時間がかかることがあります。"
-
-msgid "Reimport"
-msgstr "取り込み直す"
-
-msgid "VFX reimport failed: {0}"
-msgstr "VFX の取り込み直しに失敗しました: {0}"
-
-msgid "Reimported {0} VFX. All of them have the Radial patch."
-msgstr "VFX を {0} 件取り込み直しました。すべてにパッチが当たっています。"
-
-msgid "Reimported {0} VFX. {1} of them still have no Radial patch (they may use an output that the patcher does not support, or the patch failed: see the Console for \"[Omni VFX]\" errors):"
-msgstr "VFX を {0} 件取り込み直しました。そのうち {1} 件は、まだパッチがありません（patcher が対応しない出力を使っているか、パッチに失敗しています。Console の \"[Omni VFX]\" のエラーを見てください）:"
+msgid "Omni automatically reimports the VFX used by loaded Scenes and by logarithmic Scenes in Build Settings. For an unpatched VFX loaded only through Resources, Addressables or code, select the .vfx asset in the Project window and choose Reimport."
+msgstr "Omni は、読み込み済みのシーンと Build Settings の対数シーンが使う VFX を自動で取り込み直します。Resources、Addressables、コードからだけ読み込む未適用の VFX は、Project ウィンドウで対象の .vfx を選び、Reimport を実行してください。"
 
 msgid "Fixed-function Shader cannot be converted by Omni. Material conversion was not started. Shader={0}, Path={1}. Reason: {2}. A Shader without shader programs (HLSLPROGRAM/CGPROGRAM) is converted only when every Pass writes no color (ColorMask 0) and has only render state (Cull, ZWrite, ZTest, ZClip, Offset 0, Blend, BlendOp, ColorMask, AlphaToMask Off, Conservative, Stencil) besides Name, Tags and LOD; Omni then adds a vertex program with the logarithmic (Radial) projection. To use this Shader with logarithmic rendering, write a URP Shader with an HLSLPROGRAM Pass that keeps the same render state and declares the same Properties, and register it as the substitute for this Shader in an OmniRadialShaderSubstitutes asset (Create > Omni > Radial Shader Substitutes). Omni generates the Radial version from the substitute and leaves this Shader unchanged."
 msgstr "固定機能の Shader は Omni で変換できません。Material の変換は始めていません。Shader={0}, Path={1}。理由: {2}。Shader のプログラム（HLSLPROGRAM／CGPROGRAM）の無い Shader を変換するのは、全ての Pass が色を書かず（ColorMask 0）、Name・Tags・LOD のほかは描画の状態（Cull、ZWrite、ZTest、ZClip、Offset 0、Blend、BlendOp、ColorMask、AlphaToMask Off、Conservative、Stencil）だけを持つときです。そのとき Omni は対数（Radial）の写像を持つ頂点のプログラムを足します。この Shader を対数レンダリングで使うには、同じ描画の状態と同じ Properties を持ち、HLSLPROGRAM の Pass で描く URP の Shader を作り、OmniRadialShaderSubstitutes の資産（Create > Omni > Radial Shader Substitutes）で、この Shader の代わりとして登録してください。Omni は代わりの Shader から Radial 版を生成し、この Shader は変えません。"
@@ -4566,11 +4545,11 @@ msgstr "schema は \"{0}\" である必要があります。"
 msgid "The source path is not valid: {0}"
 msgstr "source のパスが正しくありません: {0}"
 
-msgid "The source \"{0}\" is not the requested Shader."
-msgstr "source \"{0}\" は、依頼した Shader ではありません。"
+msgid "The result is for \"{0}\", but the request is for \"{1}\"."
+msgstr "結果の対象は「{0}」、現在の依頼の対象は「{1}」です。"
 
-msgid "The attempt number must be {0}."
-msgstr "attempt は {0} である必要があります。"
+msgid "The result is for attempt {0}, but the current request is attempt {1}."
+msgstr "結果は第{0}回、現在の依頼は第{1}回です。"
 
 msgid "The attempt number must be 1 or more."
 msgstr "attempt は 1 以上である必要があります。"
@@ -4636,7 +4615,22 @@ msgid "Cannot convert"
 msgstr "変換不能"
 
 msgid "AI request pending"
-msgstr "AI依頼中"
+msgstr "AI 依頼中"
+
+msgid "Repair instructions received"
+msgstr "修正手順を受信"
+
+msgid "Show repair instructions"
+msgstr "修正手順を見る"
+
+msgid "Repair instructions"
+msgstr "修正手順"
+
+msgid "Copy instructions"
+msgstr "手順をコピー"
+
+msgid "Unverified: {0}"
+msgstr "未確認: {0}"
 
 msgid "AI verdict: not applicable"
 msgstr "AI判定: 対応不可"
@@ -4788,8 +4782,14 @@ msgstr "{1} の AI への依頼（{0}回目）を記録しました。"
 msgid "There is no AI request for this Shader. Copy a prompt first."
 msgstr "この Shader への AI の依頼がありません。先にプロンプトをコピーしてください。"
 
-msgid "result.json is missing or could not be read."
-msgstr "result.json が無い、または読み取れません。"
+msgid "result.json is missing."
+msgstr "result.json がありません。"
+
+msgid "result.json is too large (limit {0} characters)."
+msgstr "result.json が大きすぎます（上限 {0} 文字）。"
+
+msgid "Could not read result.json: {0}"
+msgstr "result.json を読めませんでした: {0}"
 
 msgid "Could not save the result."
 msgstr "結果を保存できませんでした。"
@@ -6056,3 +6056,420 @@ msgstr "生成前の診断候補: {0}件"
 
 msgid "[RadialSwitch] Reconnected bake: {0}"
 msgstr "[RadialSwitch] ベイクを再接続しました: {0}"
+
+msgid "Open Scenes ({0})"
+msgstr "開いているシーン（{0}）"
+
+msgid "{0} and {1} more"
+msgstr "{0} ほか{1}件"
+
+msgid "Unsaved"
+msgstr "未保存"
+
+msgid "{0} (unsaved)"
+msgstr "{0}（未保存）"
+
+msgid "Problem"
+msgstr "問題"
+
+msgid "Format"
+msgstr "形式"
+
+msgid "Conversion failed"
+msgstr "変換失敗"
+
+msgid "Reference conflict"
+msgstr "参照の競合"
+
+msgid "Current logarithmic Shader is outdated"
+msgstr "使用中の対数版が古い"
+
+msgid "Check the Problem column for {0} Materials that need attention."
+msgstr "確認が必要なマテリアル {0} 件があります。一覧の「問題」列を見てください。"
+
+msgid "{0} — Shader types: {1}"
+msgstr "{0} ・ シェーダーの種類数 {1}"
+
+msgid "Shader file (.shader)"
+msgstr "Shader ファイル（.shader）"
+
+msgid "Shader Graph"
+msgstr "Shader Graph"
+
+msgid "Created on switch"
+msgstr "切り替え時に作成"
+
+msgid "Logarithmic version needs updating"
+msgstr "対数版の更新が必要"
+
+msgid "Needs review"
+msgstr "確認が必要な項目"
+
+msgid "View-direction warning"
+msgstr "視線の警告"
+
+msgid "View-direction warnings marked as handled"
+msgstr "視線の警告を確認済み"
+
+msgid "Shader preparation failures"
+msgstr "シェーダーの準備失敗"
+
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+msgid "Select a Shader to see its actions"
+msgstr "シェーダーを選ぶと操作を表示します"
+
+msgid "AI conversion request"
+msgstr "AI 変換依頼"
+
+msgid "Show details"
+msgstr "詳細を表示"
+
+msgid "Generate logarithmic Shader"
+msgstr "対数版を生成"
+
+msgid "Update logarithmic Shader"
+msgstr "対数版を更新"
+
+msgid "Select logarithmic Shader in Project"
+msgstr "対数版を Project で選択"
+
+msgid "Prepare this Shader and select its logarithmic asset in the Project window."
+msgstr "選択した Shader の対数版を用意し、Project ウィンドウでそのアセットを選択します。"
+
+msgid "This row has no logarithmic Shader asset to prepare."
+msgstr "この行には準備できる対数 Shader アセットがありません。"
+
+msgid "Could not generate the logarithmic Shader for {0}. See the Console."
+msgstr "{0} の対数版を生成できませんでした。Console を確認してください。"
+
+msgid "Could not load a valid logarithmic Shader at {0}. See the Console."
+msgstr "{0} に有効な対数 Shader を読み込めませんでした。Console を確認してください。"
+
+msgid "Show usage locations"
+msgstr "使用箇所を表示"
+
+msgid "Omni bundled Shader conversion"
+msgstr "Omni 同梱のシェーダー変換"
+
+msgid "User-defined Shader"
+msgstr "ユーザー定義のシェーダー"
+
+msgid "Generation source: {0}"
+msgstr "生成元: {0}"
+
+msgid "Shader details"
+msgstr "シェーダーの詳細"
+
+msgid "Review rendering switch"
+msgstr "切り替えへ進む"
+
+msgid "The logarithmic switch prepares this Shader automatically."
+msgstr "対数レンダリングへの切り替え時に、このシェーダーを自動で準備します。"
+
+msgid "Copy investigation prompt"
+msgstr "調査プロンプトをコピー"
+
+msgid "Report Issue"
+msgstr "不具合を報告する"
+
+msgid "This report contains the affected feature, the failed step and diagnostic details."
+msgstr "対象機能、失敗した工程、診断の詳細を報告します。"
+
+msgid "This report compares Unity standard and Omni logarithmic rendering from the same viewpoint. The three-camera comparison also provides a CPU reference."
+msgstr "同じ視点から見た Unity の標準描画と Omni の対数描画を比較します。3カメラ比較では CPU 見本も取得します。"
+
+msgid "Capture comparison images"
+msgstr "比較画像を撮影"
+
+msgid "Recapture comparison images"
+msgstr "比較画像を撮り直す"
+
+msgid "Activate URP before capturing comparison images."
+msgstr "URP が有効な状態で比較画像を撮影してください。"
+
+msgid "Select a Game Camera with logarithmic rendering enabled or open a three-camera comparison."
+msgstr "対数描画が有効な Game Camera を選ぶか、3カメラ比較を開いてください。"
+
+msgid "XR views must be captured separately."
+msgstr "XR の左右の視点は個別に撮影してください。"
+
+msgid "This comparison cannot capture a composited camera stack."
+msgstr "この比較ではカメラスタックの合成結果を撮影できません。"
+
+msgid "This Renderer does not support offscreen capture."
+msgstr "この Renderer はオフスクリーン撮影に対応していません。"
+
+msgid "Logarithmic rendering could not be confirmed for the captured frame."
+msgstr "撮影したフレームの対数描画を確認できませんでした。"
+
+msgid "Wait for the Editor to finish updating before capturing comparison images."
+msgstr "Editor の更新が完了してから比較画像を撮影してください。"
+
+msgid "The previous report is in Library/OmniIssueReports/{0}."
+msgstr "以前の報告は Library/OmniIssueReports/{0} にあります。"
+
+msgid "Restored the local report."
+msgstr "ローカル報告を復元しました。"
+
+msgid "Show local investigation folder"
+msgstr "ローカル調査フォルダーを表示"
+
+msgid "Local preview (Level {0})"
+msgstr "ローカルプレビュー（Level {0}）"
+
+msgid "Reports are saved in Library/OmniIssueReports. Sending forwards your selected contents through Cloudflare to Omni support."
+msgstr "報告は Library/OmniIssueReports に保存します。送信すると、選んだ内容が Cloudflare 経由で Omni サポートへ届きます。"
+
+msgid "Support email: {0}"
+msgstr "サポート用メールアドレス {0}"
+
+msgid "Preview report text"
+msgstr "報告本文を表示"
+
+msgid "Select attachments for the email"
+msgstr "メールに添付するファイルを選択"
+
+msgid "Attachments: {0} / 8 MiB"
+msgstr "添付の合計 {0} / 8 MiB"
+
+msgid "The email is too large. Deselect attachments or export the report locally."
+msgstr "メールの容量上限を超えています。添付の選択を減らすか、報告をローカルに書き出してください。"
+
+msgid "Send report"
+msgstr "報告を送信"
+
+msgid "Send"
+msgstr "送信"
+
+msgid "No attachments"
+msgstr "添付なし"
+
+msgid "Send the reviewed report to Omni support through Cloudflare?\n\nAttachments: {0}"
+msgstr "確認した内容を Cloudflare 経由で Omni サポートへ送りますか？\n\n添付ファイル {0}"
+
+msgid "Sending the report…"
+msgstr "報告を送信しています…"
+
+msgid "The report could not be sent. Your local report is available."
+msgstr "報告を送信できませんでした。ローカルの報告は引き続き利用できます。"
+
+msgid "Accepted for email delivery. Receipt number:"
+msgstr "メール配信を受け付けました。受付番号"
+
+msgid "The report intake is busy. Try again later with the same contents."
+msgstr "報告受付が混み合っています。時間を置いて、同じ内容で試してください。"
+
+msgid "The report was rejected. Review the attachments or export the report locally."
+msgstr "報告を受け付けられませんでした。添付を確認するか、ローカルに書き出してください。"
+
+msgid "Email acceptance could not be confirmed. Try again with the same contents or contact Omni support with the receipt number."
+msgstr "メール配信の受付を確認できませんでした。同じ内容で試すか、受付番号を添えて Omni サポートへ連絡してください。"
+
+msgid "Symptoms, possible cause and urgency"
+msgstr "症状・原因候補・緊急度"
+
+msgid "Issue summary"
+msgstr "概要"
+
+msgid "Expected result"
+msgstr "期待結果"
+
+msgid "Actual result"
+msgstr "実際の結果"
+
+msgid "Suspected category"
+msgstr "推定分類"
+
+msgid "Urgency"
+msgstr "緊急度"
+
+msgid "Apply to report"
+msgstr "報告に反映"
+
+msgid "Updated the report."
+msgstr "報告に反映しました。"
+
+msgid "Diagnose selected Renderers (Level 2)"
+msgstr "選択した Renderer を診断（Level 2）"
+
+msgid "Recorded the selection."
+msgstr "選択範囲を記録しました。"
+
+msgid "Add detailed Material settings (Level 4)"
+msgstr "詳細な Material 設定を追加（Level 4）"
+
+msgid "Add details"
+msgstr "詳細情報の追加"
+
+msgid "Include culling, depth write, transparency and surface values for the selected Materials?"
+msgstr "選択した材質のカリング、深度書き込み、透明度、表面設定の数値を提出候補に含めますか？"
+
+msgid "Include"
+msgstr "含める"
+
+msgid "Added detailed settings."
+msgstr "詳細設定を追加しました。"
+
+msgid "Create an isolated reproduction candidate from the selection"
+msgstr "選択した対象から隔離した再現候補を作成"
+
+msgid "Created a reproduction candidate. See local/workspace.txt for the isolated location."
+msgstr "再現候補を作成しました。隔離先は local/workspace.txt で確認できます。"
+
+msgid "Import validation results from the isolated project"
+msgstr "独立プロジェクトの検証結果を取り込む"
+
+msgid "Recorded the validation results."
+msgstr "検証結果を記録しました。"
+
+msgid "Copy investigation prompt"
+msgstr "調査プロンプトをコピー"
+
+msgid "For an AI service"
+msgstr "AI サービス向け"
+
+msgid "Copy the local investigation instructions and relative paths for sharing with an AI service?"
+msgstr "AI サービスへ共有するために、ローカル調査の手順と相対パスをコピーしますか？"
+
+msgid "Show all"
+msgstr "全件に戻す"
+
+msgid "Filter: {0}"
+msgstr "絞り込み中：{0}"
+
+msgid "Project-wide VFX: checking logarithmic support…"
+msgstr "VFX（プロジェクト全体）：対数対応を確認中…"
+
+msgid "Project-wide VFX: logarithmic support unavailable (the import hook is not installed)"
+msgstr "VFX（プロジェクト全体）：取り込み機能が未設定のため対数対応を確認できません"
+
+msgid "Project-wide VFX without logarithmic support: 0 / {0} (no reimport needed)"
+msgstr "対数対応処理が未適用の VFX（プロジェクト全体）：0 / {0} 件。取り込み直しは不要です"
+
+msgid "Project-wide VFX without logarithmic support: {0} / {1}"
+msgstr "対数対応処理が未適用の VFX（プロジェクト全体）：{0} / {1} 件"
+
+msgid "This Shader is outside the open Scenes. Check the Project-wide scope."
+msgstr "このシェーダーは開いているシーンの対象外です。プロジェクト全体を選んで対象を確認してください。"
+
+msgid "No switchable Material in this scope uses this Shader."
+msgstr "この範囲では、切り替えられるマテリアルがこのシェーダーを使っていません。"
+
+msgid "Shader preparation failed. Open the affected Shaders for details."
+msgstr "シェーダーの準備に失敗しました。該当するシェーダーを開いて詳細を確認してください。"
+
+msgid "The existing generated Shader could not be verified as writable and owned by Omni."
+msgstr "生成済みシェーダーが Omni の書き換え可能な生成物だと確認できませんでした。"
+
+msgid "The generated Shader could not be updated at its existing asset path."
+msgstr "生成済みシェーダーを既存のパスで更新できませんでした。"
+
+msgid "Shader preparation failed for {0} Shaders."
+msgstr "シェーダー {0} 件の準備に失敗しました。"
+
+msgid "Open affected Shaders"
+msgstr "該当するシェーダーを開く"
+
+msgid "Logarithmic Shaders to update: {0}"
+msgstr "更新する対数版シェーダー：{0} 件"
+
+msgid "Logarithmic Shader preparation failed"
+msgstr "対数シェーダーの準備に失敗"
+
+msgid "Omni prepares the Shader during the switch"
+msgstr "切り替え時に Omni がシェーダーを準備する"
+
+msgid "The Shader preparation failed during the switch"
+msgstr "切り替え時にシェーダーの準備に失敗した"
+
+msgid "Saved locally. Review the report before sharing."
+msgstr "ローカルに保存しました。共有する前に報告内容を確認してください。"
+
+msgid "Contact the developer"
+msgstr "開発者に連絡する"
+
+msgid "Copy report text"
+msgstr "報告本文をコピー"
+
+msgid "Copy the reviewed report text to the clipboard?"
+msgstr "確認した本文をクリップボードにコピーしますか？"
+
+msgid "Export and show report files"
+msgstr "提出ファイルを書き出して表示"
+
+msgid "Export the reviewed files to a local folder?"
+msgstr "確認したファイルをローカルの提出用フォルダーに書き出しますか？"
+
+msgid "Contact the developer on Asset Store"
+msgstr "Asset Store で開発者に連絡"
+
+msgid "Use the publisher contact on the product page to send the reviewed text and files."
+msgstr "商品ページのパブリッシャー窓口から、確認した本文とファイルを提出します。"
+
+msgid "The Asset Store contact becomes available when the product page is configured."
+msgstr "商品ページが設定されると Asset Store の開発者窓口を開けます。"
+
+msgid "No Shaders match the current filter."
+msgstr "絞り込み条件に一致するシェーダーはありません。"
+
+msgid "Shader types"
+msgstr "種類"
+
+msgid "See rendering settings notice"
+msgstr "描画設定の通知を見る"
+
+msgid "Configuring URP rendering resources"
+msgstr "URP の描画設定を更新しています"
+
+msgid "Check the rendering settings notice."
+msgstr "描画設定の通知を確認してください。"
+
+msgid "Open settings"
+msgstr "設定を開く"
+
+msgid "Renderer setup check"
+msgstr "描画設定の事前確認"
+
+msgid "Renderer resource connection"
+msgstr "URP の共有設定への接続"
+
+msgid "Review custom setting"
+msgstr "独自設定を確認"
+
+msgid "Keep the custom Shader"
+msgstr "独自シェーダーを使い続ける"
+
+msgid "{0}: custom Shader {1} is assigned at {2}. Choose whether to keep it or restore the URP default."
+msgstr "{0}に独自シェーダー「{1}」が設定されています。設定場所は {2} です。使い続けるか、設定を開いて URP 標準に戻してください。"
+
+msgid "{0}: Omni setup failed during {1}. {2}"
+msgstr "{0}の自動設定に失敗しました。工程は「{1}」です。{2}"
+
+msgid "Project Settings / Graphics / URP / Universal Renderer Resources"
+msgstr "Project Settings › Graphics › URP › Universal Renderer Resources"
+
+msgid "Project Settings / Graphics / URP / SSAO resources (used by {0})"
+msgstr "Project Settings › Graphics › URP › SSAO の共有設定（{0} が使用）"
+
+msgid "Connect camera motion vectors"
+msgstr "カメラのモーションベクトル用シェーダーの接続"
+
+msgid "Generate and connect the Omni SSAO Shader"
+msgstr "Omni の SSAO シェーダーの生成と接続"
+
+msgid "Restore the standard SSAO Shader"
+msgstr "標準 SSAO シェーダーへの復元"
+
+msgid "Affected feature"
+msgstr "対象の機能"
+
+msgid "Failed step"
+msgstr "失敗した工程"
+
+msgid "Diagnostic details"
+msgstr "具体的な診断"
+
+msgid "How should Omni handle this Shader when switching?"
+msgstr "切り替え時、このシェーダーをどう扱いますか？"

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager.Tests{
     public sealed class RadialSplitProjectionTests{
@@ -115,8 +116,101 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
                 camera,out _,50f),Is.True);
             Assert.That(camera.farClipPlane,Is.EqualTo(98.09f));
+            Assert.That(RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera), Is.False);
             RadialCameraProjectionOverrides.Restore(camera);
             Assert.That(camera.cullingMatrix,Is.EqualTo(externalCulling));
+        }
+
+        [TestCase(RenderingMode.Forward, 10f)]
+        [TestCase(RenderingMode.ForwardPlus, 99.75f)]
+        public void DirectionalShadowFar_UsesAuthoredLimitInForwardButPreservesForwardPlusLightRange(
+            RenderingMode mode, float expectedFar)
+        {
+            var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+            renderer.renderingMode = mode;
+            var pipeline = UniversalRenderPipelineAsset.Create(renderer);
+            var previous = QualitySettings.renderPipeline;
+            var camera = CreateCamera(0.3f, 10f);
+            camera.cullingMask = 1 << 29;
+            var owner = new GameObject("Point light within the expanded culling volume");
+            try
+            {
+                QualitySettings.renderPipeline = pipeline;
+                var light = owner.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.range = 10f;
+                light.cullingMask = camera.cullingMask;
+                owner.transform.position = camera.transform.position + camera.transform.forward * 20f;
+                RadialGlobalRenderSystem.InvalidateShadowedAdditionalLightCache();
+
+                RadialCameraProjectionOverrides.ApplySynchronized(camera, 0.3f, 99.75f,
+                    Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, 0.3f, 99.75f));
+                var expandedCulling = camera.cullingMatrix;
+
+                Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                    camera, out _, 50f), Is.True);
+                Assert.That(camera.farClipPlane, Is.EqualTo(expectedFar));
+                Assert.That(camera.cullingMatrix, Is.EqualTo(expandedCulling));
+            }
+            finally
+            {
+                RadialCameraProjectionOverrides.Restore(camera);
+                QualitySettings.renderPipeline = previous;
+                Object.DestroyImmediate(owner);
+                Object.DestroyImmediate(pipeline);
+                Object.DestroyImmediate(renderer);
+                RadialGlobalRenderSystem.InvalidateShadowedAdditionalLightCache();
+            }
+            Assert.That(camera.farClipPlane, Is.EqualTo(10f));
+        }
+
+        [TestCase(50f, 500f)]
+        [TestCase(99.13579f, 500f)]
+        [TestCase(100f, 99.13579f)]
+        [TestCase(0f, 99.13579f)]
+        public void DirectionalShadowFar_RestoresLongerAuthoredFarOnlyWhenShadowRangeIsUnchanged(
+            float shadowDistance, float expectedFar)
+        {
+            const float mappedFar = 99.13579f;
+            var camera = CreateCamera(0.2f, 500f);
+            var authored = camera.projectionMatrix;
+            var authoredCulling = camera.cullingMatrix;
+            var mapped = Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, camera.nearClipPlane, mappedFar);
+            RadialCameraProjectionOverrides.ApplySynchronized(camera, camera.nearClipPlane, mappedFar, mapped);
+            var mappedGpu = GL.GetGPUProjectionMatrix(camera.projectionMatrix, true);
+            var mappedCulling = camera.cullingMatrix;
+
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                camera, out var packet, shadowDistance), Is.True);
+            Assert.That(camera.farClipPlane, Is.EqualTo(expectedFar));
+            Assert.That(camera.cullingMatrix, Is.EqualTo(mappedCulling));
+            Assert.That(packet, Is.EqualTo(new Vector4(1, 1, mappedGpu.m22, mappedGpu.m23)));
+
+            RadialCameraProjectionOverrides.Restore(camera);
+            Assert.That(camera.farClipPlane, Is.EqualTo(500f));
+            Assert.That(camera.projectionMatrix, Is.EqualTo(authored));
+            Assert.That(camera.cullingMatrix, Is.EqualTo(authoredCulling));
+        }
+
+        [TestCase(500f, 99.13579f, true)]
+        [TestCase(50f, 98.09f, false)]
+        public void DirectionalShadowFar_NativeTerrainCanExpandOnlyAnOwnedCullingOverride(
+            float authoredFar, float mappedFar, bool canExpand)
+        {
+            var camera = CreateCamera(0.2f, authoredFar);
+            var authoredCulling = camera.cullingMatrix;
+            RadialCameraProjectionOverrides.ApplySynchronized(camera, 0.2f, mappedFar,
+                Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, 0.2f, mappedFar));
+            var mappedCulling = camera.cullingMatrix;
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(camera, out _, 50f), Is.True);
+            Assert.That(camera.cullingMatrix, Is.EqualTo(mappedCulling));
+
+            Assert.That(RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera), Is.EqualTo(canExpand));
+            Assert.That(camera.cullingMatrix, Is.EqualTo(canExpand ? authoredCulling : mappedCulling));
+
+            RadialCameraProjectionOverrides.Restore(camera);
+            Assert.That(camera.cullingMatrix, Is.EqualTo(authoredCulling));
+            Assert.That(RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera), Is.False);
         }
 
         [Test]

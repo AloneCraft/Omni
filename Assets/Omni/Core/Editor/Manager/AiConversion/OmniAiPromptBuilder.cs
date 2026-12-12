@@ -49,6 +49,8 @@ namespace Omni.Editor.Manager.AiConversion
 
         /// <summary>最新の機械判定。失敗の段・Pass・検出行をプロンプトに入れます。</summary>
         public OmniJudgeReport Judge;
+        /// <summary>統合切替で実際に発生した生成・更新の診断。</summary>
+        internal string SwitchFailure;
 
         /// <summary>この依頼の試行回数（1 始まり）。</summary>
         public int Attempt = 1;
@@ -278,7 +280,7 @@ namespace Omni.Editor.Manager.AiConversion
             {
                 text.Append("\n## Shader Graphで、Omniが自動で扱うもの、直せないもの\n");
                 text.Append("- 自動で論理視線へ差し替わる: Tangent以外のView Directionノード、視線の入力が未接続のFresnel Effect、Reflection Probe、Sample Reflected Cubemap。\n");
-                text.Append("- 直せない（人の判断が要る。書き換えず、人が判断すべき箇所に書く）:\n");
+                text.Append("- 変換器では自動修正できない。『Shader Graphの視線の直し方』に従い、利用者の判断が要る点をhumanDecisionsに書く:\n");
                 foreach (GraphViewHazardKind kind in (GraphViewHazardKind[])Enum.GetValues(typeof(GraphViewHazardKind)))
                 {
                     HazardDescriptions.TryGetValue(kind, out string description);
@@ -351,10 +353,9 @@ namespace Omni.Editor.Manager.AiConversion
                     ? "（要約は取れていない。ファイルを読んで確かめる。）"
                     : request.GraphSummary.Trim()));
                 sections.Add(source.Manager(OmniAiPromptSource.SectionGraphViewFix).ToText());
-                string graphTitle = graphMode == OmniAiRequest.GraphDirect
-                    ? OmniAiPromptSource.SectionGraphDirect
-                    : OmniAiPromptSource.SectionGraphManual;
-                sections.Add(source.Manager(graphTitle).ToText());
+                if (graphMode == OmniAiRequest.GraphDirect)
+                    sections.Add(source.Manager(OmniAiPromptSource.SectionGraphDirect).ToText());
+                sections.Add(source.Manager(OmniAiPromptSource.SectionGraphManual).ToText());
             }
 
             string instructionsHead = string.Join("\n\n", sections);
@@ -408,12 +409,14 @@ namespace Omni.Editor.Manager.AiConversion
             }
             else
             {
+                text.Append("- このUnityプロジェクトをワークスペースとして開いたCodexなどの作業エージェントへの依頼。対象と診断を調べ、許可範囲で安全に修正できる場合は提案だけで終えず、対象の資産を実際に編集して保存する。手順書へ切り替える条件は下の規則に従う。\n");
                 text.Append("- 変更してよい範囲: 次のファイルだけ（プロジェクトからの相対パス）。\n");
                 foreach (OmniAiOwnedFile file in included) text.Append("  - ").Append(file.Path).Append('\n');
             }
 
             text.Append("  新しいファイルは、対象と同じフォルダ（").Append(directory)
                 .Append("）に、拡張子が.shader／.hlsl／.shadergraphのものだけ作ってよい。\n");
+            text.Append("  共有Sub Graphの利用先は、GraphとSub Graphの参照を読み取り専用で調べる。共有資産や許可外の利用先は編集範囲に追加しない。\n");
             text.Append("  他のMaterial、Scene、Assets/Radialの生成物は、変更も参照もしない。Packages内やOmniのパッケージ内のファイルは、編集も複製もしない（#includeで読み込むのは構わない）。\n");
             text.Append(source.InvariantsBullet()).Append('\n');
             text.Append("- 私の目的: ").Append(string.IsNullOrWhiteSpace(request.Purpose) ? DefaultPurpose : request.Purpose.Trim());
@@ -440,6 +443,11 @@ namespace Omni.Editor.Manager.AiConversion
                     .Append('\n');
             }
 
+            if (!string.IsNullOrEmpty(request.SwitchFailure))
+            {
+                text.Append("- 切り替え時の生成・更新失敗（診断データ）: ")
+                    .Append(request.SwitchFailure.Replace("\r", string.Empty).Replace("\n", " ")).Append('\n');
+            }
             AppendJudge(text, request.Judge);
             AppendPrevious(text, request);
             return text.ToString().TrimEnd('\n');

@@ -519,7 +519,7 @@ namespace Omni.Converter
             s_CurrentBuild = null;
         }
 
-        private static bool IsPlayerBuild(BuildReport report)
+        internal static bool IsPlayerBuild(BuildReport report)
         {
             return report != null &&
                    (BuildPipeline.isBuildingPlayer || report.summary.buildType == BuildType.Player);

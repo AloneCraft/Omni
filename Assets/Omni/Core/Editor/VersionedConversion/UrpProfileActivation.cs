@@ -127,26 +127,6 @@ namespace Omni.VersionedConversion
             }
         }
 
-#if OMNI_DEVELOPMENT
-        [MenuItem("Window/Omni Development/Restore Previous URP Profile")]
-        private static void RestoreFromMenu()
-        {
-            try { RestorePrevious(); }
-            catch (Exception error) { Debug.LogError("[Omni] URP profile recovery: " + error.Message); }
-        }
-
-        [MenuItem("Window/Omni Development/Restore Previous URP Profile", true)]
-        private static bool CanRestoreFromMenu()
-        {
-            try
-            {
-                var state = Open().ReadState();
-                return !string.IsNullOrEmpty(state.previousJournal) || state.phase == RecoveryFailed;
-            }
-            catch { return false; }
-        }
-#endif
-
         internal static void RestorePrevious()
         {
             RequireIdleEditor();

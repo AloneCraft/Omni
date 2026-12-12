@@ -73,5 +73,6 @@ def clone_project(source, destination, output, *, extra_excluded=(), include_pac
     write_json(destination / "ProjectSettings/Omni/RenderingMode.json", {"mode": "Standard"})
     harness = destination / "Assets/OmniAcceptance/Editor"
     harness.mkdir(parents=True)
-    for name in ("SampleAcceptance.cs", "RepresentativeAcceptance.cs"):
+    for name in ("SampleAcceptance.cs", "SampleRsuvInput.cs", "RepresentativeAcceptance.cs"):
         shutil.copyfile(accept.HERE / name, harness / name)
+    shutil.copyfile(accept.HERE / "SamplePlayerAcceptance.cs", harness.parent / "SamplePlayerAcceptance.cs")

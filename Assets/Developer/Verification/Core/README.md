@@ -78,6 +78,7 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | フォルダ | 用途 |
 | --- | --- |
 | `Fixtures/RenderingCoverage/Decal.unity`（Hierarchyのルート名は `Decal Fixture`） | checker DecalのView Scale変更時の位置固定と原点依存性 |
+| [WaterSSR.unity](Fixtures/RenderingCoverage/WaterSSR/WaterSSR.unity) と [WaterSSR_Distance.unity](Fixtures/RenderingCoverage/WaterSSR/WaterSSR_Distance.unity) | Oasis と同じ Water Shader Graph で、赤と青の箱の反射、遮蔽、画面外のフォールバックを確認します。距離版は配置の寸法とカメラの距離を6倍にしています。 |
 | `Fixtures/Basics` | Omni の基礎を標準の Unity と並べて見せる 5 つの Scene（B01 近い物と遠い物、B02 原点から遠い場所、B03 遠い面の奥行き、B04 遠い物の選択、B05 遠い場所の照明）。左は標準の Unity（Logical を持たない普通の Transform と、`RadialSwitchExcludedCamera` を付けて対数への切り替えから外した Camera）、中は Omni（最新）、右は正解の見本（下の「正解の見本の列」）。作り直しは `build-basics:<名前>` か `build-basics:all`、撮影は `capture-basics:<名前>[|撮影名|x|y|z|pitch|yaw]`（`Logs/OmniBasics`）。2026-11-14 の撮影では、B02・B04・B05 で左が崩れ、B01・B03 は DX12 の標準の深度（逆 Z の float）で左も崩れなかった。中と見本の差は 0〜0.5%。照明のサンプル（同じ 3 列）: L01 遠いリアルタイム光（原点の枠。3 km 先の壁を照らす巨大な点光源、20 km 先の壁を照らすスポット、1.5×10¹¹ m 先の「恒星」の点光源、弱い Directional。標準は far 1000 m より先を描かず、Omni は 3 km と 20 km を照らし、far の上限（near との比。光のためには約 126 km）を超える恒星は描く間だけ平行光として見せて照らす。見本とほぼ同じ見え方）、L02 ベイク（Point・Spot・Directional は Mixed（Shadowmask）、Area は Baked。間接光と Static の物の影を Lightmap と Shadowmask に焼き、動く球は Light Probe Group で照らしてシャドウマップで影を落とす。Baked だけの光では動く物は影を落とさない（Unity の決まり）。Omni の列は焼くとき重ならないよう 1000 m 横に置く）、L03 鏡面と反射プローブ（なめらかさの違う金属・非金属の球、リアルタイムの点光源と太陽のハイライトと影、焼いた反射プローブ（箱の投影）の映り込み）。L02・L03 は作り直しのときに焼く。見本の列は直接光だけで、間接光・Area・Lightmap・反射プローブは再現しない。APV のサンプルは開発用の `Assets/Developer/Verification/Integration/Fixtures/Lighting/AdaptiveProbeVolumes.unity`（専用の URP 資産で焼く。`open-lighting-apv`・`bake-lighting-apv`） |
 | `Fixtures/Depth` | eye plane、depth priming、巨大床の境界確認。`D05_LongTriangleBrg.unity` は長い三角形（1 km〜100 万 km の柱）の奥行きを、奥行きの作り方の歴史（奥行き線形補間・奥行き対数補間・交点方式）で Scene BRG で並べて比べる。`D06_FacePlanePrecisionLimit.unity` は交点方式（面と視線の交点）の精度の限界を、破綻する大きさまで並べる |
 | `Fixtures/Isolation` | VFX Decal、Scale Projection、Render Buffer、ECS/VFX履歴の分離確認 |
@@ -92,6 +93,8 @@ Smoke、Regression、Stress、PerformanceはSceneの複製ではなく、Case、
 | `Fixtures/Vfx/Modules` | VFXの出力（Unlit・Lit・Shader Graph・Strip・Line・Point・Cube・Static Mesh・Decal）を1つずつ分離したScene。近い群で標準とRadialが一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば画像は同じ）、遠い群で同じ場所の参照メッシュと形・明るさが一致することを、Scene上の「撮影して採点」（結果は `Logs/OmniVfxModules`）で確かめる。この版に無い出力（Six-way、Sphere）は `Generated/VFX/Modules/modules.json` に理由を残す。VFX Graphが必要 |
 
 機能別Sceneは原因の切り分けに使います。総合的な導入確認はHubから開始してください。
+
+`WaterSSR.unity` は `Reflection Camera` が深度テクスチャと不透明色テクスチャを要求します。Game View の視点を固定し、Omni Manager で標準と対数を切り替えて水面を比較します。`Reflection blocker` の Renderer の表示を切り替えると遮蔽を、`Red reflection target` を左へ移すと画面外に出たときの反射を比較できます。
 
 ### 共通操作
 

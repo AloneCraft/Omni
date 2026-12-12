@@ -317,6 +317,16 @@ namespace Omni.Editor.Manager.Radial
             CollectUnreachableReferences(doc, result);
 
             result.Text = ApplyEdits(source, edits, annotations);
+            // This indirect draw builds world positions from GPU buffers. It has no renderer transform packet.
+            if (result.InjectedCount > 0 && source.Contains("StructuredBuffer<float4> culledPositionsBuffer;") &&
+                MatchesShaderSource(source, "3E69EDAB6A4D04768DC9E7698B1C956148F189FBEBA3BF42C88B4903483A82B9"))
+            {
+                result.Text = result.Text.Replace("v2f vert(vertdata v)", IndirectGrassProjection + "\nv2f vert(vertdata v)")
+                    .Replace("o.vertex = TransformWorldToHClip(worldPos);", "o.vertex = OmniIndirectGrassWorldToHClip(worldPos);")
+                    .Replace("ComputeFogFactor(o.vertex.z)", "ComputeFogFactor(TransformWorldToHClip(worldPos).z)");
+                annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased,
+                    "Project the indirect grass from its authored world position and retain its physical fog depth.");
+            }
             HlslRewriteRules.RuleResult spatialMapping =
                 HlslSpatialMappingFamilyRewrite.Apply(sourcePath, result.Text);
             if (spatialMapping.Failed)
@@ -1213,13 +1223,41 @@ namespace Omni.Editor.Manager.Radial
         // URP RenderGraph Samples 17.0.3 の GBuffer 可視化は、SV_VertexID から画面座標を作り、
         // フラグメントは GBuffer の色を読む。ソース全体の一致を要求して、同名の独自パスと区別する。
         private static bool IsKnownGBufferVisualization(string source)
+            => MatchesShaderSource(source, "BBC666AF03AB7B4BAE9091E9410846891BC3377DFF882D5CF077282A408D2769");
+
+        private const string IndirectGrassProjection = @"float4 OmniIndirectGrassWorldToHClip(float3 worldPosition)
+            {
+                float4 state = OmniRadialCameraStateValue();
+                if (state.x <= 0.5f || !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
+                    return TransformWorldToHClip(worldPosition);
+                float4 origin = OmniRadialCameraOriginRelativeValue();
+                float3 relative;
+                float exponent;
+                RadialAddExponentVectors(origin.xyz, origin.w, worldPosition, 0.0f, relative, exponent);
+                if (state.z > 0.5f)
+                {
+                    float4 eye = OmniRadialCameraEyeRelativeValue();
+                    float3 shifted;
+                    float shiftedExponent;
+                    RadialAddExponentVectors(relative, exponent, -eye.xyz, eye.w, shifted, shiftedExponent);
+                    relative = shifted;
+                    exponent = shiftedExponent;
+                }
+                float4 curve = OmniRadialCameraCurveValue();
+                float3 mapped = RadialMapRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
+                float3 cameraRelative = mapped - OmniRadialCameraEyeSample().mappedRelative;
+                float3 view = float3(dot(OmniRadialCameraViewRow0Value().xyz, cameraRelative),
+                    dot(OmniRadialCameraViewRow1Value().xyz, cameraRelative), dot(OmniRadialCameraViewRow2Value().xyz, cameraRelative));
+                return mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(view, 1.0f));
+            }";
+
+        private static bool MatchesShaderSource(string source, string expectedHash)
         {
             string normalized = source.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
             using (var sha = SHA256.Create())
             {
                 byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(normalized));
-                return BitConverter.ToString(digest).Replace("-", "") ==
-                    "BBC666AF03AB7B4BAE9091E9410846891BC3377DFF882D5CF077282A408D2769";
+                return BitConverter.ToString(digest).Replace("-", "") == expectedHash;
             }
         }
 

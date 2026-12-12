@@ -51,6 +51,34 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Write_RestoresMaterialAtLongWindowsPath()
+        {
+            if (Path.DirectorySeparatorChar != '\\') Assert.Ignore("Exercises the Windows Unity Mono path boundary.");
+            string root = Path.GetFullPath(Path.Combine("Temp", "OmniMaterialRecoveryTests", Guid.NewGuid().ToString("N")));
+            string parent = Path.Combine(root, new string('x', Math.Max(1, 241 - root.Length)));
+            Directory.CreateDirectory(RecoverableFileWrite.GetIoPath(parent));
+            string target = Path.Combine(parent, "material-with-a-long-file-name.mat");
+            string backup = Path.Combine(parent, "material-with-a-long-file-name.journal");
+            string targetIoPath = RecoverableFileWrite.GetIoPath(target);
+            byte[] original = Bytes("first\r\n"), saved = Bytes("first\n");
+            try
+            {
+                Assert.That(target.Length, Is.GreaterThanOrEqualTo(260));
+                File.WriteAllBytes(targetIoPath, saved);
+                RecoverableFileWrite.Replace(target, saved, original, backup, Guid.NewGuid());
+                Assert.That(File.ReadAllBytes(targetIoPath), Is.EqualTo(original));
+                Assert.That(File.Exists(RecoverableFileWrite.GetIoPath(backup)), Is.False);
+            }
+            finally
+            {
+                File.Delete(targetIoPath);
+                File.Delete(RecoverableFileWrite.GetIoPath(backup));
+                Directory.Delete(RecoverableFileWrite.GetIoPath(parent));
+                Directory.Delete(RecoverableFileWrite.GetIoPath(root));
+            }
+        }
+
+        [Test]
         public void Write_RejectsChangedTargetAndRollsBackFailure()
         {
             string root=Path.GetFullPath(Path.Combine("Temp","OmniMaterialRecoveryTests",Guid.NewGuid().ToString("N")));

@@ -4,6 +4,18 @@
 
 Git から取得した環境で配布 Core を試す場合は、[クリーン取得からの Core 受入](CoreAcceptance.md)を参照してください。
 
+## サンプルの測定条件をシーン内で確認する
+
+同じ版のサンプルをダウンロードし、検証キットから該当サンプルの `Assets/Editor/OmniInspection` を同じ相対パスへコピーします。開発 CLI の `acceptance export-inspection <版別サンプルフォルダー> <シーン台帳.csv> <新規の配布フォルダー>` でキットを生成できます。展開済みの個別サンプルには `acceptance inject-inspection <サンプル名> <シーン台帳.csv> <展開済みプロジェクト>` でも追加できます。`acceptance prepare-inspection` は原本から作った複製に同じファイルを追加します。どの入口でもシーンの編集は不要です。
+
+Unity の Scene ビューでは測定対象に線でつながったラベルが表示されます。`Tools > Omni > 測定カメラにSceneビューを合わせる` で撮影視点に合わせられます。表示は `Tools > Omni > 測定ガイドを表示` で切り替えられます。
+
+LargeWorld は立方体ごとの直線距離・カメラ前方の奥行き・寸法を表示し、赤青の薄板には奥行き・設計上の板間隔・寸法を表示します。SSAO の建物と床、KageBall の球と床、水面や噴射なども対象ごとに比較項目を表示します。個別指定のないシーンは画面内の描画対象にシーンのガイドを表示します。画像採点は Scene ビューのガイドを含まず、元のサンプルフォルダーを入力にします。
+
+Shading Rate の `LOD` では、草の LOD1 メッシュにラベルを表示します。この作例の採点は、固定の LOD1 メッシュが実際に描画されたことを表示・非表示で確認します。距離に応じた草の LOD0／LOD1 の切替は `MDI-Demo` の距離対照で確認します。
+
+`rsuv / Agora` ではシーンを開き、描画モードを切り替える前に `Tools > Omni > Agoraの検証状態を適用` を実行します。シーン内の固定IDに対応するシードで各個体の外見を決め、経過1秒に対応するポーズを適用します。シーンの保存は不要です。
+
 Outline の描画回帰には PerObjectOutlineRenderGraph の見本シーンを使います。物体内部へのはみ出しと外周の残存は、[配布 Core のサンプル受入](CoreAcceptance.md)の画像判定で確認します。
 
 Radial深度統合の非入力Gateは `Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-radial-depth-unification-tests`。Core、URP/Graph生成、手書きshader、実MimasのForward/DepthOnly/DepthNormals/Equal、無効w/非有限値、Picking/MPB、デモのshader契約を検査する。`run-log-depth-tests` が含む実OS入力のScene View試験は別Gateであり、このコマンドの成功から実入力の成功を推定しない。Windows/WebGPUの最小Playerは `Development/Verification/DepthAcceptance` の所有RT fixtureを隔離projectでビルドし、`RADIAL_DEPTH_RESULT` と画像で受け入れる。
@@ -19,6 +31,24 @@ Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Edi
 `-batchmode -executeMethod` から手動でPlayへ入る起動では、Editor起動時の遅延初期化を追い越して直ちに `EditorApplication.isPlaying = true` にしません。公開 `EditorApplication.delayCall` でPlay開始を予約し、同じ入口の通常処理が正常終了することを確認してから試験を接続します。Unity6000.6.8f1／URP17.6.0では、即時PlayによりSearch起動時例外とPause・frame1停止を観測し、遅延開始でSearch→Playの順序、例外・Pauseなし、元Grassシーンのframe3出力と正常終了を確認しました。[通常作業の実行記録](../Artifacts/SceneCatalog/startup-work-report.json)を参照してください。これは他版や描画の合格を意味しません。診断目的のPause解除は元の例外とともに記録し、常用の自動再開や合格への置換にしません。
 
 撮影の準備では、診断のため一時的に増やしたフレーム数や待機時間を恒久条件へ残さず、実際の資源・深度テクスチャ・GPU出力・必要な更新が成立したことを観測します。既に合格した切り分けを別の境界試験へすべて持ち込まず、入力が一致する証拠を参照して未確認の工程へ絞ります。共通巨大座標の比較では、Cameraと対象の所有者の両方が同じLogical移動の対象であることと、移動後/復元後のraw値を必須とします。一部の対象だけを移動した画像は共通座標の合格証拠にしません。
+
+比較画像には、左右で切り替えた条件と、両方で固定したカメラ・時刻などを記載する。複数行を使う場合は各行の条件と画面上の確認箇所を示し、右端に差分の閾値と画素数を置く。初回・再適用の比較、異なる時刻の比較、修正前後の比較は、行名から操作の違いが分かるようにする。
+
+### 比較画像の目視判定
+
+標準と対数は、カメラ・画角・解像度をそろえる。動く対象は、同じ初期状態から、乱数シード、シミュレーションの刻みとフレーム数、Animator のポーズ、シェーダー時刻をそろえる。時刻やポーズにずれがある場合は判定を保留し、同じ状態で撮影し直す。異なる時刻で見え方が明確に変わる場合は、各時刻の標準・対数を一組ずつ残す。
+
+| 目視判定 | 判断に使う見え方 |
+| --- | --- |
+| 合格 | 見るべき物体やエフェクトが両方に写り、形、位置、動き、遮蔽、影、透明部分の重なりが再現されている。見た目を損なわない微小な色差や輪郭の1画素程度のずれは許容する。 |
+| 不合格 | 対象の消失や欠け、明らかな形状・位置の違い、遮蔽や影の破綻、主要部分の明らかな色の違いが同じ撮影条件で見える。Collision Advanced では手の落ち影が残っていても、手そのものの消失は不合格。 |
+| 再撮影・判定保留 | アニメーションの位相、カメラ、シードなどが一致しない、標準を再現できない、または対象の描画を確認できないため、差の原因を比較画像から判断できない。 |
+
+RGB・色差の機械判定と目視判定の両方を記録する。機械判定の閾値は維持し、目視合格は確認したシーン、工程、撮影条件、元画像のハッシュに結び付ける。LargeWorld の薄板の前後順と細い輪郭、SSAO の特定の輪郭1画素、承認済みの Glitch や地平線の差は、利用者が確認した条件で扱う。閲覧用のアニメーション WebP は標準・対数・差分の順に表示する。
+
+VFX の個別撮影は `sample_visual.py` が採点する。表示と非表示の RGB 差から描画対象のマスクを作り、両画像のマスクで1画素以内に対応する輪郭の差を確認する。対応しない欠落・拡大と、輪郭から離れた色差には既存の RGB・色差基準を使う。色差の最大値だけが上限を超える場合は、超過が共通の画素数上限以内で、超過画素が2×2の塊を作らないときだけ許容する。Animator を固定した撮影では、6フレームのアニメーション状態とボーン姿勢の記録を照合する。姿勢、カメラ、シード、固定フレーム、標準の再現性の照合結果を、画像の差分とは別に保存する。
+
+新規撮影では VFX のシステムごとに生存粒子数も記録する。同じ時刻のはずのフレームで粒子状態がずれている組は再撮影に回し、標準で生存していたシステムが対数で消えた場合は欠落として扱う。保存済みの目視対象は `sample_visual.py <Review103-668のフォルダー> --vfx-reviewed-images --write` で一括再採点する。Run の候補と元画像の指紋を確認し、機械判定と目視反映後の判定を `vfx-mechanical-review.json` に出力する。撮影後の一括処理と同じ採点コードを使い、Unity の再起動は不要。
 
 ## 開発EditorのMCP接続先
 
@@ -99,6 +129,7 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 | 手書き Radial の面属性（Cosmic の UV・法線・格子、地形・Ball・Asteria の実描画、補正を外した対照、全 pass の通常／対応する NormalMap・Alpha variant compile と最新 BRG sidecar の全 pass・DOTS variant compile） | `run-editmode-tests:Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests`。Standard と自己中心 Radial の対象面の画素数・色差を検査し、画像と測定値を `Temp/OmniHandwrittenRadialVarying` へ保存する。Graph の補間・恒等経路は `GraphRadialContractTests`、深度／Depth Priming／Player API の compile は `LogDepthGpuTests`。これらは `run-log-depth-tests` にも含める |
 | Shader Graph の変換できる範囲と契約（Cosmic の Graph と深度の確認用 Graph の変換、拒否する SubTarget、標準・DOTS バリアントのコンパイル） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphRadialContractTests` |
 | Shader Graph の視線（View Direction などの差し替え、直せない使い方の判定と Sub Graph、写しの線・冪等・コンパイル、確認済みの表と解除） | `run-editmode-tests:Omni.Editor.Manager.Tests.GraphViewDirectionTests` |
+| Terrain Lit Graph のパッチ材質と標準への復帰 | `run-editmode-tests:Omni.Editor.Manager.Tests.RadialTerrainPatchRegistryTests`。元 Terrain のインスタンシング設定を保ち、Native Terrain のパッチ位置を参照する材質を MeshRenderer で使うときだけインスタンシングを外す。元の Terrain がピクセル法線を使い、対応する法線テクスチャを取得できた場合はパッチにも渡す。実画面は `shadergraph / TerrainURP` の固定視点で地形・表面模様と復元を比較する。 |
 | 自作 Shader の機械判定と AI 変換依頼（Manager の Shaders タブ）。判定器（J1〜J6／G1〜G5）、黙って未ワープになる書き方の検出、生成物のコンパイル検査、確認済みの表、プロンプトの組み立てと正本の目印、結果 JSON の検査、状態の表、退避と戻し、コーディネータと見張り（判定器を差し替えた環境。待ち時間は実際には待たない）、欄の文言、GUI の契約（描画中に判定しない、一覧の位置が動かない） | 名前空間 `Omni.Editor.Manager.Tests` のクラスを、`run-editmode-tests:<完全修飾名>` で1つずつ実行する: `OmniCustomShaderJudgeTests`、`OmniSilentWarpScannerTests`、`OmniGeneratedShaderCompileCheckTests`、`OmniCustomShaderConversionConfirmationsTests`、`OmniAiPromptSourceTests`、`OmniAiPromptBuilderTests`、`OmniAiConversionResultTests`、`OmniAiConversionStateTests`、`OmniAiConversionStoreTests`、`OmniAiConversionCoordinatorTests`、`OmniAiConversionWatcherTests`、`OmniAiConversionPanelTests`、`OmniAiConversionGuiContractTests`。フィルターは完全一致なので、前方一致では指定できない。`OmniAiConversionGuiContractTests` の2件は実際にウィンドウを描画するので、Editor を前面にして実行する。fixture は `Assets/Developer/Tests/Fixtures/CustomShaders/`。実行件数か結果 XML の完全修飾名で、追加したテストが動いたことを確かめる |
 | 標準 URP の Module Scene の撮影が、Scene BRG が引き受ける列（Lit 系、Unlit）を取りこぼさないこと（Shader の取り込み直後に撮る。更新を進めない同期版は Omni 列が 0 画素になることも確かめた） | `run-editmode-tests:Omni.Editor.Tests.OmniStandardUrpVerificationCaptureTests` |
 | デモの Shader Graph が手書きシェーダーと同じ絵になること（Moon・Earth・Neptune・Jupiter・Saturn、空 Scene・時間 0・標準描画の画素比較。`Omni.CosmicScale.Tests` 全体と一緒に実行） | `Tools/Invoke-CosmicScale.ps1 test`（`CosmicScaleAutomation` の `test` リクエスト。失敗時の絵は `Temp/CosmicGraphRenderTests`） |

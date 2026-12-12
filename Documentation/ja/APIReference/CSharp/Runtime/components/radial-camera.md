@@ -39,7 +39,7 @@ float log2M = radial.EffectiveLog2ViewScale; // 約 26.58
 
 ## Inspector の項目
 
-- **Near Clip** (`nearClip`、`Omni.Logical.ScalarField`、既定値 `DefaultNearClip`)  
+- **Near Clip** (`nearClip`、`Omni.Logical.ScalarField`)  
   論理 Near（m）です。Camera の Near の面が、論理空間で何 m を表すかを決めます。値を小さくするほど *M* が大きくなり、近くを大きく描きます。判定はカメラの前方に垂直な平面で行います。Inspector では Clipping Planes の Near です。
 - **Far Clip** (`farClip`、`Omni.Logical.ScalarField`、既定値 `DefaultFarClip`)  
   論理 Far（m）です。ここより遠い対象は描きません。CPU の判定と、描画の間だけ設定するハードウェアの Far の両方に使います。Inspector では Clipping Planes の Far です。

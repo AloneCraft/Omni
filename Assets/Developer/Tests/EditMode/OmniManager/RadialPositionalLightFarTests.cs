@@ -64,5 +64,58 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialGlobalRenderSystem.TryGetPositionalLightFarRequirement(camera, new[] { behind, otherLayer, directional }, out _),
                 Is.False);
         }
+
+        private ReflectionProbe CreateReflectionProbe(Vector3 position, Vector3 size)
+        {
+            var go = new GameObject("Reflection Probe Far Test");
+            m_Objects.Add(go);
+            go.transform.position = position;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.size = size;
+            return probe;
+        }
+
+        [Test]
+        public void ReflectionFarIncludesTheVisibleInfluenceBoxUpToTheAuthoredFar()
+        {
+            Camera camera = CreateCamera();
+            camera.farClipPlane = 1500f;
+            ReflectionProbe probe = CreateReflectionProbe(new Vector3(0f, 0f, 250f), new Vector3(40f, 20f, 100f));
+
+            Assert.That(RadialGlobalRenderSystem.ResolveReflectionProbeFar(camera, 95f, new[] { probe }),
+                Is.GreaterThanOrEqualTo(300f));
+
+            camera.farClipPlane = 275f;
+            Assert.That(RadialGlobalRenderSystem.ResolveReflectionProbeFar(camera, 95f, new[] { probe }),
+                Is.EqualTo(275f));
+        }
+
+        [Test]
+        public void DisabledAndOutOfViewReflectionProbesDoNotExtendFar()
+        {
+            Camera camera = CreateCamera();
+            camera.farClipPlane = 1500f;
+            camera.aspect = 1f;
+            Vector3 size = Vector3.one * 50f;
+            ReflectionProbe behind = CreateReflectionProbe(new Vector3(0f, 0f, -250f), size);
+            ReflectionProbe offscreen = CreateReflectionProbe(new Vector3(800f, 0f, 250f), size);
+            ReflectionProbe beyondFar = CreateReflectionProbe(new Vector3(0f, 0f, 1600f), size);
+            ReflectionProbe disabled = CreateReflectionProbe(new Vector3(0f, 0f, 250f), size);
+            disabled.enabled = false;
+
+            Assert.That(RadialGlobalRenderSystem.ResolveReflectionProbeFar(
+                camera, 95f, new[] { behind, offscreen, beyondFar, disabled }), Is.EqualTo(95f));
+        }
+
+        [Test]
+        public void ReflectionProbeIntersectingTheShortenedFrustumDoesNotExtendFar()
+        {
+            Camera camera = CreateCamera();
+            camera.farClipPlane = 500f;
+            ReflectionProbe probe = CreateReflectionProbe(new Vector3(0f, 0f, 120f), new Vector3(40f, 20f, 100f));
+
+            Assert.That(RadialGlobalRenderSystem.ResolveReflectionProbeFar(camera, 95f, new[] { probe }),
+                Is.EqualTo(95f));
+        }
     }
 }

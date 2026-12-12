@@ -142,9 +142,14 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Does.Contain("#pragma use_dxc"));
             var root = result.Sidecars.Single(x => x.Key.EndsWith("/UniversalToonBody.hlsl", StringComparison.Ordinal));
             Assert.That(result.Text, Does.Contain(root.Key));
+            Assert.That(root.Value, Does.Contain("o.pos = TransformObjectToHClip(v.vertex.xyz);"));
+            Assert.That(root.Value, Does.Contain("o.uv0 *= o.omniUvWeight;"));
+            Assert.That(root.Value, Does.Contain("o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);"));
             foreach (var variant in result.Sidecars.Where(x => x.Key != root.Key))
             {
                 Assert.That(root.Value, Does.Contain(variant.Key));
+                Assert.That(variant.Value, Does.Contain("input.omniDepthPositionOS = i.omniToonDepthPositionOS;"));
+                Assert.That(variant.Value, Does.Contain("i.uv0 *= invUvWeight;"));
                 Assert.That(variant.Value, Does.Contain("float omniMatCapRotation = _Rotate_MatCapUV;"));
                 Assert.That(variant.Value, Does.Contain("omniMatCapRotation = -1 * omniMatCapRotation;"));
                 Assert.That(variant.Value, Does.Contain("float3 emissive = 0;"));
@@ -159,6 +164,25 @@ namespace Omni.Editor.Manager.Tests
             var input = "Shader \"Fixture/Toon\" {\n" + ToonShader(patchedFacePlane: false) + "\n}";
             var result = HlslShaderRelativeIncludeFork.Apply(input, UnityToonRoot + "UnityToon.shader", UnityToonFiles());
             Assert.That(result.Text, Is.EqualTo(input));
+            Assert.That(result.Sidecars, Is.Empty);
+        }
+
+        [TestCase("raster")]
+        [TestCase("lighting")]
+        public void Apply_UnityToonWithUnrecognizedProjectionOrLightingPublishesNoSidecars(string changed)
+        {
+            var fs = UnityToonFiles();
+            if (changed == "raster")
+                fs.Files[UnityToonBody] = fs.Files[UnityToonBody].Replace("UnityObjectToClipPos(v.vertex)", "CustomProjection(v.vertex)");
+            else
+            {
+                string grade = UnityToonRoot + "URP/" + ToonGrade;
+                fs.Files[grade] = fs.Files[grade].Replace("InitializeInputData(", "InitializeCustomInputData(");
+            }
+            var shader = "Shader \"Fixture/Toon\" {\n" + ToonShader(patchedFacePlane: true) + "\n}";
+            var result = HlslShaderRelativeIncludeFork.Apply(shader, UnityToonRoot + "UnityToon.shader", fs);
+            Assert.That(result.FailureReason, Is.Not.Empty);
+            Assert.That(result.Text, Is.Null);
             Assert.That(result.Sidecars, Is.Empty);
         }
 
@@ -177,10 +201,13 @@ namespace Omni.Editor.Manager.Tests
         {
             var files = new FakeFileSystem();
             files.Files[UnityToonRoot + "UTSLighting.hlsl"] = "// shared code";
-            files.Files[UnityToonBody] = "#if _SHADINGGRADEMAP\n#include \"" + ToonGrade +
+            files.Files[UnityToonBody] = "struct VertexOutput { float4 pos : SV_POSITION; };\n" +
+                "void vert() { o.pos = UnityObjectToClipPos(v.vertex); }\n#if _SHADINGGRADEMAP\n#include \"" + ToonGrade +
                 "\"\n#else\n#include \"" + ToonFeather + "\"\n#endif\n";
             const string variant = "#include \"../../Shaders/UTSLighting.hlsl\"\n" +
                 "float3 frag() {\n" +
+                "    const float2 Set_UV0 = i.uv0;\n" +
+                "    InitializeInputData(input, surfaceData.normalTS, inputData);\n" +
                 "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);\n" +
                 "    _Rotate_MatCapUV = -1 * _Rotate_MatCapUV;\n" +
                 "    float rotation = (_Rotate_MatCapUV * 3.141592654);\n" +

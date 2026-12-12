@@ -11,8 +11,12 @@ namespace Omni
     internal static class RadialCameraProjectionOverrides
     {
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
-        private static readonly HashSet<Camera> s_ShadowCullingOverridden = new();
+        private static readonly Dictionary<Camera,float> s_ShadowCullingOverridden = new();
         private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
+
+        /// <summary>影用に Camera の Far だけを戻したときも、カリング行列が使う距離を返します。</summary>
+        internal static float GetCullingFar(Camera camera) =>
+            s_ShadowCullingOverridden.TryGetValue(camera, out float far) ? far : camera.farClipPlane;
 
         /// <summary>
         /// 投影上書き前のカメラ状態です。Scene View描画後にnear/farと投影行列を
@@ -270,28 +274,81 @@ namespace Omni
         private static void PreserveAuthoredShadowFar(Camera camera,in CameraProjectionState state,
             float mainShadowDistance,bool mappedIsAutomatic)
         {
-            // Only the far plane is different when the main shadow distance already ends at the
-            // authored far. A light with a longer reach still needs the expanded Forward+ range.
+            float mappedFar = camera.farClipPlane;
             if(camera.cameraType!=CameraType.Game||state.UsePhysicalProperties||!mappedIsAutomatic||
-                camera.farClipPlane<=state.FarClipPlane||
-                Mathf.Min(mainShadowDistance,camera.farClipPlane)!=state.FarClipPlane)
+                mainShadowDistance<=0f||mappedFar==state.FarClipPlane)
             {
                 return;
             }
 
-            Matrix4x4 culling=camera.cullingMatrix;
-            if(!culling.Equals(camera.projectionMatrix*camera.worldToCameraMatrix)||
-                (RadialGlobalRenderSystem.TryGetPositionalLightFarRequirement(camera,out float lightFar)&&
-                    lightFar>state.FarClipPlane))
+            Matrix4x4 culling = camera.cullingMatrix;
+            if(!culling.Equals(camera.projectionMatrix*camera.worldToCameraMatrix))
             {
                 return;
+            }
+
+            if(mappedFar<state.FarClipPlane)
+            {
+                // Unity の方向光シャドウ行列は Camera Far の値も使います。
+                // Far を戻しても URP の影距離が延びない範囲では、拡張したカメラ属性と元のカリング行列を併用できます。
+                if(mainShadowDistance>mappedFar) return;
+            }
+            else
+            {
+                // Forward+ の追加ライトは拡張した Camera Far を使ってクラスタへ割り当てられます。
+                float effectiveShadowDistance = Mathf.Min(mainShadowDistance,mappedFar);
+                if(effectiveShadowDistance<state.FarClipPlane) return;
+                if(!OmniCameraRenderingPath.UsesForwardPerObjectLights(camera)&&
+                    (effectiveShadowDistance!=state.FarClipPlane||
+                     (RadialGlobalRenderSystem.TryGetPositionalLightFarRequirement(camera,out float lightFar)&&
+                      lightFar>state.FarClipPlane))) return;
             }
 
             // Keep the native visibility matrix and the existing mapped GPU depth row. The
             // automatic camera projection used to fit directional shadows gets the authored far.
             camera.farClipPlane=state.FarClipPlane;
             camera.cullingMatrix=culling;
-            s_ShadowCullingOverridden.Add(camera);
+            s_ShadowCullingOverridden[camera] = mappedFar;
+        }
+
+        /// <summary>Unity Terrain の物理描画に必要な自動カリングを、影用の上書きから戻します。</summary>
+        internal static bool TryUseAuthoredCullingForNativeTerrain(Camera camera)
+        {
+            if (!s_ShadowCullingOverridden.TryGetValue(camera, out float mappedFar) || mappedFar >= camera.farClipPlane)
+                return false;
+
+            // 影処理が既定のカリング行列を保持している場合だけ、元の Far まで物理 Terrain を収集します。
+            // 対数深度行は既に別に保持されており、GPU の論理範囲は変わりません。
+            camera.ResetCullingMatrix();
+            s_ShadowCullingOverridden.Remove(camera);
+            return true;
+        }
+
+        internal static bool TryUseNativeTerrainGraphCulling(
+            Camera camera, float requiredDepth, float logicalFar, float mainShadowDistance)
+        {
+            if (!s_ProjectionStates.TryGetValue(camera, out CameraProjectionState state) ||
+                !float.IsFinite(requiredDepth) || requiredDepth <= 0f)
+                return false;
+
+            // Terrain selects LOD and submits patches in physical space. Its fragment shader
+            // clips to the logical sphere while the mapped GPU projection remains intact.
+            float far = Mathf.Max(camera.farClipPlane, state.FarClipPlane, requiredDepth * 1.001f);
+            // URP Terrain Graph's distant BaseMap uses the physical camera projection.
+            // Keep that pass at the logical eye-depth limit as well.
+            if (logicalFar > 0f)
+                far = Mathf.Min(far, logicalFar);
+            if (Mathf.Min(mainShadowDistance, far) != Mathf.Min(mainShadowDistance, state.FarClipPlane) ||
+                !RadialProjectionContract.TryCondition(camera.nearClipPlane, ref far) ||
+                far < requiredDepth ||
+                (s_ShadowCullingOverridden.TryGetValue(camera, out float mappedFar) && far < mappedFar))
+                return false;
+
+            if (camera.farClipPlane != far)
+                camera.farClipPlane = far;
+            camera.ResetCullingMatrix();
+            s_ShadowCullingOverridden.Remove(camera);
+            return true;
         }
 
         /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>

@@ -18,7 +18,7 @@ The meaning of each field is on the page linked from the type name.
 
 | Field | Type | default | Attributes |
 | --- | --- | --- | --- |
-| Near Clip (`nearClip`) | `Omni.Logical.ScalarField` | `DefaultNearClip` |  |
+| Near Clip (`nearClip`) | `Omni.Logical.ScalarField` |  |  |
 | Far Clip (`farClip`) | `Omni.Logical.ScalarField` | `DefaultFarClip` |  |
 
 ### [RadialSettings](../CSharp/Runtime/components/radial-settings.md)

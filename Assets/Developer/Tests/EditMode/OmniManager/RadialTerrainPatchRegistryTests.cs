@@ -292,6 +292,70 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryActivate_InstancedTerrainLitGraphKeepsNativeSettingsAndDisablesPatchInstancing()
+        {
+            const string graphPath = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Terrain Standard 4 Layers URP.shadergraph";
+            Shader graph = AssetDatabase.LoadAssetAtPath<Shader>(graphPath);
+            Assert.That(graph, Is.Not.Null);
+            var material = new Material(graph) { enableInstancing = false };
+            m_CreatedAssets.Add(material);
+            Terrain terrain = CreateTerrain("Instanced Terrain Lit Graph", 33);
+            terrain.materialTemplate = material;
+            terrain.drawInstanced = true;
+
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            var patches = new List<MeshRenderer>();
+            Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+            Assert.That(patches, Has.Count.EqualTo(1));
+            Assert.That(patches[0].sharedMaterial, Is.SameAs(material));
+
+            material.enableInstancing = true;
+            Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+            Assert.That(patches[0].sharedMaterial.shader, Is.SameAs(graph));
+            Assert.That(patches[0].sharedMaterial.enableInstancing, Is.False);
+            Assert.That(terrain.materialTemplate, Is.SameAs(material));
+            Assert.That(material.enableInstancing, Is.True);
+            Assert.That(terrain.drawInstanced, Is.True);
+
+            RadialTerrainPatchRegistry.Release(terrain);
+            Assert.That(terrain.drawHeightmap, Is.True);
+            Assert.That(terrain.drawInstanced, Is.True);
+            Assert.That(terrain.materialTemplate, Is.SameAs(material));
+        }
+
+        [Test]
+        public void GeneratedTerrainGraphDeclaresPatchPixelNormalVariantWithoutModifyingSource()
+        {
+            const string sourcePath = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Terrain Standard 4 Layers URP.shadergraph";
+            const string keyword = "ENABLE_TERRAIN_PERPIXEL_NORMAL";
+            var source = AssetDatabase.LoadAssetAtPath<Shader>(sourcePath);
+            Assert.That(source, Is.Not.Null);
+            Assert.That(source.keywordSpace.FindKeyword(keyword).isValid, Is.False);
+
+            string folderName = "__OmniTerrainGraphTest-" + System.Guid.NewGuid().ToString("N");
+            string folder = "Assets/" + folderName;
+            Assert.That(AssetDatabase.CreateFolder("Assets", folderName), Is.Not.Empty);
+            try
+            {
+                string destination = folder + "/TerrainPatch.shadergraph";
+                Assert.That(OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath, destination), Is.EqualTo(destination));
+                var generated = AssetDatabase.LoadAssetAtPath<Shader>(destination);
+                Assert.That(generated, Is.Not.Null);
+                Assert.That(generated.keywordSpace.FindKeyword(keyword).isValid, Is.True);
+                Assert.That(ShaderUtil.ShaderHasError(generated), Is.False);
+                Assert.That(source.keywordSpace.FindKeyword(keyword).isValid, Is.False);
+
+                string guid = AssetDatabase.AssetPathToGUID(destination);
+                Assert.That(OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath, destination), Is.EqualTo(destination));
+                Assert.That(AssetDatabase.AssetPathToGUID(destination), Is.EqualTo(guid));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void TryActivate_TerrainLitUsesLayerSmoothnessWhenDiffuseHasNoAlpha()
         {
             Terrain terrain = CreateTerrain("TerrainLit RGB smoothness", 33);

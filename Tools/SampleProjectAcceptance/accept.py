@@ -1,5 +1,6 @@
 """Run versioned Core acceptance without opening the checkout in Unity."""
 import argparse
+from collections import Counter
 import contextlib
 import hashlib
 import importlib.util
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -31,6 +33,7 @@ import work_plan
 HERE = Path(__file__).resolve().parent
 STAGES = ("environment", "shaders", "render", "samples", "player")
 PROFILE_NAMES = ("OmniRelease", "UnityUpgrade")
+MEMORY_HEARTBEAT_RECOVERY_SECONDS = 480
 
 
 def selected_stages(full, has_samples, stop_after=None, with_player=False):
@@ -58,6 +61,8 @@ def worker_arguments(args):
         arguments += ["--samples", *args.samples]
     if args.full:
         arguments += ["--full"]
+    if getattr(args, "corpus_projects", False):
+        arguments += ["--corpus-projects"]
     if getattr(args, "qualify_converter", False):
         arguments += ["--qualify-converter"]
     if getattr(args, "standard_urp_config", False):
@@ -68,16 +73,21 @@ def worker_arguments(args):
         arguments += ["--stop-after", args.stop_after]
     if getattr(args, "with_player", False):
         arguments += ["--with-player"]
+    if getattr(args, "grass_near_view", False):
+        arguments += ["--grass-near-view"]
     if getattr(args, "first_samples", None):
         arguments += ["--first-samples", *args.first_samples]
     if getattr(args, "priority_input", None):
         arguments += ["--priority-input", str(args.priority_input)]
     return arguments
 INPUT_DIRS = ("Assets", "Packages", "ProjectSettings")
+DEFAULT_PROJECT_INPUTS = Path(r"D:\Unity\Omni検証\Omni受け入れテスト\1,読み込みプロジェクト")
+PROJECT_REPRESENTATIVE = "Universal3Dsample"
+URP_PACKAGE = "com.unity.render-pipelines.universal"
 CONFIG_PATHS = ("corpus", "package", "editor", "licenseEvidence",
                 "memoryGuard", "temp", "results", "urpContents")
 BROKER_PATHS = ("bgo", "bgoState", "mailbox")
-HARNESS_FILES = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs",
+HARNESS_FILES = ("accept.py", "profiles.json", "run.py", "SampleAcceptance.cs", "SampleRsuvInput.cs",
                  "SamplePlayerAcceptance.cs", "RepresentativeAcceptance.cs",
                  "sample_visual.py", "visual-policy.json", "issue_cases.py", "ui_compatibility.py", "work_plan.py",
                  "priority_plan.py", "run_measurements.py")
@@ -104,6 +114,7 @@ def select_profile(profiles, name, environment=None):
 
 URP_CONFIG_PACKAGE = "com.unity.render-pipelines.universal-config"
 LEGACY_URP_CONFIG_SHA = "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+UNIVERSAL_3D_URP_CONFIG_SHA = "99e385bcd9343217b5c2faa979bfb9f002275b43885bbde9cd5dbab557100202"
 STANDARD_URP_CONFIG = {
     "version": "17.6.0",
     "sha256": "be4fc72198e7883db3ad68b0680b64e01f3abcb4dcb50a3ba62378bdda640a96",
@@ -121,16 +132,26 @@ def standard_urp_profile(profile):
             "replaceLegacyUrpConfig": True}
 
 
-def use_standard_urp_config(project):
+def original_project_profile(profile):
+    profile = {**profile, "representative": PROJECT_REPRESENTATIVE}
+    if profile.get("converterProfile", "").endswith("@" + LEGACY_URP_CONFIG_SHA):
+        return standard_urp_profile(profile)
+    return profile
+
+
+def use_standard_urp_config(project, *, original_project=False, urp_version=STANDARD_URP_CONFIG["version"]):
     packages = project / "Packages"
     embedded = packages / URP_CONFIG_PACKAGE
     if embedded.exists():
-        if embedded.is_symlink() or not embedded.is_dir() or digest_tree(embedded) != LEGACY_URP_CONFIG_SHA:
+        known = {LEGACY_URP_CONFIG_SHA}
+        if original_project:
+            known.update((UNIVERSAL_3D_URP_CONFIG_SHA, STANDARD_URP_CONFIG["sha256"]))
+        if embedded.is_symlink() or not embedded.is_dir() or digest_tree(embedded) not in known:
             raise ValueError(f"Unknown embedded URP Config in the sample copy: {embedded}")
         embedded.rename(project / "LegacyUrpConfig~")
     manifest_path = packages / "manifest.json"
     manifest = read(manifest_path)
-    manifest["dependencies"][URP_CONFIG_PACKAGE] = STANDARD_URP_CONFIG["version"]
+    manifest["dependencies"][URP_CONFIG_PACKAGE] = urp_version
     harness.write(manifest_path, manifest)
     lock_path = packages / "packages-lock.json"
     if lock_path.is_file():
@@ -169,7 +190,24 @@ GRASS_CATALOG_MAX_PROFILES = 1428
 
 
 def is_acceptance_editor_pref(name):
-    return name.startswith("Omni") and NON_BEHAVIOR_EDITOR_PREF.fullmatch(name) is None
+    if not name.startswith("Omni") or NON_BEHAVIOR_EDITOR_PREF.fullmatch(name):
+        return False
+    marker = re.fullmatch(r"Omni\.BrgShaderStripping\.Original:(.+[/\\]Assets)_h[0-9]+", name)
+    if marker:
+        project = Path(marker[1]).parent
+        if project.is_absolute():
+            # The Editor restores this setting only in the original project's GraphicsSettings.
+            try:
+                Path(project.anchor).stat()
+            except OSError:
+                return True
+            try:
+                project.stat()
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return True
+    return True
 
 
 def omni_editor_prefs():
@@ -303,7 +341,28 @@ def expected_without_camera(proof):
                                                        for note in scene.get("captureNotes", [])))
 
 
-def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False):
+GRASS_SHADOW_BY_PHASE = {"on": True, "repeat": True, "shadow-off": False, "grass-off": False, "return": True}
+
+
+def grass_shadow_observations(receipt):
+    observations = receipt.get("shadowStates")
+    if not isinstance(observations, list) or len(observations) != len(GRASS_SHADOW_BY_PHASE):
+        raise ValueError("expected one Grass render observation per control")
+    states = {entry["phase"]: entry for entry in observations}
+    if states.keys() != GRASS_SHADOW_BY_PHASE.keys():
+        raise ValueError("Grass render observations do not identify every control")
+
+    reference = states["on"].get("cameraAspect")
+    for phase in GRASS_SHADOW_BY_PHASE:
+        aspect = states[phase].get("cameraAspect")
+        if type(aspect) not in (int, float) or not 0 < aspect < float("inf"):
+            raise ValueError(f"Grass render camera aspect is unproven for {phase}: {aspect!r}")
+        if aspect != reference:
+            raise ValueError(f"Grass render camera aspect differs for {phase}: {aspect:g} vs on {reference:g}")
+    return states
+
+
+def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False, require_capture_proof=False):
     observed = False
     for index, scene in enumerate(scenes):
         prefix = f"scene-{index}.grass-near-" if near_view else f"scene-{index}.grass-"
@@ -326,9 +385,23 @@ def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False):
                     or receipt["depthWidth"] <= 4 or type(receipt.get("generatedBindings")) is not int
                     or (receipt["generatedBindings"] <= 0 if radial else receipt["generatedBindings"] != 0)):
                 return "Unavailable", f"Grass readiness is unproven: {scene}: {receipt.get('reason', '')}"
+            if require_capture_proof:
+                states = grass_shadow_observations(receipt)
+                for phase, casting in GRASS_SHADOW_BY_PHASE.items():
+                    if (states[phase].get("mainLightShadows") is not True or
+                            states[phase].get("castGrassShadows") is not casting):
+                        return "Unavailable", f"Grass shadow state is unproven: {scene}/{phase}"
+                    try:
+                        clock = read(output / (prefix + phase + ".clock.json"))
+                        if (clock["stage"], clock["file"], clock["camera"]) != (
+                                phase, prefix + phase + ".png", camera["camera"]):
+                            raise ValueError("capture identity differs")
+                        sample_visual.validate_capture_clock(clock, 1.0, 1)
+                    except (OSError, KeyError, TypeError, ValueError) as error:
+                        return "Unavailable", f"Grass fixed clock is unproven: {scene}/{phase}: {error}"
             on, repeat, shadow_off, grass_off, returned = (
                 sample_visual.decode_png(output / (prefix + phase + ".png"))
-                for phase in ("on", "repeat", "shadow-off", "grass-off", "return")
+                for phase in GRASS_SHADOW_BY_PHASE
             )
             difference = sample_visual.differing_fraction
             if difference(on, repeat, 16) or difference(on, returned, 16):
@@ -342,7 +415,8 @@ def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False):
     return "Passed", "Grass body, shadow, stability and restoration verified"
 
 
-def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None):
+def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None,
+                   require_clock=False, require_fantasy_floor=False, scene_evidence=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
     result = Path(result)
     build_process, build_report, output = (result / (step + ".process.json"), result / (step + ".json"),
@@ -356,17 +430,22 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return "Unavailable", "Build report or Player process receipt is missing"
     record = read(build_report)
     scenes = record["scenes"]
+    fantasy_loader = sample_visual.FANTASY_LOADER_SCENE
+    fantasy_demo = sample_visual.FANTASY_DEMO_SCENE
     if record["result"] != "Succeeded" or record["errors"] or not scenes:
         return "Failed", "Build result is not a clean success"
+    if fantasy_loader in scenes and (scenes[0] != fantasy_loader or scenes.count(fantasy_loader) != 1 or fantasy_demo not in scenes):
+        return "Failed", "Fantasy Loader must appear once, at startup, with Demo in the build"
     if grass_mode and record.get("radialPreparation") is not (grass_mode == "radial"):
         return "Failed", f"Grass {grass_mode} build selected the wrong preparation mode"
-    if read(output / "process.json")["exitCode"] != 0:
-        return "Failed", "Player exited with a non-zero code"
+    exit_code = read(output / "process.json")["exitCode"]
     if not (output / "completed.json").is_file():
+        if exit_code != 0:
+            return "Failed", "Player exited with a non-zero code before reporting completion"
         return "Unavailable", "Player did not report completion"
     completed = read(output / "completed.json")
-    if completed["sceneCount"] != len(scenes) or completed["failedScenes"]:
-        return "Failed", "Player scene count differs or scenes failed"
+    if completed["sceneCount"] != len(scenes) or len(set(scenes)) != len(scenes):
+        return "Failed", "Player scene count differs or build scenes are duplicated"
     environment = completed.get("environment")
     expected_environment = {"platform": "WindowsPlayer", "architecture": "X64", "scriptingBackend": "Mono",
                             "graphicsApi": "Direct3D12", "unity": expected_unity}
@@ -383,25 +462,276 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
     unknown = set(without_camera) - set(scenes)
     if unknown:
         return "Failed", "Expected camera-less scenes are not in the build: " + ", ".join(sorted(unknown))
+    first_problem = None
     for index, scene in enumerate(scenes):
-        capture, camera, errors = (output / f"scene-{index}.png", output / f"scene-{index}.camera.json",
-                                   output / f"scene-{index}.errors.txt")
-        if not camera.is_file() or not errors.is_file():
-            return "Unavailable", f"Scene {index} receipts are missing"
+        outcome, reason = inspect_player_scene(output, index, scenes, without_camera, require_clock,
+                                              radial_preparation=record.get("radialPreparation"))
+        if require_fantasy_floor and scene == sample_visual.FANTASY_VFX_TEST_SCENE and outcome == "Passed":
+            outcome, reason = inspect_fantasy_player_floor(output, index)
+        if scene_evidence is not None:
+            scene_evidence[scene] = {"index": index, "outcome": outcome, "reason": reason}
+        if outcome != "Passed" and first_problem is None:
+            first_problem = outcome, reason
+    if exit_code != 0:
+        return "Failed", "Player exited with a non-zero code"
+    if completed["failedScenes"]:
+        return "Failed", "Player reported one or more scene failures"
+    if first_problem is not None:
+        return first_problem
+    if require_grass:
+        return inspect_grass_player(output, scenes, grass_mode, require_capture_proof=require_clock)
+    return "Passed", f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - {fantasy_loader})} without a camera by design"
+
+
+def inspect_player_scene(output, index, scenes, without_camera, require_clock, *, radial_preparation=None):
+    scene = scenes[index]
+    capture, camera, errors = (output / f"scene-{index}.png", output / f"scene-{index}.camera.json",
+                               output / f"scene-{index}.errors.txt")
+    try:
+        if not errors.is_file():
+            return "Unavailable", f"Scene {index} did not record load or rendering completion"
+        error_text = errors.read_text(encoding="utf-8-sig").strip()
+        if error_text:
+            return "Failed", f"Scene {scene} logged errors: {error_text.splitlines()[0]}"
+        if not camera.is_file():
+            return "Unavailable", f"Scene {index} camera receipt is missing"
         observation = read(camera)
         if observation["scene"] != scene:
             return "Failed", f"Scene {index} is {observation['scene']}, expected {scene}"
-        if errors.read_text(encoding="utf-8-sig").strip():
-            return "Failed", f"Scene {scene} logged errors"
+        if scene == sample_visual.FANTASY_LOADER_SCENE:
+            receipt = output / f"scene-{index}.loader.json"
+            if not receipt.is_file():
+                return "Unavailable", "Fantasy Loader startup receipt is missing"
+            startup = read(receipt)
+            if not isinstance(startup, dict):
+                return "Unavailable", "Fantasy Loader startup receipt is malformed"
+            loaded = startup.get("loadedScenes")
+            if (startup.get("scene") != scene or not isinstance(loaded, list)
+                    or len(loaded) != len(scenes) or not all(isinstance(path, str) for path in loaded)
+                    or set(loaded) != set(scenes)
+                    or startup.get("ready") is not True or startup.get("fadeObserved") is not True):
+                return "Failed", "Fantasy Loader did not complete the additive loads and overlay fade"
+            if not observation["camera"] or observation.get("cameraScene") != sample_visual.FANTASY_DEMO_SCENE:
+                return "Failed", "Fantasy Loader was not captured through the loaded Demo camera"
         if not observation["camera"]:
             if scene in without_camera and observation.get("expectedNoCamera") is True:
-                continue
+                return "Passed", "Scene loaded without a camera by design"
             return "Failed", f"Scene {scene} has no capture camera"
         if not capture.is_file() or not capture.stat().st_size:
             return "Unavailable", f"Scene {scene} capture is missing"
-    if require_grass:
-        return inspect_grass_player(output, scenes, grass_mode)
-    return "Passed", f"{len(scenes)} scene(s) loaded; {len(without_camera)} without a camera by design"
+        if require_clock:
+            try:
+                clock = read(output / f"scene-{index}.clock.json")
+                if (clock["stage"] != "player" or clock["file"] != capture.name
+                        or clock["camera"] != observation["camera"]):
+                    raise ValueError("capture identity differs")
+                sample_visual.validate_capture_clock(clock, 1.0, 1)
+            except (OSError, KeyError, TypeError, ValueError) as error:
+                return "Unavailable", f"Scene {scene} fixed clock evidence is invalid: {error}"
+            if scene == sample_visual.FANTASY_VFX_TEST_SCENE:
+                if (not isinstance(radial_preparation, bool) or clock.get("radialCameraObserved") is not True
+                        or not isinstance(clock.get("radialCameraEnabled"), bool)):
+                    return "Unavailable", "Fantasy VFXTestScene render-time camera mode evidence is missing"
+                if clock["radialCameraEnabled"] != radial_preparation:
+                    return "Failed", "Fantasy VFXTestScene rendered with a camera mode different from the Player build"
+            if scene == sample_visual.VFX_LEARNING_SCENE:
+                outcome, reason = inspect_vfx_player(output, index, scene, observation["camera"])
+                if outcome != "Passed":
+                    return outcome, reason
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return "Unavailable", f"Scene {scene} receipts are invalid: {error}"
+    return "Passed", "Scene loaded and a capture was recorded"
+
+
+def inspect_fantasy_player_floor(output, index):
+    prefix = output / f"scene-{index}-floor"
+    try:
+        floor = read(prefix.with_suffix(".json"))
+        camera = read(output / f"scene-{index}.camera.json")["camera"]
+        if floor["renderer"] != "Plane" or not floor["mesh"] or floor["forceRenderingOffRestored"] is not True:
+            return "Failed", "Fantasy VFXTestScene floor renderer or visibility restoration differs"
+        materials = floor["materials"]
+        if not materials or any(not item["name"] or not item["shader"] or item["shader"] == "Hidden/InternalErrorShader"
+                                or item["shaderSupported"] is not True or item["passCount"] <= 0 for item in materials):
+            return "Unavailable", "Fantasy VFXTestScene floor has no usable rendered material"
+        images = []
+        for condition in ("visible", "hidden", "restored"):
+            image = prefix.with_name(f"{prefix.name}-{condition}.png")
+            clock = read(image.with_suffix(".clock.json"))
+            if (clock["stage"], clock["file"], clock["camera"]) != (condition, image.name, camera):
+                raise ValueError(f"invalid floor capture identity for {condition}")
+            sample_visual.validate_capture_clock(clock, 1.0, 1)
+            images.append(sample_visual.decode_png(image))
+        normal = sample_visual.decode_png(output / f"scene-{index}.png")
+        if any(frame[:2] != (1280, 720) for frame in (normal, *images)):
+            raise ValueError("floor control did not use the Player capture resolution")
+        policy = sample_visual.load_policy()
+        visible, hidden, restored = images
+        threshold = policy["channelThreshold"]
+        if sample_visual.differing_fraction(normal, visible, threshold) > policy["maxDifferentFraction"]:
+            return "Unavailable", "Fantasy VFXTestScene floor control did not reproduce the normal Player image"
+        if sample_visual.differing_fraction(visible, hidden, threshold) == 0:
+            return "Failed", "Fantasy VFXTestScene floor did not contribute visible pixels"
+        if sample_visual.differing_fraction(visible, restored, threshold) > policy["maxDifferentFraction"]:
+            return "Failed", "Fantasy VFXTestScene floor image did not recover after visibility restoration"
+    except (OSError, ValueError, KeyError, TypeError, zlib.error) as error:
+        return "Unavailable", f"Fantasy VFXTestScene floor evidence is incomplete: {error}"
+    return "Passed", "Fantasy VFXTestScene floor material and visible contribution were verified"
+
+
+def inspect_vfx_player(output, index, scene, camera):
+    phases = ("shown", "shown-repeat", "hidden", "hidden-repeat", "restored-transition", "restored")
+    prefix = output / f"scene-{index}-vfx"
+    try:
+        receipt = read(prefix.with_suffix(".json"))
+        particles = receipt["frameParticleCounts"]
+        if (receipt["scene"] != scene or receipt["camera"] != camera or receipt["simulationSeconds"] != 1
+                or receipt["radial"] is not True or receipt["taaHistoryReset"] is not True
+                or type(receipt["graphCount"]) is not int or receipt["graphCount"] <= 0
+                or not isinstance(particles, list) or len(particles) != len(phases)
+                or any(type(count) is not int or count <= 0 or count != particles[0] for count in particles)):
+            raise ValueError("The VFX Player did not establish fixed simulation and a live, stable graph state")
+        frames = {}
+        for phase in phases:
+            image = prefix.with_name(f"{prefix.name}-{phase}.png")
+            clock = read(image.with_suffix(".clock.json"))
+            if (clock["stage"], clock["file"], clock["camera"]) != (phase, image.name, camera):
+                raise ValueError(f"VFX frame identity differs: {phase}")
+            sample_visual.validate_capture_clock(clock, 1.0, 1)
+            frames[phase] = sample_visual.decode_png(image)
+        if len({frame[:2] for frame in frames.values()}) != 1:
+            raise ValueError("VFX control frames have different resolutions")
+        policy = sample_visual.load_policy()
+
+        def difference(first, second):
+            return sample_visual.differing_fraction(frames[first], frames[second], policy["channelThreshold"])
+
+        if max(difference("shown", "shown-repeat"), difference("hidden", "hidden-repeat"),
+               difference("shown", "restored")) > policy["maxDifferentFraction"]:
+            return "Unavailable", "The VFX Player captures did not stabilize or recover"
+        if min(difference("shown", "hidden"), difference("restored", "hidden")) < policy["minSubjectFraction"]:
+            return "Failed", "VFX contribution was not visible in the Windows Player"
+        return "Passed", "VFX visibility, fixed time and restoration verified"
+    except (OSError, ValueError, KeyError, TypeError, zlib.error) as error:
+        return "Unavailable", f"VFX Player capture evidence is incomplete: {error}"
+
+
+def compare_fog_player_pair(directory):
+    cameras = {
+        sample_visual.URP_FOG_SAMPLE_SCENE: ["Main Camera"],
+        "Assets/URPFog/Scenes/TransparentScene.unity": ["Main Camera", "Overlay Camera"],
+    }
+    steps = ("build-standard", "build")
+    rows = []
+    try:
+        standard, radial = (read(directory / (step + ".json"))["scenes"] for step in steps)
+        if (not isinstance(standard, list) or standard != radial or
+                any(standard.count(scene) != 1 for scene in cameras)):
+            raise ValueError("The fog Player pair must contain both authored scenes in the same order")
+        policy = sample_visual.load_policy()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return {"outcome": "Unavailable", "reason": f"Fog Player pair evidence is incomplete: {error}", "rows": rows}
+
+    for scene, expected_cameras in cameras.items():
+        try:
+            key = f"scene-{standard.index(scene)}"
+            frames = []
+            controls = {}
+            for step, expected_radial in zip(steps, (False, True), strict=True):
+                output = directory / (step + "-player")
+                info = read(output / (key + ".camera.json"))
+                fog = read(output / (key + ".fog.json"))
+                if (info["scene"], info["camera"], fog["scene"], fog["renderedCameras"]) != (
+                        scene, expected_cameras[0], scene, expected_cameras):
+                    raise ValueError(f"{step}: fog camera stack did not render as authored for {scene}")
+                if fog["radialCamera"] is not expected_radial or fog["targetsRestored"] is not True:
+                    raise ValueError(f"{step}: fog camera mode or target restoration differs for {scene}")
+                clock = read(output / (key + ".clock.json"))
+                image = output / (key + ".png")
+                if (clock["stage"], clock["file"], clock["camera"]) != ("player", image.name, info["camera"]):
+                    raise ValueError(f"{step}: fog clock does not identify the Player image for {scene}")
+                sample_visual.validate_capture_clock(clock, 1.0, 1)
+                decoded = sample_visual.decode_png(image)
+                if decoded[:2] != (640, 360):
+                    raise ValueError(f"{step}: fog capture must match the Editor's 640×360 comparison")
+                frames.append(decoded)
+                if len(expected_cameras) > 1:
+                    control = read(output / f"{key}-fog-overlay.json")
+                    if (control["baseOnlyCameras"] != expected_cameras[:1] or control["restoredCameras"] != expected_cameras
+                            or control["restoredStackAndTargets"] is not True):
+                        raise ValueError(f"{step}: the overlay control did not restore the authored camera stack and targets")
+                    differences = []
+                    for condition in ("base-only", "overlay-restored"):
+                        image = output / f"{key}-fog-{condition}.png"
+                        clock = read(image.with_suffix(".clock.json"))
+                        if (clock["stage"], clock["file"], clock["camera"]) != (condition, image.name, info["camera"]):
+                            raise ValueError(f"{step}: invalid fog overlay control clock identity for {condition}")
+                        sample_visual.validate_capture_clock(clock, 1.0, 1)
+                        differences.append(sample_visual.differing_fraction(decoded, sample_visual.decode_png(image),
+                                                                            policy["channelThreshold"]))
+                    contribution, restored = differences
+                    controls[step] = {"contributionPixels": round(contribution * 640 * 360),
+                                      "restorationPixels": round(restored * 640 * 360),
+                                      "passed": contribution > 0 and restored <= policy["maxDifferentFraction"]}
+            a, b = frames
+            fraction = sample_visual.differing_fraction(a, b, policy["channelThreshold"])
+            horizon = sample_visual.urp_fog_horizon_comparison(policy, "urpfog", scene, "convert", a, b, fraction)
+            scored = horizon.get("scoredDifferent", fraction)
+            horizon_row = horizon.get("urpFogHorizon")
+            scored_image = b
+            if horizon_row and horizon_row["withinAllowance"]:
+                stride = a[0] * 3
+                start = horizon_row["row"] * stride
+                end = start + stride
+                scored_image = (*b[:2], b[2][:start] + a[2][start:end] + b[2][end:])
+            perceptual, _ = sample_visual.perceptual_comparison(a, scored_image, policy["perceptualLimits"])
+            if scored_image is not b:
+                perceptual["rawValues"] = sample_visual.perceptual_comparison(a, b, policy["perceptualLimits"])[0]["values"]
+            rows.append({"scene": scene, "differentPixels": round(fraction * a[0] * a[1]), **horizon,
+                         "perceptual": perceptual, "overlayControls": controls,
+                         "passed": (scored <= policy["maxDifferentFraction"] and perceptual["passed"] and
+                                    all(item["passed"] for item in controls.values()))})
+        except (OSError, ValueError, KeyError, TypeError, zlib.error) as error:
+            rows.append({"scene": scene, "outcome": "Unavailable", "reason": str(error)})
+    unavailable = [row for row in rows if row.get("outcome") == "Unavailable"]
+    if unavailable:
+        reasons = " / ".join(f"{row['scene']}: {row['reason']}" for row in unavailable)
+        return {"outcome": "Unavailable", "reason": f"Fog Player pair evidence is incomplete: {reasons}", "rows": rows}
+    failures = sum(not row["passed"] for row in rows)
+    return {"outcome": "Failed" if failures else "Passed",
+            "reason": f"{failures} of {len(rows)} fog Player scene pairs failed visual or overlay controls", "rows": rows}
+
+
+def compare_water_player_pair(directory):
+    try:
+        standard, radial = (read(directory / (step + ".json")) for step in ("build-standard", "build"))
+        if standard["scenes"] != radial["scenes"] or standard["scenes"].count(sample_visual.WATER_SCENE) != 1:
+            raise ValueError("Water Player scenes differ")
+        index = standard["scenes"].index(sample_visual.WATER_SCENE)
+        receipts = [read(directory / (step + "-player") / f"scene-{index}-water.json") for step in ("build-standard", "build")]
+        if (receipts[0]["radialCamera"] is not False or receipts[1]["radialCamera"] is not True
+                or receipts[0]["camera"] != receipts[1]["camera"]
+                or any(r["scene"] != sample_visual.WATER_SCENE or r["shaderTimeSeconds"] != 1 for r in receipts)):
+            return {"outcome": "Failed", "reason": "Water Player camera mode or capture conditions differ"}
+        def checked_paths(step, camera):
+            paths = {name: directory / (step + "-player") / f"scene-{index}-water-{name}.png"
+                     for name in sample_visual.WATER_CONTROLS}
+            for control, image in paths.items():
+                try:
+                    clock = read(image.with_suffix(".clock.json"))
+                    if (clock["stage"], clock["file"], clock["camera"]) != (control, image.name, camera):
+                        raise ValueError("capture identity differs")
+                    sample_visual.validate_capture_clock(clock, 1.0, 1)
+                except (OSError, KeyError, TypeError, ValueError) as error:
+                    raise ValueError(f"{step}/{control}: {error}") from error
+            return paths
+
+        return sample_visual.compare_water_controls(
+            checked_paths("build-standard", receipts[0]["camera"]),
+            checked_paths("build", receipts[1]["camera"]),
+            sample_visual.load_policy())
+    except (OSError, ValueError, KeyError, TypeError, zlib.error) as error:
+        return {"outcome": "Unavailable", "reason": f"Water Player pair evidence is incomplete: {error}"}
 
 
 def compare_grass_player_pair(directory, *, near_view=False):
@@ -410,7 +740,14 @@ def compare_grass_player_pair(directory, *, near_view=False):
         if (standard["scenes"] != radial["scenes"] or standard.get("radialPreparation") is not False
                 or radial.get("radialPreparation") is not True):
             return {"outcome": "Failed", "reason": "Grass build scenes or rendering modes do not match the intended pair"}
-        outputs = (directory / "build-standard-player", directory / "build-player")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return {"outcome": "Unavailable", "reason": f"Grass Player build evidence is incomplete: {error}"}
+    return compare_grass_controls((directory / "build-standard-player", directory / "build-player"),
+                                  "Grass Player", near_view=near_view)
+
+
+def compare_grass_controls(outputs, label, *, near_view=False):
+    try:
         pattern = "scene-*.grass-near-controls.json" if near_view else "scene-*.grass-controls.json"
         controls = [sorted(output.glob(pattern)) for output in outputs]
         if not all(len(files) == 1 for files in controls) or controls[0][0].name != controls[1][0].name:
@@ -419,6 +756,13 @@ def compare_grass_player_pair(directory, *, near_view=False):
         if (not native.get("captureState") or any(native.get(field) != converted.get(field)
                                                 for field in ("scene", "camera", "captureState"))):
             return {"outcome": "Unavailable", "reason": "Grass scene, camera or capture state differs"}
+        # Older runs have no render-time observations. Current formal captures require them.
+        if "shadowStates" in native or "shadowStates" in converted:
+            native_aspect, converted_aspect = (grass_shadow_observations(receipt)["on"]["cameraAspect"]
+                                               for receipt in (native, converted))
+            if native_aspect != converted_aspect:
+                return {"outcome": "Unavailable", "reason": f"{label} render camera aspect differs: "
+                        f"standard {native_aspect:g}, radial {converted_aspect:g}"}
         policy = sample_visual.load_policy()
         prefix = controls[0][0].name.removesuffix("controls.json")
         fractions = {}
@@ -427,18 +771,49 @@ def compare_grass_player_pair(directory, *, near_view=False):
             fractions[phase] = sample_visual.differing_fraction(*images, policy["channelThreshold"])
         passed = max(fractions.values()) <= policy["maxDifferentFraction"]
         return {"outcome": "Passed" if passed else "Failed", "differentFractions": fractions,
-                "reason": "Grass Player images match" if passed else "Grass Player images differ beyond visual policy",
+                "reason": f"{label} images match" if passed else f"{label} images differ beyond visual policy",
                 "scene": native["scene"], "channelThreshold": policy["channelThreshold"],
                 "maxDifferentFraction": policy["maxDifferentFraction"]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError, zlib.error) as error:
-        return {"outcome": "Unavailable", "reason": f"Grass Player pair evidence is incomplete: {error}"}
+        return {"outcome": "Unavailable", "reason": f"{label} pair evidence is incomplete: {error}"}
 
 
-def combine_visual(fixture, parity):
+def inspect_grass_editor_pair(directory, scene, *, require_capture_proof=False):
+    outputs = (directory / "grass-editor-standard-captures", directory / "grass-editor-radial-captures")
+    checks = {}
+    for view in ("authored", "near"):
+        near = view == "near"
+        for output, mode in zip(outputs, ("standard", "radial"), strict=True):
+            outcome, reason = inspect_grass_player(output, [scene], mode, near_view=near,
+                                                   require_capture_proof=require_capture_proof)
+            if outcome != "Passed":
+                checks[view] = {"outcome": outcome, "reason": f"{mode} Grass Editor {view}: {reason}"}
+                break
+        else:
+            checks[view] = compare_grass_controls(outputs, "Grass Editor", near_view=near)
+    outcomes = {item["outcome"] for item in checks.values()}
+    outcome = next((value for value in ("Failed", "Unavailable") if value in outcomes), "Passed")
+    return {"outcome": outcome, "reason": "; ".join(f"{view}: {item['reason']}" for view, item in checks.items()),
+            "views": checks}
+
+
+def inspect_grass_near_pair(directory, *, require_capture_proof=False):
+    for step, mode in (("build-standard", "standard"), ("build", "radial")):
+        scenes = read(directory / (step + ".json"))["scenes"]
+        outcome, reason = inspect_grass_player(directory / (step + "-player"), scenes, mode, near_view=True,
+                                               require_capture_proof=require_capture_proof)
+        if outcome != "Passed":
+            return {"outcome": outcome, "reason": f"{mode} Grass near view: {reason}"}
+    return compare_grass_player_pair(directory, near_view=True)
+
+
+def combine_visual(fixture, parity, *, grass_editor=None):
     """Every sample needs Standard parity; a registered fixture check must also pass."""
     checks = {"standardParity": parity}
     if fixture is not None:
         checks["fixture"] = fixture
+    if grass_editor is not None:
+        checks["grassEditor"] = grass_editor
     outcomes = [check["outcome"] for check in checks.values()]
     outcome = "Failed" if "Failed" in outcomes else "Unavailable" if "Unavailable" in outcomes else "Passed"
     return {"outcome": outcome,
@@ -494,6 +869,11 @@ def paths(config_path, direct=False):
         if not isinstance(value, str) or not Path(value).is_absolute():
             raise ValueError("compatibilityUiEvidence must be an absolute path")
         result["compatibilityUiEvidence"] = Path(value).resolve()
+    if "projectInputs" in config:
+        value = config["projectInputs"]
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            raise ValueError("projectInputs must be an absolute path")
+        result["projectInputs"] = Path(value).resolve()
     result["transport"] = config.get("transport", "file")
     if result["transport"] not in ("file", "pipe"):
         raise ValueError("Transport must be explicitly file or pipe")
@@ -504,6 +884,85 @@ def inside(path, root):
     if not path.is_relative_to(root) or path == root:
         raise ValueError(f"Path is outside its owned root: {path}")
     return path
+
+
+def acceptance_work_root(base, run_id):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", run_id) or run_id.endswith("."):
+        raise ValueError(f"Invalid acceptance Run ID: {run_id}")
+    base = Path(base).resolve()
+    root = base / ("omni-accept-" + run_id)
+    if root.resolve() != root:
+        raise ValueError(f"Acceptance work root was redirected: {root}")
+    return root
+
+
+WORK_OWNER = ".omni-accept-owned.json"
+
+
+def clean_acceptance_work(base, run_id, run, *, preserve_checkpoints=False):
+    """Remove temporary Unity data only after the worker and its child processes have stopped."""
+    run = Path(run).resolve()
+    root = acceptance_work_root(base, run_id)
+    if run.is_relative_to(root):
+        raise ValueError(f"Acceptance evidence is inside the cleanup target: {run}")
+    if not root.exists():
+        return 0
+    marker = root / WORK_OWNER
+    try:
+        if not marker.is_file() or read(marker) != {"run": str(run), "runId": run_id}:
+            print(f"Temporary acceptance folder has no matching ownership record: {root}", file=sys.stderr)
+            return 0
+        retained = set()
+        progress = run / "sample-progress.json"
+        if preserve_checkpoints and progress.is_file():
+            for entry in read(progress).get("samples", {}).values():
+                if entry.get("status") == "Passed" and "project" in entry:
+                    project = inside(Path(entry["project"]["path"]).resolve(), root)
+                    retained.add(project.relative_to(root).parts[0])
+        targets = ([item for item in root.iterdir() if item.name not in retained and item != marker]
+                   if retained else [root])
+        # On Windows shutil.rmtree removes directory junctions without traversing their targets.
+        # Refuse a redirected top-level deletion target before modifying any directory.
+        for target in targets:
+            if target.resolve() != target:
+                raise ValueError(f"Cleanup target was redirected: {target}")
+
+        def retry_read_only(remove, path, error):
+            if not isinstance(error, PermissionError):
+                raise error
+            candidate = Path(path)
+            attributes = getattr(candidate.lstat(), "st_file_attributes", 0)
+            if (not filesystem_path(candidate.resolve()).is_relative_to(filesystem_path(root)) or
+                    attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT or
+                    not attributes & stat.FILE_ATTRIBUTE_READONLY):
+                raise error
+            candidate.chmod(stat.S_IWRITE)
+            remove(path)
+
+        removed = []
+        for target in targets:
+            native_target = filesystem_path(target)
+            for attempt in range(3):
+                try:
+                    if native_target.is_dir():
+                        shutil.rmtree(native_target, onexc=retry_read_only)
+                    else:
+                        native_target.unlink()
+                    break
+                except FileNotFoundError:
+                    break
+                except PermissionError:
+                    if attempt == 2:
+                        raise
+                    time.sleep(0.5)
+            removed.append(str(target))
+        harness.write(run / "work-cleanup.json",
+                      {"status": "Passed", "removed": removed, "retained": sorted(retained)})
+        return 0
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        harness.write(run / "work-cleanup.json", {"status": "Failed", "root": str(root), "error": str(error)})
+        print(f"Temporary acceptance cleanup failed: {error}", file=sys.stderr)
+        return 2
 
 
 def source_project(config, profile, name):
@@ -521,6 +980,67 @@ def source_project(config, profile, name):
     if not re.search(r"(?m)^m_EditorVersion:\s*" + re.escape(profile["unity"]) + r"\s*$", version):
         raise ValueError(f"Unexpected source Editor version: {source}")
     return source
+
+
+def unity_version(value):
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)([abfp])(\d+)", value)
+    if not match:
+        raise ValueError(f"Unrecognized Unity Editor version: {value}")
+    major, minor, patch, channel, build = match.groups()
+    return int(major), int(minor), int(patch), "abfp".index(channel), int(build)
+
+
+def original_version(source):
+    settings = source / "ProjectSettings/ProjectVersion.txt"
+    if settings.is_file():
+        match = re.search(r"(?m)^m_EditorVersion:[ \t]*(\S+)", settings.read_text(encoding="utf-8-sig"))
+    else:
+        log = source / "Logs/Editor.log"
+        match = None
+        if log.is_file():
+            with log.open(encoding="utf-8-sig", errors="replace") as stream:
+                for line in stream:
+                    if match := re.search(r"Version is '(\S+) \([0-9a-f]+\)", line):
+                        break
+    if not match:
+        raise ValueError(f"Cannot establish the original Unity Editor version: {source}")
+    unity_version(match[1])
+    return match[1]
+
+
+def original_projects(root, target_unity):
+    sources, excluded = {}, {}
+    for entry in sorted(root.iterdir(), key=lambda path: path.name.casefold()):
+        if not entry.is_dir() or entry.name.startswith("."):
+            continue
+        source = inside(entry.resolve(), root)
+        if source.parent != root or source.name != entry.name:
+            raise ValueError(f"Project must be a direct child of the input root: {entry}")
+        if not any((source / folder).exists() for folder in INPUT_DIRS):
+            continue
+        for folder in INPUT_DIRS:
+            if not (source / folder).is_dir():
+                raise ValueError(f"Incomplete Unity project: {source / folder}")
+        dependencies = read(source / "Packages/manifest.json")["dependencies"]
+        if ("com.omni.rendering" in dependencies or (source / "Packages/com.omni.rendering").exists()
+                or (source / "Packages" / URP_PACKAGE).exists()):
+            raise ValueError(f"Original must start without Omni or an embedded URP override: {source}")
+        version = original_version(source)
+        if unity_version(version) > unity_version(target_unity):
+            excluded[entry.name] = f"NotApplicable: original Editor {version} is newer than {target_unity}"
+        else:
+            sources[entry.name] = source
+    if not sources:
+        raise ValueError(f"No eligible Unity projects under {root} for {target_unity}")
+    return sources, excluded
+
+
+def pin_project_urp(project, urp):
+    manifest_path = project / "Packages/manifest.json"
+    manifest = read(manifest_path)
+    if manifest["dependencies"].get(URP_PACKAGE) != urp:
+        manifest["dependencies"][URP_PACKAGE] = urp
+        harness.write(manifest_path, manifest)
 
 
 def broker_env(config):
@@ -541,9 +1061,11 @@ def broker_status(config):
     return status
 
 
-def require_isolated_broker(status):
+def require_isolated_broker(status, *, transport=None):
     if status.get("isolatedRenderProtocol") != 1:
         raise RuntimeError("Shared BGO isolated render protocol is unavailable; Unity was not started")
+    if transport == "pipe" and status.get("sharedCpuBudget", 0) > 0:
+        raise RuntimeError('Shared BGO CPU allocation requires a registered mailbox with transport "file"; Unity was not started')
 
 
 def require_isolated_worker(status, run_id, pid):
@@ -618,6 +1140,8 @@ def acceptance_spec(config, run_id, run, arguments):
         "resources": [
             {"id": "workspace:" + str(harness.REPO), "mode": "S"},
             {"id": "workspace:" + str(config["corpus"]), "mode": "S"},
+            *([{"id": "workspace:" + str(config["projectInputs"]), "mode": "S"}]
+              if config.get("projectInputs") and config["projectInputs"] != config["corpus"] else []),
             {"id": "build-dir:" + str(run), "mode": "X"},
             {"id": "build-dir:" + str(config["temp"] / ("omni-accept-" + run_id)), "mode": "X"},
             {"id": "cpu:heavy", "mode": "X"}, {"id": "gpu:primary", "mode": "X"}],
@@ -630,6 +1154,58 @@ def broker_command(config, *args):
     if config["transport"] == "file":
         command += ["--mailbox", str(config["mailbox"])]
     return command
+
+
+def profile_dependency_fingerprints(profile):
+    dependencies = profile.get("dependencies")
+    if not isinstance(dependencies, list):
+        return None
+    fingerprints = {}
+    for dependency in dependencies:
+        if not isinstance(dependency, dict):
+            return None
+        name, version, digest = (dependency.get(field) for field in ("name", "version", "contentSha256"))
+        if not all(isinstance(value, str) and value.strip() for value in (name, version, digest)):
+            return None
+        if name in fingerprints or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+            return None
+        fingerprints[name] = (version, digest.lower())
+    return fingerprints
+
+
+def matches_rendered_profile_inputs(record, descriptor):
+    # Unity's IsVerifiedHere binds a rendering record to these same immutable inputs.
+    for field in ("converterResolvedHash", "shadersResolvedHash", "injectionSha256"):
+        expected, observed = descriptor.get(field), record.get(field)
+        if (not isinstance(expected, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected)
+                or not isinstance(observed, str) or expected.lower() != observed.lower()):
+            return False
+    contract = descriptor.get("runtimeContract")
+    if not isinstance(contract, str) or not contract.strip() or record.get("runtimeContract") != contract:
+        return False
+    interface = descriptor.get("controllerInterfaceVersion")
+    if type(interface) is not int or interface <= 0 or type(record.get("controllerInterfaceVersion")) is not int:
+        return False
+    if record["controllerInterfaceVersion"] != interface:
+        return False
+    expected = profile_dependency_fingerprints(descriptor)
+    observed = profile_dependency_fingerprints(record)
+    return expected is not None and observed is not None and expected.items() <= observed.items()
+
+
+def archived_runtime_shader_digest(archive):
+    root = "package/Runtime/Sharders/"
+    files = [member for member in archive.getmembers() if member.name.startswith(root) and member.isfile()]
+    if not files or len({member.name for member in files}) != len(files):
+        raise ValueError("Core runtime shader archive is empty or contains duplicate paths")
+    # Match PackageContentDigest's per-component ordering and hash the file bytes from the archive.
+    out = hashlib.sha256()
+    for member in sorted(files, key=lambda item: (item.name.lower().split("/"), item.name)):
+        name = member.name.removeprefix(root)
+        out.update(name.encode("utf-8") + b"\0")
+        with archive.extractfile(member) as stream:
+            out.update(hashlib.file_digest(stream, "sha256").digest())
+    return out.hexdigest()
 
 
 def require_candidate_converter_profile(archive, profile, require_rendered=True):
@@ -645,17 +1221,20 @@ def require_candidate_converter_profile(archive, profile, require_rendered=True)
     if (not isinstance(descriptor, dict) or descriptor.get("profileId") != expected
             or descriptor.get("unityVersion") != profile["unity"]):
         raise ValueError(f"Core converter profile identity does not match {expected}")
-    if not require_rendered:
-        return
     records = descriptor.get("verification")
-    if not isinstance(records, list) or not any(
+    if require_rendered and (not isinstance(records, list) or not any(
             isinstance(record, dict) and record.get("status") == "rendered"
             and record.get("unityVersion") == profile["unity"] and record.get("unityRevision") == profile["revision"]
             and isinstance(record.get("runId"), str) and record["runId"].strip()
             and isinstance(record.get("testedCases"), list)
             and any(isinstance(case, str) and case.strip() for case in record["testedCases"])
-            for record in records):
-        raise ValueError(f"Core converter profile {expected} has no rendering verification for the expected Editor revision")
+            and matches_rendered_profile_inputs(record, descriptor)
+            for record in records)):
+        raise ValueError(f"Core converter profile {expected} has no rendering verification matching the Editor revision, "
+                         "converter, shaders, runtime, and declared dependencies")
+    injection = descriptor.get("injectionSha256")
+    if not isinstance(injection, str) or archived_runtime_shader_digest(archive) != injection.lower():
+        raise ValueError(f"Core converter profile {expected} does not match the runtime shader archive")
 
 
 def preflight(config, profile, args):
@@ -689,6 +1268,17 @@ def preflight(config, profile, args):
     for name in ("run_conversion.py", "corpus.py", "visual_checks.py", "converter_catalog.py"):
         if not (maintenance / name).is_file():
             raise ValueError(f"Missing SampleProjects runner dependency: {maintenance / name}")
+    if "projectInputs" in config:
+        available, _ = original_projects(config["projectInputs"], profile["unity"])
+        requested = list(available) if args.full else args.samples or []
+        first = getattr(args, "first_samples", []) or []
+        if len(set(first)) != len(first) or any(name not in requested for name in first):
+            raise ValueError("First projects must be unique members of the requested scope")
+        requested = [*first, *(name for name in requested if name not in first)]
+        names = [profile["representative"], *requested]
+        if any(name not in available for name in names):
+            raise ValueError("Unknown or ineligible original project")
+        return {name: available[name] for name in names}, requested
     catalog = read(maintenance / "samples.json")
     corpus_profile = read(maintenance / "profiles.json")["profiles"][profile["environment"]]
     if any(corpus_profile.get(key) != profile[key] for key in ("unity", "revision", "urp")):
@@ -854,8 +1444,15 @@ def identity(config, profile, args, sources, requested, trees=None):
         _, digest, _ = ui_compatibility.load(config["compatibilityUiEvidence"], profile, args.sha256,
                                              trees["sources"][profile["representative"]]["sha256"])
         compatibility = {"compatibilityUiEvidenceSha256": digest}
+    project_scope = {}
+    if "projectInputs" in config:
+        root = config["projectInputs"]
+        available, excluded = original_projects(root, profile["unity"])
+        project_scope["projectScope"] = {"root": str(root),
+                                         "eligible": sorted(available), "excluded": excluded}
     return {
         **compatibility,
+        **project_scope,
         **({"runPurpose": "qualify-converter"} if getattr(args, "qualify_converter", False) else {}),
         "profile": args.profile, "environment": profile,
         "packageSha256": args.sha256, "unityExeSha256": harness.sha(config["editor"]),
@@ -864,12 +1461,15 @@ def identity(config, profile, args, sources, requested, trees=None):
                     for name in harness_files(getattr(args, "direct", False))},
         **({"executionMode": "direct"} if getattr(args, "direct", False) else {}),
         "issueCases": {p.relative_to(HERE).as_posix(): harness.sha(p) for p in issue_cases.files()},
-        "catalogSha256": harness.sha(config["corpus"] / "_maintenance/samples.json"),
-        "corpusProfilesSha256": harness.sha(config["corpus"] / "_maintenance/profiles.json"),
+        **({} if project_scope else {
+            "catalogSha256": harness.sha(config["corpus"] / "_maintenance/samples.json"),
+            "corpusProfilesSha256": harness.sha(config["corpus"] / "_maintenance/profiles.json"),
+        }),
         "sampleRunner": {name: harness.sha(maintenance_path(config) / name)
                          for name in ("run_conversion.py", "corpus.py", "visual_checks.py", "converter_catalog.py")},
         "sources": trees["sources"],
         "requested": requested, "full": args.full, "withPlayer": getattr(args, "with_player", False),
+        "grassNearView": "grass" in requested and (args.full or getattr(args, "grass_near_view", False)),
         "editorPrefs": omni_editor_prefs(), "python": sys.version,
         "imageDependency": image_dependency_identity(),
         "firstSamples": getattr(args, "first_samples", []) or [],
@@ -900,24 +1500,34 @@ def evaluate(report, requested, run_stage, save, record=None):
 
 
 def guard_call(config, *args):
+    options = {"stderr": subprocess.PIPE, "timeout": 12} if args[0] == "--activity-refresh" else {}
     result = subprocess.check_output([sys.executable, "-B", str(config["memoryGuard"]), *args],
-                                     encoding="utf-8", env=broker_env(config))
+                                     encoding="utf-8", errors="replace", env=broker_env(config), **options)
     return json.loads(result)
 
 
-def memory_ready(config):
-    try:
-        status = guard_call(config, "--status")
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise SharedInfrastructureError(f"Cannot read MemoryGuard status: {error}") from error
-    if not isinstance(status, dict) or not isinstance(status.get("lastStatus"), dict):
-        raise SharedInfrastructureError("MemoryGuard returned a malformed status object")
-    used_percent = status.get("currentUsedPercent")
-    if type(used_percent) not in (int, float) or not 0 <= used_percent <= 100:
-        raise SharedInfrastructureError("MemoryGuard returned an invalid memory percentage")
-    if (status.get("healthy") is not True or status["lastStatus"].get("codingActive") is not True
-            or used_percent >= 80):
-        raise SharedInfrastructureError("MemoryGuard must be healthy and codingActive with memory below 80%")
+def memory_ready(config, *, retries=0, lease=None):
+    for attempt in range(retries + 1):
+        if lease is not None:
+            lease.check()
+        try:
+            status = guard_call(config, "--status")
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise SharedInfrastructureError(f"Cannot read MemoryGuard status: {error}") from error
+        if not isinstance(status, dict) or not isinstance(status.get("lastStatus"), dict):
+            raise SharedInfrastructureError("MemoryGuard returned a malformed status object")
+        used_percent = status.get("currentUsedPercent")
+        if type(used_percent) not in (int, float) or not 0 <= used_percent <= 100:
+            raise SharedInfrastructureError("MemoryGuard returned an invalid memory percentage")
+        if used_percent >= 80:
+            raise SharedInfrastructureError(f"MemoryGuard reported {used_percent:g}% memory use, at or above 80%")
+        healthy = status.get("healthy") is True
+        coding_active = status["lastStatus"].get("codingActive") is True
+        if healthy and coding_active:
+            return
+        if attempt < retries:
+            time.sleep(1)
+    raise SharedInfrastructureError(f"MemoryGuard is unavailable (healthy={healthy}, codingActive={coding_active})")
 
 
 class ActivityLease:
@@ -942,6 +1552,25 @@ def leased(lease, run_stage):
     return guarded
 
 
+def refresh_activity(config, token, stopped):
+    # The monitor can have the existing activity JSON open when Windows tries to replace it.
+    for attempt in range(3):
+        try:
+            guard_call(config, "--activity-refresh", token)
+            return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            # Three bounded attempts still fit well within the prior 120-second lease.
+            detail = error.stderr if isinstance(error.stderr, str) else ""
+            retryable = (isinstance(error, subprocess.TimeoutExpired) or
+                         (f"{token}.tmp" in detail and f"{token}.json" in detail and
+                          re.search(r"PermissionError: \[WinError (?:5|32)\]", detail)))
+            if not retryable or attempt == 2:
+                print(detail, file=sys.stderr, end="")
+                raise
+            if stopped.wait(0.25):
+                return
+
+
 @contextlib.contextmanager
 def activity(config):
     token = guard_call(config, "--activity-start")["token"]
@@ -951,7 +1580,7 @@ def activity(config):
     def refresh():
         while not stopped.wait(20):
             try:
-                guard_call(config, "--activity-refresh", token)
+                refresh_activity(config, token, stopped)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 lease.lost = type(error).__name__
                 print(f"MemoryGuard refresh failed: {lease.lost}", file=sys.stderr)
@@ -986,8 +1615,508 @@ def create_project(source, project, expected_sha, harness_dir):
     # in the disposable project so the checkout supplies the code that actually runs.
     (scripts / "Editor").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(harness_dir / "SampleAcceptance.cs", scripts / "Editor/SampleAcceptance.cs")
+    shutil.copyfile(harness_dir / "SampleRsuvInput.cs", scripts / "Editor/SampleRsuvInput.cs")
     shutil.copyfile(harness_dir / "SamplePlayerAcceptance.cs", scripts / "SamplePlayerAcceptance.cs")
     return project
+
+
+def validate_vfx_batch_stage(report, step, scene):
+    if (report.get("step") != step or report.get("errors") != [] or
+            sum(item.get("path") == scene and not item.get("exclusion")
+                for item in report.get("scenes", ())) != 1):
+        raise RuntimeError(f"{step}: Unity did not complete the requested VFX scene")
+
+
+def vfx_human_review(review, candidate, scene, asset, step, fingerprints, *, simulation_frames, camera):
+    decisions = review / "vfx-human-review.json"
+    if not decisions.is_file():
+        return None
+    return next((entry for entry in read(decisions)["decisions"]
+                 if (entry["candidateSha256"], entry["scene"], entry["asset"], entry["stage"], entry["sourceSha256"],
+                     entry["simulationFrames"], entry["camera"])
+                 == (candidate, scene, asset, step, fingerprints, simulation_frames, camera)), None)
+
+
+def vfx_assessment(machine_outcome, decision):
+    if decision == "Approved" and machine_outcome != "Unavailable":
+        return "Passed"
+    if decision == "Rejected":
+        return "Failed"
+    if decision == "RetakeWithAlignedTime":
+        return "Unavailable"
+    return machine_outcome
+
+
+def score_vfx_review_images(review, policy):
+    review = Path(review).resolve()
+    reviewed = read(review / "vfx-human-review.json")
+    rows = []
+    for entry in reviewed["decisions"]:
+        run = review.parent / "RawReview103-668" / entry["runId"]
+        if read(run / "input-proof.json")["candidate"] != entry["candidateSha256"]:
+            raise ValueError(f"The saved VFX candidate differs from the review of {entry['asset']}")
+        batch = read(run / "results/vfx/vfx-batch-summary.json")
+        recording, = (row["webp"][entry["stage"]] for row in batch["rows"] if row["asset"] == entry["asset"])
+        standard, observed = (Path(path) for path in recording["sources"])
+        if ([harness.sha(standard), harness.sha(observed)] != entry["sourceSha256"] or
+                harness.sha(Path(recording["raw"])) != entry["webpSha256"]):
+            raise ValueError(f"Saved images do not match the review of {entry['asset']}")
+        directory = standard.parent.parent.parent
+        installed = read(directory / "installed-vfx.json")
+        phase = entry["stage"]
+        result = sample_visual.inspect_vfx_target(directory, entry["scene"], installed["targetId"],
+                                                  entry["simulationFrames"], policy, sample="vfx", compared_steps=(phase,))
+        score = result["rows"][0].get("steps", {}).get(phase, {}) if result["rows"] else {}
+        drawing = next(row for row in result["vfxParticles"]["rows"] if row["phase"] == phase)
+        rows.append({**entry, "previousMachineOutcome": entry["machineOutcome"], "machineOutcome": result["outcome"],
+                     "machineReason": score.get("reason", result["reason"]),
+                     "assessmentOutcome": vfx_assessment(result["outcome"], entry["decision"]),
+                     "captureIssue": drawing.get("category"), "collisionHand": drawing.get("collisionHand"),
+                     "subjectGeometry": score.get("vfxSubjectGeometry"), "rawDifferentFraction": score.get("different"),
+                     "scoredDifferentFraction": score.get("scoredDifferent", score.get("different")),
+                     "perceptual": score.get("perceptual")})
+    return {"policySha256": policy["sha256"], "uncompared": reviewed["uncompared"], "rows": rows,
+            "machineCounts": dict(Counter(row["machineOutcome"] for row in rows)),
+            "reviewedCounts": dict(Counter(row["assessmentOutcome"] for row in rows))}
+
+
+def vfx_capture_cases(exhibits):
+    """Give each required frame its own receipt while keeping fallback frames together."""
+    next_slot = max((entry["slot"] for entry in exhibits), default=-1) + 1
+    cases = []
+    for entry in exhibits:
+        frames = entry["frames"]
+        if not entry.get("captureEachFrame"):
+            cases.append(entry)
+            continue
+        if not frames or len(set(frames)) != len(frames):
+            raise ValueError(f"Required VFX frames must be nonempty and unique: {entry['asset']}")
+        cases.append({**entry, "frames": [frames[0]]})
+        for frame in frames[1:]:
+            cases.append({**entry, "slot": next_slot, "frames": [frame]})
+            next_slot += 1
+    return cases
+
+
+def capture_vfx_batch(runner, project, output, name, batch, review, *, launch_time=None, baseline_reference=None,
+                      installed_reference=None, on_initial_conversion=None, capture_unmatched_standard=False):
+    """Capture authored VFX viewpoints in one Play Mode per sample stage."""
+    directory = output / "results" / name
+    run_id = output.name
+    profile = runner.profile
+    import comparison_animation
+    from PIL import Image
+
+    started = time.monotonic()
+    launch_lead = ((datetime.now(timezone.utc) - launch_time).total_seconds()
+                   if launch_time is not None else None)
+    scene, camera, exhibits = (batch[key] for key in ("scene", "camera", "exhibits"))
+    exhibits = vfx_capture_cases(exhibits)
+    hand_mesh_contrast = batch.get("handMeshContrast", False)
+    static_mesh_product = batch.get("staticMeshProduct", False)
+    authored_speaker_led_order = batch.get("authoredSpeakerLedOrder", False)
+    flipbook_clip_contrast = batch.get("flipbookClipContrast", False)
+    flipbook_geometry_contrast = batch.get("flipbookGeometryContrast", False)
+    brush_stroke_contrast = batch.get("brushStrokeContrast", False)
+    letter_output_contrast = batch.get("letterOutputContrast", False)
+    back_letter_pass_contrast = batch.get("backLetterPassContrast", False)
+    actor_shadow_contrast = batch.get("actorShadowContrast", False)
+    playback = batch.get("flipbookPlayback", False)
+    reapply_assets = set(batch.get("reapplyAssets", ()))
+    flipbook_labels = {None: "通常対照", "nativeClipW": "標準の補間W対照", "solidQuad": "単色の四角形対照",
+                       "singleFrameClipW": "補間なし出力のW対照", "solidRasterDepth": "既存の深度を明示した単色対照",
+                       "solidProductDepth": "製品の画素深度を使う単色対照",
+                       "solidFragmentDepth": "画素深度を再計算した単色対照", "texturedFragmentDepth": "画素深度を再計算した通常表示"}
+    brush_labels = {None: "通常対照", "muteFront": "前面筆跡非表示", "muteBack": "背面筆跡非表示",
+                    "frontDepthAlways": "前面筆跡の深度比較対照", "explicitRasterDepth": "既存深度を明示出力",
+                    "fragmentWarpDepth": "画素位置から深度を再計算",
+                    "letterRaster": "文字3出力のラスタ深度",
+                    "letterBackFragment": "背面文字の画素深度",
+                    "letterFrontBorderFragment": "前面と縁の画素深度",
+                    "letterAllFragment": "文字3出力の画素深度"}
+    back_letter_labels = {None: "通常対照", "shadow-caster-off": "背面文字の影なし",
+                          "camera-depth-prepass-off": "背面文字の深度プリパスなし",
+                          "forward-output-cyan": "背面文字のForwardを水色で表示"}
+    led_capture_labels = {"compareLedDepthTest": "LED深度対照", "encodeLedAttachmentDepth": "LED深度符号化対照",
+                          "muteLedForward": "LED出力停止対照", "ledCoverFirst": "LEDカバー先描画対照",
+                          "ledCoverLast": "LEDカバー後描画対照"}
+    led_contrast = bool(exhibits) and all(any(entry.get(key) for key in led_capture_labels) for entry in exhibits)
+    internal_contrast = (flipbook_clip_contrast or flipbook_geometry_contrast or brush_stroke_contrast
+                         or letter_output_contrast or back_letter_pass_contrast or actor_shadow_contrast)
+    single_conversion = hand_mesh_contrast or led_contrast or internal_contrast or playback
+    required_comparisons = {entry["asset"]: 4 if not single_conversion or entry["asset"] in reapply_assets else 1
+                            for entry in exhibits}
+    policy = sample_visual.load_policy()
+    selected = {}
+    baseline_frames = {}
+    standard_reuse = {}
+    rows = {entry["slot"]: {"asset": entry["asset"], "id": entry["id"], "attempts": [], "stages": {},
+                            "captureConditions": {key: entry[key] for key in
+                                                  ("fieldOfView", "freezeScene", "fixedCamera", "activateInactive", "captureStandardAlternates",
+                                                   "enableDecalFeature", "flipbookNativeClipXY", "flipbookGeometryControl",
+                                                    "brushStrokeControl", "cubeControl", "mutedVfxOutput", "backLetterPassControl", "suppressActorShadows",
+                                                   *led_capture_labels)
+                                                  if key in entry}}
+            for entry in exhibits}
+    timings = []
+    first_webp = None
+    converter_args = ()
+    failure = None
+
+    def save_summary():
+        for row in rows.values():
+            stages = row["stages"]
+            if any(item["assessmentOutcome"] == "Failed" for item in stages.values()):
+                row["category"] = "RenderingInvestigation"
+            elif stages and all(item["assessmentOutcome"] == "Passed" for item in stages.values()):
+                row["category"] = "Compared"
+            elif row["attempts"]:
+                row["category"] = "RetryCapture"
+            else:
+                row["category"] = "NotRun"
+            standard = row.get("standard")
+            if row["category"] == "NotRun" or len(stages) < required_comparisons[row["asset"]]:
+                if failure:
+                    row["remainingReason"] = failure
+                elif row["attempts"] and "frames" not in row:
+                    row["remainingReason"] = "No attempted baseline frame passed the subject and repeatability checks"
+                elif standard and standard["outcome"] != "Passed":
+                    row["remainingReason"] = standard["reason"]
+                else:
+                    row["remainingReason"] = "Required capture stages have not yet completed"
+            else:
+                row.pop("remainingReason", None)
+        elapsed = time.monotonic() - started
+        atomic(directory / "vfx-batch-summary.json", {
+            "runId": run_id, "candidateSha256": runner.inputs["packageSha256"], "policySha256": policy["sha256"],
+            "elapsedSeconds": elapsed, "firstWebpSeconds": first_webp,
+            "elapsedSecondsFromLaunch": elapsed + launch_lead if launch_lead is not None else None,
+            "firstWebpSecondsFromLaunch": (first_webp + launch_lead
+                                           if first_webp is not None and launch_lead is not None else None),
+            "unityLaunchReceipts": [path.name for path in sorted(directory.glob("*.process.json"))], "playerBuilds": 0,
+            "baselineReference": str(baseline_reference) if baseline_reference else None,
+            "installedReference": str(installed_reference) if installed_reference else None,
+            "standardReuse": standard_reuse,
+            "stageTimings": timings, "runError": failure, "rows": list(rows.values())})
+
+    atomic = harness.write
+
+    def publish(row, step, raw_webp, captures, frame_count, stem, simulation, judgement):
+        published = review / "WebP" / raw_webp.name
+        pending = published.with_suffix(f".{run_id}.tmp")
+        archived = []
+        item = {"file": published.name, "frames": frame_count, "sha256": harness.sha(raw_webp),
+                "raw": str(raw_webp), "runId": run_id, "sources": [str(path) for path in captures],
+                "sourceSha256": [harness.sha(path) for path in captures], "archived": archived,
+                "machineOutcome": row["stages"][step]["outcome"],
+                "assessmentOutcome": row["stages"][step]["assessmentOutcome"],
+                "comparisonContext": {"scene": scene, "effect": row["asset"], "camera": camera, "stage": step,
+                                      "simulationSeconds": simulation["simulationSeconds"],
+                                      "simulationFrames": simulation["simulationFrames"],
+                                      "seed": simulation["targetSeed"], "viewPoint": simulation.get("display"),
+                                      **row["captureConditions"]}}
+        if judgement is not None:
+            item["humanReview"] = judgement["decision"]
+        row.setdefault("webp", {})[step] = item
+        if back_letter_pass_contrast or batch.get("letterDepthContrast") or batch.get("cubeContrast"):
+            comparison = "TexIndexAdvanced-文字の深度" if batch.get("letterDepthContrast") else "TexIndexAdvanced-背面文字のパス"
+            if batch.get("cubeContrast"):
+                comparison = "TexIndexAdvanced-立方体の描画差"
+            diagnostic = review / "WebP" / "いくつかの手法" / comparison / run_id / raw_webp.name
+            diagnostic.parent.mkdir(parents=True, exist_ok=True)
+            partial = diagnostic.with_suffix(".tmp")
+            try:
+                shutil.copyfile(raw_webp, partial)
+                if harness.sha(partial) != item["sha256"]:
+                    raise ValueError("The Back Letter comparison changed during publication")
+                partial.replace(diagnostic)
+            finally:
+                partial.unlink(missing_ok=True)
+            item["diagnosticWebp"] = str(diagnostic)
+            return diagnostic
+        if authored_speaker_led_order or internal_contrast or batch.get("privatePublication", False):
+            return raw_webp
+        prior = row.get("webp", {}).get("convert", {}).get("file") if step == "reenter" else None
+        previous_names = {comparison_animation.comparison_filename(stem, outcome)
+                          for outcome in ("Passed", "Failed", "Unavailable")}
+        if prior:
+            previous_names.add(prior)
+        for filename in sorted(previous_names):
+            old = published.parent / filename
+            if not old.is_file():
+                continue
+            history = raw_webp.parent / "previous-webp" / step / filename
+            history.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(old, history)
+            archived.append({"file": filename, "raw": str(history), "sha256": harness.sha(history)})
+        shutil.copyfile(raw_webp, pending)
+        pending.replace(published)
+        for old in archived:
+            if old["file"] != published.name:
+                (published.parent / old["file"]).unlink()
+        index = review / "webp-index.json"
+        existing = read(index) if index.is_file() else []
+        atomic(index, [entry for entry in existing if entry["file"] not in previous_names] + [item])
+        from image_report import deduplicate_webp_gallery
+
+        replacements = deduplicate_webp_gallery(review, vfx_effect=row["asset"])["replacements"]
+        return published.parent / replacements.get(published.name, published.name)
+
+    def read_completed(step, frame_inputs, consumed):
+        nonlocal first_webp
+        for entry in frame_inputs:
+            slot, target = entry["slot"], entry["id"]
+            row = rows[slot]
+            for frames in entry["frames"]:
+                receipt = directory / "vx" / f"{slot:02}" / str(frames)
+                marker = receipt / f"{step}.done"
+                if marker in consumed or not marker.is_file():
+                    continue
+                if runner.lease is not None:
+                    runner.lease.check()
+                consumed.add(marker)
+                error = marker.read_text(encoding="utf-8-sig")
+                evidence = receipt / f"{step}-vfx.json"
+                if not error and evidence.is_file():
+                    observed = read(evidence)
+                    graphs = [graph for graph in observed["graphs"] if graph["id"] == target]
+                    if [(graph["asset"], graph["seed"]) for graph in graphs] != [(entry["asset"], observed["targetSeed"])]:
+                        error = "The capture does not identify the requested VFX asset and seed"
+                if error:
+                    row.setdefault("captureErrors", {})[f"{step}/{frames}"] = error
+                if step == "baseline":
+                    presence = sample_visual.subject_presence(
+                        receipt, name, policy, ("vfxParticles", scene, "vfx", "VFX particles"),
+                        steps=(step,), vfx_target=target, vfx_frames=frames)
+                    accepted = not error and presence["outcome"] == "Passed"
+                    row["attempts"].append({"frames": frames, "error": error, "presence": presence})
+                    if accepted:
+                        baseline_frames.setdefault(slot, []).append(frames)
+                        if slot not in selected:
+                            selected[slot] = frames
+                            row["frames"] = frames
+                    decision = receipt / "baseline.accepted"
+                    pending = decision.with_suffix(".tmp")
+                    reason = presence["rows"][0].get("reason", "").lower()
+                    may_be_carried_over = (not accepted and not error and
+                                           any(word in reason for word in ("stabilize", "camera", "viewpoint")))
+                    keep_first = accepted and not entry.get("captureStandardAlternates")
+                    pending.write_text("yes" if keep_first else "reload" if may_be_carried_over else "no", encoding="ascii")
+                    pending.replace(decision)
+                elif step == "installed":
+                    result = sample_visual.inspect_vfx_target(receipt, scene, target, frames, policy,
+                                                             sample=name, compared_steps=())
+                    if error:
+                        result = {**result, "outcome": "Unavailable", "reason": error}
+                    row["standard"] = result
+                    row["frames"] = frames
+                    if entry.get("captureStandardAlternates"):
+                        reasons = [capture["reason"] for capture in result.get("vfxParticles", {}).get("rows", [])
+                                   if capture.get("reason")]
+                        row.setdefault("standardAttempts", []).append({"frames": frames, "outcome": result["outcome"],
+                                                                      "reason": result["reason"], "presenceReasons": reasons})
+                    accepted = result["outcome"] == "Passed"
+                    if accepted:
+                        selected[slot] = frames
+                    if len(entry["frames"]) > 1:
+                        decision = receipt / "installed.accepted"
+                        pending = decision.with_suffix(".tmp")
+                        pending.write_text("yes" if accepted else "no", encoding="ascii")
+                        pending.replace(decision)
+                else:
+                    result = sample_visual.inspect_vfx_target(receipt, scene, target, frames, policy,
+                                                             sample=name, compared_steps=(step,))
+                    if error:
+                        result = {**result, "outcome": "Unavailable", "reason": error}
+                    elif capture_unmatched_standard:
+                        result = {**result, "outcome": "Unavailable",
+                                  "reason": "Diagnostic camera depth capture without a deterministic Standard reference"}
+                    result["assessmentOutcome"] = result["outcome"]
+                    row["stages"][step] = result
+                    if ((not playback or row["asset"] in reapply_assets) and not error and
+                            step in ("convert", "reenter") and result["outcome"] in ("Passed", "Failed")):
+                        views = result["vfxParticles"]["rows"]
+                        comparison = next((item for item in result["rows"] if step in item.get("steps", {})), None)
+                        if comparison and len(views) == 3 and all("simulation" in view for view in views):
+                            stats = comparison["steps"][step]
+                            label = ("手メッシュ対照" if hand_mesh_contrast else
+                                     {"convert": "初回対数化", "reenter": "対数再適用"}[step])
+                            if static_mesh_product:
+                                label += "-製品試作"
+                            if authored_speaker_led_order:
+                                label += "-LED描画順修正"
+                            if flipbook_clip_contrast:
+                                label += "-標準投影XY対照" if entry.get("flipbookNativeClipXY") else "-通常対照"
+                            if flipbook_geometry_contrast or entry.get("flipbookGeometryControl") == "singleFrameClipW":
+                                label += "-" + flipbook_labels[entry.get("flipbookGeometryControl")]
+                            if brush_stroke_contrast:
+                                label += "-" + brush_labels[entry.get("brushStrokeControl")]
+                            if batch.get("cubeContrast"):
+                                label += "-" + batch["cubeContrast"][entry.get("cubeControl", "normal")]
+                            if letter_output_contrast:
+                                output_name = entry.get("mutedVfxOutput")
+                                label += "-文字の通常対照" if output_name is None else f"-{output_name}非表示"
+                            if back_letter_pass_contrast:
+                                label += "-" + back_letter_labels[entry.get("backLetterPassControl")]
+                            if actor_shadow_contrast:
+                                label += "-キャラクター落ち影なし" if entry.get("suppressActorShadows") else "-通常対照"
+                            for condition, description in led_capture_labels.items():
+                                if entry.get(condition):
+                                    label += "-" + description
+                            prefix = "vfx" if name == "vfx" else f"{name}-VFX"
+                            stem = f"{prefix}-{entry['asset']}-{frames / 60:g}秒-{label}"
+                            captures = [sample_visual.step_captures(receipt, stage)[0][comparison["key"]][1]
+                                        for stage in ("installed", step)]
+                            judgement = None if internal_contrast else vfx_human_review(
+                                                         review, runner.inputs["packageSha256"], scene, entry["asset"],
+                                                         step, [harness.sha(path) for path in captures],
+                                                         simulation_frames=frames, camera=camera)
+                            if judgement is not None:
+                                result["humanReview"] = judgement["decision"]
+                                result["assessmentOutcome"] = vfx_assessment(result["outcome"], judgement["decision"])
+                            assessment = result["assessmentOutcome"]
+                            filename = comparison_animation.comparison_filename(stem, assessment)
+                            if hand_mesh_contrast or static_mesh_product:
+                                controls = [receipt / "captures" / f"{stage}-vfx-hidden" / picture.name
+                                            for picture, stage in zip(captures, ("installed", step), strict=True)]
+                                measurement = sample_visual.collision_hand_coverage(
+                                    (captures[0], controls[0]), (captures[1], controls[1]), policy["channelThreshold"])
+                                row.setdefault("handSilhouetteByStage", {})[step] = {**measurement, "sourceSha256": [harness.sha(path)
+                                                                                        for path in captures + controls]}
+                            raw_webp = receipt / filename
+                            comparison_animation.write_rgb_pair(raw_webp, *(sample_visual.decode_png(path) for path in captures),
+                                                                policy["channelThreshold"], assessment, stats.get("different"),
+                                                                perceptual=stats.get("perceptual"), observed_label=label,
+                                                                title=f"{entry['asset']} / {frames / 60:g}秒",
+                                                                threshold_only=bool(back_letter_pass_contrast or
+                                                                                    batch.get("cubeContrast") or
+                                                                                    batch.get("thresholdOnly")))
+                            with Image.open(raw_webp) as animation:
+                                frames_count = animation.n_frames
+                            published = publish(row, step, raw_webp, captures, frames_count, stem, views[-1]["simulation"],
+                                                judgement)
+                            if first_webp is None:
+                                first_webp = time.monotonic() - started
+                            print(f"VFX-WEBP {published}", flush=True)
+                    atomic(receipt / f"{step}-parity.json", result)
+                save_summary()
+
+    def installed_capture_inputs():
+        return [{**entry, "frames": baseline_frames[entry["slot"]]} for entry in exhibits
+                if entry["slot"] in baseline_frames]
+
+    try:
+        save_summary()
+        stages = (("baseline", "Baseline"), ("installed", "Installed"), ("convert", "Convert"),
+                  ("repeat", "Convert"), ("restore", "Restore"), ("reenter", "Convert"))
+        if capture_unmatched_standard or (single_conversion and not reapply_assets):
+            stages = stages[:3]
+        if installed_reference and not baseline_reference:
+            raise ValueError("Reusing installed VFX captures also requires the original baseline")
+        for step, reference in (("baseline", baseline_reference), ("installed", installed_reference)):
+            if reference is None:
+                continue
+            frame_inputs = exhibits if step == "baseline" else installed_capture_inputs()
+            plan_name = f"{step}-vfx-batch.json"
+            try:
+                source_plan = read(reference / plan_name)
+            except (OSError, ValueError):
+                source_plan = None
+            # Earlier exhibits can change the scene state observed by a later capture.
+            if source_plan != {"targets": frame_inputs}:
+                standard_reuse[step] = "Recaptured: saved ordered VFX capture plan differs or is unavailable"
+                if step == "baseline" and installed_reference:
+                    standard_reuse["installed"] = "Recaptured: the baseline was not reused"
+                break
+            for entry in frame_inputs:
+                for frames in entry["frames"]:
+                    relative = Path("vx") / f"{entry['slot']:02}" / str(frames)
+                    source, destination = reference / relative, directory / relative
+                    marker = source / f"{step}.done"
+                    if not marker.is_file():
+                        continue
+                    destination.mkdir(parents=True, exist_ok=True)
+                    for filename in (f"{step}.done", f"{step}.json", f"{step}-vfx.json"):
+                        if (source / filename).is_file():
+                            shutil.copyfile(source / filename, destination / filename)
+                    for capture in (source / "captures").glob(f"{step}*"):
+                        shutil.copytree(capture, destination / "captures" / capture.name)
+            consumed = set()
+            read_completed(step, frame_inputs, consumed)
+            if len({marker.parent.parent for marker in consumed}) != len(frame_inputs):
+                raise RuntimeError(f"The saved VFX {step} phase does not contain receipts for every exhibit")
+            atomic(directory / plan_name, source_plan)
+            standard_reuse[step] = "Reused"
+            timings.append({"step": step, "reused": True})
+            stages = stages[1:]
+        if standard_reuse.get("installed") == "Reused":
+            if not capture_unmatched_standard and any(row.get("standard", {}).get("outcome") != "Passed" for row in rows.values()):
+                raise RuntimeError("The saved VFX standard failed repeatability or visibility validation")
+            runner.install(output, name, project, run_import=False)
+        for step, method in stages:
+            if step == "baseline":
+                frame_inputs = exhibits
+            elif step == "installed":
+                frame_inputs = installed_capture_inputs()
+            else:
+                # Contrast captures can examine shader changes within a paused simulation.
+                # The normal image assessor still requires matching Standard launches for a verdict.
+                frame_inputs = [{**entry, "frames": [selected[entry["slot"]]]} for entry in exhibits
+                                if entry["slot"] in selected and
+                                (capture_unmatched_standard or rows[entry["slot"]].get("standard", {}).get("outcome") == "Passed") and
+                                (step == "convert" or required_comparisons[entry["asset"]] == 4)]
+            if not frame_inputs:
+                break
+            if step == "installed":
+                runner.install(output, name, project)
+            if step == "convert":
+                converter_args = runner.prepare_converter(output, name, project, profile["converterProfile"])
+                if hand_mesh_contrast:
+                    converter_args = (*converter_args, "-acceptanceVfxHandShaderContrast")
+            plan = directory / f"{step}-vfx-batch.json"
+            atomic(plan, {"targets": frame_inputs})
+            stop = threading.Event()
+            consumed, errors = set(), []
+
+            def observe():
+                try:
+                    while not stop.wait(0.25):
+                        read_completed(step, frame_inputs, consumed)
+                    read_completed(step, frame_inputs, consumed)
+                except Exception as error:
+                    errors.append(error)
+
+            watcher = threading.Thread(target=observe)
+            options = ("-acceptanceVfxScene", scene, "-acceptanceVfxCamera", camera, "-acceptanceVfxBatch", str(plan))
+            if batch.get("brushDepthContrast") and step == "convert":
+                options += ("-acceptanceVfxBrushDepthInput", str(output / "brush-depth-inputs"))
+            if back_letter_pass_contrast and step == "convert":
+                options += ("-acceptanceVfxBackLetterPassInput", str(output / "back-letter-pass-inputs"))
+            stage_started = time.monotonic()
+            watcher.start()
+            try:
+                runner.unity(output, name, project, step, method, (*converter_args, *options))
+                validate_vfx_batch_stage(runner.inspect_identity(directory, step), step, scene)
+            finally:
+                stop.set()
+                watcher.join()
+                timings.append({"step": step, "seconds": time.monotonic() - stage_started})
+                save_summary()
+            if errors:
+                raise errors[0]
+            if len({marker.parent.parent for marker in consumed}) != len(frame_inputs):
+                raise RuntimeError(f"{step}: VFX batch ended with missing exhibit receipts")
+            if step == "convert" and on_initial_conversion is not None:
+                on_initial_conversion(directory, policy)
+    except Exception as error:
+        failure = str(error)
+        raise
+    finally:
+        save_summary()
+    return 1 if any(row["category"] == "RenderingInvestigation" for row in rows.values()) else (
+        0 if all(len(row["stages"]) == required_comparisons[row["asset"]] and row["category"] == "Compared"
+                 for row in rows.values()) else 2)
+
 
 
 class Execution:
@@ -998,8 +2127,14 @@ class Execution:
         self.config, self.profile, self.args = config, profile, args
         self.sources, self.names, self.run, self.package = sources, names, run, package
         self.inputs = inputs
-        self.temp = config["temp"] / ("omni-accept-" + args.run_id)
-        self.temp.mkdir(exist_ok=True)
+        self.temp = acceptance_work_root(config["temp"], args.run_id)
+        try:
+            self.temp.mkdir()
+        except FileExistsError:
+            if not self.temp.is_dir():
+                raise
+        else:
+            harness.write(self.temp / WORK_OWNER, {"run": str(Path(run).resolve()), "runId": args.run_id})
         maintenance = maintenance_path(config)
         sys.path.insert(0, str(maintenance))
         try:
@@ -1012,13 +2147,31 @@ class Execution:
     def timed(self, phase, name):
         return timed(getattr(self, "run", None), phase, sample=name)
 
-    def new_project(self, run, name):
+    def freeze_sample_harness(self, run):
+        frozen = run / "harness"
+        if "projectInputs" in getattr(self, "config", {}):
+            frozen.mkdir()
+            for name in ("SampleAcceptance.cs", "SamplePlayerAcceptance.cs", "SampleRsuvInput.cs"):
+                shutil.copyfile(HERE / name, frozen / name)
+            return
+        self.sample_runner.OMNI = harness.REPO
+        self.sample_runner.load_harness(run)
+        # The historical version adapter does not rewrite this helper.
+        frozen.mkdir(exist_ok=True)
+        shutil.copyfile(HERE / "SampleRsuvInput.cs", frozen / "SampleRsuvInput.cs")
+
+    def new_project(self, run, name, *, order_speaker_led=False):
         frozen = run / "harness"
         with self.timed("project-copy", name):
             project = create_project(self.sources[name], self.temp / run.name / name,
                                      self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
-        harness.normalize_owned_sample(project, run, name, source=self.sources[name])
-        if self.profile.get("replaceLegacyUrpConfig"):
+        harness.normalize_owned_sample(project, run, name, source=self.sources[name],
+                                       order_speaker_led=order_speaker_led)
+        if "projectInputs" in self.config:
+            pin_project_urp(project, self.profile["urp"])
+            if self.profile.get("replaceLegacyUrpConfig") or (project / "Packages" / URP_CONFIG_PACKAGE).exists():
+                use_standard_urp_config(project, original_project=True, urp_version=self.profile["urp"])
+        elif self.profile.get("replaceLegacyUrpConfig"):
             use_standard_urp_config(project)
         if name in self.names:
             dependencies = inspect_sample_dependencies({name: project}, [name], self.profile)
@@ -1032,12 +2185,18 @@ class Execution:
     def unity(self, run, name, project, step, method=None, extra=()):
         if self.lease is not None:
             self.lease.check()
-        memory_ready(self.config)
+        # Allow the monitor to publish its next heartbeat before discarding prepared inputs.
+        memory_ready(self.config, retries=getattr(getattr(self, "args", None), "memory_status_retries",
+                                                  MEMORY_HEARTBEAT_RECOVERY_SECONDS), lease=self.lease)
+        if self.lease is not None:
+            self.lease.check()
         try:
             result = harness.unity(run, name, project, step, method, extra,
                                    temp_root=self.temp, editor=self.config["editor"])
         except harness.MemoryPrerequisiteError as error:
             raise SharedInfrastructureError(str(error)) from error
+        if self.lease is not None:
+            self.lease.check()
         log = Path(result["log"]).read_text(encoding="utf-8", errors="replace")
         failed = (result["exitCode"] != 0 or result["compileErrors"]
                   or result["lastCompileError"] >= 0
@@ -1053,12 +2212,13 @@ class Execution:
             raise RuntimeError(f"Expected Editor {signature}: {result['log']}")
         return result
 
-    def install(self, run, name, project, representative=False):
+    def install(self, run, name, project, representative=False, *, run_import=True):
         harness.install_core(project, self.package)
         if representative or self.profile.get("converterProfile") is not None:
             shutil.copyfile(HERE / "RepresentativeAcceptance.cs",
                             project / "Assets/OmniAcceptance/Editor/RepresentativeAcceptance.cs")
-        self.unity(run, name, project, "import")
+        if run_import:
+            self.unity(run, name, project, "import")
 
     def prepare_converter(self, run, name, project, expected_profile):
         args = ("-acceptanceConverterProfile", expected_profile)
@@ -1091,6 +2251,8 @@ class Execution:
         directory = run / "results" / name
         # The baseline step rewrites the scene list; keep the verified authored copy for the Player build.
         build_settings = snapshot_build_settings(project, directory)
+        if preparation := work_plan.BASELINE_PREPARATION.get(name):
+            self.unity(run, name, project, *preparation)
         grass_process = None
         expected_profile = self.profile.get("converterProfile")
         converter_args = ()
@@ -1106,7 +2268,8 @@ class Execution:
                 self.unity(run, name, project, step, method, converter_args)
             if name == "grass" and step in ("baseline", "installed"):
                 self.sample_runner.record_grass_material(project, directory, step)
-            stage_profile = self.profile
+            original_project = "projectInputs" in self.config
+            stage_profile = None if original_project else self.profile
             if grass_process is not None:
                 # Grass records the resolved package directly; the corpus adapter injects
                 # its urpVersion field only into the ordinary single-stage entry point.
@@ -1125,14 +2288,15 @@ class Execution:
             if step == "restore":
                 verify_restored_materials(read(directory / "installed.json"), read(directory / "restore.json"),
                                           require_bindings=True)
-            if step in ("baseline", "installed"):
+            if original_project or step in ("baseline", "installed"):
                 self.inspect_identity(directory, step)
         if name == "grass":
             grass_outcome = self.sample_runner.inspect_grass_material(directory)
             if grass_outcome != "Passed":
                 raise RuntimeError(f"Grass material lifecycle is {grass_outcome}: {directory}")
-        sample = next(item for item in read(self.config["corpus"] / "_maintenance/samples.json")["samples"]
-                      if item["name"] == name)
+        sample = {} if "projectInputs" in self.config else next(
+            item for item in read(self.config["corpus"] / "_maintenance/samples.json")["samples"]
+            if item["name"] == name)
         fixture = None
         if sample.get("visualCheck") == "cyan-outline-presence":
             # Same rule as the corpus check, without depending on Pillow being installed.
@@ -1142,9 +2306,20 @@ class Execution:
             if not isinstance(fixture, dict) or fixture.get("outcome") not in ("Passed", "Failed", "Unavailable"):
                 fixture = {"outcome": "Unavailable", "reason": "Visual receipt missing or malformed"}
         with self.timed("visual-parity", name):
-            parity = sample_visual.inspect(directory, name, sample_visual.load_policy())
+            player_planned = name == "fantasy" and "player" in selected_stages(
+                self.args.full, True, self.args.stop_after, self.args.with_player)
+            parity = sample_visual.inspect(directory, name, sample_visual.load_policy(), defer_fantasy_loader=player_planned,
+                                           review_unity=self.profile["unity"] if "projectInputs" in self.config else None,
+                                           write_review=True, require_all_clocks=True)
         harness.write(directory / "visual-parity.json", parity)
-        visual = combine_visual(fixture, parity)
+        grass_editor = None
+        if name == "grass" and self.inputs.get("grassNearView"):
+            standard = Path(grass_standard_player_input(project)["path"])
+            self.unity(run, name, standard, "grass-editor-standard", "GrassEditorVerification")
+            self.unity(run, name, project, "grass-editor-radial", "GrassEditorVerification")
+            grass_editor = inspect_grass_editor_pair(directory, sample_visual.GRASS_SCENE, require_capture_proof=True)
+            harness.write(directory / "grass-editor-pair.json", grass_editor)
+        visual = combine_visual(fixture, parity, grass_editor=grass_editor)
         harness.write(directory / "visual-check.json", visual)
         if visual["outcome"] != "Passed":
             return visual
@@ -1155,19 +2330,24 @@ class Execution:
         harness.write(directory / "player-input.json", saved)
         return visual
 
-    def build_player(self, run, name, project, without_camera=(), step="build"):
-        self.unity(run, name, project, step, "Build", ("-acceptanceBuildOrder", "authored"))
+    def build_player(self, run, name, project, without_camera=(), step="build", *, build_method="Build", build_args=(),
+                     require_fantasy_floor=False):
+        self.unity(run, name, project, step, build_method, ("-acceptanceBuildOrder", "authored", *build_args))
         if self.lease is not None:
             self.lease.check()
-        memory_ready(self.config)
+        memory_ready(self.config, retries=MEMORY_HEARTBEAT_RECOVERY_SECONDS, lease=self.lease)
         grass_mode = ("standard" if step == "build-standard" else "radial") if name == "grass" else None
+        grass_near_view = grass_mode is not None and self.inputs.get("grassNearView", False)
         # The Player inherits this environment; only scenes the Editor saw without a Game camera are listed.
         overrides = {NO_CAMERA_VARIABLE: ";".join(sorted(without_camera)),
-                     GRASS_PLAYER_VARIABLE: "standard" if grass_mode == "standard" else "1" if grass_mode else "0"}
+                     GRASS_PLAYER_VARIABLE: "standard" if grass_mode == "standard" else "1" if grass_mode else "0",
+                     GRASS_NEAR_VIEW_VARIABLE: "1" if grass_near_view else "0"}
+        if require_fantasy_floor:
+            overrides["OMNI_ACCEPT_FANTASY_VFX_FLOOR_CONTROL"] = "1"
         previous = {key: os.environ.get(key) for key in overrides}
         os.environ.update(overrides)
         try:
-            harness.player(run, name, project, step, temp_root=self.temp)
+            harness.player(run, name, project, step, temp_root=self.temp, render_frames=name in ("water", "vfx"))
         finally:
             for key, value in previous.items():
                 if value is None:
@@ -1179,14 +2359,20 @@ class Execution:
         process = read(player / "process.json")
         check_process_isolation(player / "player-isolation.json", player / "isolation-error.txt",
                                 process, process["exitCode"] != 0)
+        scene_evidence = {}
         outcome, reason = inspect_player(directory, step, set(without_camera), expected_unity=self.profile["unity"],
-                                         require_grass=name == "grass", grass_mode=grass_mode)
-        check = "player-check.json" if step == "build" else "standard-player-check.json"
+                                         require_grass=name == "grass", grass_mode=grass_mode, require_clock=True,
+                                         require_fantasy_floor=require_fantasy_floor,
+                                         scene_evidence=scene_evidence)
+        check = {"build": "player-check.json", "build-standard": "standard-player-check.json"}.get(
+            step, f"{step}-player-check.json")
         harness.write(directory / check, {"outcome": outcome, "reason": reason,
-                                                        "expectedWithoutCamera": sorted(without_camera)})
-        if grass_mode and os.environ.get(GRASS_NEAR_VIEW_VARIABLE) == "1" and outcome == "Passed":
+                                          "expectedWithoutCamera": sorted(without_camera), "fixedClockCoverage": "all",
+                                          "scenes": scene_evidence})
+        if grass_near_view and outcome == "Passed":
             scenes = read(directory / (step + ".json"))["scenes"]
-            near_outcome, near_reason = inspect_grass_player(player, scenes, grass_mode, near_view=True)
+            near_outcome, near_reason = inspect_grass_player(player, scenes, grass_mode, near_view=True,
+                                                             require_capture_proof=True)
             harness.write(directory / f"{step}-grass-near-check.json", {"outcome": near_outcome, "reason": near_reason})
         return outcome, reason
 
@@ -1196,6 +2382,8 @@ class Execution:
         if digest_tree(source, INPUT_DIRS) != saved["sha256"]:
             raise RuntimeError(f"Player input changed after the sample gate: {source}")
         inputs = [("build", name, saved)]
+        if name in ("water", "urpfog"):
+            inputs.insert(0, ("build-standard", name + "-standard", saved))
         if name == "grass":
             verify_grass_standard_player_input(saved, source)
             inputs.insert(0, ("build-standard", name + "-standard", saved["standard"]))
@@ -1210,23 +2398,35 @@ class Execution:
                 if digest_tree(project, INPUT_DIRS) != entry["sha256"]:
                     raise RuntimeError(f"Player input changed while copying: {origin}")
             restore_build_settings(saved, sample_proof, project)
-            outcome, reason = self.build_player(run, name, project, without_camera, step)
+            if name in ("water", "urpfog") and step == "build-standard":
+                self.unity(run, name, project, name + "-prepare-standard", "Restore")
+            player_options = {"require_fantasy_floor": True} if name == "fantasy" else {}
+            outcome, reason = self.build_player(run, name, project, without_camera, step, **player_options)
             outcomes.append((outcome, reason))
         for blocked in ("Failed", "Unavailable"):
             for outcome, reason in outcomes:
                 if outcome == blocked:
                     return outcome, reason
+        if name == "urpfog":
+            directory = run / "results" / name
+            comparison = compare_fog_player_pair(directory)
+            harness.write(directory / "fog-player-pair.json", comparison)
+            return comparison["outcome"], comparison["reason"]
+        if name == "water":
+            directory = run / "results" / name
+            comparison = compare_water_player_pair(directory)
+            harness.write(directory / "water-player-pair.json", comparison)
+            return comparison["outcome"], comparison["reason"]
         if name == "grass":
             directory = run / "results" / name
             comparison = compare_grass_player_pair(directory)
             harness.write(directory / "grass-player-pair.json", comparison)
-            if os.environ.get(GRASS_NEAR_VIEW_VARIABLE) == "1":
-                near = [read(directory / f"{step}-grass-near-check.json") for step in ("build-standard", "build")]
-                near_pair = (compare_grass_player_pair(directory, near_view=True)
-                             if all(check["outcome"] == "Passed" for check in near) else
-                             {"outcome": "Unavailable", "reason": "Near-view Grass body or shadow controls did not pass",
-                              "controls": near})
+            if self.inputs.get("grassNearView", False):
+                near_pair = inspect_grass_near_pair(directory, require_capture_proof=True)
                 harness.write(directory / "grass-near-player-pair.json", near_pair)
+                outcomes = {comparison["outcome"], near_pair["outcome"]}
+                status = next((status for status in ("Failed", "Unavailable") if status in outcomes), "Passed")
+                return status, f"Grass usual view: {comparison['reason']} / Grass near view: {near_pair['reason']}"
             return comparison["outcome"], comparison["reason"]
         return outcomes[0]
 
@@ -1277,6 +2477,8 @@ class Execution:
                         raise RuntimeError(f"Expected URP rule {expected} (InRange), observed {rule!r} ({match!r})")
                 # inspect_identity has just verified the resolved package bytes against this fingerprint.
                 harness.write(directory / "environment-identity.json", {"urpSha256": self.inputs["urpSha256"]})
+        except SharedInfrastructureError as error:
+            return {"status": "Unavailable", "reason": str(error), "evidence": str(run)}
         except (OSError, ValueError, RuntimeError, KeyError) as error:
             return {"status": "Failed", "reason": str(error), "evidence": str(run)}
         return self.passed(run)
@@ -1285,8 +2487,7 @@ class Execution:
         run = self.run / (stage + "-" + os.urandom(5).hex())
         if stage == "samples":
             run.mkdir()
-            self.sample_runner.OMNI = harness.REPO
-            self.sample_runner.load_harness(run)
+            self.freeze_sample_harness(run)
         failures = {}
         unavailable_visual = {}
         evidence_by_sample = {}
@@ -1308,13 +2509,20 @@ class Execution:
             try:
                 saved_checkpoint = load_sample_checkpoint(self.run, stage, name, self.temp)
                 if saved_checkpoint:
-                    evidence_by_sample[name] = saved_checkpoint["evidence"]
+                    if saved_checkpoint["status"] == "Failed":
+                        failures[name] = saved_checkpoint["reason"]
+                    else:
+                        evidence_by_sample[name] = saved_checkpoint["evidence"]
                     harness.write(run / "reused" / (name + ".json"), saved_checkpoint)
                     continue
                 if stage == "samples":
                     visual = self.sample(run, name)
                     if isinstance(visual, dict) and visual.get("outcome") == "Failed":
                         failures[name] = "Sample visual gate failed: " + str(visual.get("reason", ""))
+                        proof = run / "results" / name
+                        if (proof / "visual-check.json").is_file():
+                            with self.timed("sample-checkpoint", name):
+                                save_sample_checkpoint(self.run, stage, name, proof, failure=failures[name])
                     elif not isinstance(visual, dict) or visual.get("outcome") != "Passed":
                         unavailable_visual[name] = visual if isinstance(visual, dict) else {"outcome": "Unavailable", "reason": "Visual receipt missing or malformed"}
                     else:
@@ -1399,31 +2607,40 @@ def record_sample_attempt(run, stage, name, outcome, reason, evidence):
     harness.write(path, history)
 
 
-def save_sample_checkpoint(run, stage, name, proof, project=None):
-    """Called only after all sample observations passed, while the run lease is held."""
+def save_sample_checkpoint(run, stage, name, proof, project=None, *, failure=None):
+    """Record completed observations while the run lease is held."""
     run, proof = Path(run).resolve(), Path(proof).resolve()
     inside(proof, run)
+    if failure is not None and (stage != "samples" or project is not None or
+                                read(proof / "visual-check.json").get("outcome") != "Failed"):
+        raise RuntimeError(f"Missing completed visual failure: {stage}/{name}")
     path = run / "sample-progress.json"
     data = read(path) if path.is_file() else {}
-    entry = {"status": "Passed", "evidence": str(proof), "sha256": digest_tree(proof),
+    entry = {"status": "Passed" if failure is None else "Failed", "evidence": str(proof), "sha256": digest_tree(proof),
              "completedAt": datetime.now(timezone.utc).isoformat()}
+    if failure is not None:
+        entry["reason"] = failure
     if project is not None:
         entry["project"] = {"path": str(project.resolve()), "sha256": digest_tree(project, INPUT_DIRS)}
     data.setdefault(stage, {})[name] = entry
     harness.write(path, data)
 
 
-def load_sample_checkpoint(run, stage, name, temp):
+def load_sample_checkpoint(run, stage, name, temp, *, require_project=True):
     path = run / "sample-progress.json"
     if not path.is_file():
         return None
     entry = read(path).get(stage, {}).get(name)
-    if not entry or entry.get("status") != "Passed":
+    if not entry or entry.get("status") not in ("Passed", "Failed"):
         return None
     proof = inside(Path(entry["evidence"]).resolve(), run.resolve())
     if not proof.is_dir() or digest_tree(proof) != entry["sha256"]:
         raise RuntimeError(f"Sample evidence changed: {stage}/{name}")
-    if stage == "samples":
+    if entry["status"] == "Failed":
+        if stage != "samples" or not entry.get("reason") or read(proof / "visual-check.json").get("outcome") != "Failed":
+            raise RuntimeError(f"Invalid visual failure checkpoint: {stage}/{name}")
+        return entry
+    if stage == "samples" and require_project:
         saved = entry["project"]
         project = inside(Path(saved["path"]).resolve(), temp.resolve())
         if not project.is_dir() or digest_tree(project, INPUT_DIRS) != saved["sha256"]:
@@ -1451,10 +2668,13 @@ def execution_plan(inputs, run, temp, names, requested, sources=None):
                     raise RuntimeError("Passed evidence changed: " + stage)
                 row.update(action="Reuse", reason="Input identity and evidence fingerprint match", evidence=str(proof))
             if stage in ("samples", "player"):
-                checkpoints = {name: load_sample_checkpoint(run, stage, name, temp) for name in names}
+                require_project = report["stages"].get("player", {}).get("status") != "Passed"
+                checkpoints = {name: load_sample_checkpoint(run, stage, name, temp, require_project=require_project)
+                               for name in names}
                 row["samples"] = {name: "Reuse" if entry or row["action"] == "Reuse" else "Execute"
                                   for name, entry in checkpoints.items()}
                 row["sampleEvidence"] = {name: entry["evidence"] for name, entry in checkpoints.items() if entry}
+                row["sampleOutcomes"] = {name: entry["status"] for name, entry in checkpoints.items() if entry}
         rows.append(row)
     purpose = {"runPurpose": inputs["runPurpose"]} if "runPurpose" in inputs else {}
     plan = {**purpose, "matchingIdentity": matching, "stages": rows, "unityStarted": False}
@@ -1514,6 +2734,7 @@ def worker(config, profile, args, sources, names, run):
             # Recheck those inputs after the queue wait before accepting any saved evidence.
             inputs = identity(config, profile, args, sources, names, None if args.resume else trees)
         report_path = run / "report.json"
+        inventory_path = run / "scene-inventory.json"
         priority = None
         if args.resume:
             report = read(report_path)
@@ -1522,17 +2743,28 @@ def worker(config, profile, args, sources, names, run):
                 inputs["priorityPlanSha256"] = digest
             if inputs != report["inputs"]:
                 raise RuntimeError("Inputs changed. Use a new Run ID.")
+            if digest := report.get("sceneInventorySha256"):
+                if not inventory_path.is_file() or harness.sha(inventory_path) != digest:
+                    raise RuntimeError("The planned scene inventory changed. Use a new Run ID.")
             for entry in report["stages"].values():
                 if entry["status"] == "Passed":
                     proof = inside(Path(entry["evidence"]).resolve(), run)
                     if not proof.is_dir() or digest_tree(proof) != entry["sha256"]:
                         raise RuntimeError(f"Passed evidence changed: {proof}")
-        else:
+        selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
+        if not args.resume:
             if getattr(args, "priority_input", None):
-                selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
                 priority = prepare_priority(args.priority_input, inputs, run, config, names, selected, sources)
                 inputs["priorityPlanSha256"] = priority_plan.freeze(run, priority)
             report = {"inputs": inputs, "stages": {stage: {"status": "NotRun"} for stage in STAGES}}
+            if args.full:
+                projects = {}
+                for name in names:
+                    scenes, _ = work_plan.inventory(sources[name])
+                    projects[name] = {"sourceTreeSha256": inputs["sources"][name]["sha256"], "scenes": scenes}
+                harness.write(inventory_path, {"candidateSha256": inputs["packageSha256"],
+                                               "stages": selected, "projects": projects})
+                report["sceneInventorySha256"] = harness.sha(inventory_path)
         harness.write(report_path, report)
         package = run / "Omni.tgz"
         if not args.resume:
@@ -1543,10 +2775,10 @@ def worker(config, profile, args, sources, names, run):
         execution.priority = priority
         execution.lease = lease
         if args.resume:
+            require_project = report["stages"].get("player", {}).get("status") != "Passed"
             for stage in ("samples", "player"):
                 for name in names:
-                    load_sample_checkpoint(run, stage, name, execution.temp)
-        selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
+                    load_sample_checkpoint(run, stage, name, execution.temp, require_project=require_project)
         return evaluate(report, selected, leased(lease, execution.stage), lambda: harness.write(report_path, report),
                         representative_attempts(run, profile["representative"]))
 
@@ -1586,6 +2818,8 @@ def main(argv=None):
     parser.add_argument("--samples", nargs="+")
     parser.add_argument("--first-samples", nargs="+", default=[])
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--corpus-projects", action="store_true",
+                        help="With --full, use all conversion projects in the configured versioned sample corpus")
     parser.add_argument("--qualify-converter", action="store_true")
     parser.add_argument("--standard-urp-config", action="store_true",
                         help="Use Editor-standard URP Config in disposable copies of the 6.6.8–6.6.12 corpus")
@@ -1596,11 +2830,14 @@ def main(argv=None):
     parser.add_argument("--priority-table", type=Path, help="Write a Markdown priority table in plan-only mode")
     parser.add_argument("--stop-after", choices=STAGES)
     parser.add_argument("--with-player", action="store_true")
+    parser.add_argument("--grass-near-view", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--direct", action="store_true",
                         help="Use a locally owned Windows Job and private desktop without the shared broker")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument(TREE_IDENTITY_ARGUMENT, nargs=2, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if not args.worker and os.environ.get(GRASS_NEAR_VIEW_VARIABLE) == "1":
+        args.grass_near_view = True
     if args.priority_input and args.resume:
         parser.error("Resume uses the saved priority plan")
     if args.priority_table and not args.plan_only:
@@ -1615,6 +2852,8 @@ def main(argv=None):
         parser.error("Invalid Run ID")
     if not re.fullmatch(r"[a-f0-9]{64}", args.sha256) or (args.full and args.samples):
         parser.error("Provide a SHA-256 and choose either --samples or --full")
+    if args.corpus_projects and not args.full:
+        parser.error("--corpus-projects requires --full")
     if args.qualify_converter and (args.full or args.samples or args.first_samples or args.with_player):
         parser.error("Converter qualification only runs the representative environment, shader and render stages")
     try:
@@ -1639,7 +2878,14 @@ def main(argv=None):
             return 0
     try:
         profile = select_profile(read(HERE / "profiles.json"), args.profile, args.environment)
-        if args.standard_urp_config:
+        historical = args.resume and (run / "report.json").is_file() and "projectScope" not in read(run / "report.json")["inputs"]
+        if historical or args.corpus_projects:
+            config.pop("projectInputs", None)
+        elif args.full:
+            config.setdefault("projectInputs", DEFAULT_PROJECT_INPUTS.resolve())
+        if "projectInputs" in config:
+            profile = original_project_profile(profile)
+        if args.standard_urp_config and not profile.get("replaceLegacyUrpConfig"):
             profile = standard_urp_profile(profile)
     except ValueError as error:
         parser.error(str(error))
@@ -1656,6 +2902,8 @@ def main(argv=None):
             print(json.dumps({"status": "Unavailable", "reason": "Missing or mismatched authored sample dependencies",
                               "evidence": str(receipt), "sampleDependencies": dependencies},
                              ensure_ascii=False, indent=2))
+            if "projectInputs" in config:
+                publish_review(run, profile, names, "Unavailable", receipt)
             return 2
     if args.plan_only:
         inputs = identity(config, profile, args, sources, names)
@@ -1691,7 +2939,7 @@ def main(argv=None):
         return worker(config, profile, args, sources, names, run)
     env = broker_env(config)
     if not args.direct:
-        require_isolated_broker(broker_status(config))
+        require_isolated_broker(broker_status(config), transport=config["transport"])
     if not guard_call(config, "--status").get("healthy"):
         raise RuntimeError("MemoryGuard is unavailable")
     if args.preflight:
@@ -1726,9 +2974,15 @@ def main(argv=None):
             require_same_trees(trees, read(run / "report.json"))
         worker_args += save_tree_identity(run, trees)
     if args.direct:
+        direct_logs = run / ("direct-" + os.urandom(5).hex())
         code = native_isolation.run_worker(
-            [sys.executable, *worker_args], env, run, run / ("direct-" + os.urandom(5).hex()))
+            [sys.executable, *worker_args], env, run, direct_logs)
+        if read(direct_logs / "result.json").get("cleanupVerified") is True:
+            cleaned = cleanup_completed_acceptance(config, args.run_id, run)
+            code = code or cleaned
         print(f"Direct acceptance worker exit {code}: {run / 'report.json'}")
+        if args.full or "projectInputs" in config:
+            publish_review(run, profile, names, f"Exit {code}")
         return code
     spec_path = run / ("spec-" + os.urandom(5).hex() + ".json")
     harness.write(spec_path, acceptance_spec(config, args.run_id, run, worker_args))
@@ -1736,10 +2990,32 @@ def main(argv=None):
                             env=env, capture_output=True, encoding="utf-8")
     code, record = broker_result(result.returncode, result.stdout)
     harness.write(run / "broker-result.json", record)
+    task = record.get("task", {})
+    if task.get("endedAt") and task.get("status") in ("Succeeded", "Failed", "Cancelled", "Unavailable"):
+        cleaned = cleanup_completed_acceptance(config, args.run_id, run)
+        code = code or cleaned
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     print("BGO result: " + str(run / "broker-result.json"))
+    if args.full or "projectInputs" in config:
+        publish_review(run, profile, names, f"Exit {code}", run / "broker-result.json")
     return code
+
+
+def cleanup_completed_acceptance(config, run_id, run):
+    path = run / "report.json"
+    player = read(path)["stages"].get("player", {}) if path.is_file() else {}
+    return clean_acceptance_work(config["temp"], run_id, run, preserve_checkpoints=player.get("status") != "Passed")
+
+
+def publish_review(run, profile, names, status, receipt=None):
+    try:
+        from image_report import write_run_index
+        write_run_index(run, profile["unity"], names, STAGES, status, receipt)
+    except (ImportError, OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Review index unavailable: {error}", file=sys.stderr)
+    else:
+        print("Review index: " + str(run / "index.html"))
 
 
 def broker_result(returncode, stdout):

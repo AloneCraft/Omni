@@ -791,7 +791,8 @@ namespace Omni.Converter{
                 string path=AssetDatabase.GetAssetPath(material),full=Path.GetFullPath(path);
                 if(!path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||!path.EndsWith(".mat",StringComparison.OrdinalIgnoreCase)||AssetDatabase.IsSubAsset(material))
                     return new Result(false,0,"Material is not a standalone writable asset.");
-                byte[] original=Convert.FromBase64String(entry.OriginalMaterialFile),current=File.ReadAllBytes(full);
+                string ioPath=RecoverableFileWrite.GetIoPath(full);
+                byte[] original=Convert.FromBase64String(entry.OriginalMaterialFile),current=File.ReadAllBytes(ioPath);
                 if(!MaterialTextLineEndings.TryRestoreOriginal(original,current,out byte[] restored)||
                    !System.Linq.Enumerable.SequenceEqual(restored,original))
                     return new Result(false,0,"Material contents changed; preserve and review.");
@@ -803,7 +804,7 @@ namespace Omni.Converter{
                     RecoverableFileWrite.Replace(full,current,original,journal,assetId);
                     AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
                 }
-                if(!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(full),original))
+                if(!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(ioPath),original))
                     return new Result(false,0,"Material changed during recovery; preserve record.");
                 store.Remove(entry); EditorUtility.SetDirty(store); AssetDatabase.SaveAssets();
                 return new Result(true,1,string.Empty);
@@ -1038,7 +1039,7 @@ namespace Omni.Converter{
             // 自身の規則からPassの有効／無効（MotionVectors等）を再評価します。
             // 復元で決めた値をその後に確定し、2回目の保存で永続化します。
             for(int index=0;index<entries.Count;index++){
-                if(restoredQueues[index]>=0&&
+                if(!entries[index].PinnedAutomaticQueue&&restoredQueues[index]>=0&&
                     entries[index].Material.HasProperty("_QueueControl")){
                     entries[index].Material.SetFloat("_QueueControl",1f);
                 }
@@ -1063,13 +1064,14 @@ namespace Omni.Converter{
                 if(!Guid.TryParseExact(AssetDatabase.AssetPathToGUID(path),"N",out Guid id) ||
                    !string.Equals(AssetDatabase.AssetPathToGUID(path),entry.MaterialGuid,StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Material identity changed before format restoration.");
-                byte[] saved=File.ReadAllBytes(Path.GetFullPath(path));
+                string full=Path.GetFullPath(path);
+                byte[] saved=File.ReadAllBytes(RecoverableFileWrite.GetIoPath(full));
                 if(!MaterialTextLineEndings.TryRestoreOriginal(Convert.FromBase64String(entry.OriginalMaterialFile),saved,out byte[] restored))
                     throw new InvalidOperationException("Material format cannot be restored safely.");
                 if(!System.Linq.Enumerable.SequenceEqual(saved,restored)){
                     string dir=Path.GetFullPath("Library/OmniMaterialRecoveryCandidate"); Directory.CreateDirectory(dir);
                     AssetDatabase.ReleaseCachedFileHandles();
-                    RecoverableFileWrite.Replace(Path.GetFullPath(path),saved,restored,Path.Combine(dir,id.ToString("N")+".journal"),id);
+                    RecoverableFileWrite.Replace(full,saved,restored,Path.Combine(dir,id.ToString("N")+".journal"),id);
                     AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
                 }
             }
@@ -1236,7 +1238,7 @@ namespace Omni.Converter{
                 string candidatePath=AssetDatabase.GetAssetPath(candidate);
                 if(candidate!=null && candidatePath.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase) &&
                    candidatePath.EndsWith(".mat",StringComparison.OrdinalIgnoreCase) && !AssetDatabase.IsSubAsset(candidate)){
-                    string full=Path.GetFullPath(candidatePath);
+                    string full=RecoverableFileWrite.GetIoPath(Path.GetFullPath(candidatePath));
                     if(File.Exists(full)) plan.OriginalMaterialFiles[candidate]=File.ReadAllBytes(full);
                 }
             }
@@ -2708,7 +2710,19 @@ namespace Omni.Converter{
 
         private static void ApplyShader(
             Material material,Shader target,OmniMaterialShaderMappingStore.Entry entry){
+            // Surface固定のGraphでは、URPが取り込み時のShader既定QueueとOffsetから
+            // 再計算します。ビルド用の取り込みでも、標準で保存されていた個別の順序を維持します。
+            bool preserveQueue=entry.OriginalRawRenderQueue>=0&&
+                material.HasProperty("_QueueControl")&&material.GetFloat("_QueueControl")==0f&&
+                material.shader.FindPropertyIndex("_Surface")<0&&
+                target.FindPropertyIndex("_Surface")<0&&target.FindPropertyIndex("_QueueControl")>=0&&
+                string.Equals(Path.GetExtension(AssetDatabase.GetAssetPath(target)),".shadergraph",
+                    StringComparison.OrdinalIgnoreCase);
             SwitchShaderPreservingProperties(material,target);
+            if(preserveQueue){
+                material.SetFloat("_QueueControl",1f);
+                entry.PinnedAutomaticQueue=true;
+            }
             SetRawRenderQueue(material,entry.OriginalRawRenderQueue);
             ApplyDefinedKeywords(material,entry.OriginalKeywords);
             material.enableInstancing=entry.OriginalInstancing;
@@ -2747,8 +2761,10 @@ namespace Omni.Converter{
             // Shader Graph の材質は QueueControl が自動（0）だと、Editor を開き直した取り込みのたびに
             // Queue を「基準＋オフセット」へ計算し直す（元が1950でも2950になる）。自動の Queue は
             // 利用者の編集ではないので、適用時と違っても編集とは見なさず、元の値へ戻す。
-            bool queueUnchanged=currentRawRenderQueue==entry.AppliedRawRenderQueue||
-                (hasCurrentQueueControl&&currentQueueControl==0f);
+            bool queueUnchanged=entry.PinnedAutomaticQueue
+                ?currentRawRenderQueue==entry.AppliedRawRenderQueue&&currentQueueControl==1f
+                :currentRawRenderQueue==entry.AppliedRawRenderQueue||
+                    (hasCurrentQueueControl&&currentQueueControl==0f);
             string[] currentKeywords=(string[])material.shaderKeywords.Clone();
             bool keywordsUnchanged=SameStrings(currentKeywords,entry.AppliedKeywords);
             bool instancingUnchanged=material.enableInstancing==entry.AppliedInstancing;
@@ -2779,7 +2795,9 @@ namespace Omni.Converter{
                 RestorePasses(material,restoredPasses);
             }
             RemoveSavedPropertiesAddedWhileApplied(material,entry.OriginalSavedPropertyNames);
-            if(!forceSnapshot&&!queueUnchanged&&hasCurrentQueueControl&&
+            if(entry.PinnedAutomaticQueue&&(forceSnapshot||queueUnchanged)&&material.HasProperty("_QueueControl")){
+                material.SetFloat("_QueueControl",0f);
+            }else if(!forceSnapshot&&!queueUnchanged&&hasCurrentQueueControl&&
                 material.HasProperty("_QueueControl")){
                 material.SetFloat("_QueueControl",currentQueueControl);
             }

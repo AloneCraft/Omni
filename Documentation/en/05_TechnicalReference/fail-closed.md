@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: bc8bea7aa89fd573
+translationOf: b7e03d8a6f8f41a2
 ---
 # The fail-closed policy
 
@@ -57,7 +57,7 @@ The support status is in [Requirements](../00_Overview/requirements.md).
 | Any URP asset referenced by a quality level of the build target has a Deferred or Deferred+ Renderer (it stops even if unused) | Change that Renderer to Forward+ or Forward, or remove that quality level from the build target |
 | The Renderer list of a URP asset contains a Renderer from `Assets/Developer` or `Assets/Omni/Experimental` | Remove it from the list |
 | The Renderer of a RadialCamera's camera cannot be resolved, is a 2D Renderer, or is not a Universal Renderer | Use a Forward or Forward+ Universal Renderer. Draw 2D with a separate camera that has no RadialCamera |
-| An SSAO is enabled and is not connected to Omni's SSAO | In the "Shaders" tab of Omni Manager, install Omni's SSAO |
+| SSAO is enabled and is disconnected from Omni's SSAO | Apply Logarithmic Rendering in Omni Manager. If a setting needs attention, follow the notice at the top |
 | The Screen Space Shadows Renderer Feature is enabled and is not connected to Omni's version | Connect it in the same way |
 | The shared Camera MotionVectors shader is not Omni's | In the Camera MotionVectors field of the same tab, install Omni's shader |
 | A Render Objects override Material or shader is incompatible with Scene BRG | Fix the override according to the reason in the error |
@@ -119,7 +119,7 @@ Picking in the Scene View splits its result into `Hit`, `Miss` and `Unavailable`
 - For a mapping camera's drawing, shadows, picking and selection outline, Scene BRG does not remove objects with culling planes, because a mapped position cannot be tested with a plane. Only a camera that does not map removes with Unity's planes.
 - The hardware near leans toward the side that does not clip anything behind the logical near ([View Scale, near and far](view-scale-and-clipping.md)).
 - When the comparison of two logical shells (distance ranges) is undecided because the computation failed, they are treated as visible.
-- The Renderer bounds handed to a mapping camera are a conservative box that always contains the mapped positions.
+- When culling with physical bounds could hide visible geometry, a mapping camera uses a conservative box that contains the mapped positions. See [Renderer bounds](rendering-pipeline.md) for the conditions that allow physical bounds in Forward.
 
 ## Implementation formulas
 

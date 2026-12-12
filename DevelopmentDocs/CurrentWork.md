@@ -1027,7 +1027,7 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
 - 判断（2026-10-09 のユーザー判断）: VFX の移行の範囲は案C（使う VFX だけを自動でパッチし、Manager にパッチの無い VFX の件数と取り込み直しのボタンを置く）。案A（今のまま全 VFX）と案B（案C のうち Manager の表示とボタンが無いもの）は採らない。
 - 実装（67dd7f7f。共有 Editor のテストは合格。URPDemo での再計測は未実施）:
   - 待機中の全体の移行をやめ、使う VFX（読み込み済みの Scene の VisualEffect と Scene の依存の `.vfx`、Build Settings の有効な Radial Scene の依存の `.vfx`。Prefab 経由を含む）だけを取り込み直す（`RadialVfxUsage`、`RadialVfxAssetPostprocessor`）。時機はドメインの読み込み、Scene を開く・保存する、Build Settings の一覧の変更。Build の Scene の依存は、依存の hash か有効な Scene の一覧が変わったときだけ辿る。
-  - Omni Manager の Shaders タブに「パッチの無い VFX: N 件（全 M 件）」の折りたたみ欄と、「パッチの無い VFX を全部取り込み直す…」（確認あり、`RadialVfxBackend.ForceReimport` で1回の Refresh）を置いた（`RadialVfxPatchCensus`）。Resources・Addressables・コードからだけ読み込む VFX は自動では当たらず、パッチ無しで描かれる（Fail Open）ことを欄に書いた。
+  - Omni Manager の Shaders タブでは、`RadialVfxPatchCensus` が未適用 VFX の件数とパスを表示する。Resources・Addressables・コードからだけ読み込む未適用 VFX は、Project ウィンドウの Reimport で対象の `.vfx` を取り込み直す。
   - テスト: `RadialVfxUsageTests`（使う VFX の集合と数え方の純関数、`run-shader-pipeline-validator-tests` に追加）。
   - 期待（推測）: Terminal の切替の後の VFX の移行（62 回・82 秒）は 0 件になる。URPDemo での再計測は未実施。
   - 残り: Build Settings を通さないビルド（`BuildPlayerOptions.scenes` だけで渡す Scene）や、Build の Radial Scene が使う Prefab を後から編集して古い VFX を足した場合は、待機中の取り込み直しが届かず、`RadialVfxBuildValidator` が Fail Closed で止める（直し方は Manager のボタン）。`OmniRadialBuildPreparation.Prepare` で、ビルドする Radial Scene の VFX を判定の前に取り込み直す案は、Build の準備の担当と調整（未実装）。

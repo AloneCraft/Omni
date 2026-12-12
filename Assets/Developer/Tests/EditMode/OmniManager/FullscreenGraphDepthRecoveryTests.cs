@@ -36,11 +36,43 @@ namespace Omni.Editor.Manager.Tests
                 "RadialWarpNode.hlslを展開させる恒等ノードがありません。");
             StringAssert.Contains("_RadialGlobal_UseRadialTransform", text,
                 "Radialのper-object propertyが宣言されていません。");
+            StringAssert.Contains("RadialFullscreenWorldPosition", text,
+                "背景の位置を元のカメラ遠端で求めるノードがありません。");
+            StringAssert.Contains("\"m_OutputChannel\":0", text, "Fullscreen の深度 UV がありません。");
+            StringAssert.Contains("\"m_OutputChannel\":1", text, "Fullscreen の視線方向がありません。");
+            StringAssert.DoesNotContain("RadialFullscreenLinearSceneDepth", text,
+                "Eye モードの深度は物理距離のまま使います。");
             StringAssert.DoesNotContain("RadialKeepObjectPosition", text,
                 "Fullscreen Graphの頂点は変換してはいけません。");
 
             byte[] again = OmniShaderGraphInjector.CreateInjectedGraphBytes(injected, destination);
             Assert.That(again, Is.EqualTo(injected), "現行schemaの再注入は無変更でなければなりません。");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Injection_NormalizesLinearSceneDepthForEffectsWithoutDepthWrites(bool writesDepth)
+        {
+            string source = File.ReadAllText(Path.GetFullPath(FullscreenGraphPath));
+            StringAssert.Contains("\"m_DepthSamplingMode\": 2", source);
+            source = source.Replace("\"m_DepthSamplingMode\": 2", "\"m_DepthSamplingMode\": 0");
+            if (writesDepth)
+                source = source.Replace("\"m_DepthWrite\": false", "\"m_DepthWrite\": true");
+            const string destination = "Assets/Radial/User/Tests/FullscreenInjection/LinearDepth.shadergraph";
+
+            byte[] result = RadialMaterialConverter.CreateShaderGraphBytes(Encoding.UTF8.GetBytes(source), destination, null);
+            string graph = Encoding.UTF8.GetString(result);
+            if (writesDepth)
+            {
+                StringAssert.DoesNotContain("RadialFullscreenLinearSceneDepth", graph);
+                StringAssert.Contains("RadialFullscreenDepth", graph);
+            }
+            else
+            {
+                StringAssert.Contains("RadialFullscreenLinearSceneDepth", graph);
+                StringAssert.DoesNotContain("\"m_FunctionName\":\"RadialFullscreenDepth\"", graph);
+            }
+            Assert.That(RadialMaterialConverter.CreateShaderGraphBytes(result, destination, null), Is.EqualTo(result));
         }
 
         /// <summary>

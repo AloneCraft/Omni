@@ -1,0 +1,27 @@
+#ifndef OMNI_RADIAL_VOLUMETRIC_FOG_DEPTH_INCLUDED
+#define OMNI_RADIAL_VOLUMETRIC_FOG_DEPTH_INCLUDED
+
+// CQF passes NDC depth to the ray marcher and raw depth to its bilateral filters.
+// An empty pixel has no surface to reconstruct. Keep the authored sky ray and filter distance.
+float3 OmniVolumetricFogWorldPosition(float2 uv, float ndcDepth)
+{
+    if (ndcDepth == UNITY_RAW_FAR_CLIP_VALUE)
+        return ComputeWorldSpacePosition(uv, ndcDepth, UNITY_MATRIX_I_VP);
+    return OmniRadialScreenShadowsWorldPosition(uv, ndcDepth, UNITY_MATRIX_I_VP);
+}
+
+float OmniVolumetricFogEyeDepth(float2 uv, float rawDepth)
+{
+    if (unity_OrthoParams.w > 0 || !OmniRadialScreenEnabled() || rawDepth == UNITY_RAW_FAR_CLIP_VALUE)
+        return LinearEyeDepthConsiderProjection(rawDepth);
+    float ndcDepth = rawDepth;
+#if !UNITY_REVERSED_Z
+    ndcDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, rawDepth);
+#endif
+    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, ndcDepth),
+        rawDepth, OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
+    float3 mappedRelative = _OmniRadialCamera_ViewRow0.xyz * mappedView.x
+        + _OmniRadialCamera_ViewRow1.xyz * mappedView.y + _OmniRadialCamera_ViewRow2.xyz * mappedView.z;
+    return OmniRadialScreenPhysicalLinearEyeDepth(OmniRadialScreenToPhysicalCameraRelative(mappedRelative), 0.0);
+}
+#endif

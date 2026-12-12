@@ -78,6 +78,7 @@ class SampleDependencyTests(unittest.TestCase):
         self.assertEqual(self.inspect()["status"], "Passed")
 
         execution = accept.Execution.__new__(accept.Execution)
+        execution.config = {}
         execution.sources = {"convrg": self.root}
         execution.names = ["convrg"]
         execution.profile = {"urp": "17.6.0"}

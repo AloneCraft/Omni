@@ -25,6 +25,8 @@ namespace Omni.Converter{
             public long MaterialLocalId;
             public int OriginalRawRenderQueue;
             public int AppliedRawRenderQueue;
+            // 対数Graphへの切替中だけ自動計算を止めた印。旧台帳では従来どおり扱います。
+            [SerializeField] internal bool PinnedAutomaticQueue;
             public string[] OriginalKeywords=Array.Empty<string>();
             public string[] AppliedKeywords=Array.Empty<string>();
             public bool OriginalInstancing;

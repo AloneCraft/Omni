@@ -1,0 +1,7 @@
+#if defined(OMNI_RADIAL_GRAPH_PHYSICAL_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE)
+    float2 fogUv = input.texCoord0.xy;
+    float fogRawDepth = shadergraph_LWSampleSceneDepth(fogUv);
+    float3 fogPhysicalCameraRelative;
+    if (OmniRadialTryResolveGraphPhysicalScenePosition(fogUv, fogRawDepth, fogPhysicalCameraRelative))
+        positionWS = fogPhysicalCameraRelative + GetCameraPositionWS();
+#endif

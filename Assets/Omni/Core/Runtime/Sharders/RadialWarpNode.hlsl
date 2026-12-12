@@ -53,6 +53,13 @@
 #include "RadialInject.hlsl"
 #include "RadialScenePhysicalDepth.hlsl"
 
+// TerrainLit Graph のパッチでは、高さは Mesh に含まれ、ピクセル法線だけを URP の経路で読む。
+#if defined(UNIVERSAL_TERRAIN_LIT_INPUT_INCLUDED) && defined(ENABLE_TERRAIN_PERPIXEL_NORMAL) && !defined(UNITY_INSTANCING_ENABLED)
+TEXTURE2D(_TerrainNormalmapTexture);
+SAMPLER(sampler_TerrainNormalmapTexture);
+float4 _TerrainHeightmapRecipSize;
+#endif
+
 // Graph の ShadowCaster は Radial 写像を掛けませんが、caster 位置は影受けと同じ
 // OmniRadialShadowPhysicalPosition に揃えます。Shader Graph の Varyings.hlsl（Postgraph）は
 // GetVertexPositionInputs().positionWS から shadow clip 位置を作るため、このCustom Function
@@ -571,20 +578,18 @@ float3 OmniRadialGraphPhysicalCameraRelative(float3 mappedCameraRelative)
     return mantissa * exp2(clamp(exponent, -80.0f, 80.0f));
 }
 
-float OmniRadialGraphPhysicalSceneDepth(float2 uv)
+// Call with the camera projection that produced the sampled depth. A clear pixel has no surface.
+bool OmniRadialTryResolveGraphPhysicalScenePosition(float2 uv, float rawDepth, out float3 physicalCameraRelative)
 {
-    float rawDepth = shadergraph_LWSampleSceneDepth(uv);
+    physicalCameraRelative = 0.0f;
     if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f)
-        return rawDepth;
-    // 深度コピーがないときの代替値と背景のクリア値は、物理のfarとして読みます。
-    // 実際の面も同じ基準へエンコードするので、後段で同じ _ZBufferParams から復号できます。
+        return false;
 #if UNITY_REVERSED_Z
     if (rawDepth <= 0.0f)
-        return rawDepth;
 #else
     if (rawDepth >= 1.0f)
-        return rawDepth;
 #endif
+        return false;
 
     float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
         ComputeClipSpacePosition(uv, OmniRadialSplitProjectionEnabled() ? OmniRadialNdcFromRawDepth(rawDepth) : rawDepth),
@@ -593,10 +598,47 @@ float OmniRadialGraphPhysicalSceneDepth(float2 uv)
         OmniRadialCameraViewRow0Value().xyz * mappedView.x +
         OmniRadialCameraViewRow1Value().xyz * mappedView.y +
         OmniRadialCameraViewRow2Value().xyz * mappedView.z;
-    float3 physicalCameraRelative = OmniRadialGraphPhysicalCameraRelative(mappedCameraRelative);
+    physicalCameraRelative = OmniRadialGraphPhysicalCameraRelative(mappedCameraRelative);
+    return true;
+}
+
+float OmniRadialGraphPhysicalSceneDepth(float2 uv)
+{
+    float rawDepth = shadergraph_LWSampleSceneDepth(uv);
+    float3 physicalCameraRelative;
+    // A clear pixel stays at the far end of the physical depth range.
+    if (!OmniRadialTryResolveGraphPhysicalScenePosition(uv, rawDepth, physicalCameraRelative))
+        return rawDepth;
     float physicalEyeDepth = max(
         -dot(OmniRadialCameraViewRow2Value().xyz, physicalCameraRelative), 1.0e-4f);
     return OmniRadialEncodePhysicalRawDepth(physicalEyeDepth, OmniRadialGraphZBufferParams());
+}
+
+// Preserve the source shader's unprojection contract: an empty sample yields
+// the authored far plane, while a visible surface yields its physical eye depth.
+float4 _OmniRadialCamera_AuthoredClipRange;
+float OmniRadialGraphProjectionSceneDepth(float2 uv)
+{
+    float rawDepth = shadergraph_LWSampleSceneDepth(uv);
+    if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f)
+        return rawDepth;
+
+    float2 authoredClip = _OmniRadialCamera_AuthoredClipRange.xy;
+    if (authoredClip.y <= authoredClip.x || authoredClip.x <= 0.0f)
+        return rawDepth;
+
+    float eyeDepth = authoredClip.y;
+    float3 relative;
+    if (OmniRadialTryResolveGraphPhysicalScenePosition(uv, rawDepth, relative))
+    {
+        float physicalEyeDepth = -dot(OmniRadialCameraViewRow2Value().xyz, relative);
+        if (physicalEyeDepth >= authoredClip.x && physicalEyeDepth <= authoredClip.y)
+            eyeDepth = physicalEyeDepth;
+    }
+
+    float4 ray = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, UNITY_NEAR_CLIP_VALUE));
+    float4 clip = mul(UNITY_MATRIX_P, float4(ray.xyz * (-eyeDepth / ray.z), 1.0f));
+    return clip.z / clip.w;
 }
 
 #undef SHADERGRAPH_SAMPLE_SCENE_DEPTH
@@ -604,6 +646,57 @@ float OmniRadialGraphPhysicalSceneDepth(float2 uv)
 // このincludeより後に展開されるCustom FunctionのHLSL（SampleSceneDepthを直接呼ぶもの）にも同じ規約を渡します。
 #define SampleSceneDepth(uv) OmniRadialGraphPhysicalSceneDepth(uv)
 #endif
+
+// Fullscreen effects with depth writes disabled use the distance fraction authored for the original Camera.
+// The input node samples against the logical Far; the Camera's render projection can use a third Far value.
+void RadialFullscreenLinearSceneDepth_float(float NormalizedDepth, out float Out)
+{
+    Out = NormalizedDepth;
+#if defined(OMNI_RADIAL_FULLSCREEN) && defined(REQUIRE_DEPTH_TEXTURE)
+    float authoredFar = _OmniRadialCamera_AuthoredClipRange.y;
+    float logicalFar = _RadialGlobal_LogicalFarClip;
+    if (OmniRadialCameraStateValue().x > 0.5f && unity_OrthoParams.w <= 0.5f &&
+        _RadialGlobal_LogicalNearClip > 0.0f && logicalFar > _RadialGlobal_LogicalNearClip && authoredFar > 0.0f)
+        Out = saturate((NormalizedDepth * logicalFar) / authoredFar);
+#endif
+}
+
+void RadialFullscreenLinearSceneDepth_half(half NormalizedDepth, out half Out)
+{
+    float depth;
+    RadialFullscreenLinearSceneDepth_float(NormalizedDepth, depth);
+    Out = (half)depth;
+}
+
+void RadialFullscreenWorldPosition_float(
+    float3 OriginalPosition, float4 ScreenUv, float4 ViewRay, float AbsoluteWorld, out float3 Out)
+{
+    Out = OriginalPosition;
+#if defined(OMNI_RADIAL_FULLSCREEN) && defined(SHADERGRAPH_SAMPLE_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE)
+    float authoredFar = _OmniRadialCamera_AuthoredClipRange.y;
+    if (OmniRadialCameraStateValue().x <= 0.5f || unity_OrthoParams.w > 0.5f || authoredFar <= 0.0f ||
+        shadergraph_LWSampleSceneDepth(ScreenUv.xy) != UNITY_RAW_FAR_CLIP_VALUE)
+        return;
+
+    // 背景に面が無いときは、標準の Fullscreen と同じく保存済みの Camera Far 上の位置を返します。
+    // 深度バッファと Scene Depth ノードの論理遠端、実際に深度を書いた面の位置はそのままです。
+    float3 viewDirection = normalize(ViewRay.xyz);
+    float viewDepth = dot(viewDirection, -UNITY_MATRIX_V[2].xyz);
+    // URP が渡す視線は面から Eye を向くことがあり、標準テンプレートと同じ符号で割ります。
+    if (abs(viewDepth) <= 1.0e-6f)
+        return;
+    float3 position = viewDirection * (authoredFar / viewDepth) + GetCameraPositionWS();
+    Out = AbsoluteWorld > 0.5f ? GetAbsolutePositionWS(position) : position;
+#endif
+}
+
+void RadialFullscreenWorldPosition_half(
+    half3 OriginalPosition, half4 ScreenUv, half4 ViewRay, half AbsoluteWorld, out half3 Out)
+{
+    float3 position;
+    RadialFullscreenWorldPosition_float(OriginalPosition, ScreenUv, ViewRay, AbsoluteWorld, position);
+    Out = (half3)position;
+}
 
 // Fullscreen Graph の Depth Write（Eye／Linear01／Raw）が書く深度を、深度バッファと同じ写像後の深度へ直します
 // （OmniShaderGraphInjector が深度のブロックの手前に挟みます）。Graph は物理の位置で光線追跡などを行い、物理の深度を

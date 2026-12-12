@@ -16,38 +16,22 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class MaterialsTab:IOmniManagerTab
     {
-        internal const float DefaultDetailsHeight=220f;
-        internal const float MinimumDetailsHeight=96f;
-        internal const float MaximumDetailsHeight=520f;
-        private const float DetailsSplitterHeight=6f;
-        private const int DetailsSplitterControlHint=0x4f4d444c;
-
-        private enum DisplayFilter
-        {
-            All,
-            NeedsPreparation,
-            Problems,
-        }
-
         private List<MaterialEntry> m_MaterialEntries=new();
         private List<MaterialScanExclusion> m_ProjectExclusions=new();
         private OmniSceneScanner.SceneSummary m_Summary;
         private RadialSceneState m_RadialSceneState;
         private MaterialRenderingComposition m_RenderingComposition;
         private string m_SearchFilter=string.Empty;
-        private string m_TargetScenes=string.Empty;
-        private int m_TargetSceneCount;
+        private List<Scene> m_TargetScenes=new();
+        private HashSet<string> m_ScopedShaderSources=new(StringComparer.OrdinalIgnoreCase);
+        private List<string> m_ShaderUpdates=new();
         private MaterialScanScope m_ScanScope;
-        private DisplayFilter m_DisplayFilter;
         private bool m_RefreshScheduled;
         private bool m_SceneRefreshPending;
         private bool m_ScopeRefreshPending;
         private MaterialEntry m_SelectedEntry;
         private OmniGridView<MaterialEntry> m_Grid;
         private EditorWindow m_HostWindow;
-        private Vector2 m_DetailsScroll;
-        private float m_DetailsHeight=DefaultDetailsHeight;
-        private int m_DetailsSplitterControlId;
 
         public string DisplayName=>OmniL10n.Tr("Materials");
 
@@ -67,11 +51,6 @@ namespace Omni.Editor.Manager
 
         public void OnDisable()
         {
-            if(m_DetailsSplitterControlId!=0&&
-                GUIUtility.hotControl==m_DetailsSplitterControlId)
-            {
-                GUIUtility.hotControl=0;
-            }
             if(m_RefreshScheduled)
             {
                 EditorApplication.delayCall-=RunScheduledRefresh;
@@ -96,15 +75,31 @@ namespace Omni.Editor.Manager
                 MaterialRenderingComposition.FromEntries(
                     materialEntries,
                     m_ScanScope==MaterialScanScope.ProjectAssets||!radialSceneState.Unreliable);
-            CollectTargetScenes(out int targetSceneCount,out string targetScenes);
+            List<Scene> targetScenes=CollectTargetScenes();
+            var shaderSources=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var shaderUpdates=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(MaterialEntry entry in materialEntries)
+            {
+                if(entry.IsExcluded)continue;
+                string source=entry.SourceShaderPath;
+                if(entry.RadialState==RadialVersionState.InUseUpdateRequired)
+                    source=RadialSourceResolver.ResolveGeneratedAssetSourcePath(entry.RadialShaderPath)??source;
+                if(string.IsNullOrEmpty(source))continue;
+                shaderSources.Add(source);
+                if(entry.RadialState is RadialVersionState.UpdateRequired or RadialVersionState.InUseUpdateRequired)
+                    shaderUpdates.Add(source);
+            }
+            var orderedUpdates=new List<string>(shaderUpdates);
+            orderedUpdates.Sort(StringComparer.Ordinal);
 
             m_Summary=summary;
             m_MaterialEntries=materialEntries;
             m_ProjectExclusions=projectResult?.Exclusions??new List<MaterialScanExclusion>();
             m_RadialSceneState=radialSceneState;
             m_RenderingComposition=composition;
-            m_TargetSceneCount=targetSceneCount;
             m_TargetScenes=targetScenes;
+            m_ScopedShaderSources=shaderSources;
+            m_ShaderUpdates=orderedUpdates;
             m_ScopeRefreshPending=false;
             m_HasRefreshed=true;
             m_SelectedEntry=string.IsNullOrEmpty(selectedPath)
@@ -127,26 +122,19 @@ namespace Omni.Editor.Manager
         /// <summary>対象外の合計です（Shader未対応と、走査での除外の合計）。</summary>
         internal int ExcludedMaterialCount=>ShaderExcludedCount+AssetExclusionCount;
         internal bool ScopeRefreshPending=>m_ScopeRefreshPending;
-        internal string TargetScenesSnapshot=>m_TargetScenes;
-        internal int TargetSceneCountSnapshot=>m_TargetSceneCount;
+        internal IReadOnlyList<Scene> TargetSceneSnapshot=>m_TargetScenes;
+        internal IReadOnlyList<string> ShaderUpdatesSnapshot=>m_ShaderUpdates;
+        internal bool ContainsShaderSource(string path)=>m_ScopedShaderSources.Contains(path);
+        internal string TargetScenesSnapshot=>string.Join(", ",m_TargetScenes.ConvertAll(SceneDisplayName));
+        internal int TargetSceneCountSnapshot=>m_TargetScenes.Count;
         internal IReadOnlyList<MaterialEntry> MaterialEntriesForTesting=>m_MaterialEntries;
         internal string TargetScenesForTesting=>TargetScenesSnapshot;
         internal int TargetSceneCountForTesting=>TargetSceneCountSnapshot;
         internal bool SceneRefreshPending=>m_SceneRefreshPending;
         internal bool SceneRefreshPendingForTesting=>SceneRefreshPending;
-        internal float DetailsHeightForTesting=>m_DetailsHeight;
 
         /// <summary>直近のRepaintで描いた一覧の矩形です。通知の有無で動かないことの検証に使います。</summary>
         internal Rect GridRectForTesting { get; private set; }
-
-        internal static float CalculateDetailsHeightAfterDrag(
-            float currentHeight,float verticalDelta)
-        {
-            return Mathf.Clamp(
-                currentHeight-verticalDelta,
-                MinimumDetailsHeight,
-                MaximumDetailsHeight);
-        }
 
         internal void SetScanScope(MaterialScanScope scope)
         {
@@ -157,11 +145,6 @@ namespace Omni.Editor.Manager
             ScheduleRefresh();
         }
         internal string SearchFilterForTesting { get=>m_SearchFilter; set=>m_SearchFilter=value; }
-        internal int DisplayFilterForTesting
-        {
-            get=>(int)m_DisplayFilter;
-            set=>m_DisplayFilter=(DisplayFilter)value;
-        }
         internal MaterialEntry SelectedEntryForTesting
         {
             get=>m_SelectedEntry;
@@ -180,23 +163,12 @@ namespace Omni.Editor.Manager
             DrawSceneSummary();
             EditorGUILayout.Space();
             DrawMaterialList();
-            DrawSelectedDetails();
         }
 
         private void DrawToolbar()
         {
             using(new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                EditorGUILayout.LabelField(OmniL10n.Tr("Display:"),GUILayout.Width(48f));
-                string[] filters=
-                {
-                    OmniL10n.Tr("All"),
-                    OmniL10n.Tr("Needs preparation"),
-                    OmniL10n.Tr("Problems"),
-                };
-                m_DisplayFilter=(DisplayFilter)EditorGUILayout.Popup(
-                    (int)m_DisplayFilter,filters,GUILayout.Width(130f));
-
                 GUILayout.FlexibleSpace();
                 m_SearchFilter=EditorGUILayout.TextField(
                     m_SearchFilter,EditorStyles.toolbarSearchField,GUILayout.Width(150f));
@@ -247,7 +219,7 @@ namespace Omni.Editor.Manager
             {
                 notices.Add(new OmniManagerNotice(
                     OmniNoticeSeverity.Error,
-                    OmniL10n.Tr("対数切替を自動完了できないMaterialが{0}件あります。一覧の「問題あり」と詳細を確認してください。",problemCount)));
+                    OmniL10n.Tr("Check the Problem column for {0} Materials that need attention.",problemCount)));
             }
         }
 
@@ -258,21 +230,6 @@ namespace Omni.Editor.Manager
 
         private void DrawSceneSummary()
         {
-            EditorGUILayout.LabelField(OmniL10n.Tr("Switch target"),EditorStyles.boldLabel);
-            // 折り返すと、Sceneの数や名前の長さで下の一覧の位置が動くため、1行に収めて全文はツールチップに出します。
-            string targetLine=m_ScanScope==MaterialScanScope.LoadedScenes
-                ?OmniL10n.Tr("Loaded Scenes: {0} ({1})",m_TargetSceneCount,m_TargetScenes)
-                :OmniL10n.Tr(
-                    "Switch targets (writable Assets): {0} / Excluded: {1} (unsupported Shader {2}; read-only, embedded or generated {3})",
-                    SwitchTargetCount,ExcludedMaterialCount,ShaderExcludedCount,AssetExclusionCount);
-            EditorGUILayout.LabelField(
-                new GUIContent(targetLine,targetLine),EditorStyles.label,
-                GUILayout.Height(EditorGUIUtility.singleLineHeight));
-            EditorGUILayout.LabelField(OmniL10n.Tr(
-                "Materials in list: {0}   Standard: {1}   Logarithmic: {2}",
-                m_MaterialEntries.Count, m_RenderingComposition.StandardMaterials,
-                m_RenderingComposition.RadialMaterials), EditorStyles.wordWrappedLabel);
-
             using(new EditorGUILayout.HorizontalScope())
             {
                 DrawSummaryItem(OmniL10n.Tr("Renderer"),m_Summary.TotalRenderers.ToString(),Color.white);
@@ -304,17 +261,21 @@ namespace Omni.Editor.Manager
         {
             var columns=new[]
             {
-                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Material"),190f,110f),
-                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Shader in use"),280f,150f,true),
-                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Current Shader state"),190f,140f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Material"),175f,110f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Shader in use"),260f,150f,true),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Current Shader state"),122f,105f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Logarithmic version status"),180f,140f),
                 OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Usage"),55f,55f,false,false),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Problem"),145f,90f),
             };
             var drawers=new OmniGridView<MaterialEntry>.CellDrawer[]
             {
                 DrawMaterialCell,
                 DrawShaderCell,
                 DrawRadialStateCell,
+                DrawPreparationCell,
                 DrawUsageCell,
+                DrawProblemCell,
             };
             // ヘッダーのクリックで並び替え、選んだ行の Ctrl+C でタブ区切りの 1 行をコピーする。
             var comparisons=new Comparison<MaterialEntry>[]
@@ -322,17 +283,21 @@ namespace Omni.Editor.Manager
                 (left,right)=>string.Compare(MaterialDisplayName(left),MaterialDisplayName(right),StringComparison.OrdinalIgnoreCase),
                 (left,right)=>string.Compare(left.ShaderName,right.ShaderName,StringComparison.OrdinalIgnoreCase),
                 (left,right)=>string.Compare(
-                    GetRadialStateLabel(left.RadialState),GetRadialStateLabel(right.RadialState),StringComparison.CurrentCulture),
+                    GetCurrentShaderStateLabel(left),GetCurrentShaderStateLabel(right),StringComparison.CurrentCulture),
+                (left,right)=>StringComparer.CurrentCulture.Compare(GetPreparationLabel(left),GetPreparationLabel(right)),
                 (left,right)=>left.SceneUsageCount.CompareTo(right.SceneUsageCount),
+                CompareProblems,
             };
             var copyTexts=new Func<MaterialEntry,string>[]
             {
                 MaterialDisplayName,
                 entry=>entry.ShaderName,
-                entry=>GetRadialStateLabel(entry.RadialState),
+                GetCurrentShaderStateLabel,
+                GetPreparationLabel,
                 entry=>entry.SceneUsageCount.ToString(),
+                GetProblemLabel,
             };
-            var grid=new OmniGridView<MaterialEntry>(columns,drawers,34f,comparisons,copyTexts);
+            var grid=new OmniGridView<MaterialEntry>(columns,drawers,20f,comparisons,copyTexts);
             grid.ItemSelected+=entry=>m_SelectedEntry=entry;
             grid.ItemDoubleClicked+=entry=>
                 OmniDockedInspector.OpenSideBySide(
@@ -343,9 +308,14 @@ namespace Omni.Editor.Manager
         private void DrawMaterialList()
         {
             List<MaterialEntry> filtered=GetFilteredEntries();
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Material List ({0}/{1})",filtered.Count,m_MaterialEntries.Count),
-                EditorStyles.boldLabel);
+            using(new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Material List ({0}/{1})",filtered.Count,m_MaterialEntries.Count),
+                    EditorStyles.boldLabel,GUILayout.MinWidth(0f),GUILayout.ExpandWidth(true));
+                if(m_SelectedEntry!=null&&filtered.Contains(m_SelectedEntry))
+                    DrawAiRequestShortcut(m_SelectedEntry);
+            }
             // 空のときの説明は一覧の枠の中に描きます。タイトルと一覧の間へ行を足すと、一覧の位置が動くためです。
             m_Grid.EmptyMessage=filtered.Count==0
                 ?m_MaterialEntries.Count==0
@@ -353,7 +323,7 @@ namespace Omni.Editor.Manager
                     :OmniL10n.Tr("表示条件に一致しません。")
                 :null;
             m_Grid.SetEntries(filtered);
-            m_Grid.DrawLayout(150f);
+            m_Grid.DrawLayout(150f, fitWidth: true);
             if(Event.current.type==EventType.Repaint)
                 GridRectForTesting=GUILayoutUtility.GetLastRect();
         }
@@ -373,86 +343,96 @@ namespace Omni.Editor.Manager
                 m_Grid.SetSelection(new[] { rowIndex });
                 m_SelectedEntry=entry;
                 if(entry.SourceMaterial!=null)
+                {
+                    Selection.activeObject=entry.SourceMaterial;
                     EditorGUIUtility.PingObject(entry.SourceMaterial);
+                }
             }
         }
 
         private static void DrawShaderCell(Rect rect,MaterialEntry entry,int rowIndex)
         {
-            GUI.Label(rect,GetShaderUsageLabel(entry),CellStyle(Color.white));
+            string name=string.IsNullOrEmpty(entry.ShaderName)
+                ?OmniL10n.Tr("Missing reference")
+                :entry.ShaderName;
+            string tooltip=GetShaderUsageLabel(entry);
+            string icon=GetShaderOriginIconName(entry.ShaderUsage);
+            if(icon!=null)
+            {
+                Rect iconRect=new Rect(rect.x+2f,rect.y+(rect.height-16f)*0.5f,16f,16f);
+                GUI.Label(iconRect,new GUIContent(EditorGUIUtility.IconContent(icon).image,tooltip));
+                rect.xMin+=20f;
+            }
+            GUI.Label(rect,new GUIContent(name,tooltip),CellStyle(Color.white));
         }
 
         private static void DrawRadialStateCell(Rect rect,MaterialEntry entry,int rowIndex)
         {
-            GUI.Label(rect,GetCurrentShaderStateLabel(entry),
+            string label=GetCurrentShaderStateLabel(entry);
+            GUI.Label(rect,new GUIContent(label,label),
                 CellStyle(GetCurrentShaderStateColor(entry)));
+        }
+
+        private static void DrawPreparationCell(Rect rect,MaterialEntry entry,int rowIndex)
+        {
+            string label=GetPreparationLabel(entry);
+            string tooltip=label;
+            if(!string.IsNullOrEmpty(entry.ExclusionDetail)) tooltip+="\n"+entry.ExclusionDetail;
+            if(!string.IsNullOrEmpty(entry.RestoreDetail)) tooltip+="\n"+entry.RestoreDetail;
+            if(entry.RadialState==RadialVersionState.UpdateRequired&&!string.IsNullOrEmpty(entry.ProblemDetail))
+                tooltip+="\n"+entry.ProblemDetail;
+            GUI.Label(rect,new GUIContent(label,tooltip),CellStyle(GetCurrentShaderStateColor(entry)));
         }
 
         private static void DrawUsageCell(Rect rect,MaterialEntry entry,int rowIndex)
         {
-            GUI.Label(rect,entry.SceneUsageCount.ToString(),CellStyle(Color.white));
+            string count=entry.SceneUsageCount.ToString();
+            if(entry.UsageLocations.Count==0)
+            {
+                GUI.Label(rect,new GUIContent(count,OmniL10n.Tr("No usage in loaded Scenes.")),CellStyle(Color.white));
+                return;
+            }
+            if(GUI.Button(rect,new GUIContent(count,OmniL10n.Tr("Show usage locations")),EditorStyles.linkLabel))
+                PopupWindow.Show(rect,new UsagePopup(entry));
         }
+
+        private static void DrawProblemCell(Rect rect,MaterialEntry entry,int rowIndex)
+        {
+            string problem=GetProblemLabel(entry);
+            if(problem.Length==0)return;
+            GUI.Label(rect,new GUIContent(problem,string.IsNullOrEmpty(entry.ProblemDetail)?problem:entry.ProblemDetail),
+                CellStyle(new Color(1f,0.72f,0.34f)));
+        }
+
+        internal static int CompareProblems(MaterialEntry left,MaterialEntry right)
+        {
+            string leftLabel=GetProblemLabel(left);
+            string rightLabel=GetProblemLabel(right);
+            int order=(leftLabel.Length==0).CompareTo(rightLabel.Length==0);
+            return order!=0?order:StringComparer.CurrentCulture.Compare(leftLabel,rightLabel);
+        }
+
+        internal static string GetProblemLabel(MaterialEntry entry)=>entry.RadialState switch
+        {
+            RadialVersionState.GenerationFailed or RadialVersionState.ConversionError=>OmniL10n.Tr("Conversion failed"),
+            RadialVersionState.Unsupported=>OmniL10n.Tr("Conversion unsupported"),
+            RadialVersionState.ManualConflict=>OmniL10n.Tr("Reference conflict"),
+            RadialVersionState.MissingReference=>OmniL10n.Tr("Missing reference"),
+            RadialVersionState.InUseUpdateRequired=>OmniL10n.Tr("Current logarithmic Shader is outdated"),
+            _=>string.Empty,
+        };
 
         private static GUIStyle CellStyle(Color color)
         {
             var style=new GUIStyle(GUI.skin.label)
             {
                 alignment=TextAnchor.MiddleLeft,
-                wordWrap=true,
+                wordWrap=false,
+                clipping=TextClipping.Clip,
                 padding=new RectOffset(3,3,1,1),
             };
             style.normal.textColor=color;
             return style;
-        }
-
-        private void DrawSelectedDetails()
-        {
-            DrawDetailsSplitter();
-            EditorGUILayout.LabelField(OmniL10n.Tr("Details"),EditorStyles.boldLabel);
-            m_DetailsScroll=EditorGUILayout.BeginScrollView(
-                m_DetailsScroll,
-                alwaysShowHorizontal:false,
-                alwaysShowVertical:true,
-                GUILayout.Height(m_DetailsHeight));
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                if(m_SelectedEntry==null)
-                {
-                    EditorGUILayout.LabelField("—");
-                }
-                else
-                {
-                    DrawDetail(OmniL10n.Tr("Asset path"),m_SelectedEntry.SourcePath);
-                    DrawDetail(OmniL10n.Tr("Source Shader"),m_SelectedEntry.SourceShaderPath);
-                    DrawDetail(OmniL10n.Tr("Logarithmic Shader"),m_SelectedEntry.RadialShaderPath);
-                    DrawDetail(OmniL10n.Tr("Logarithmic version status"),
-                        m_SelectedEntry.IsExcluded
-                            ?OmniL10n.Tr("Conversion not required / Excluded")
-                            :m_SelectedEntry.IsNativeRadial
-                                ?OmniL10n.Tr("Omni-ready (native)")
-                                :GetRadialStateLabel(m_SelectedEntry.RadialState));
-                    DrawDetail(OmniL10n.Tr("Generation source"),m_SelectedEntry.GenerationOrigin);
-                    if(!string.IsNullOrEmpty(m_SelectedEntry.RestoreDetail))
-                        EditorGUILayout.HelpBox(m_SelectedEntry.RestoreDetail,MessageType.Warning);
-                    if(!string.IsNullOrEmpty(m_SelectedEntry.ExclusionDetail))
-                        EditorGUILayout.HelpBox(m_SelectedEntry.ExclusionDetail,MessageType.Info);
-                    if(!string.IsNullOrEmpty(m_SelectedEntry.ProblemDetail))
-                        EditorGUILayout.HelpBox(m_SelectedEntry.ProblemDetail,MessageType.Error);
-                    DrawAiRequestShortcut(m_SelectedEntry);
-                    if(m_SelectedEntry.UsageLocations.Count>0)
-                    {
-                        EditorGUILayout.LabelField(OmniL10n.Tr("Scene / Object / Slot"));
-                        for(int index=0;index<m_SelectedEntry.UsageLocations.Count;index++)
-                            EditorGUILayout.LabelField("• "+m_SelectedEntry.UsageLocations[index],
-                                EditorStyles.wordWrappedLabel);
-                    }
-                    else
-                    {
-                        EditorGUILayout.LabelField(OmniL10n.Tr("No usage in loaded Scenes."));
-                    }
-                }
-            }
-            EditorGUILayout.EndScrollView();
         }
 
         /// <summary>
@@ -464,83 +444,36 @@ namespace Omni.Editor.Manager
             string shaderPath=entry.SourceShaderPath;
             if(string.IsNullOrEmpty(shaderPath)||!OmniAiConversionCoordinator.Shared.IsUserOwnedCached(shaderPath))
                 return;
-            using(new EditorGUILayout.HorizontalScope())
+            if(GUILayout.Button(
+                OmniL10n.TrContent("Ask AI to Convert in Shaders Tab",
+                    "Open this Shader in the Shaders tab, where you can copy a prompt for an AI chat or agent and see the machine judgement."),
+                EditorStyles.miniButton,GUILayout.ExpandWidth(false)))
             {
-                GUILayout.FlexibleSpace();
-                if(GUILayout.Button(
-                    OmniL10n.TrContent("Ask AI to Convert in Shaders Tab",
-                        "Open this Shader in the Shaders tab, where you can copy a prompt for an AI chat or agent and see the machine judgement."),
-                    GUILayout.ExpandWidth(false)))
+                // タブの切替と走査は描画の外で行う。
+                EditorApplication.delayCall+=()=>(m_HostWindow as OmniManagerWindow)?.OpenShaderRow(shaderPath);
+            }
+        }
+
+        private sealed class UsagePopup : PopupWindowContent
+        {
+            private readonly MaterialEntry m_Entry;
+            private Vector2 m_Scroll;
+
+            internal UsagePopup(MaterialEntry entry) => m_Entry=entry;
+
+            public override Vector2 GetWindowSize() => new Vector2(520f,280f);
+
+            public override void OnGUI(Rect rect)
+            {
+                EditorGUILayout.LabelField(MaterialDisplayName(m_Entry),EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(OmniL10n.Tr("Scene / Object / Slot"),EditorStyles.miniLabel);
+                using(var scroll=new EditorGUILayout.ScrollViewScope(m_Scroll))
                 {
-                    // タブの切替と走査は描画の外で行う。
-                    EditorApplication.delayCall+=()=>(m_HostWindow as OmniManagerWindow)?.OpenShaderRow(shaderPath);
+                    m_Scroll=scroll.scrollPosition;
+                    foreach(string location in m_Entry.UsageLocations)
+                        GUILayout.Label("• "+location,EditorStyles.wordWrappedLabel);
                 }
             }
-        }
-
-        /// <summary>
-        /// Material一覧と詳細ペインの境界を描画し、詳細の表示高だけをドラッグで変更します。
-        /// 選択内容の行数は高さへ反映せず、本文側のScrollViewで吸収します。
-        /// </summary>
-        private void DrawDetailsSplitter()
-        {
-            Rect splitterRect=GUILayoutUtility.GetRect(
-                0f,DetailsSplitterHeight,GUILayout.ExpandWidth(true));
-            int controlId=GUIUtility.GetControlID(
-                DetailsSplitterControlHint,FocusType.Passive,splitterRect);
-            m_DetailsSplitterControlId=controlId;
-            EditorGUIUtility.AddCursorRect(splitterRect,MouseCursor.ResizeVertical);
-
-            Event current=Event.current;
-            if(current.type==EventType.Repaint)
-            {
-                bool active=GUIUtility.hotControl==controlId||
-                    splitterRect.Contains(current.mousePosition);
-                Color color=active
-                    ?new Color(0.45f,0.65f,0.9f,0.9f)
-                    :new Color(0.35f,0.35f,0.35f,0.8f);
-                EditorGUI.DrawRect(
-                    new Rect(
-                        splitterRect.x,
-                        splitterRect.center.y-1f,
-                        splitterRect.width,
-                        2f),
-                    color);
-            }
-
-            switch(current.GetTypeForControl(controlId))
-            {
-                case EventType.MouseDown:
-                    if(current.button==0&&splitterRect.Contains(current.mousePosition))
-                    {
-                        GUIUtility.hotControl=controlId;
-                        current.Use();
-                    }
-                    break;
-                case EventType.MouseDrag:
-                    if(GUIUtility.hotControl==controlId)
-                    {
-                        m_DetailsHeight=CalculateDetailsHeightAfterDrag(
-                            m_DetailsHeight,current.delta.y);
-                        m_HostWindow?.Repaint();
-                        current.Use();
-                    }
-                    break;
-                case EventType.MouseUp:
-                    if(GUIUtility.hotControl==controlId)
-                    {
-                        GUIUtility.hotControl=0;
-                        current.Use();
-                    }
-                    break;
-            }
-        }
-
-        private static void DrawDetail(string label,string value)
-        {
-            if(string.IsNullOrEmpty(value))
-                value="—";
-            EditorGUILayout.LabelField(label+": "+value,EditorStyles.wordWrappedLabel);
         }
 
         private List<MaterialEntry> GetFilteredEntries()
@@ -550,10 +483,6 @@ namespace Omni.Editor.Manager
             for(int index=0;index<m_MaterialEntries.Count;index++)
             {
                 MaterialEntry entry=m_MaterialEntries[index];
-                if(m_DisplayFilter==DisplayFilter.NeedsPreparation&&!entry.NeedsPreparation)
-                    continue;
-                if(m_DisplayFilter==DisplayFilter.Problems&&!entry.HasProblem)
-                    continue;
                 if(!string.IsNullOrEmpty(search)&&
                     entry.SourcePath.IndexOf(search,StringComparison.OrdinalIgnoreCase)<0&&
                     entry.ShaderName.IndexOf(search,StringComparison.OrdinalIgnoreCase)<0)
@@ -563,7 +492,14 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        private static string GetShaderUsageLabel(MaterialEntry entry)
+        internal static string GetShaderOriginIconName(MaterialShaderUsageKind kind) => kind switch
+        {
+            MaterialShaderUsageKind.UrpStandard or MaterialShaderUsageKind.UrpRadial => "Package Manager",
+            MaterialShaderUsageKind.CustomStandard or MaterialShaderUsageKind.CustomRadial => "Shader Icon",
+            _ => null,
+        };
+
+        internal static string GetShaderUsageLabel(MaterialEntry entry)
         {
             string kind=entry.ShaderUsage switch
             {
@@ -578,8 +514,19 @@ namespace Omni.Editor.Manager
                 MaterialShaderUsageKind.CustomRadial=>OmniL10n.Tr("Custom / Logarithmic"),
                 _=>OmniL10n.Tr("Missing reference"),
             };
-            return kind+"\n"+entry.ShaderName;
+            string tooltip=entry.ShaderName+"\n"+kind;
+            if(entry.ShaderUsage is MaterialShaderUsageKind.UrpStandard or MaterialShaderUsageKind.UrpRadial)
+                tooltip+="\n"+OmniL10n.Tr("Omni bundled Shader conversion");
+            else if(entry.ShaderUsage is MaterialShaderUsageKind.CustomStandard or MaterialShaderUsageKind.CustomRadial)
+                tooltip+="\n"+OmniL10n.Tr("User-defined Shader");
+            if(!string.IsNullOrEmpty(entry.GenerationOrigin))
+                tooltip+="\n"+OmniL10n.Tr("Generation source: {0}",entry.GenerationOrigin);
+            return tooltip;
         }
+
+        internal static string GetPreparationLabel(MaterialEntry entry) => entry.IsExcluded
+            ? OmniL10n.Tr("Conversion not required / Excluded")
+            : entry.IsNativeRadial ? OmniL10n.Tr("Omni-ready (native)") : GetRadialStateLabel(entry.RadialState);
 
         private static string GetRadialStateLabel(RadialVersionState state)
         {
@@ -637,17 +584,28 @@ namespace Omni.Editor.Manager
                     :Color.white;
         }
 
-        private static void CollectTargetScenes(out int targetSceneCount,out string targetScenes)
+        internal static string SceneDisplayName(Scene scene)
         {
-            var names=new List<string>();
+            string name=scene.name;
+            if(!string.IsNullOrEmpty(scene.path))return name;
+            return string.IsNullOrEmpty(name)
+                ?OmniL10n.Tr("Unsaved")
+                :OmniL10n.Tr("{0} (unsaved)",name);
+        }
+
+        private static List<Scene> CollectTargetScenes()
+        {
+            var scenes=new List<Scene>();
+            var prefabStage=UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage();
             for(int index=0;index<SceneManager.sceneCount;index++)
             {
                 Scene scene=SceneManager.GetSceneAt(index);
-                if(scene.IsValid()&&scene.isLoaded&&!string.IsNullOrEmpty(scene.path))
-                    names.Add(scene.name);
+                if(scene.IsValid()&&scene.isLoaded&&RadialSwitchSceneScope.Includes(scene)&&
+                    !UnityEditor.SceneManagement.EditorSceneManager.IsPreviewScene(scene)&&
+                    (prefabStage==null||scene!=prefabStage.scene))
+                    scenes.Add(scene);
             }
-            targetSceneCount=names.Count;
-            targetScenes=names.Count>0?string.Join(", ",names):OmniL10n.Tr("None");
+            return scenes;
         }
 
         private void ScheduleRefresh()

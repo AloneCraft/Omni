@@ -124,7 +124,7 @@ namespace Omni.Editor.Manager.Radial
                 "\n" +
                 "            struct MirrorAttributes\n" +
                 "            {\n" +
-                "                float3 positionOS : POSITION;\n" +
+                "                float4 positionOS : POSITION;\n" +
                 "                float2 uv : TEXCOORD0;\n" +
                 "                UNITY_VERTEX_INPUT_INSTANCE_ID\n" +
                 "            };\n" +
@@ -142,12 +142,10 @@ namespace Omni.Editor.Manager.Radial
                 "                MirrorVaryings output = (MirrorVaryings)0;\n" +
                 "                UNITY_SETUP_INSTANCE_ID(input);\n" +
                 "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
-                "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
+                "                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);\n" +
                 "                output.uv = TRANSFORM_TEX(input.uv, _MainTex);\n" +
-                "                // The companion camera renders a linear, oblique reflection texture.\n" +
-                "                float4 linearClip = mul(GetWorldToHClipMatrix(),\n" +
-                "                    mul(GetObjectToWorldMatrix(), float4(input.positionOS, 1.0)));\n" +
-                "                output.reflectionScreen = ComputeScreenPos(linearClip);\n" +
+                "                // Use the mirror surface's raster position so the projected UV uses the same W as interpolation.\n" +
+                "                output.reflectionScreen = ComputeScreenPos(output.positionCS);\n" +
                 "                return output;\n" +
                 "            }\n" +
                 "\n" +

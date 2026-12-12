@@ -14,8 +14,6 @@ namespace Omni.Editor.Manager
         public string DisplayName => OmniL10n.Tr("Precompute (Bake)");
 
         private EditorWindow m_HostWindow;
-        private Vector2 m_LogScrollPos;
-        private string m_Log = "";
         private Scene m_StatusScene;
         private RadialBakeBinding m_StatusBinding;
 
@@ -36,13 +34,11 @@ namespace Omni.Editor.Manager
                     "An optional preparation that makes logarithmic rendering lighter. For objects that do not move, it calculates in advance how near or far they are from the camera, and saves the result. Rendering works and looks the same without it."),
                 MessageType.Info);
             DrawToolbar();
-            // 押せない理由は常に 1 行ぶん確保します。出入りすると、下の状態とログの位置が動くためです。
+            // 押せない理由の有無で、下の状態欄が動かないよう 1 行ぶん確保します。
             string reason = BakeUnavailableReason(out _, out _);
             EditorGUILayout.LabelField(reason, EditorStyles.miniLabel, GUILayout.Height(EditorGUIUtility.singleLineHeight));
             EditorGUILayout.Space();
             DrawActiveSceneStatus();
-            EditorGUILayout.Space();
-            DrawLog();
         }
 
         private void DrawToolbar()
@@ -98,16 +94,17 @@ namespace Omni.Editor.Manager
         {
             Scene scene = SceneManager.GetActiveScene();
             Omni.Rendering.Radial.BakeData data = RadialBaker.BakeScene(scene);
-            AppendLog(data != null
-                ? OmniL10n.Tr("Bake complete: {0} → {1}", scene.name, AssetDatabase.GetAssetPath(data))
-                : OmniL10n.Tr("Bake failed: {0} (no valid RadialCamera found)", scene.name));
+            if (data != null)
+                Debug.Log("[Omni Bake] " + OmniL10n.Tr("Bake complete: {0} → {1}", scene.name, AssetDatabase.GetAssetPath(data)));
+            else
+                Debug.LogWarning("[Omni Bake] " + OmniL10n.Tr("Bake failed: {0} (no valid RadialCamera found)", scene.name));
             Refresh();
         }
 
         private void BakeAllLoadedScenes()
         {
             int count = RadialBaker.BakeAllLoadedScenes();
-            AppendLog(OmniL10n.Tr(
+            Debug.Log("[Omni Bake] " + OmniL10n.Tr(
                 "Baked {0} scene(s) (loaded scenes only; unloaded scenes are excluded).", count));
             Refresh();
         }
@@ -115,7 +112,7 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// 状態枠の高さを行数で示します。ベイク済みの詳細（ラベル4行＋ボタン付きの1行）は、行間と
         /// ボタンの高さを含めて5行分を少し超えるため、余裕をもって6行分にします。枠より中身が大きいと
-        /// 枠が伸びて、下のLogの位置が動きます。未ベイクの案内もこの高さに収めます。
+        /// 枠が伸びます。未ベイクの案内もこの高さに収めます。
         /// </summary>
         private const int ActiveSceneStatusRows = 6;
 
@@ -125,12 +122,11 @@ namespace Omni.Editor.Manager
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Active Scene"), EditorStyles.boldLabel);
 
-            // 未ベイク（案内1つ）とベイク済み（詳細5行）で高さが違うと、下のLogの位置が動きます。
-            // どちらも同じ高さの枠に入れます。
+            // 未ベイク（案内1つ）とベイク済み（詳細5行）を、同じ高さの枠に入れます。
             float height = ActiveSceneStatusRows *
                 (EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing);
             // スタイルを持たない枠（GUIStyle.noneを含む）は、外側の余白を最後の子（HelpBoxかボタン行）の
-            // 余白から取るため、状態でLogの位置が1pxずれます。余白0の実体のスタイルで固定します。
+            // 余白から取るため、余白 0 の実体のスタイルで状態枠を固定します。
             s_StatusFrameStyle ??= new GUIStyle
             {
                 margin = new RectOffset(0, 0, 0, 0),
@@ -140,6 +136,8 @@ namespace Omni.Editor.Manager
             {
                 DrawActiveSceneStatusBody();
             }
+            if (Event.current.type == EventType.Repaint)
+                StatusRectForTesting = GUILayoutUtility.GetLastRect();
         }
 
         private void DrawActiveSceneStatusBody()
@@ -200,27 +198,7 @@ namespace Omni.Editor.Manager
             return null;
         }
 
-        private void DrawLog()
-        {
-            if (string.IsNullOrEmpty(m_Log)) return;
-            EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
-            if (Event.current.type == EventType.Repaint)
-                LogRectForTesting = GUILayoutUtility.GetLastRect();
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                m_LogScrollPos = EditorGUILayout.BeginScrollView(
-                    m_LogScrollPos, GUI.skin.box, GUILayout.Height(80f));
-                EditorGUILayout.LabelField(m_Log, EditorStyles.wordWrappedLabel);
-                EditorGUILayout.EndScrollView();
-                string clearLabel = OmniL10n.Tr("Clear");
-                if (GUILayout.Button(clearLabel,
-                        GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(80f)))
-                    m_Log = "";
-            }
-        }
-
-        /// <summary>直近のRepaintで描いたLog見出しの矩形です。状態枠の高さで動かないことの検証に使います。</summary>
-        internal Rect LogRectForTesting { get; private set; }
+        internal Rect StatusRectForTesting { get; private set; }
 
         internal void SetStatusForTesting(Scene scene, RadialBakeBinding binding)
         {
@@ -229,17 +207,5 @@ namespace Omni.Editor.Manager
             m_HostWindow?.Repaint();
         }
 
-        internal void AppendLogForTesting(string message)
-        {
-            AppendLog(message);
-            m_HostWindow?.Repaint();
-        }
-
-        private void AppendLog(string msg)
-        {
-            m_Log = $"[{System.DateTime.Now:HH:mm:ss}] {msg}\n{m_Log}";
-            string[] lines = m_Log.Split('\n');
-            if (lines.Length > 100) m_Log = string.Join("\n", lines, 0, 100);
-        }
     }
 }

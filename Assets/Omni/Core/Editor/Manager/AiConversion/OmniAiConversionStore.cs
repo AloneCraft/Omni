@@ -210,9 +210,34 @@ namespace Omni.Editor.Manager.AiConversion
 
         public OmniAiConversionResult LoadResult(string guid)
         {
-            OmniAiConversionResult result = LoadJson<OmniAiConversionResult>(SafePath(guid, ResultFileName));
-            if (result == null || result.schema != OmniAiConversionResult.SchemaId) return null;
-            return result;
+            return TryReadResult(guid, out OmniAiConversionResult result, out _) &&
+                result.schema == OmniAiConversionResult.SchemaId ? result : null;
+        }
+
+        // ファイルがまだ無い場合は、復元時にエラーを出さず返事を待てるようにする。
+        internal bool TryReadResult(string guid, out OmniAiConversionResult result, out string error)
+        {
+            result = null;
+            error = null;
+            string path = SafePath(guid, ResultFileName);
+            if (path == null) return false;
+            try
+            {
+                string json = File.ReadAllText(FileSystemPath(path), Encoding.UTF8);
+                if (json.Length > OmniAiConversionResult.MaxJsonChars)
+                {
+                    error = OmniL10n.Tr("result.json is too large (limit {0} characters).", OmniAiConversionResult.MaxJsonChars);
+                    return false;
+                }
+                return OmniAiConversionResult.TryParse(json, out result, out error);
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+            catch (Exception exception)
+            {
+                error = OmniL10n.Tr("Could not read result.json: {0}", exception.Message);
+                return false;
+            }
         }
 
         /// <summary>結果 JSON を保存します（チャットの貼り付けを取り込むとき）。</summary>

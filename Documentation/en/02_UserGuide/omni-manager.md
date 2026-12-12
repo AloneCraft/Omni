@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: bd84c40a6ee2d9b0
+translationOf: 918914d3601a92eb
 ---
 # Omni Manager overview
 
@@ -45,8 +45,8 @@ The switch panel has the following rows, from top to bottom. The number of rows 
 | Available now | Whether this project can switch to logarithmic rendering. "Check again" checks Unity and the packages again |
 | Open Scene cameras | The current rendering mode and counts of standard and logarithmic cameras |
 | Assets changed by Omni | Assets that Omni changed when switching. How many remain in the whole project. "Show list" opens the list |
-| Target | The range to switch |
-| Target Materials | Counts of standard and logarithmic Materials in the selected scope. Shows "Mixed" when both are present |
+| Target | The range to switch. For open Scenes, the active Scene is shown first. The tooltip and confirmation screen list all target Scenes |
+| Target Materials | Counts of standard and logarithmic Materials in the selected scope. Hover to see the project-wide exclusions and reasons |
 | Switch to | Choose Standard Rendering or Logarithmic Rendering and press "Apply" to review the changes |
 | Reason | Explains when "Apply" is unavailable, for example while the material scan is running or when a verification record is missing |
 | Auto-add RadialCamera | See "Settings" below |
@@ -67,7 +67,7 @@ The "Review rendering changes" window shows the following.
 | --- | --- |
 | Current → After applying | The current rendering state and the rendering state after applying |
 | Switch target | The number of Materials to switch, and the number of Cameras where RadialCamera is added, enabled or disabled |
-| Project-wide rendering settings | Settings marked "These settings also affect other Scenes in the project." The automatic RadialCamera setup, and the rendering effects (camera motion, contact shading, screen-space shadows) |
+| Project-wide rendering settings | RadialCamera automation and screen-space shadows, as applicable to the project |
 | Breakdown | The contents for each target |
 | Detailed diagnostics | The detailed reasons for Materials that cannot be converted, and so on |
 
@@ -150,6 +150,12 @@ Rows that are "Already restored" need neither a commit nor a restore.
 
 In the "Notifications (N)" section, warnings and results appear in order of severity.
 
+When switching to Logarithmic Rendering, Omni updates the shared URP settings. Camera motion vectors describe motion between frames for TAA and motion blur. SSAO uses depth to shade contact areas. A notification appears when a setting needs attention.
+
+- For a custom Shader, the notification shows its name and location. Choose **Review custom setting** and decide whether to keep it or use **Open settings** to restore the URP default. Choose **Check again** after restoring the setting.
+- If Omni fails to prepare or connect a Shader, **Report Issue** previews the feature, failed step, diagnostic details, and versions of Unity, URP, and Omni. When the setting blocks **Apply**, the link beside it opens the relevant notice.
+- Player builds containing a RadialCamera validate the shared settings required by Omni.
+
 - With "Copy" on each row, you can copy the contents and details of that row. With "Copy all", you can copy everything at once.
 - You can read long details by opening "Details".
 - Some rows have a button, such as "Open Shaders tab", "Open Batched rendering tab", "Open Package Manager" or "Open Known Behaviours".
@@ -187,7 +193,7 @@ The two values of "Target" are as follows.
 
 | Button | Meaning |
 | --- | --- |
-| Report Issue | Opens a screen for reporting a rendering problem together with a captured image |
+| Report Issue | Opens the report window to review comparison images and environment information and send it to Omni support |
 | Place Observer Camera | Places in the Scene an observer camera that views the transformed world from another direction. Uses Cinemachine ([Observer camera](observer-camera.md)) |
 | Refresh icon | Refreshes the current tab |
 

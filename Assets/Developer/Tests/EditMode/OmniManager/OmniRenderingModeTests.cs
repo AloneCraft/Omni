@@ -1,11 +1,13 @@
 using System.IO;
 using NUnit.Framework;
 using Omni.BatchRendering;
+using Omni.Converter;
 using Omni.Observer;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.VFX;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -85,7 +87,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void EnsureRadialCameras_AddsAndEnablesWithoutDirtyingTheScene()
         {
-            Scene scene = CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer);
+            Scene scene = CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer, bareNear: 0.01f);
             Assert.That(scene.isDirty, Is.False);
 
             int changed = OmniCameraScanner.EnsureRadialCameras(scene);
@@ -93,11 +95,38 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(changed, Is.EqualTo(2));
             Assert.That(bare.TryGetComponent(out RadialCamera added), Is.True);
             Assert.That(added.enabled, Is.True);
+            Assert.That(added.EffectiveNearClip.TryToFloat(out float initialNear), Is.True);
+            Assert.That(initialNear, Is.EqualTo(0.01f));
+            Assert.That(bare.nearClipPlane, Is.EqualTo(initialNear));
             Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.True);
             Assert.That(observer.TryGetComponent(out RadialCamera _), Is.False,
                 "An observer camera must not become its own warp center.");
             Assert.That(scene.isDirty, Is.False);
             Assert.That(OmniCameraScanner.EnsureRadialCameras(scene), Is.Zero);
+
+            added.nearClip = Omni.Logical.ScalarField.FromString("0.125");
+            added.enabled = false;
+            Assert.That(OmniCameraScanner.EnsureRadialCameras(scene), Is.EqualTo(1));
+            Assert.That(added.EffectiveNearClip.TryToFloat(out float configuredNear), Is.True);
+            Assert.That(configuredNear, Is.EqualTo(0.125f));
+            Assert.That(bare.nearClipPlane, Is.EqualTo(0.01f));
+        }
+
+        [Test]
+        public void AddComponent_UsesCameraNearOnlyAsTheInitialValue()
+        {
+            var camera = new GameObject("Camera").AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            RadialCamera radial = camera.gameObject.AddComponent<RadialCamera>();
+
+            Assert.That(radial.EffectiveNearClip.TryToFloat(out float initialNear), Is.True);
+            Assert.That(initialNear, Is.EqualTo(0.05f));
+
+            radial.nearClip = Omni.Logical.ScalarField.FromString("0.125");
+            Assert.That(RadialCamera.GetOrAdd(camera), Is.SameAs(radial));
+            Assert.That(radial.EffectiveNearClip.TryToFloat(out float configuredNear), Is.True);
+            Assert.That(configuredNear, Is.EqualTo(0.125f));
+            Assert.That(camera.nearClipPlane, Is.EqualTo(0.05f));
         }
 
         [Test]
@@ -131,7 +160,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneProcessor_AddsRadialCameraWhenLogarithmic()
         {
-            Scene scene = CreateSavedScene(out Camera bare, out _, out _);
+            Scene scene = CreateSavedScene(out Camera bare, out _, out _, bareNear: 0.01f);
             var processor = new OmniRenderingModeSceneProcessor();
 
             processor.OnProcessScene(scene, null);
@@ -143,6 +172,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(bare.TryGetComponent(out RadialCamera radial), Is.True);
             Assert.That(radial.enabled, Is.True);
+            Assert.That(radial.EffectiveNearClip.TryToFloat(out float logicalNear), Is.True);
+            Assert.That(logicalNear, Is.EqualTo(bare.nearClipPlane));
         }
 
         /// <summary>
@@ -311,16 +342,57 @@ namespace Omni.Editor.Manager.Tests
                 "A standard material must not count as logarithmic.");
         }
 
+        [Test]
+        public void AutoApply_KeepsCameraInSceneWithOnlyPreparedVfxOutputs()
+        {
+            const string fixture = "Assets/Developer/Verification/Core/Generated/VFX/VFX_Quad.vfx";
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Camera camera = new GameObject("VFX Camera").AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            VisualEffect effect = new GameObject("Quad VFX").AddComponent<VisualEffect>();
+            effect.visualEffectAsset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(fixture);
+            Assert.That(effect.visualEffectAsset, Is.Not.Null);
+            RadialVfxBackend.CountPatchedShaders(effect.visualEffectAsset, out int outputs, out int prepared);
+            Assert.That(outputs, Is.GreaterThan(0));
+            Assert.That(prepared, Is.EqualTo(outputs));
+            Assert.That(EditorSceneManager.SaveScene(scene, ScenePath), Is.True);
+
+            Scene other = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            GameObject otherObject = new GameObject("Camera without VFX");
+            SceneManager.MoveGameObjectToScene(otherObject, other);
+            Camera otherCamera = otherObject.AddComponent<Camera>();
+            OmniCameraScanner.SetSceneMaterialsRadialOverrideForTests(null);
+
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Logarithmic);
+
+            Assert.That(camera.TryGetComponent(out RadialCamera driver), Is.True);
+            Assert.That(driver.enabled, Is.True);
+            Assert.That(driver.EffectiveNearClip.TryToFloat(out float near), Is.True);
+            Assert.That(near, Is.EqualTo(camera.nearClipPlane));
+            Assert.That(otherCamera.TryGetComponent(out RadialCamera _), Is.False);
+
+            Assert.That(EditorSceneManager.SaveScene(scene), Is.True);
+            scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            camera = System.Array.Find(scene.GetRootGameObjects(), root => root.name == "VFX Camera").GetComponent<Camera>();
+            Assert.That(camera.TryGetComponent(out driver), Is.True);
+            Assert.That(driver.enabled, Is.True);
+
+            OmniRenderingModeSettings.SetMode(OmniRenderingModeSettings.RenderingMode.Standard);
+            Assert.That(camera.TryGetComponent(out RadialCamera _), Is.False);
+        }
+
         private static string RadialCameraScriptGuid(RadialCamera radial)
         {
             return AssetDatabase.AssetPathToGUID(
                 AssetDatabase.GetAssetPath(MonoScript.FromMonoBehaviour(radial)));
         }
 
-        private static Scene CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer)
+        private static Scene CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer,
+            float bareNear = 0.3f)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             bare = new GameObject("Bare").AddComponent<Camera>();
+            bare.nearClipPlane = bareNear;
             disabledRadial = new GameObject("DisabledRadial").AddComponent<Camera>();
             disabledRadial.gameObject.AddComponent<RadialCamera>().enabled = false;
             var rig = new GameObject("ObserverSlot");

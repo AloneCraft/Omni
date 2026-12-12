@@ -2,7 +2,7 @@
 id: guide.verification-hub
 status: draft
 description: "How to use the Verification Hub (Hub.unity) to check rendering in your environment: switching Case, Preset and Execution Path, A/B comparison, where Captures are saved, and how to read the per-feature Scenes."
-translationOf: 911325cda72e2a01
+translationOf: ade6cc1fd1794f97
 ---
 # Verify rendering with the Verification Hub
 
@@ -72,7 +72,7 @@ The status display on the screen shows the Renderer you requested and the Render
 Before building, do the following.
 
 1. Switch to Logarithmic Rendering in the Omni Manager.
-2. Check in the "Camera MotionVectors / SSAO" section of the Shaders tab that the Camera MotionVectors and SSAO Shaders are connected to the Omni versions. The switch in step 1 connects them automatically. If someone else has set a value other than the URP default, it is not overwritten. Check the warning at the top of the Omni Manager and press "Install Omni Shader" in that section. If they are not connected, a build of a Scene that contains RadialCamera stops with a reason.
+2. Step 1 automatically prepares the shared Shaders for camera motion vectors and SSAO. If a setting needs attention, follow the notice at the top of Omni Manager. A build containing RadialCamera also validates the required connections.
 3. In Project Settings, add one quality level in Quality, and set `Settings/OmniVerification_URP.asset` as its Render Pipeline Asset. URP looks only at the URP Asset of the quality levels included in the build when it strips Shader variants. Without this, the variants for the features of the dedicated Asset that the Hub switches to during play (such as Decal) are stripped, and in the Player the Decal shows as a magenta error.
 4. Add `Hub.unity` to Build Settings and build.
 
@@ -114,7 +114,7 @@ The result of the three-column capture is recorded in `image-comparison.txt`. Fo
 - The Hub is a tool for judging whether rendering passes or fails. Settings that adjust the appearance are made in the Omni Manager and in each Component.
 - In the comparison Scene, the logarithmic column swaps the saved Materials to the logarithmic version only while the Scene is open. It is not a change to the Scene. While a comparison Scene is open, switching "Open Scenes" to Logarithmic in the Omni Manager stops with a reason. Close the comparison Scene before you switch.
 - Environments other than Windows and Direct3D 12 have not been checked. For the range that has been checked, see [Platform compatibility](platforms.md).
-- When you report a rendering problem, you can submit it together with the captured images from "Report Issue" in the Omni Manager.
+- To report a rendering problem, open **Report Issue** in the Omni Manager and select the captured images you want to attach.
 
 ## Related
 

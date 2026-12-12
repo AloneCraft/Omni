@@ -325,13 +325,19 @@ namespace Omni.Converter
 
         public static object GetOrCreateGraph(object resource)
         {
-            Type extensions = FindType("VisualEffectResourceExtensions");
-            object graph = extensions.GetMethod("GetGraph", Static)?.Invoke(null, new[] { resource });
+            object graph = ReadGraph(resource);
             if (graph == null)
             {
-                graph = extensions.GetMethod("CreateGraph", Static)?.Invoke(null, new[] { resource });
+                graph = FindType("VisualEffectResourceExtensions").GetMethod("CreateGraph", Static)?.Invoke(null, new[] { resource });
             }
             return graph ?? throw new InvalidOperationException("VFX のグラフを作れませんでした。");
+        }
+
+        public static object ReadGraph(object resource)
+        {
+            MethodInfo method = FindType("VisualEffectResourceExtensions").GetMethod("GetGraph", Static)
+                ?? throw new MissingMethodException("VisualEffectResourceExtensions.GetGraph");
+            return method.Invoke(null, new[] { resource });
         }
 
         public static void WriteAssetWithSubAssets(object resource)

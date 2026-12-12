@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import accept  # noqa: E402
 import provenance  # noqa: E402
 import sample_visual  # noqa: E402
+from work_plan import UNSUPPORTED_SAMPLE_SCENES  # noqa: E402
 
 HARNESS = accept.harness_files(False)
 MANUAL = {"R7": "feature fixture (Terrain/SpeedTree/Grass) passed or agreed limitations",
@@ -67,27 +68,31 @@ def expected_release_scenes(inventory_pin, roster):
     if hashlib.sha256(data).hexdigest() != inventory_pin["sha256"]:
         raise ValueError("Scene inventory SHA-256 differs from the release scope")
 
-    expected = {}
+    expected, excluded = {}, {}
     for sample in json.loads(data)["samples"]:
         name = sample["name"]
         if name in expected:
             raise ValueError(f"Scene inventory repeats sample {name}")
-        paths = set()
+        paths, outside, seen = set(), {}, set()
         for scene in sample["scenes"]:
             selected = scene["staticHarnessSceneSelected"]
             if type(selected) is not bool:
                 raise ValueError(f"{name}: invalid staticHarnessSceneSelected value")
-            if selected:
-                path = scene["path"]
-                if not isinstance(path, str) or not path or path in paths:
-                    raise ValueError(f"{name}: invalid or duplicate Scene {path!r}")
+            path = scene["path"]
+            if not isinstance(path, str) or not path or path in seen:
+                raise ValueError(f"{name}: invalid or duplicate Scene {path!r}")
+            seen.add(path)
+            if path in UNSUPPORTED_SAMPLE_SCENES:
+                outside[path] = UNSUPPORTED_SAMPLE_SCENES[path]
+            elif selected:
                 paths.add(path)
         if not paths:
             raise ValueError(f"{name}: no Scenes selected in the inventory")
         expected[name] = paths
+        excluded[name] = outside
     if set(expected) != set(roster):
         raise ValueError("Scene inventory does not match the release roster")
-    return expected
+    return expected, excluded
 
 
 def require_scene_paths(scenes, expected, label):
@@ -122,7 +127,7 @@ def sample_proof(run, evidence, name, mapping):
     return proof
 
 
-def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_converter=None):
+def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_converter=None, expected_exclusions=None):
     try:
         mapping = evidence_mapping(evidence, roster)
     except (OSError, ValueError) as error:
@@ -156,6 +161,11 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_co
                         raise ValueError("Scene list is malformed")
                     selected = [scene for scene in scenes if not scene.get("exclusion")]
                     require_scene_paths([scene["path"] for scene in selected], expected_scenes[name], "Editor")
+                    if expected_exclusions is not None:
+                        observed = [scene for scene in scenes if scene["path"] in UNSUPPORTED_SAMPLE_SCENES]
+                        require_scene_paths([scene["path"] for scene in observed], set(expected_exclusions[name]), "Out-of-scope Editor")
+                        if any(scene.get("exclusion") != expected_exclusions[name][scene["path"]] for scene in observed):
+                            raise ValueError("Out-of-scope Editor Scene is missing its pipeline exclusion reason")
                     for scene in selected:
                         if (scene.get("exception") != "" or type(scene.get("missingScripts")) is not int
                                 or scene["missingScripts"] != 0 or scene.get("shaderErrors") != []):
@@ -170,9 +180,52 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_co
             parity = read(proof / "visual-parity.json")
             if not isinstance(parity, dict) or parity.get("outcome") != "Passed":
                 raise ValueError("Standard parity is not Passed")
-            if name in sample_visual.SUBJECT_CONTROLS:
-                key, _, _, label = sample_visual.SUBJECT_CONTROLS[name]
-                observed = sample_visual.subject_presence(proof, name, sample_visual.load_policy())
+            all_clocks = parity.get("fixedClockCoverage") == "all"
+            if all_clocks:
+                captures, _ = sample_visual.step_captures(proof, "installed")
+                problems = sample_visual.fixed_clock_problems(proof, {scene for scene, _ in captures.values()},
+                                                               all_scenes=True)
+                if problems:
+                    raise ValueError("Capture clock evidence is invalid: " + " / ".join(problems.values()))
+            if name == "grass":
+                for mode in ("standard", "radial"):
+                    step = f"grass-editor-{mode}"
+                    process = read(proof / (step + ".process.json"))
+                    if (type(process.get("exitCode")) is not int or process["exitCode"] != 0
+                            or process.get("compileErrors") != [] or process.get("lastCompileError") != -1):
+                        raise ValueError(f"{step} did not complete cleanly")
+                observed = accept.inspect_grass_editor_pair(proof, sample_visual.GRASS_SCENE)
+                if observed["outcome"] != "Passed" or read(proof / "grass-editor-pair.json") != observed:
+                    raise ValueError(f"Grass Editor draw evidence is invalid: {observed['reason']}")
+            if name == "fantasy" and sample_visual.FANTASY_LOADER_SCENE in (expected_scenes or {}).get(name, ()):
+                loader = [row for row in parity.get("rows", [])
+                          if row.get("scene") == sample_visual.FANTASY_LOADER_SCENE]
+                if (len(loader) != 1 or loader[0].get("outcome") != "DeferredToPlayer"
+                        or not sample_visual.fantasy_loader_editor_ready(proof)):
+                    raise ValueError("Fantasy Loader Editor bootstrap evidence is invalid")
+            history_paths = {scene for scene in (expected_scenes or {}).get(name, ()) if sample_visual.history_scene(scene)}
+            if history_paths:
+                observed = sample_visual.inspect(proof, name, sample_visual.load_policy(), scene_paths=history_paths,
+                                                 require_all_clocks=all_clocks)
+                if (observed["outcome"] != "Passed"
+                        or {row["scene"] for row in observed["rows"] if row["outcome"] == "Passed"} != history_paths):
+                    problems = [f"{row['scene']}: {row.get('reason', row['outcome'])}" for row in observed["rows"]
+                                if row["outcome"] != "Passed"]
+                    raise ValueError("History capture evidence is invalid: " + (" / ".join(problems) or observed["reason"]))
+            policy = sample_visual.load_policy()
+            effect_scenes = set(sample_visual.EFFECT_CONTROLS)
+            if policy.get("requireFixedClock"):
+                effect_scenes.update(sample_visual.FIXED_CLOCK_SCENES)
+            effect_paths = set((expected_scenes or {}).get(name, ())).intersection(effect_scenes)
+            if effect_paths:
+                observed = sample_visual.inspect(proof, name, policy, scene_paths=effect_paths,
+                                                 require_all_clocks=all_clocks)
+                if (observed["outcome"] != "Passed"
+                        or {row["scene"] for row in observed["rows"] if row["outcome"] == "Passed"} != effect_paths):
+                    raise ValueError(f"{name} feature capture evidence is invalid: " + observed["reason"])
+            for control in sample_visual.subject_requirements(name):
+                key, _, _, label = control
+                observed = sample_visual.subject_presence(proof, name, sample_visual.load_policy(), control)
                 if observed["outcome"] != "Passed" or parity.get(key) != observed:
                     missing = [entry["phase"] for entry in observed["rows"] if entry["outcome"] != "Passed"]
                     detail = ", ".join(missing) if missing else "saved verdict differs from the images"
@@ -291,10 +344,16 @@ def verify_player_execution(proof, expected, without_camera, expected_unity, ste
         raise ValueError(f"{filename} is not Passed")
     if check.get("expectedWithoutCamera") != without_camera:
         raise ValueError(f"{filename} camera exceptions differ from the Editor observations")
+    scenes = {}
     outcome, reason = accept.inspect_player(proof, step, without_camera, expected_unity=expected_unity,
-                                            require_grass=grass_mode is not None, grass_mode=grass_mode)
+                                            require_grass=grass_mode is not None, grass_mode=grass_mode,
+                                            require_clock=check.get("fixedClockCoverage") == "all",
+                                            require_fantasy_floor=accept.sample_visual.FANTASY_VFX_TEST_SCENE in expected,
+                                            scene_evidence=scenes)
     if outcome != "Passed":
         raise ValueError(f"{step} Player execution is {outcome}: {reason}")
+    if "scenes" in check and check["scenes"] != scenes:
+        raise ValueError(f"{filename} scene decisions differ from the saved captures")
 
 
 def player_evidence_problems(run, evidence, editor_evidence, roster, expected_scenes, expected_unity):
@@ -311,6 +370,21 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
             without_camera = accept.expected_without_camera(editor)
             verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity,
                                     grass_mode="radial" if name == "grass" else None)
+            if name == "urpfog":
+                verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity, "build-standard")
+                recorded = read(proof / "fog-player-pair.json")
+                comparison = accept.compare_fog_player_pair(proof)
+                if comparison["outcome"] != "Passed":
+                    raise ValueError(comparison["reason"])
+                if recorded != comparison:
+                    raise ValueError("Fog Player pair differs from the captured evidence")
+            if name == "water":
+                verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity, "build-standard")
+                if read(proof / "water-player-pair.json")["outcome"] != "Passed":
+                    raise ValueError("Water Player pair is not Passed")
+                comparison = accept.compare_water_player_pair(proof)
+                if comparison["outcome"] != "Passed":
+                    raise ValueError(comparison["reason"])
             if name == "grass":
                 verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity,
                                         "build-standard", "standard")
@@ -320,6 +394,12 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
                 comparison = accept.compare_grass_player_pair(proof)
                 if comparison["outcome"] != "Passed":
                     raise ValueError(comparison["reason"])
+                near_pair = read(proof / "grass-near-player-pair.json")
+                if not isinstance(near_pair, dict) or near_pair.get("outcome") != "Passed":
+                    raise ValueError("Grass near-view Player pair is not Passed")
+                comparison = accept.inspect_grass_near_pair(proof)
+                if comparison["outcome"] != "Passed":
+                    raise ValueError(f"Grass near-view Player pair: {comparison['reason']}")
         except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
             problems.append(f"{name}: {error}")
     return problems
@@ -372,6 +452,8 @@ def evaluate(scope, results, catalog, repo=REPO):
         if not found and not harness_problems:
             try:
                 profile = read(HERE / "profiles.json")["OmniRelease"]
+                if "projectScope" in inputs:
+                    profile = accept.original_project_profile(profile)
                 evidence = Path(stages[stage]["evidence"]) / "results" / profile["representative"]
                 proof = accept.inside(evidence.resolve(), run)
                 if stage == "environment":
@@ -385,13 +467,27 @@ def evaluate(scope, results, catalog, repo=REPO):
                 found.append(f"Representative {stage} evidence is invalid: {error}")
         row(key, not found and not harness_problems, found + harness_problems or f"{stage} passed")
 
-    roster = sorted(item["name"] for item in read(catalog)["samples"] if item["role"] == "convert")
     requested = sorted(inputs.get("requested", []))
     sample_problems = [p for p in stage_problems if p.startswith("samples") or "full run" in p or "EditorPrefs" in p]
+    if "projectScope" in inputs:
+        project_scope = inputs["projectScope"]
+        roster = []
+        try:
+            root = Path(project_scope["root"]).resolve(strict=True)
+            available, excluded = accept.original_projects(root, inputs["environment"]["unity"])
+            roster = sorted(available)
+            if project_scope != {"root": str(root), "eligible": roster, "excluded": excluded}:
+                sample_problems.append("Original project inventory changed since the formal run")
+            if any(inputs["sources"][name]["path"] != str(available[name]) for name in roster):
+                sample_problems.append("Formal run did not use the original project inputs")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            sample_problems.append(f"Original project scope is unavailable: {error}")
+    else:
+        roster = sorted(item["name"] for item in read(catalog)["samples"] if item["role"] == "convert")
+        if inputs.get("catalogSha256") != sha_file(catalog):
+            sample_problems.append("Catalog changed since the formal run")
     if requested != roster:
-        sample_problems.append(f"Run scope differs from the catalog: missing={sorted(set(roster) - set(requested))}")
-    if inputs.get("catalogSha256") != sha_file(catalog):
-        sample_problems.append("Catalog changed since the formal run")
+        sample_problems.append(f"Run scope differs from the expected inventory: missing={sorted(set(roster) - set(requested))}")
     attempts, unexplained = [], []
     classified = {(item["run"], item["sample"], item["stage"]): item for item in scope.get("classifiedFailures", [])}
     listed = {Path(path).resolve() for path in scope.get("runs", [])} | {run}
@@ -406,9 +502,9 @@ def evaluate(scope, results, catalog, repo=REPO):
             item = classified.get((other.name, attempt["sample"], attempt["stage"]))
             if item is None or item.get("kind") not in FAILURE_KINDS or not item.get("reason"):
                 unexplained.append(f"{other.name}/{attempt['stage']}/{attempt['sample']} {attempt['outcome']} is unclassified or product")
-    expected_scenes, inventory_problem = None, None
+    expected_scenes, expected_exclusions, inventory_problem = None, None, None
     try:
-        expected_scenes = expected_release_scenes(scope["sceneInventory"], roster)
+        expected_scenes, expected_exclusions = expected_release_scenes(scope["sceneInventory"], roster)
     except (OSError, ValueError, KeyError, TypeError) as error:
         inventory_problem = f"Scene inventory is unavailable or invalid: {error}"
     samples_entry = stages.get("samples", {})
@@ -418,7 +514,7 @@ def evaluate(scope, results, catalog, repo=REPO):
         environment = inputs.get("environment")
         editor_problems, visual_problems = editor_evidence_problems(
             run, Path(samples_entry["evidence"]), roster, expected_scenes,
-            environment.get("converterProfile") if isinstance(environment, dict) else None)
+            environment.get("converterProfile") if isinstance(environment, dict) else None, expected_exclusions)
         sample_problems.extend(editor_problems)
     else:
         visual_problems = ["samples stage did not pass"]
@@ -474,7 +570,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scope", type=Path, required=True)
     parser.add_argument("--results", type=Path, required=True, help="results root holding every Run ID")
-    parser.add_argument("--catalog", type=Path, required=True, help="corpus _maintenance/samples.json")
+    parser.add_argument("--catalog", type=Path, help="historical corpus _maintenance/samples.json")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     verdict = evaluate(read(args.scope), args.results, args.catalog)

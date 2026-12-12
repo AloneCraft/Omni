@@ -114,10 +114,22 @@ namespace Omni.NativeDraw.Generation
                 {
                     text = ReplaceOnce(text, "#include \"GrassDefines.hlsl\"",
                         "#include \"GrassDefines.hlsl\"\n#if !defined(SHADOW_CASTER_PASS)\n#include \"GrassWorldClip.hlsl\"\n#endif");
+                    text = ReplaceOnce(text, "    float textureNoise: TEXCOORD7;",
+                        "    float textureNoise: TEXCOORD7;\n#if !defined(SHADOW_CASTER_PASS)\n" +
+                        "    float3 omniEyeRelative : TEXCOORD8;\n#endif");
                     text = ReplaceOnce(text, "output.vertex = mul(UNITY_MATRIX_VP, float4(dynamicWorldPos, 1));",
                         "#if defined(SHADOW_CASTER_PASS)\n" +
                         "    output.vertex = mul(UNITY_MATRIX_VP, float4(dynamicWorldPos, 1));\n#else\n" +
-                        "    output.vertex = OmniGrassWorldClip(dynamicWorldPos);\n#endif");
+                        "    output.vertex = OmniGrassWorldClip(dynamicWorldPos, output.omniEyeRelative);\n#endif");
+                    text = ReplaceOnce(text, "float4 frag (VertexOutput input) : SV_Target",
+                        "float4 frag (VertexOutput input\n#if !defined(SHADOW_CASTER_PASS)\n" +
+                        "    , out float omniDepth : SV_Depth\n#endif\n) : SV_Target");
+                    // 透過判定を通った面だけでカメラ相対位置から奥行きを求めます。
+                    const string visibleSurface = "    // combining noise with color";
+                    text = ReplaceOnce(text, visibleSurface,
+                        "#if !defined(SHADOW_CASTER_PASS)\n" +
+                        "    omniDepth = OmniGrassFragmentDepth(input.omniEyeRelative, input.vertex.z);\n#endif\n" +
+                        visibleSurface);
                 }
                 else if (relative == "GrassRenderer.compute")
                 {

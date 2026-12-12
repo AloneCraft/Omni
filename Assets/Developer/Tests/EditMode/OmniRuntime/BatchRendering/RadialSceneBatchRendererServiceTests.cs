@@ -1558,6 +1558,47 @@ namespace Omni.BatchRendering.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ProcessPendingChanges_EmptyBuildManifest_ReportsOnlyAnUnverifiedScene(bool loadUnverifiedScene)
+        {
+            Scene unverified = loadUnverifiedScene
+                ? EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive)
+                : default;
+            RadialSceneBatchRendererService.ResetManifestStateForTests();
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                var owner = new GameObject("Verified empty scene manifest");
+                m_Objects.Add(owner);
+                SceneManager.MoveGameObjectToScene(owner, m_TestScene);
+                var manifest = owner.AddComponent<RadialBrgSceneManifest>();
+                manifest.InitializeForBuild(new List<RadialBrgMaterialManifestEntry>());
+                RadialSceneBatchRendererService.NotifyRadialCameraEnabledForTests();
+
+                const string reason = "No active Scene BRG manifest entry is available.";
+                if (loadUnverifiedScene)
+                {
+                    LogAssert.Expect(LogType.Error, new Regex(Regex.Escape(reason), RegexOptions.CultureInvariant));
+                }
+
+                ProcessBrgRebuild();
+
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+                Assert.That(RadialSceneBatchRendererService.LastFailureReason,
+                    Is.EqualTo(loadUnverifiedScene ? reason : string.Empty));
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+                if (unverified.IsValid())
+                {
+                    EditorSceneManager.CloseScene(unverified, true);
+                }
+            }
+        }
+
         [TestCase(true, false, false, false)]
         [TestCase(true, false, true, true)]
         [TestCase(true, true, false, true)]

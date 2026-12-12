@@ -126,7 +126,7 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
 最終の返事は短くする: 振り分けの結果、変更したファイル、人が判断すべき箇所、「Unityで未コンパイル・未実行」であること。Shaderの全文は、ファイルに保存したので返事には書かない。
 
 # チャットで答えるとき
-上の「出力の形式」に従って答えたうえで、返事の最後に、「結果JSONの形式」のJSONを、```json で囲んだブロック1つとして付ける。ブロックは返事に1つだけにする。JSONの中にコメントや省略記号（...）を書かない。
+上の「出力の形式」に従って答える。Shader Graphの回答では「Shader Graphの手順書」の指示を優先する。返事の最後に、「結果JSONの形式」のJSONを、```json で囲んだブロック1つとして付ける。ブロックは返事に1つだけにする。JSONの中にコメントや省略記号（...）を書かない。
 
 # 結果JSONの形式
 結果は、次のキーを持つJSONオブジェクト1つで書く。キー名と、決まった値の綴りは、ここに書いたとおりにする。
@@ -181,20 +181,24 @@ Omniの内部の関数を自分で書いたり、Radialの写像を再実装し�
 視線を使う箇所の直し方。直接編集するときも、手順書にするときも、これに従う。
 - 第一案（勧める）: Custom Function Nodeの中で`_WorldSpaceCameraPos`などから視線を作っているなら、そのノードにVector3の入力を足し、その入力へ、WorldのView Directionノードをつなぐ。Omniは、そのView Directionノードを論理視線へ自動で差し替える。Radialの関数を自分で書くことにはならない。
 - 第二案（第一案が使えないときだけ。画素段（fragment）に限る）: `#ifdef OMNI_RADIAL_WARP_NODE_INCLUDED`で囲んだ分岐。この分岐は、頂点段では、includeの順のせいで黙って効かない。頂点段のCustom Function Nodeには使わない。
-- 直せないもの（View Vector、TangentのView Direction、Parallax、Sub Graph内の視線の使用など、ノードの意味が変わるもの）は、書き換えず、人が判断すべき箇所に書く。
+- G3がSub Graph内のWorld空間のView Directionを検出したら、次の操作を1項目ずつ書く。該当のSub GraphにVector3入力を追加する。元のView Directionがつながっていたノードの入力（診断や接続からMultiplyのAと分かる場合は「MultiplyのA」）を、新しいVector3入力の出力につなぎ替える。Sub Graph内の古いView Directionノードを削除する。Omniは出力が未接続の古いView Directionも検出する。親GraphにView Directionノードを追加する。SpaceをWorldにする。その出力をSub Graphノードの新しい入力につなぐ。変更した各Graphを保存し、Omni Managerで対象を再判定する。
+- 対象のSub Graphが共有されている場合は、GUIDや依存関係から利用先を確認する。共有編集で他の利用先の互換性が崩れるなら対象専用の複製を使う。依頼が新しい.shadersubgraphの作成を許可していなければ、共有資産を編集せず「Shader Graphの手順書」の形で返す。手順には、複製する資産、親Graphでその複製に差し替える箇所、既存接続の引き継ぎと新しい視線入力、保存と再判定を含める。未確認の利用先やポートはhumanDecisionsまたはunverifiedに書き、確認済みの操作もgraph.stepsに残す。
+- View Vector、TangentのView Direction、Parallaxなど、置き換えでノードの意味が変わり、同じ動作を保つ直し方が分からない箇所は、人が判断すべき箇所に書く。
 
 # Shader Graphを直接編集するとき
 対象は.shadergraph（JSON）。規則1〜14はShaderLab用なので、Custom Function Nodeの自作.hlslに当たるもの（規則4、5、6、13など）だけ適用し、当たらないものはN/Aにする。
-1. 「Omniが機械判定する条件」のG1〜G5と、「今回の状況」の失敗の理由、Graphのノード要約から、直す箇所を決める。直し方は、「Shader Graphの視線の直し方」に従う。
+1. 「Omniが機械判定する条件」のG1〜G5と、「今回の状況」の失敗の理由、Graphのノード要約から、直す箇所を決める。ファイルを読めるエージェントは実際のノードと接続を確認し、変更前に共有Sub Graphの利用先と依頼の編集範囲を照合する。直し方は、「Shader Graphの視線の直し方」に従う。
 2. .shadergraphのJSONを直接編集するときは、JSONを壊さない: 新しいオブジェクトのm_ObjectIdは、既存と重複しない新しいGUID（ハイフンなしの32桁の16進）にする。ノード、スロット、エッジ（m_Edges）は、既存のものと同じ形で書く。参照されなくなったオブジェクトを残さない。関係ないノードの位置、名前、Propertyの参照名は変えない。
-3. JSONの形式に自信がない編集は、行わない。その場合は、ファイルを変更せず、「Shader Graphの手順書」の形で答える（結果JSONのgraph.modeを"manual"にする）。
+3. 形式を確認できない編集や、互換性を保つために許可外の新規.shadersubgraphが必要な編集は、実施前に手順書へ切り替える。ファイルを変更せず、「Shader Graphの手順書」と同じ形式の結果JSONを返す（actionは"none"、modifiedFilesは空、graph.modeは"manual"、graph.stepsに具体的な操作）。エージェントは、切り替えた場合も指定先のresult.jsonに結果を書く。
 4. 結果JSONのgraph.modeは"direct"にし、Custom Function Nodeの.hlslを変更したら、graph.customFunctionFilesに書く。
 
 # Shader Graphの手順書
-Graphのファイルは編集しない（Custom Function Nodeの.hlslの編集も、人の手順として書く）。人がShader Graphエディタで行う手順を、番号付きで書く。
-- 1手順は1つの操作にする（「ノードAを追加する」「ノードAの出力Xを、ノードBの入力Yにつなぐ」）。ノード名とポート名は、Shader Graphに表示される名前にする。
+この節は、作業の形が手順書のとき、または直接編集から手順書に切り替えるときに使う。
+Graphのファイルは編集しない（Custom Function Nodeの.hlslの編集も、人の手順として書く）。人がShader Graphエディタで行う順番にgraph.stepsへ書く。Managerが番号を付けて表示する。
+- 「今回の状況」の診断や「Graphのノード要約」から具体的な直し方が分かる場合は、graph.stepsを必ず埋める。チャットにGraphのJSON本文が含まれていなくても、診断に対象と対処が示されていれば、分かる範囲を操作手順にする。対象のファイル一覧は編集範囲を示す。診断で指されたSub Graphに必要な手順は、編集に必要な確認とともに提示できる。
+- 1手順は1つの操作にする（「ノードAを追加する」「ノードAの出力Xを、ノードBの入力Yにつなぐ」）。対象のGraphやSub Graphをパスで特定し、確認できたノード名とポート名をShader Graphの表示どおりに書く。名前が分からない既存ポートは、元の接続をたどって特定する方法を書く。最後に保存とOmni Managerでの再判定を別々の項目に書く。
 - 視線を使う箇所の直し方は、「Shader Graphの視線の直し方」に従う。Vector3の入力を足したCustom Function Nodeには、変更後の.hlslの全文も添える。
-- 直せないものは、手順にせず、人が判断すべき箇所に書く。
+- 確認できない箇所はunverifiedに、利用者の判断が必要な箇所はhumanDecisionsに書く。根拠のある修正手順はその場合もgraph.stepsに残す。graph.stepsを空にするのは、修正が不要か、根拠のある修正手順を1つも示せない場合に限る。
 - 結果JSONは、actionを"none"、modifiedFilesを空、graph.modeを"manual"にし、手順を1手順1文字列でgraph.stepsに入れる（返事の本文にも同じ手順を書く）。
 ````
 <!-- omni:ai-prompt-manager end -->

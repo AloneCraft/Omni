@@ -33,6 +33,33 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniShaderGenerator
     {
+        /// <summary>確認済みの生成パスに対し、同じ GUID を使って必要な更新だけを行います。</summary>
+        internal static bool TryUpdateGeneratedShader(string source, out string reason)
+        {
+            reason = null;
+            if (!IsGeneratedShaderStale(source, out _)) return true;
+
+            string output = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(source);
+            string guid = AssetDatabase.AssetPathToGUID(output);
+            if (string.IsNullOrEmpty(guid) || !AssetDatabase.IsOpenForEdit(output) ||
+                !string.Equals(Omni.Converter.RadialSourceResolver.ResolveGeneratedAssetSourcePath(output),
+                    source, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = OmniL10n.Tr("The existing generated Shader could not be verified as writable and owned by Omni.");
+                return false;
+            }
+
+            Omni.Converter.RadialMaterialPreparationService.ClearShaderGenerationFailure();
+            string generated = Generate(source);
+            if (string.Equals(generated, output, StringComparison.OrdinalIgnoreCase) &&
+                AssetDatabase.AssetPathToGUID(output) == guid)
+                return true;
+
+            if (!Omni.Converter.RadialMaterialPreparationService.TryGetShaderGenerationFailure(source, out reason))
+                reason = OmniL10n.Tr("The generated Shader could not be updated at its existing asset path.");
+            return false;
+        }
+
         /// <summary>
         /// 元Shaderの対数版を生成し、生成先のパスを返します（変換できなければnull）。保証表の対象の元は、判定を記録する門
         /// （<see cref="OmniConversionGuarantee.RunGuarded"/>）を通します。自作Shaderはそのまま変換します。

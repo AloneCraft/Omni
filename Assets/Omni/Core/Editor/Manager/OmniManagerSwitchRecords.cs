@@ -82,13 +82,20 @@ namespace Omni.Editor.Manager
 
             bool busy = !CanReviewSwitch(materials);
             MaterialRenderingComposition composition = materials != null ? materials.RenderingCompositionSnapshot : default;
-            return DecideSwitchAvailability(
+            SwitchAvailability availability = DecideSwitchAvailability(
                 busy,
                 m_ProfileStatus,
-                alreadyLogarithmic: !busy && IsRadialSelected(composition.IsRadialComplete, in cameras),
+                alreadyLogarithmic: !busy && !m_RendererResourceAttention.NeedsAutomaticConfiguration &&
+                    materials.ShaderUpdatesSnapshot.Count == 0 &&
+                    IsRadialSelected(composition.IsRadialComplete, in cameras),
                 alreadyStandard: !busy && composition.IsFullyStandard && cameras.CamerasWithRadialEnabled == 0,
                 openScenesOnly: scope == MaterialScanScope.LoadedScenes,
                 stillLogarithmicRecords: m_RecordSummary.StillLogarithmic);
+            return !busy && RendererResourcesBlockApply
+                ? new SwitchAvailability(
+                    availability.LogarithmicReason ?? OmniL10n.Tr("Check the rendering settings notice."),
+                    availability.StandardReason)
+                : availability;
         }
 
         private static void ClearGuideForSwitch()
@@ -102,6 +109,7 @@ namespace Omni.Editor.Manager
             if (this == null) return;
             m_ProfileStatus = OmniUrpProfiles.ReadSwitchCandidate(fresh: true);
             UpdateProfileConclusion();
+            RefreshRendererResourceAttention();
             Repaint();
         }
 

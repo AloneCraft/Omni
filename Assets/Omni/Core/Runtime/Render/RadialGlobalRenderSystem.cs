@@ -1005,13 +1005,17 @@ namespace Omni
         internal static bool IsPreciseTarget(Renderer renderer) =>
             renderer != null && s_PreciseTargets.Contains(renderer);
 
-        /// <summary>shared transformとCamera非依存の有限fail-open Boundsを使う対象数です。</summary>
+        /// <summary>共有の頂点変換と Camera ごとの一時 Bounds を使う対象数です。</summary>
         internal static int SharedUnityTransformBoundsTargetCount =>
             s_SharedUnityTransformBoundsTargets.Count;
 
-        /// <summary>指定Rendererがshared transform＋共有fail-open Bounds経路かを返します。</summary>
+        /// <summary>指定 Renderer が共有の頂点変換と一時 Bounds を使うかを返します。</summary>
         internal static bool IsSharedUnityTransformBoundsTarget(Renderer renderer) =>
             renderer != null && s_SharedUnityTransformBoundsSet.Contains(renderer);
+
+        // 骨格の分類は対象収集時の判定を使い、ソートに影響する材質は描画時に全スロットを確認する。
+        internal static bool IsOpaqueSharedSkin(SkinnedMeshRenderer skin) =>
+            IsSharedUnityTransformBoundsTarget(skin) && AreOpaqueSharedFastMaterials(skin);
 
         /// <summary>実際にHierarchyへpose providerを探索した累積回数です。</summary>
         internal static long PoseProviderSearchCount => s_PoseProviderSearchCount;
@@ -2161,8 +2165,8 @@ namespace Omni
 
         /// <summary>
         /// unity_ObjectToWorldとcamera共有packetだけで頂点変換できるordinary MeshRenderer、
-        /// 通常階層の骨だけを持つSkinnedMeshRenderer、またはLocal simulation ParticleSystemRendererかを判定します。source Bounds中心を変えず、
-        /// Camera非依存の有限fail-open Boundsを一度だけ適用できる対象だけを受け入れます。
+        /// 通常階層の骨だけを持つSkinnedMeshRenderer、またはLocal simulation ParticleSystemRendererかを判定します。
+        /// Camera 非依存の Bounds を使えるかは IsFastUnityTransformCandidate で別途判定します。
         /// </summary>
         internal static bool IsSharedUnityTransformCandidate(Renderer renderer)
         {
@@ -3236,20 +3240,67 @@ namespace Omni
             return new Bounds(terrain.transform.position + local.center, local.size);
         }
 
+        private static bool IsRadialTerrainGraph(Material material)
+        {
+            return material != null && RadialMaterialContract.DeclaresRadialTransform(material) &&
+                material.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
+        }
+
+        private static bool CanUseInstancedTerrainSurface(Terrain terrain)
+        {
+            return terrain.drawInstanced && terrain.terrainData != null &&
+                terrain.terrainData.treeInstanceCount == 0 &&
+                terrain.terrainData.detailPrototypes.Length == 0;
+        }
+
+        private static float GetTerrainFarthestViewDepth(
+            in Matrix4x4 physicalView, in Omni.Logical.PhysicalSafetyResult safety)
+        {
+            Vector3 center = (safety.Minimum + safety.Maximum) * 0.5f;
+            Vector3 extents = (safety.Maximum - safety.Minimum) * 0.5f;
+            return -physicalView.MultiplyPoint3x4(center).z +
+                Mathf.Abs(physicalView.m20) * extents.x +
+                Mathf.Abs(physicalView.m21) * extents.y +
+                Mathf.Abs(physicalView.m22) * extents.z;
+        }
+
+        private static bool TryPrepareNativeTerrainGraphCulling(
+            Camera camera, in WarpParameters parameters, float mainShadowDistance)
+        {
+            var view = camera.worldToCameraMatrix;
+            float requiredFar = 0f;
+            foreach (Terrain terrain in s_TerrainTargets)
+            {
+                if (!terrain || !terrain.isActiveAndEnabled || s_IdentityWarpTerrains.Contains(terrain) ||
+                    (camera.cullingMask & (1 << terrain.gameObject.layer)) == 0 ||
+                    !IsRadialTerrainGraph(terrain.materialTemplate) ||
+                    !CanUseInstancedTerrainSurface(terrain) ||
+                    !TryGetTerrainSafety(terrain, out var safety) || !safety.IsSafe)
+                    continue;
+
+                float farthestDepth = GetTerrainFarthestViewDepth(in view, in safety);
+                if (float.IsFinite(farthestDepth))
+                {
+                    // A point inside the logical sphere cannot need a greater eye depth than its radius.
+                    requiredFar = Mathf.Max(requiredFar, parameters.LogicalFarClip > 0f
+                        ? Mathf.Min(farthestDepth, parameters.LogicalFarClip)
+                        : farthestDepth);
+                }
+            }
+            return requiredFar > 0f &&
+                RadialCameraProjectionOverrides.TryUseNativeTerrainGraphCulling(
+                    camera, requiredFar, parameters.LogicalFarClip, mainShadowDistance);
+        }
+
         private static bool CanUseNativeTerrainSurface(
-            Camera camera, Terrain terrain, in SharedCameraPacket packet)
+            Camera camera, Terrain terrain, in SharedCameraPacket packet, bool nativeGraphCulling)
         {
             // The native Terrain LOD culls in physical space, so require the
             // existing self-centered physical-raster projection contract.
             if (!packet.Enabled || packet.SplitProjection.x <= 0.5f || packet.SplitProjection.y <= 0.5f ||
                 !packet.EyeRelative.Equals(Vector4.zero) ||
-                !terrain.drawInstanced || terrain.materialTemplate == null ||
+                !CanUseInstancedTerrainSurface(terrain) || terrain.materialTemplate == null ||
                 terrain.materialTemplate.shader == null ||
-                terrain.materialTemplate.shader.name !=
-                    "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit" ||
-                terrain.terrainData == null ||
-                terrain.terrainData.treeInstanceCount != 0 ||
-                terrain.terrainData.detailPrototypes.Length != 0 ||
                 camera.nearClipPlane > packet.LogicalNearClip ||
                 !TryGetTerrainSafety(terrain, out var safety) || !safety.IsSafe)
             {
@@ -3257,20 +3308,21 @@ namespace Omni
             }
 
             Matrix4x4 physicalView = camera.worldToCameraMatrix;
-            if (!camera.cullingMatrix.Equals(camera.projectionMatrix * physicalView))
+            float farthestDepth = GetTerrainFarthestViewDepth(in physicalView, in safety);
+            if (IsRadialTerrainGraph(terrain.materialTemplate))
             {
-                return false;
+                float requiredDepth = packet.LogicalFarClip > 0f
+                    ? Mathf.Min(farthestDepth, packet.LogicalFarClip)
+                    : farthestDepth;
+                return nativeGraphCulling && float.IsFinite(requiredDepth) && requiredDepth <= camera.farClipPlane;
             }
+            if (terrain.materialTemplate.shader.name !=
+                "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit")
+                return false;
 
-            Vector3 minimum = safety.Minimum;
-            Vector3 maximum = safety.Maximum;
-            Vector3 center = (minimum + maximum) * 0.5f;
-            Vector3 extents = (maximum - minimum) * 0.5f;
-            float farthestDepth = -physicalView.MultiplyPoint3x4(center).z +
-                Mathf.Abs(physicalView.m20) * extents.x +
-                Mathf.Abs(physicalView.m21) * extents.y +
-                Mathf.Abs(physicalView.m22) * extents.z;
-            return float.IsFinite(farthestDepth) && farthestDepth < camera.farClipPlane;
+            return float.IsFinite(farthestDepth) && farthestDepth < camera.farClipPlane &&
+                (camera.cullingMatrix.Equals(camera.projectionMatrix * physicalView) ||
+                 RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera));
         }
 
 
@@ -3561,6 +3613,7 @@ namespace Omni
             RadialCameraPhysicalOrigin.BeginContext(cameras);
             RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
+            s_ReflectionProbes = null;
         }
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
@@ -3658,7 +3711,7 @@ namespace Omni
                 // 旧active-view scratchを破棄します。camera Bounds自体は次の差分scopeで
                 // missingだけをUnity cull開始前に復元し、同一viewのnative writeを省略します。
                 RadialIndexedRendererCulling.AbortActiveCamera();
-                // 透明/Local Particleのworld BoundsはCamera固有です。遅延endや明示ApplyForCameraで
+                // 透明物・骨格・Local Particleの一時world BoundsはCamera固有です。遅延endや明示ApplyForCameraで
                 // 前viewが残っていても、次Cameraのsource Boundsを読む前に必ず元ownershipへ戻します。
                 RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
                 RestoreCameraScopedVisibility();
@@ -4030,13 +4083,22 @@ namespace Omni
                 ownDriver != null && source.Driver == ownDriver && OmniCameraDepthSampling.TryPrepareCamera(
                     camera, out linearDepthRenderer, out linearDepthRange);
             Vector4 splitProjection=Vector4.zero;
+            bool nativeGraphTerrainCulling = false;
             if(!identity&&hasCameraRelativeFrame&&source.HasDriver&&
                 AreCullingCentersAligned(camera,source.Driver)&&
                 UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is
                     UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urpAsset)
             {
-                RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
-                    camera,out splitProjection,urpAsset.supportsMainLightShadows ? urpAsset.shadowDistance : 0f);
+                float mainShadowDistance = urpAsset.supportsMainLightShadows ? urpAsset.shadowDistance : 0f;
+                if (RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                    camera, out splitProjection, mainShadowDistance) &&
+                    camera.cameraType == CameraType.Game && source.ApplyCullingMatrixOverride &&
+                    parameters.EyeRelative.Equals(Vector4.zero) && !logicalContext.IsActive &&
+                    OmniCameraRenderingPath.TryGetUniversalRenderer(camera, out _, out RenderingMode mode) &&
+                    mode is RenderingMode.Forward or RenderingMode.ForwardPlus)
+                {
+                    nativeGraphTerrainCulling = TryPrepareNativeTerrainGraphCulling(camera, in parameters, mainShadowDistance);
+                }
             }
 
             SharedCameraPacket sharedPacket;
@@ -4172,8 +4234,8 @@ namespace Omni
             // カメラ順次描画のため、カメラごとに正しい値が反映されます。
             using (OmniPerformanceMarkers.RadialRendererTraversal.Auto())
             {
-            // 透明ordinary Mesh/Local ParticleはGPUと同じshared packetを使ってmapped sorting
-            // 中心だけをfloatで求めます。多倍長Logical AABBとper-Renderer MPBは使いません。
+            // 透明物・骨格・Local Particle は GPU と同じ shared packet で一時 Bounds を計算します。
+            // Forward で物理範囲を使える不透明な骨格はカリング前に元の Bounds に戻します。
             if (useConservativeRadialBounds && sharedPacket.Enabled)
             {
                 for (int i = s_SharedUnityTransformBoundsTargets.Count - 1; i >= 0; i--)
@@ -4442,7 +4504,7 @@ namespace Omni
                     materialPropertyBlockWriteCount++;
                 }
                 if (!terrainIdentity && !identity && hasCameraRelativeFrame && !logicalContext.IsActive &&
-                    CanUseNativeTerrainSurface(camera, t, in sharedPacket))
+                    CanUseNativeTerrainSurface(camera, t, in sharedPacket, nativeGraphTerrainCulling))
                 {
                     if (RadialTerrainPatchRegistry.HideForCamera(t))
                     {
@@ -4629,6 +4691,37 @@ namespace Omni
         private static bool s_HasShadowedDirectionalLight;
         private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
+        private static ReflectionProbe[] s_ReflectionProbes;
+        private static readonly Plane[] s_ReflectionProbeFrustum = new Plane[6];
+
+        internal static float ResolveReflectionProbeFar(
+            Camera camera, float renderFar, IReadOnlyList<ReflectionProbe> probes)
+        {
+            if (probes.Count == 0) return renderFar;
+
+            GeometryUtility.CalculateFrustumPlanes(camera.cullingMatrix, s_ReflectionProbeFrustum);
+            Matrix4x4 view = camera.worldToCameraMatrix;
+            Vector3 forward = new Vector3(-view.m20, -view.m21, -view.m22);
+            Vector3 absoluteForward = new Vector3(Mathf.Abs(forward.x), Mathf.Abs(forward.y), Mathf.Abs(forward.z));
+            float authoredFar = camera.farClipPlane;
+            float originalRenderFar = renderFar;
+            foreach (ReflectionProbe probe in probes)
+            {
+                if (!probe || !probe.isActiveAndEnabled) continue;
+
+                Bounds bounds = probe.bounds;
+                float centerDepth = Vector3.Dot(forward, bounds.center) - view.m23;
+                float extentDepth = Vector3.Dot(absoluteForward, bounds.extents);
+                float depth = centerDepth + extentDepth;
+                if (!float.IsFinite(depth) || centerDepth - extentDepth <= originalRenderFar || depth <= renderFar ||
+                    !GeometryUtility.TestPlanesAABB(s_ReflectionProbeFrustum, bounds)) continue;
+
+                renderFar = Mathf.Min(authoredFar, depth * FarClipMarginFactor);
+                if (renderFar >= authoredFar) break;
+            }
+
+            return renderFar;
+        }
 
         /// <summary>
         /// 有効な Point／Spot Light の球の奥の端までの、Camera の向きの奥行き(Unity の座標。光は <see cref="RadialLightPresentation"/> が
@@ -6955,6 +7048,19 @@ namespace Omni
             {
                 float requiredFar = Mathf.Min(neededFar, MaxFarClipPlane);
                 newFar = useLogicalFar && hasLogicalFar ? requiredFar : Mathf.Max(far, requiredFar);
+            }
+
+            // URP は写像前の反射範囲をカメラの錐台で選び、クラスタに登録します。
+            // Far の短縮で登録から外れるプローブだけを取り戻します。既に登録される
+            // プローブの奥端まで広げると、Oasis のように主光源の影の計算も変わり得ます。
+            if (newFar < far && driver != null && driver.enabled &&
+                GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline &&
+                pipeline.reflectionProbeBlending && pipeline.reflectionProbeAtlas &&
+                OmniCameraRenderingPath.TryGetUniversalRenderer(camera, out _, out RenderingMode mode) &&
+                mode == RenderingMode.ForwardPlus)
+            {
+                s_ReflectionProbes ??= UnityEngine.Object.FindObjectsByType<ReflectionProbe>();
+                newFar = ResolveReflectionProbeFar(camera, newFar, s_ReflectionProbes);
             }
 
             float newNear;

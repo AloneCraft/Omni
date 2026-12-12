@@ -1137,10 +1137,15 @@ namespace Omni.BatchRendering
                     out string manifestReason,
                     out bool noManifestEntries))
             {
-                if (!ShouldReportMissingManifest(noManifestEntries, IsEditorRuntime, s_RadialCameraEnabledSeen))
+                bool editor = IsEditorRuntime;
+                bool verifiedEmpty = !editor && noManifestEntries && AllLoadedScenesHaveBuildManifests();
+                if (verifiedEmpty || !ShouldReportMissingManifest(noManifestEntries, editor, s_RadialCameraEnabledSeen))
                 {
-                    // 標準のPlayer: manifestが無いのは仕様（対数を使わないビルドにOmniは関与せず、Sceneは通常の描画）。
-                    // Errorにせず、Legacyで描く。s_MissingManifestLoggedは触らない（後でRadialが有効になったときに1回出すため）。
+                    // 準備済み0件のPlayerや標準Playerは、通常の描画を使います。
+                    if (verifiedEmpty)
+                    {
+                        s_MissingManifestLogged = false;
+                    }
                     s_LastFailureReason = string.Empty;
                     ReleaseBackend();
                     return;
@@ -1474,6 +1479,38 @@ namespace Omni.BatchRendering
                 out manifest,
                 out reason,
                 out noEntries);
+        }
+
+        private static bool AllLoadedScenesHaveBuildManifests()
+        {
+            bool hasLoadedScene = false;
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene scene = SceneManager.GetSceneAt(index);
+                if (!scene.isLoaded)
+                {
+                    continue;
+                }
+
+                hasLoadedScene = true;
+                bool hasManifest = false;
+                foreach (RadialBrgSceneManifest candidate in s_SceneManifests)
+                {
+                    if (candidate != null && candidate.isActiveAndEnabled && candidate.PreparedForBuild &&
+                        candidate.gameObject.scene == scene)
+                    {
+                        hasManifest = true;
+                        break;
+                    }
+                }
+
+                if (!hasManifest)
+                {
+                    return false;
+                }
+            }
+
+            return hasLoadedScene;
         }
 
         /// <summary>

@@ -32,6 +32,8 @@ namespace Omni.Converter
     {
         /// <summary>全ての VFX の取り込みが依存する custom dependency の名前。</summary>
         public const string DependencyName = "Omni/RadialVfxPatch";
+        private const string StaticMeshSelectionDependency = "Omni/RadialVfxStaticMeshSelection";
+        private const string StaticMeshSelectionPath = OmniGeneratedAssetPaths.ProjectSettingsRoot + "/VfxStaticMeshAssets.txt";
         /// <summary>VFX の表示用シェーダーが include する注入シェーダーの置き場（この下の HLSL の内容が依存の hash に入ります）。</summary>
         public static string InjectDirectory => OmniProductPaths.Combine("Runtime/Sharders");
 
@@ -61,8 +63,33 @@ namespace Omni.Converter
         static RadialVfxImportHook()
         {
             RefreshDependency();
+            RegisterStaticMeshSelection(ReadStaticMeshSelection());
             Install();
         }
+
+        internal static SortedSet<string> ReadStaticMeshSelection() => new SortedSet<string>(
+            File.Exists(StaticMeshSelectionPath) ? File.ReadAllLines(StaticMeshSelectionPath) : Array.Empty<string>(),
+            StringComparer.Ordinal);
+
+        internal static void WriteStaticMeshSelection(SortedSet<string> selection)
+        {
+            string temporaryPath = StaticMeshSelectionPath + ".tmp";
+            Directory.CreateDirectory(OmniGeneratedAssetPaths.ProjectSettingsRoot);
+            try
+            {
+                File.WriteAllText(temporaryPath, string.Join("\n", selection));
+                if (File.Exists(StaticMeshSelectionPath)) File.Replace(temporaryPath, StaticMeshSelectionPath, null);
+                else File.Move(temporaryPath, StaticMeshSelectionPath);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+            RegisterStaticMeshSelection(selection);
+        }
+
+        private static void RegisterStaticMeshSelection(SortedSet<string> selection) =>
+            AssetDatabase.RegisterCustomDependency(StaticMeshSelectionDependency, Hash128.Compute(string.Join("\n", selection)));
 
         /// <summary>注入シェーダーと patcher の版から依存の hash を作り直し、変わっていれば登録します（変わると VFX が取り込み直されます）。</summary>
         public static bool RefreshDependency()
@@ -78,6 +105,7 @@ namespace Omni.Converter
         {
             var fingerprint = new StringBuilder();
             fingerprint.Append("patch-schema=").Append(RadialVfxShaderPatcher.SchemaVersion).Append('\n');
+            fingerprint.Append("static-mesh-shader-graph=3\n");
             if (Directory.Exists(OmniProductPaths.CombineAbsolute("Runtime/Sharders")))
             {
                 string[] files = Directory.GetFiles(OmniProductPaths.CombineAbsolute("Runtime/Sharders"), "*.hlsl", SearchOption.AllDirectories);
@@ -244,8 +272,7 @@ namespace Omni.Converter
             if (description == null) return null;
             try
             {
-                Array sources = Member(description, "shaderSourceDesc") as Array;
-                if (sources == null) return description;
+                Array sources = Member(description, "shaderSourceDesc") as Array ?? Array.Empty<object>();
                 var systems = Member(description, "systemDesc") as Array;
                 var layered = LayeredCutouts(systems, sources);
                 var patched = new string[sources.Length];
@@ -270,18 +297,57 @@ namespace Omni.Converter
                 var updated = new System.Collections.Generic.HashSet<Shader>();
                 if (systems != null)
                 {
-                    foreach (object system in systems)
+                    for (int i = 0; i < systems.Length; i++)
                     {
+                        object system = systems.GetValue(i);
                         if (!(Member(system, "tasks") is Array tasks)) continue;
-                        foreach (object task in tasks)
+                        bool meshSystem = string.Equals(Member(system, "type")?.ToString(), "Mesh", StringComparison.Ordinal);
+                        bool externalUpdated = false;
+                        for (int j = 0; j < tasks.Length; j++)
                         {
-                            if (!(Member(task, "shaderSourceIndex") is int index) || index < 0 || index >= patched.Length || patched[index] == null) continue;
-                            Shader shader = (Member(task, "processor") as Material)?.shader ?? Member(task, "processor") as Shader;
+                            object task = tasks.GetValue(j);
+                            if (!(Member(task, "shaderSourceIndex") is int index)) continue;
+                            object processor = Member(task, "processor");
+                            var material = processor as Material;
+                            Shader shader = material ? material.shader : processor as Shader;
+                            if (meshSystem && index == -1 && shader &&
+                                    TryResolveStaticMeshShaderGraph(shader, context, out Shader radialShader))
+                            {
+                                // VFXGraph 17.6 registers a Material before returning the import description.
+                                // Its identity and serialized dependency belong to the imported VFX asset.
+                                if (material)
+                                {
+                                    var settings = new Material(material);
+                                    try
+                                    {
+                                        material.shader = radialShader;
+                                        material.CopyPropertiesFromMaterial(settings);
+                                    }
+                                    finally
+                                    {
+                                        UnityEngine.Object.DestroyImmediate(settings);
+                                    }
+                                }
+                                else
+                                {
+                                    SetMember(task, "processor", radialShader);
+                                    tasks.SetValue(task, j);
+                                    externalUpdated = true;
+                                }
+                                continue;
+                            }
+                            if (index < 0 || index >= patched.Length || patched[index] == null) continue;
                             if (shader == null || !updated.Add(shader)) continue;
                             ShaderUtil.UpdateShaderAsset(shader, patched[index], true);
                             PatchedSources++;
                         }
+                        if (externalUpdated)
+                        {
+                            SetMember(system, "tasks", tasks);
+                            systems.SetValue(system, i);
+                        }
                     }
+                    SetMember(description, "systemDesc", systems);
                 }
             }
             catch (Exception exception)
@@ -289,6 +355,20 @@ namespace Omni.Converter
                 Debug.LogError($"[Omni VFX] {context?.assetPath}: パッチを当てられませんでした。{exception}");
             }
             return description;
+        }
+
+        private static bool TryResolveStaticMeshShaderGraph(Shader source, AssetImportContext context, out Shader radial)
+        {
+            radial = null;
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            if (context == null || !RadialVfxBackend.IsStaticMeshShaderGraphSource(sourcePath)) return false;
+            context.DependsOnCustomDependency(StaticMeshSelectionDependency);
+            if (!ReadStaticMeshSelection().Contains(AssetDatabase.AssetPathToGUID(context.assetPath))) return false;
+            string generatedPath = RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(generatedPath))) return false;
+            context?.DependsOnArtifact(generatedPath);
+            radial = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            return radial != null && radial != source;
         }
 
         private const BindingFlags InstanceMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

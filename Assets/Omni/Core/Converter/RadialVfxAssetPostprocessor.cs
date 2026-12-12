@@ -17,8 +17,8 @@ namespace Omni.Converter
     /// ・ドメインの読み込み、Scene を開く・保存する、Build Settings の Scene の一覧が変わる、のたびに、使う VFX（<see cref="RadialVfxUsage"/>:
     ///   読み込み済みの Scene と、Build Settings の Radial Scene が参照する VFX）のうち、描画シェーダーにパッチが無いもの
     ///   （フックより前に取り込まれたもの）を取り込み直します。プロジェクトの全ての VFX は取り込み直しません（IMPORT-SPEED-001、
-    ///   2026-10-09 のユーザー判断の案C）。Resources・Addressables・コードからだけ読み込む VFX は、Omni Manager の Shaders タブから
-    ///   取り込み直します（<see cref="RadialVfxPatchCensus"/>）。
+    ///   2026-10-09 のユーザー判断の案C）。Resources・Addressables・コードからだけ読み込む未適用 VFX は、Project ウィンドウで
+    ///   対象の .vfx を取り込み直します。未適用の一覧は <see cref="RadialVfxPatchCensus"/> が提供します。
     /// ・Build Settings の Scene の依存を辿るのは、依存の hash か有効な Scene の一覧が、前回の確認（<c>Library/OmniRadialVfxPatch.hash</c>）から
     ///   変わったときだけです。読み込み済みの Scene は毎回確かめます。
     /// ・取り込み・削除・移動のあった <c>.vfx</c> は、<see cref="RadialVfxPatchCensus"/> の結果から外します（次の表示で数え直します）。

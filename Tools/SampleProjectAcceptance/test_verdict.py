@@ -52,15 +52,21 @@ def write_player(folder, scenes, step="build", radial=None):
     check = "player-check.json" if step == "build" else "standard-player-check.json"
     write(folder / check, {"outcome": "Passed", "expectedWithoutCamera": []})
     if radial is not None:
-        prefix = output / "scene-0.grass-"
-        write(prefix.with_name(prefix.name + "controls.json"), {
-            "scene": scenes[0], "camera": "Main Camera", "captureState": [1, 2, 3],
+        write_grass_controls(output, scenes[0], radial)
+
+
+def write_grass_controls(output, scene, radial):
+    write(output / "scene-0.camera.json", {"scene": scene, "camera": "Main Camera"})
+    for view, position in (("grass", [1, 2, 3]), ("grass-near", [1, 0.8, 3])):
+        prefix = f"scene-0.{view}-"
+        write(output / (prefix + "controls.json"), {
+            "scene": scene, "camera": "Main Camera", "captureState": position,
             "radialCamera": radial, "restored": True, "captured": True,
             "readyDraws": 4, "depthWidth": 1280, "generatedBindings": 4 if radial else 0,
         })
         for phase, value in (("on", 200), ("repeat", 200), ("shadow-off", 100),
                              ("grass-off", 0), ("return", 200)):
-            write_pixel_png(prefix.with_name(prefix.name + phase + ".png"), value)
+            write_pixel_png(output / (prefix + phase + ".png"), value)
 
 
 def write_pixel_png(path, value, size=1):
@@ -164,6 +170,14 @@ class Fixture:
                     visual = {"outcome": "Passed"}
                     if sample == "base":
                         visual["shipSetupWorm"] = sample_visual.subject_presence(folder, sample, sample_visual.load_policy())
+                    if sample == "grass":
+                        for mode in ("standard", "radial"):
+                            step = f"grass-editor-{mode}"
+                            write(folder / (step + ".process.json"),
+                                  {"exitCode": 0, "compileErrors": [], "lastCompileError": -1})
+                            write_grass_controls(folder / (step + "-captures"), sample_visual.GRASS_SCENE, mode == "radial")
+                        write(folder / "grass-editor-pair.json",
+                              accept.inspect_grass_editor_pair(folder, sample_visual.GRASS_SCENE))
                     write(folder / "visual-parity.json", visual)
             elif stage == "player":
                 for sample in SAMPLES:
@@ -175,6 +189,7 @@ class Fixture:
                 grass = proof / "results/grass"
                 write_player(grass, ["Assets/grass-review.unity", "Assets/grass.unity"], "build-standard", radial=False)
                 write(grass / "grass-player-pair.json", {"outcome": "Passed"})
+                write(grass / "grass-near-player-pair.json", {"outcome": "Passed"})
             elif stage == "shaders":
                 write(proof / "results/grass/shaders.json", {"passed": True, "errors": [], **deployment})
             elif stage == "render":
@@ -392,6 +407,22 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(requirement["outcome"], "Failed")
         self.assertIn("Restored materials differ", " ".join(requirement["detail"]))
 
+    def test_editor_requires_pipeline_exclusion_rows_and_reasons(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        scene, reason = next(iter(verdict.UNSUPPORTED_SAMPLE_SCENES.items()))
+        pin = {"path": str(self.fixture.inventory), "sha256": verdict.sha_file(self.fixture.inventory)}
+        selected, excluded = verdict.expected_release_scenes(pin, SAMPLES)
+        excluded["base"][scene] = reason
+        problems, _ = verdict.editor_evidence_problems(run, evidence, SAMPLES, selected, expected_exclusions=excluded)
+        self.assertIn("Out-of-scope Editor Scene scope differs", " ".join(problems))
+        path = evidence / "results/base/baseline.json"
+        report = accept.read(path)
+        report["scenes"].append({"path": scene, "exclusion": "unrelated reason"})
+        write(path, report)
+        problems, _ = verdict.editor_evidence_problems(run, evidence, SAMPLES, selected, expected_exclusions=excluded)
+        self.assertIn("missing its pipeline exclusion reason", " ".join(problems))
+
     def test_sample_repeat_requires_the_actual_loaded_converter(self):
         run = self.fixture.run
         evidence = run / "samples-1"
@@ -450,6 +481,20 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(requirement["outcome"], "Failed")
         self.assertTrue(any("did not report completion" in reason for reason in requirement["detail"]))
 
+    def test_grass_editor_verdict_rechecks_actual_near_view_captures(self):
+        run = self.fixture.run
+        evidence = run / "samples-1"
+        grass = evidence / "results/grass"
+        self.assertEqual(self.fixture.judge()["requirements"]["R6"]["outcome"], "Passed")
+        self.assertEqual(accept.read(grass / "grass-editor-pair.json")["outcome"], "Passed")
+        write_pixel_png(grass / "grass-editor-radial-captures/scene-0.grass-near-shadow-off.png", 0)
+        report = accept.read(run / "report.json")
+        report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)
+        write(run / "report.json", report)
+        requirement = self.fixture.judge()["requirements"]["R6"]
+        self.assertEqual(requirement["outcome"], "Failed")
+        self.assertIn("Grass body or shadow has no proven contribution", " ".join(requirement["detail"]))
+
     def test_grass_player_pass_summary_requires_raw_controls_and_matching_pair(self):
         run = self.fixture.run
         evidence = run / "player-1"
@@ -472,6 +517,55 @@ class VerdictTests(unittest.TestCase):
         for phase in ("on", "repeat", "return"):
             write_pixel_png(radial / f"scene-0.grass-{phase}.png", 250)
         self.assertIn("Grass Player images differ", " ".join(judge()["detail"]))
+
+    def test_grass_near_pair_is_required_and_rechecked_for_release(self):
+        run = self.fixture.run
+        evidence = run / "player-1"
+        grass = evidence / "results/grass"
+        pair = grass / "grass-near-player-pair.json"
+
+        def release_player_outcome():
+            report = accept.read(run / "report.json")
+            report["stages"]["player"]["sha256"] = accept.digest_tree(evidence)
+            write(run / "report.json", report)
+            return self.fixture.judge()["requirements"]["R8"]["outcome"]
+
+        self.assertEqual(release_player_outcome(), "Passed")
+        pair.unlink()
+        self.assertEqual(release_player_outcome(), "Failed")
+        write(pair, {"outcome": "Passed"})
+        for phase in ("on", "repeat", "return"):
+            write_pixel_png(grass / "build-player" / f"scene-0.grass-near-{phase}.png", 250)
+        self.assertEqual(release_player_outcome(), "Failed")
+
+    def test_fog_player_release_rechecks_both_builds_and_the_scene_pair(self):
+        run = self.fixture.run
+        scenes = [sample_visual.URP_FOG_SAMPLE_SCENE, "Assets/URPFog/Scenes/TransparentScene.unity"]
+        editor = run / "samples-1"
+        player = run / "player-1"
+        proof = player / "results/urpfog"
+        write(editor / "results/urpfog/installed.json", {"scenes": [{"path": scene} for scene in scenes]})
+        write_player(proof, scenes)
+
+        def problems():
+            return verdict.player_evidence_problems(run, player, editor, ["urpfog"], {"urpfog": set(scenes)},
+                                                    PLAYER_ENVIRONMENT["unity"])
+
+        self.assertIn("build-standard.json", " ".join(problems()))
+        write_player(proof, scenes, "build-standard")
+        self.assertIn("fog-player-pair.json", " ".join(problems()))
+        result = {"outcome": "Passed", "rows": [{"scene": scene, "passed": True, "differentPixels": 0}
+                                                for scene in scenes]}
+        receipt = proof / "fog-player-pair.json"
+        write(receipt, result)
+        with mock.patch.object(accept, "compare_fog_player_pair", return_value=result) as compare:
+            self.assertEqual(problems(), [])
+            compare.assert_called_once_with(proof)
+            write(receipt, {**result, "rows": result["rows"][:1]})
+            self.assertIn("Fog Player pair differs from the captured evidence", " ".join(problems()))
+            write(receipt, result)
+            compare.return_value = {"outcome": "Unavailable", "reason": "Overlay evidence is missing"}
+            self.assertIn("Overlay evidence is missing", " ".join(problems()))
 
     def test_player_camera_exception_requires_editor_observation(self):
         run = self.fixture.run
@@ -504,6 +598,7 @@ class VerdictTests(unittest.TestCase):
         write_player(fresh, scenes, radial=True)
         write_player(fresh, scenes, "build-standard", radial=False)
         write(fresh / "grass-player-pair.json", {"outcome": "Passed"})
+        write(fresh / "grass-near-player-pair.json", {"outcome": "Passed"})
         mapping = {"base": str(previous), "grass": str(fresh)}
         reuse = {"status": "Passed", "evidence": str(previous), "sha256": accept.digest_tree(previous)}
         write(current / "reused/base.json", reuse)

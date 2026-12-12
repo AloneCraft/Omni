@@ -17,7 +17,7 @@ Omni のコンポーネントと資産が持つ、Inspector の項目(保存さ�
 
 | 項目 | 型 | 既定値 | 属性 |
 | --- | --- | --- | --- |
-| Near Clip (`nearClip`) | `Omni.Logical.ScalarField` | `DefaultNearClip` |  |
+| Near Clip (`nearClip`) | `Omni.Logical.ScalarField` |  |  |
 | Far Clip (`farClip`) | `Omni.Logical.ScalarField` | `DefaultFarClip` |  |
 
 ### [RadialSettings](../CSharp/Runtime/components/radial-settings.md)

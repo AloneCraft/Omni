@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: 69a6c1e3e376e4c7
+translationOf: 9762496b19eb5d7f
 ---
 # Migration guide
 
@@ -39,7 +39,7 @@ Omni's conversion rewrites the source text of URP Shaders. If the version of URP
    - In the developers' record (2026-11-14), the guarantee row matches exactly only for Unity 6000.6.8f1. For other patch versions, a "Validated only" warning appears, but drawing and the Build do not stop. The guarantee is checked by a fingerprint of the Shader contents. So even with the same version string, if the contents change in a patch version, the result may be "Validated only".
 4. Regenerate the files marked `Needs Regeneration` by switching to logarithmic rendering (press "Switch to Logarithmic Rendering" and apply it from the confirmation window).
 5. If you use Scene BRG, press "Check open Scenes and rebuild batched-rendering Materials when needed" in the Batched rendering (BRG) tab of the Omni Manager.
-6. If you use SSAO, check in the "Camera MotionVectors / SSAO" section of the Shaders tab that the Omni version of SSAO is connected. If URP's internal types have changed, it cannot connect and stops (Fail Closed). In that case, follow the guidance in the Console.
+6. Switching to Logarithmic Rendering connects the Omni version of SSAO automatically. If it needs attention, check the notification at the top of Omni Manager.
 7. Check the drawing paths in the [Verification Hub](../../02_UserGuide/verification-hub.md).
 8. Make a Player Build, start it, and check it.
 

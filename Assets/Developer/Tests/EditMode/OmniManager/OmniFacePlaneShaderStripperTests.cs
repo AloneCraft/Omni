@@ -13,7 +13,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void KeepsFacePlaneOnlyForDirect3DAndVulkan()
         {
-            Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.D3D), Is.True);
+            Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.D3D11), Is.True);
+            Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.D3D12), Is.True);
             Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.Vulkan), Is.True);
             Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.WebGPU), Is.False);
             Assert.That(Omni.Editor.Build.OmniFacePlaneShaderStripper.SupportsFacePlane(ShaderCompilerPlatform.Metal), Is.False);

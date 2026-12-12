@@ -18,7 +18,9 @@ internal static class UrpManufacture
         "com.unity.render-pipelines.core", "com.unity.render-pipelines.universal-config", "com.unity.shadergraph"];
     private static readonly Regex EditorVersion = new(@"\A[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+\z", RegexOptions.CultureInvariant);
     private static readonly Regex ShaderGuid = new(@"^guid:\s*([0-9a-fA-F]{32})\s*$", RegexOptions.Multiline);
-    private sealed record Request(Dictionary<string, string> editors, Dictionary<string, JsonObject[]> editorsToGenerate, string[] packageRoots);
+    private sealed record ReusedVariant(string identity, string sha256);
+    private sealed record Request(Dictionary<string, string> editors, Dictionary<string, JsonObject[]> editorsToGenerate,
+        string[] packageRoots, ReusedVariant? reuse = null);
     private sealed record Outcome(string unity, string status,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? profiles = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? reason = null);
@@ -28,6 +30,7 @@ internal static class UrpManufacture
     internal static int Run(string project, string[] arguments, TextWriter? receipt)
     {
         string? unity = null;
+        string? reusePath = null, reuseSha256 = null;
         string editorRoot = DefaultEditorRoot;
         var roots = new List<string>();
         bool planOnly = false;
@@ -36,12 +39,15 @@ internal static class UrpManufacture
             string option = arguments[index];
             if (option == "--plan-only") { planOnly = true; continue; }
             string name = option.Split('=', 2)[0];
-            Require(name is "--unity" or "--editor-root" or "--package-root", $"Unexpected URP generation option: {option}");
+            Require(name is "--unity" or "--editor-root" or "--package-root" or "--reuse-variant" or "--reuse-sha256",
+                $"Unexpected URP generation option: {option}");
             string value = option.Length > name.Length ? option[(name.Length + 1)..] :
                 index + 1 < arguments.Length && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal) ? arguments[++index] : "";
             Require(value.Length > 0, $"Missing value for {name}");
             if (name == "--unity") unity = value;
             else if (name == "--editor-root") editorRoot = value;
+            else if (name == "--reuse-variant") reusePath = Path.GetFullPath(value);
+            else if (name == "--reuse-sha256") reuseSha256 = value;
             else
             {
                 string path = Path.GetFullPath(value);
@@ -60,7 +66,29 @@ internal static class UrpManufacture
                 [unity] = Compatibility(snapshot).Select(item => item.Data)
                     .Where(record => Text(record, "unityVersion") == unity).ToArray()
             };
-        WriteLine(JsonSerializer.Serialize(new { baselines = new JsonObject(), manufacture = requested.Keys.ToArray() }), receipt);
+        Require((reusePath == null) == (reuseSha256 == null), "Supply --reuse-variant and --reuse-sha256 together.");
+        Dictionary<string, byte[]>? reusedFiles = null;
+        ReusedVariant? reuse = null;
+        if (reusePath != null)
+        {
+            Require(unity != null && requested[unity].Length > 1, "Reusing one variant requires --unity with another environment to generate.");
+            Require(Regex.IsMatch(reuseSha256!, "^[a-fA-F0-9]{64}$") &&
+                string.Equals(PackageContentDigest.Compute(reusePath), reuseSha256, StringComparison.OrdinalIgnoreCase),
+                "Reused variant tree SHA-256 does not match.");
+            reusedFiles = UrpDistribution.ObserveTree(reusePath);
+            _ = CompleteCandidate(reusedFiles);
+            JsonObject observed = Compatibility(reusedFiles).Single().Data;
+            Require(Text(observed, "unityVersion") == unity, "The reused variant uses a different Unity version.");
+            string id = BaseId(Text(observed, "profileId"));
+            var dependencies = Identities(observed);
+            var variants = requested[unity!].Where(record => BaseId(Text(record, "profileId")) == id &&
+                Identities(record).All(entry => dependencies[entry.Key] == entry.Value)).ToArray();
+            Require(variants.Length == 1 && requested[unity!].Any(record =>
+                !ReferenceEquals(record, variants[0]) && BaseId(Text(record, "profileId")) == id),
+                "The reused dependencies must match one environment and leave another environment of the same profile to generate.");
+            reuse = new ReusedVariant(Text(variants[0], "profileId"), reuseSha256!.ToLowerInvariant());
+        }
+        WriteLine(JsonSerializer.Serialize(new { baselines = new JsonObject(), manufacture = requested.Keys.ToArray(), reuse }), receipt);
         if (planOnly) return 0;
 
         string results = Results(project);
@@ -70,7 +98,13 @@ internal static class UrpManufacture
         try
         {
             Require(Equivalent(snapshot, UrpDistribution.ObserveTree(source, strict: false)), "URP distribution changed before the update started");
-            int code = Launch(project, run, snapshot, editors, requested, roots, receipt);
+            if (reuse != null)
+            {
+                string path = Path.Combine(run, "reuse");
+                WriteTree(path, reusedFiles!);
+                Require(PackageContentDigest.Compute(path) == reuse.sha256, "The frozen variant tree SHA-256 does not match.");
+            }
+            int code = Launch(project, run, snapshot, editors, requested, roots, receipt, reuse);
             if (code == 0 && unity != null)
                 foreach (Outcome outcome in ReadOutcomes(run))
                     foreach (string profile in outcome.profiles ?? []) WriteLine("Generated candidate: " + Path.Combine(run, profile), receipt);
@@ -101,18 +135,22 @@ internal static class UrpManufacture
         return requested.ToDictionary(item => item.Key, item => item.Value.ToArray(), StringComparer.Ordinal);
     }
 
-    internal static int Launch(string project, string run, Dictionary<string, byte[]> snapshot, Dictionary<string, string> editors,
-        Dictionary<string, JsonObject[]> requested, IEnumerable<string> packageRoots, TextWriter? receipt)
+    private static int Launch(string project, string run, Dictionary<string, byte[]> snapshot, Dictionary<string, string> editors,
+        Dictionary<string, JsonObject[]> requested, IEnumerable<string> packageRoots, TextWriter? receipt, ReusedVariant? reuse)
     {
         WriteLine("Generation receipts: " + run, receipt);
         WriteTree(Path.Combine(run, "input"), snapshot);
         string[] roots = packageRoots.Concat(SamplePackageRoots(project)).Distinct(RecordingValidation.PathComparer).ToArray();
-        File.WriteAllBytes(Path.Combine(run, "request.json"), JsonBytes(new Request(editors, requested, roots)));
+        File.WriteAllBytes(Path.Combine(run, "request.json"), JsonBytes(new Request(editors, requested, roots, reuse)));
         int code = new UrpManufactureHost(project, run).RunWorker();
         foreach (Outcome outcome in ReadOutcomes(run).Where(item => item.status != "Passed"))
             WriteLine($"Unity {outcome.unity} の同梱候補を生成できませんでした。{outcome.reason}", receipt);
         return code;
     }
+
+    internal static int Launch(string project, string run, Dictionary<string, byte[]> snapshot, Dictionary<string, string> editors,
+        Dictionary<string, JsonObject[]> requested, IEnumerable<string> packageRoots, TextWriter? receipt) =>
+        Launch(project, run, snapshot, editors, requested, packageRoots, receipt, null);
 
     private static Outcome[] ReadOutcomes(string run) => JsonSerializer.Deserialize<Outcome[]>(
         File.ReadAllBytes(Path.Combine(run, "generation.json"))) ?? throw new InvalidDataException("同梱候補の生成結果がありません。");
@@ -177,6 +215,22 @@ internal static class UrpManufacture
                 foreach (JsonObject? record in environments)
                 {
                     activity.Check();
+                    string? requestedId = record == null ? null : Text(record, "profileId");
+                    if (request.reuse != null && request.reuse.identity == requestedId)
+                    {
+                        string path = Path.Combine(run, "reuse");
+                        Require(PackageContentDigest.Compute(path) == request.reuse.sha256, "The frozen variant tree SHA-256 does not match.");
+                        var files = UrpDistribution.ObserveTree(path);
+                        string reusedProfile = CompleteCandidate(files);
+                        var observed = Identities(Compatibility(files).Single().Data);
+                        Require(reusedProfile == BaseId(request.reuse.identity) &&
+                            Identities(record!).All(entry => observed[entry.Key] == entry.Value), "Reused variant dependencies differ.");
+                        foreach ((string file, byte[] data) in ShaderMetadata(files))
+                            if (!File.Exists(Path.Combine(metadata, file))) WriteFile(metadata, file, data);
+                        if (!variants.TryGetValue(reusedProfile, out var reusedGroup)) variants.Add(reusedProfile, reusedGroup = []);
+                        reusedGroup.Add((request.reuse.identity, files));
+                        continue;
+                    }
                     var expected = record == null ? null : Identities(record);
                     string editor = request.editors[unity];
                     var packages = PackageSources(project, editor, expected, request.packageRoots);
@@ -186,7 +240,7 @@ internal static class UrpManufacture
                         packages, metadata, expected);
                     activity.Check();
                     string profile = CompleteCandidate(generated);
-                    string identity = record == null ? profile : Text(record, "profileId");
+                    string identity = requestedId ?? profile;
                     Require(profile == BaseId(identity), $"Unexpected generated profile: {profile}; expected {identity}");
                     foreach ((string path, byte[] data) in ShaderMetadata(generated))
                         if (!File.Exists(Path.Combine(metadata, path))) WriteFile(metadata, path, data);
@@ -398,8 +452,11 @@ internal static class UrpManufacture
         Directory.CreateDirectory(Path.GetDirectoryName(renderingMode)!);
         File.WriteAllBytes(renderingMode, JsonBytes(new { mode = "Standard" }));
         string harness = Directory.CreateDirectory(Path.Combine(project, "Assets/OmniAcceptance/Editor")).FullName;
-        foreach (string file in new[] { "SampleAcceptance.cs", "RepresentativeAcceptance.cs" })
-            File.Copy(Path.Combine(source, "Tools/SampleProjectAcceptance", file), Path.Combine(harness, file));
+        string harnessSource = Path.Combine(source, "Tools/SampleProjectAcceptance");
+        foreach (string file in new[] { "SampleAcceptance.cs", "SampleRsuvInput.cs", "RepresentativeAcceptance.cs" })
+            File.Copy(Path.Combine(harnessSource, file), Path.Combine(harness, file));
+        File.Copy(Path.Combine(harnessSource, "SamplePlayerAcceptance.cs"),
+            Path.Combine(project, "Assets/OmniAcceptance/SamplePlayerAcceptance.cs"));
     }
 
     private static void Copy(UrpManufactureHost host, string work, string source, string destination, string[] exclusions)

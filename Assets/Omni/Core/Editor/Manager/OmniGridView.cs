@@ -192,6 +192,23 @@ namespace Omni.Editor.Manager
             SetEntries(m_Source);
         }
 
+        internal string ColumnFilterSummary()
+        {
+            var terms = new List<string>();
+            for (int column = 0; column < m_ColumnFilters.Length; column++)
+            {
+                if (!string.IsNullOrEmpty(m_ColumnFilters[column]))
+                    terms.Add(m_Columns[column].Label + " = " + m_ColumnFilters[column]);
+            }
+            return string.Join(" · ", terms);
+        }
+
+        internal void ClearColumnFilters()
+        {
+            Array.Clear(m_ColumnFilters, 0, m_ColumnFilters.Length);
+            SetEntries(m_Source);
+        }
+
         /// <summary>表の件数（列の絞り込み後）。</summary>
         public int DisplayedCount => m_Entries.Count;
 
@@ -281,7 +298,7 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// EditorGUILayout フロー内で1行呼ぶだけで、ヘッダー付きスクロール可能な一覧を描画します。
         /// </summary>
-        public void DrawLayout(float minHeight = 120f)
+        public void DrawLayout(float minHeight = 120f, bool fitWidth = false)
         {
             Rect outerRect = EditorGUILayout.GetControlRect(
                 GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true),
@@ -293,7 +310,7 @@ namespace Omni.Editor.Manager
                 outerRect.x, outerRect.y + HeaderHeight + FilterRowHeight,
                 outerRect.width, outerRect.height - HeaderHeight - FilterRowHeight);
 
-            ResolveColumnWidths(outerRect.width);
+            ResolveColumnWidths(outerRect.width, fitWidth);
             float contentWidth = SumWidths();
             float contentHeight = m_Entries.Count * m_RowHeight;
             Rect contentRect = new(0f, 0f, Mathf.Max(contentWidth, bodyRect.width), Mathf.Max(contentHeight, bodyRect.height));
@@ -317,8 +334,13 @@ namespace Omni.Editor.Manager
         /// autoResize 列（通常1列）の幅を、他の固定/ドラッグ済み列を差し引いた残り幅に合わせます。
         /// ユーザーが一度でも手動リサイズした列はその幅を優先し、自動追従の対象から外れます。
         /// </summary>
-        private void ResolveColumnWidths(float totalWidth)
+        private void ResolveColumnWidths(float totalWidth, bool fitWidth)
         {
+            if (fitWidth)
+            {
+                totalWidth = Mathf.Max(0f, totalWidth - GUI.skin.verticalScrollbar.fixedWidth);
+                FitUnresizedColumns(totalWidth);
+            }
             float fixedSum = 0f;
             int autoIndex = -1;
             for (int i = 0; i < m_Columns.Length; i++)
@@ -336,6 +358,30 @@ namespace Omni.Editor.Manager
             if (autoIndex >= 0 && !m_ColumnManuallyResized[autoIndex])
             {
                 m_ColumnWidths[autoIndex] = Mathf.Max(m_Columns[autoIndex].MinWidth, totalWidth - fixedSum);
+            }
+        }
+
+        private void FitUnresizedColumns(float available)
+        {
+            float desired = 0f;
+            float flexible = 0f;
+            for (int index = 0; index < m_Columns.Length; index++)
+            {
+                OmniGridColumn column = m_Columns[index];
+                if (m_ColumnManuallyResized[index] || !column.CanResize)
+                {
+                    desired += m_ColumnWidths[index];
+                    continue;
+                }
+                desired += column.AutoResize ? column.MinWidth : column.Width;
+                if (!column.AutoResize) flexible += column.Width - column.MinWidth;
+            }
+            float fraction = flexible > 0f ? Mathf.Clamp01(1f - (desired - available) / flexible) : 1f;
+            for (int index = 0; index < m_Columns.Length; index++)
+            {
+                OmniGridColumn column = m_Columns[index];
+                if (!m_ColumnManuallyResized[index] && column.CanResize)
+                    m_ColumnWidths[index] = Mathf.Lerp(column.MinWidth, column.Width, fraction);
             }
         }
 

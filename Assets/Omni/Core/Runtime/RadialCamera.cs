@@ -32,7 +32,7 @@ namespace Omni
         /// </summary>
         internal const float MinimumPositive = 1.0e-30f;
 
-        /// <summary>論理 Near Clip の既定値です。Unity Camera の既定 Near Clip と揃えています。</summary>
+        /// <summary>有効な Camera の Near を取得できない場合の論理 Near Clip です。</summary>
         public static readonly Omni.Logical.Scalar DefaultNearClip =
             Omni.Logical.ScalarField.FromString("0.3");
 
@@ -80,7 +80,7 @@ namespace Omni
         /// （量は Inspector の Center Under-clip に出ます）。
         /// </para>
         /// </summary>
-        public Omni.Logical.ScalarField nearClip = DefaultNearClip;
+        public Omni.Logical.ScalarField nearClip;
 
         /// <summary>
         /// 論理座標上の Far Clip 距離です（単位は論理メートル）。ここより遠い対象は描きません。
@@ -115,6 +115,12 @@ namespace Omni
             get
             {
                 Omni.Logical.Scalar value = nearClip;
+                if (value.IsZero && Omni.Logical.Scalar.TryFromFloat(
+                        RadialCameraProjectionOverrides.GetAuthoredNearClip(SiblingCamera), out var authoredNear) &&
+                    authoredNear > Omni.Logical.Scalar.Zero)
+                {
+                    return authoredNear;
+                }
                 return value > Omni.Logical.Scalar.Zero ? value : DefaultNearClip;
             }
         }
@@ -187,10 +193,10 @@ namespace Omni
                 viewScale = 1f;
             }
 
-            Camera camera = SiblingCamera;
-            if (camera == null || !(camera.nearClipPlane > 0f) ||
+            float authoredNear = RadialCameraProjectionOverrides.GetAuthoredNearClip(SiblingCamera);
+            if (!(authoredNear > 0f) ||
                 !Omni.Logical.Scalar.TryFromFloat(
-                    camera.nearClipPlane / viewScale, out Omni.Logical.Scalar logicalNear) ||
+                    authoredNear / viewScale, out Omni.Logical.Scalar logicalNear) ||
                 logicalNear.IsZero || logicalNear.IsNegative)
             {
                 nearClip = DefaultNearClip;
@@ -239,9 +245,14 @@ namespace Omni
                 return null;
             }
 
-            return camera.TryGetComponent(out RadialCamera existing)
-                ? existing
-                : camera.gameObject.AddComponent<RadialCamera>();
+            if (camera.TryGetComponent(out RadialCamera existing))
+            {
+                return existing;
+            }
+
+            RadialCamera added = camera.gameObject.AddComponent<RadialCamera>();
+            added.InitializeNearClip();
+            return added;
         }
 
         /// <summary>
@@ -301,8 +312,23 @@ namespace Omni
         /// </summary>
         internal static event System.Action Enabled;
 
+        private void Reset()
+        {
+            SetIdentityViewScale();
+        }
+
+        private void InitializeNearClip()
+        {
+            // 未設定の論理 Near だけを、Camera の設定値から初期化します。
+            if (((Omni.Logical.Scalar)nearClip).IsZero)
+            {
+                SetIdentityViewScale();
+            }
+        }
+
         private void OnEnable()
         {
+            InitializeNearClip();
             Enabled?.Invoke();
             // 交点方式(面と視線の交点)を使えない環境なら、理由を 1 回だけ出す。
             OmniFacePlaneCapability.LogOnceIfUnsupported();

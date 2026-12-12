@@ -2,7 +2,7 @@
 id: developer.ai-shader-conversion
 status: draft
 description: "When your own Shader does not support logarithmic rendering: the flow of asking an AI to convert it from the Omni Manager, what the status icons mean, how to restore from a backup, and what to check when you receive the result."
-translationOf: 21327d716cca3463
+translationOf: b3e89411bdd1f001
 ---
 # Ask an AI to convert a shader
 
@@ -27,7 +27,7 @@ Standard URP Shaders, Shaders that Omni handles in its support table, and genera
 
 ## The flow from request to result
 
-1. **Select a Shader.** In the Shaders tab of the Omni Manager, select the row of the target Shader. An "AI Conversion" area appears below the list. If you have selected a Material in the Materials tab, press "Ask AI to Convert in Shaders Tab" to move to the same area.
+1. **Select a Shader.** In the Shaders tab of Omni Manager, select the target row. Choose "AI conversion request" or "Show details" above the list to open the request area. From a selected Material in the Materials tab, choose "Ask AI to Convert in Shaders Tab" to go to the target row.
 2. **Look at the state.** Above the area, the state heading and the reason for the first failure are shown.
 3. **Copy the prompt.** Choose from these two.
 
@@ -37,12 +37,14 @@ Standard URP Shaders, Shaders that Omni handles in its support table, and genera
    | Copy for Agent | Hand it to an AI agent that can edit files. Files are passed as **paths only**. The agent is made to write the result to `result.json` |
 
    When you press it, a confirmation dialog appears. It lists the files included in the prompt, the files not included, and the warnings. Check them and press "Copy", and the prompt goes to the clipboard. At this point the request is recorded and the target files are **backed up** (you can restore them later).
-4. **Paste it into the AI.** Paste it into the AI chat or the agent.
+4. **Paste the prompt.** Paste the chat prompt into an AI chat. Paste the agent prompt into Codex or another agent that has the target Unity project open as its workspace. When the agent can safely make the repair within the permitted scope, it edits the files and writes the outcome to the specified `result.json`.
 5. **Import the AI's reply.**
    - For chat: open "Import the AI's Reply", paste the whole reply (or only the result JSON), and press "Import Pasted Reply".
    - For an agent: when the agent writes `result.json`, Omni reads it automatically. You can also read it right away with "Read result.json".
-6. **Wait for the judgement.** When the files named in the request are saved and stay quiet for about 3 seconds, Omni judges automatically (the same for chat and for an agent). You can judge again by hand with "Judge Again". The judgement includes the conversion and the compilation of every Pass, so it takes time for a large Shader.
-7. **Check the result and press "Mark as Confirmed".** Even if the machine judgement passes, only a person can decide how it looks. Press it after you have checked.
+   - If import fails, the selected row's actions or the open details show the reason, such as a different target or attempt number.
+6. **Open the repair instructions.** When the list shows "Repair instructions received", select that row and choose "Show repair instructions". The popup shows numbered steps and has a "Copy instructions" button. The accepted reply is restored when you reopen the Editor.
+7. **Save the repair and wait for judgement.** Omni automatically judges after you save a file named in the request. You can also choose "Judge Again" after following the steps. The Problem column keeps the view-direction warning until a new judgement clears it. Judgement includes conversion and compilation of every Pass.
+8. **Check the result and press "Mark as Confirmed".** Once machine judgement passes, check the appearance before marking it confirmed.
 
 You cannot press the request buttons during Play or while compiling. You also cannot press them for a Shader that has already passed the machine judgement.
 
@@ -54,8 +56,9 @@ The following icons appear in the list in the Shaders tab and in the heading of 
 | --- | --- | --- | --- |
 | Not judged | None | Not judged yet | Update the tab and it will be judged |
 | Cannot convert | Red × | The machine judgement failed, and there is no AI request | Make a request, or fix it yourself |
-| AI request pending | Yellow spinner | You made a request, and the original has not changed yet | Wait for the AI's result |
-| AI verdict: not applicable | Gray icon | The AI answered that it would not rewrite it | Read the reason and choose another method |
+| AI request pending | Yellow spinner | Omni is waiting for a reply or for judgement after an edit | Wait for the result |
+| Repair instructions received | Document | Omni imported the instructions for the current request | Choose "Show repair instructions" and make the required edits |
+| AI verdict: not applicable | Gray icon | The AI declined to rewrite the shader and supplied no repair instructions | Read the reason and choose another method |
 | Still cannot convert after AI edit (attempt n) | Red × with a number | The judgement after the AI's fix also failed | Read the reason, and either make another request or fix it yourself |
 | Converted, not confirmed | Blue circle | The machine judgement passed. A person has not confirmed it yet | Check the appearance and press "Mark as Confirmed" |
 | Confirmed | Green ✓ | The machine judgement passed, and it matches what a person confirmed | None |

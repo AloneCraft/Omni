@@ -1,6 +1,7 @@
 """Check the actual corpus-runner adaptations still preserve failure semantics."""
 import argparse
 import importlib.util
+import os
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from pathlib import Path
 
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_CORPUS = REPO.parent / "SampleProjects"
+DEFAULT_CORPUS = Path(os.environ.get("OMNI_ACCEPT_CORPUS") or REPO.parent / "SampleProjects")
 
 
 def check(corpus, output):
@@ -34,6 +35,13 @@ def check(corpus, output):
         raise AssertionError("Frozen harness lost the unapproved-exclusion guard")
     if "&& !onlyOutOfScope && !record.noSwitchTargetsObserved" not in text:
         raise AssertionError("Expected corpus-runner failure decision not found")
+    if text.count("HistoryCapture.RestoreQualityPipeline(previousQualityPipeline);") != 1:
+        raise AssertionError("Frozen harness lost the native history pipeline restoration")
+    seed = text.find("if (fixedRsuvInput) UnityEngine.Random.InitState(RsuvSeed);")
+    scene_open = text.find("Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);")
+    loader = text.find("bool isFantasyLoader = AssetDatabase.AssetPathToGUID(path)")
+    if not 0 <= seed < scene_open < loader:
+        raise AssertionError("Frozen harness must preserve RSUV seeding before scene open and observe the Fantasy Loader after it")
     for old in ('"HDRPFeatureExampleScene"', '"sample explicitly targets another pipeline"'):
         if old in text:
             raise AssertionError("Frozen harness still contains a name-only scene exclusion")

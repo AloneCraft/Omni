@@ -497,6 +497,75 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>ビルド対象の変換済みMaterialだけをBRGの依存Hash確定より前に保存します。</summary>
+        [Test]
+        public void CommitDirtyBuildMaterialSources_PersistsOnlyReferencedConvertedAsset()
+        {
+            string folder = AssetDatabase.GenerateUniqueAssetPath("Assets/__OmniBrgBuildSourceTest");
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(folder));
+            m_TemporaryAssetFolders.Add(folder);
+
+            Material target = CreateMaterial("Target");
+            Material otherScene = CreateMaterial("OtherScene");
+            Material unconverted = CreateMaterial("Unconverted");
+            string targetPath = folder + "/Target.mat";
+            string otherPath = folder + "/OtherScene.mat";
+            string unconvertedPath = folder + "/Unconverted.mat";
+            AssetDatabase.CreateAsset(target, targetPath);
+            AssetDatabase.CreateAsset(otherScene, otherPath);
+            AssetDatabase.CreateAsset(unconverted, unconvertedPath);
+
+            Scene build = CreateScene();
+            Scene outside = CreateScene();
+            CreateRenderer(build, target, HideFlags.None);
+            CreateRenderer(build, unconverted, HideFlags.None);
+            CreateRenderer(outside, otherScene, HideFlags.None);
+            string buildPath = folder + "/Build.unity";
+            Assert.That(EditorSceneManager.SaveScene(build, buildPath), Is.True);
+            Assert.That(EditorSceneManager.SaveScene(outside, folder + "/Outside.unity"), Is.True);
+            Hash128 previousHash = AssetDatabase.GetAssetDependencyHash(targetPath);
+            byte[] outsideBytes = File.ReadAllBytes(otherPath);
+            byte[] unconvertedBytes = File.ReadAllBytes(unconvertedPath);
+
+            var store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            try
+            {
+                store.Add(new OmniMaterialShaderMappingStore.Entry { Material = target });
+                store.Add(new OmniMaterialShaderMappingStore.Entry { Material = otherScene });
+                OmniMaterialShaderSwitchService.SetStoreForTests(store);
+                manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
+                {
+                    CreateEntry(target, null, "old"),
+                    CreateEntry(otherScene, null, "unchanged-outside"),
+                    CreateEntry(unconverted, null, "unchanged-unconverted"),
+                });
+                foreach (Material source in new[] { target, otherScene, unconverted })
+                {
+                    source.renderQueue = 1950;
+                    EditorUtility.SetDirty(source);
+                }
+
+                HashSet<Material> committed = RadialSceneBrgEditorIntegration
+                    .CommitDirtyBuildMaterialSources(manifest, new[] { buildPath });
+
+                Assert.That(committed, Is.EquivalentTo(new[] { target }));
+                Assert.That(AssetDatabase.GetAssetDependencyHash(targetPath), Is.Not.EqualTo(previousHash));
+                Assert.That(AssetDatabase.LoadAssetAtPath<Material>(targetPath).rawRenderQueue, Is.EqualTo(1950));
+                Assert.That(EditorUtility.IsDirty(target), Is.False);
+                Assert.That(EditorUtility.IsDirty(otherScene), Is.True);
+                Assert.That(EditorUtility.IsDirty(unconverted), Is.True);
+                Assert.That(File.ReadAllBytes(otherPath), Is.EqualTo(outsideBytes));
+                Assert.That(File.ReadAllBytes(unconvertedPath), Is.EqualTo(unconvertedBytes));
+            }
+            finally
+            {
+                OmniMaterialShaderSwitchService.SetStoreForTests(null);
+                Object.DestroyImmediate(store);
+                Object.DestroyImmediate(manifest);
+            }
+        }
+
         /// <summary>ロードScene向け差分更新は他Sceneの既存entryを保持します。</summary>
         [Test]
         public void MergeIncrementalEntries_PreservesUnrelatedAndReplacesRequiredSource()

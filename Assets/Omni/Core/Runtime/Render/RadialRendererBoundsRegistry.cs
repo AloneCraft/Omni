@@ -43,7 +43,7 @@ namespace Omni
             internal bool UsingForwardPhysical;
         }
 
-        // 透明RendererとLocal Particleのソート／カリング中心はCameraごとに変わります。
+        // 透明物・骨格・Local Particleのソート／カリング中心はCameraごとに変わります。
         // 描画終了時に必ず元のworld Bounds所有権へ戻すため、persistent sharedとは分離します。
         private sealed class TransientWorldRecord
         {
@@ -499,7 +499,8 @@ namespace Omni
         // 元の Bounds でカリングできるので、Forward の per-object light/probe 選択にも同じ箱を渡す。
         internal static void ApplyForwardPhysicalBounds(Camera camera)
         {
-            if ((s_SharedFailOpenRecords.Count == 0 && s_AppliedRecords.Count == 0) || camera.stereoEnabled ||
+            if ((s_SharedFailOpenRecords.Count == 0 && s_AppliedRecords.Count == 0 &&
+                 s_AppliedTransientWorldRecords.Count == 0) || camera.stereoEnabled ||
                 !camera.TryGetCullingParameters(out var culling))
                 return;
             Vector4 viewDepth = -camera.worldToCameraMatrix.GetRow(2);
@@ -547,6 +548,25 @@ namespace Omni
                 record.UsingForwardPhysical = true;
                 s_ForwardLocal.Add(record);
             }
+
+            if (camera.orthographic)
+                return;
+
+            // 骨格の保守範囲が離れた Reflection Probe に重なると、Forward の反射選択が変わる。
+            // この Camera だけの一時範囲なので、物理範囲でカリングできればここで所有権を返す。
+            // 復元でリストから要素が外れるため末尾から処理する。
+            for (int i = s_AppliedTransientWorldRecords.Count - 1; i >= 0; --i)
+            {
+                var record = s_AppliedTransientWorldRecords[i];
+                if (record.Renderer is not SkinnedMeshRenderer skin || !skin ||
+                    (camera.cullingMask & (1 << skin.gameObject.layer)) == 0 ||
+                    !IsUsableWorldBounds(in record.OriginalWorldBounds) ||
+                    !CanUsePhysicalBounds(camera, in culling, in viewDepth, skin, in record.OriginalWorldBounds) ||
+                    !RadialGlobalRenderSystem.IsOpaqueSharedSkin(skin))
+                    continue;
+
+                RestoreTransientWorldRecordAt(i);
+            }
         }
 
         internal static Bounds TransformLocalBounds(in Matrix4x4 matrix, in Bounds localBounds)
@@ -580,7 +600,11 @@ namespace Omni
             float radius = Mathf.Abs(viewDepth.x) * extents.x + Mathf.Abs(viewDepth.y) * extents.y +
                 Mathf.Abs(viewDepth.z) * extents.z;
             float maximum = depth + radius;
-            return maximum <= 0f || (maximum >= camera.nearClipPlane && maximum < camera.farClipPlane);
+            // 影用の Camera Far よりカリング行列の Far が短いとき、奥の骨格には保守範囲が必要。
+            float far = camera.farClipPlane;
+            if (renderer is SkinnedMeshRenderer)
+                far = Mathf.Min(far, RadialCameraProjectionOverrides.GetCullingFar(camera));
+            return maximum <= 0f || (maximum >= camera.nearClipPlane && maximum < far);
         }
 
         internal static void RestoreForwardPhysicalBounds()

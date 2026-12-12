@@ -304,7 +304,10 @@ namespace Omni.Converter
         {
             var graphConverter = ReadGraphConverter();
             if (graphConverter != null)
-                return graphConverter.ConvertGraph(sourceBytes, dstPath, graphCategory);
+            {
+                byte[] versionedGraph = graphConverter.ConvertGraph(sourceBytes, dstPath, graphCategory);
+                return OmniShaderGraphInjector.NormalizeFullscreenLinearSceneDepth(versionedGraph, dstPath);
+            }
             byte[] generatedBytes=OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes,dstPath);
             if(!string.IsNullOrEmpty(graphCategory))
             {
@@ -406,6 +409,8 @@ namespace Omni.Converter
                 var graphConverter = ReadGraphConverter();
                 if (graphConverter != null) graphConverter.WriteGraphFunctions(sourceBytes);
                 else OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
+                generatedBytes = OmniShaderGraphInjector.WrapInverseProjectionDepthReaders(generatedBytes);
+                generatedBytes = OmniShaderGraphInjector.AddTerrainPatchNormalVariant(generatedBytes, dstPath);
                 // 変換器が直せない視線の使い方は、確認済みでなければ変換のたびに知らせます（写しは作ります）。
                 OmniGraphViewWarnings.Result viewWarning = OmniGraphViewWarnings.Inspect(shaderGraphPath, sourceText);
                 if (viewWarning.ShouldWarn)

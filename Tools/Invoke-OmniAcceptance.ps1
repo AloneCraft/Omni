@@ -12,6 +12,7 @@ param(
     [string]$PriorityTable,
     [switch]$Resume,
     [switch]$Full,
+    [switch]$CorpusProjects,
     [switch]$QualifyConverter,
     [switch]$StandardUrpConfig,
     [switch]$WithPlayer,
@@ -53,6 +54,7 @@ if ($PriorityInput) { $arguments += @('--priority-input', $PriorityInput) }
 if ($PriorityTable) { $arguments += @('--priority-table', $PriorityTable) }
 if ($Resume) { $arguments += '--resume' }
 if ($Full) { $arguments += '--full' }
+if ($CorpusProjects) { $arguments += '--corpus-projects' }
 if ($QualifyConverter) { $arguments += '--qualify-converter' }
 if ($StandardUrpConfig) { $arguments += '--standard-urp-config' }
 if ($WithPlayer) { $arguments += '--with-player' }

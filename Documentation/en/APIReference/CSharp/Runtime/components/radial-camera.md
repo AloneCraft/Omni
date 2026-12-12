@@ -39,7 +39,7 @@ float log2M = radial.EffectiveLog2ViewScale; // about 26.58
 
 ## Inspector fields
 
-- **Near Clip** (`nearClip`, `Omni.Logical.ScalarField`, default `DefaultNearClip`)  
+- **Near Clip** (`nearClip`, `Omni.Logical.ScalarField`)  
   The logical Near (m). It sets how many meters in logical space the Camera's Near plane represents. A smaller value makes *M* larger and draws nearby objects larger. The test uses a plane perpendicular to the camera's forward direction. In the Inspector, this is Near under Clipping Planes.
 - **Far Clip** (`farClip`, `Omni.Logical.ScalarField`, default `DefaultFarClip`)  
   The logical Far (m). Objects farther than this are not drawn. It is used both for the CPU test and for the hardware Far that is set only while rendering. In the Inspector, this is Far under Clipping Planes.

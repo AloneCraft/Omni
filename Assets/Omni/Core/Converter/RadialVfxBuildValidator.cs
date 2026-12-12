@@ -43,6 +43,8 @@ namespace Omni.Converter
 
             RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(vfxAssetPaths);
             ValidateState(state);
+            if (!RadialVfxBackend.ValidateStaticMeshGraphShaders(vfxAssetPaths, out string staticMeshError))
+                throw new BuildFailedException("Omni Radial VFX static mesh shader preparation is incomplete: " + staticMeshError);
         }
 
         private static void ValidateState(RadialVfxSceneState state)
@@ -53,8 +55,7 @@ namespace Omni.Converter
                 "Omni Radial VFX backend is not ready. " +
                 $"State={state.Backend}, Ready={state.ReadyAssets}/{state.RequiredAssets}, " +
                 $"Error={state.LastError}. " +
-                "VFX that were imported before Omni and are not used by a loaded Scene are not patched automatically: " +
-                "in Omni Manager > Shaders, use \"Reimport All Unpatched VFX\", or reimport the .vfx assets.");
+                "Reimport the affected .vfx assets in the Project window. Omni Manager > Shaders lists unpatched VFX.");
         }
     }
 }

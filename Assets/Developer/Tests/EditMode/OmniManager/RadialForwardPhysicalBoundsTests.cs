@@ -73,6 +73,27 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ForwardDoesNotReleaseTransientBoundsOwnedByAnotherPath()
+        {
+            // 精密経路が local Bounds を作れず、world Bounds で保護した対象は維持する。
+            var skin = new GameObject("Fallback skin").AddComponent<SkinnedMeshRenderer>();
+            try
+            {
+                skin.bounds = physical;
+                Assert.IsTrue(RadialRendererBoundsRegistry.TryApplyTransientWorld(skin, in coverage));
+                RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+                Assert.AreEqual(coverage, skin.bounds);
+                RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+                Assert.AreEqual(physical, skin.bounds);
+            }
+            finally
+            {
+                RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+                Object.DestroyImmediate(skin.gameObject);
+            }
+        }
+
+        [Test]
         public void CameraCompletionPreservesExternalWorldBounds()
         {
             Assert.IsTrue(RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in coverage));

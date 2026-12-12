@@ -2,7 +2,7 @@
 id: guide.basic-operations
 status: draft
 description: Omni's everyday workflow (create a Scene, switch to Logarithmic Rendering, place objects, check, build), and what is preserved when you move between Standard and Logarithmic Rendering.
-translationOf: e77a3a095cf52a86
+translationOf: 7a65ee6b1a182414
 ---
 # Basic workflow
 
@@ -37,8 +37,10 @@ You choose the following three Omni Manager settings in this workflow. Their mea
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | Target | The range to switch | Open Scenes | Open Scenes, Project-wide (writable Assets) |
-| Switch to | Choose a mode and press "Apply" to review the changes. Reasons that prevent applying appear below | Select rendering mode | Standard Rendering, Logarithmic Rendering |
+| Switch to | Choose a mode and press "Apply" to review the changes. Reasons that prevent applying appear below | Shows the current state until you choose a mode | Standard Rendering, Logarithmic Rendering |
 | Auto-add RadialCamera (opened Scenes / Play / Build) | Whether to add RadialCamera to Cameras automatically while Logarithmic Rendering is on | On automatically when the switch finishes | On, off |
+
+If the switch is incomplete, the current state reads "Mixed rendering". Choose "Standard Rendering" to restore standard rendering or "Logarithmic Rendering" to continue switching, then press "Apply" to review the changes.
 
 ## What happens when you change a setting
 

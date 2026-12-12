@@ -1,35 +1,42 @@
 ---
 id: guide.omni-manager-shaders
 status: draft
-description: "The Shaders tab of the Omni Manager: the state of the logarithmic version of each Shader, view-direction warnings and Marked as Handled, installing and restoring rendering effects (Camera Motion Vectors, SSAO), unpatched VFX, and requesting AI conversion of your own Shaders."
-translationOf: d40d89c11cf8b7ea
+description: The Shaders tab of Omni Manager covers logarithmic Shader status, view-direction warnings, VFX without logarithmic support, and AI conversion requests.
+translationOf: c687a8ac23315f80
 ---
 # Shaders tab
 
-The "Shaders" tab is for checking the Shaders used by Scenes and Assets, and the state of their logarithmic versions. The switch at the top creates the logarithmic versions, so there is no button for creating them.
+The "Shaders" tab shows the Shaders used by Scenes and Assets and the state of their logarithmic versions. You can generate the logarithmic version of the selected Shader and select the result in the Project window.
 
 The detected Unity version, the project's URP version, and the Omni compatibility result appear below the diagnostics toolbar. The developer controls for choosing an Omni converter by hand are inside "Compatibility details".
 
 ## Purpose
 
-You check in a list which Shaders have their logarithmic version in place, and which are missing, out of date or cannot be converted. The tab also handles the shared URP Shaders (Camera Motion Vectors, SSAO) and the preparation of logarithmic versions of VFX.
+Check which Shaders have a logarithmic version and which versions are missing, out of date, or could not be converted. The tab also shows VFX that need logarithmic support.
 
 ## When to use it
 
 - After a switch, when you want to check the state of a particular Shader.
 - When a Shader Graph view-direction warning appears and you want to check its contents.
 - When your own Shader could not be converted and you want to send an AI a request to fix it.
-- When you want to install Camera Motion Vectors or SSAO by hand, or restore them.
 - When a VFX does not show up in logarithmic rendering, to find the unpatched VFX and re-import them.
 
 ## Steps
 
 1. In the row of tabs of the Omni Manager, choose "Shaders".
 2. Choose the list range: "Used in Scene" (only the Shaders used by loaded Scenes) or "All Assets".
-3. With "Show", narrow down by choosing All, Needs preparation or Problems. You can also narrow down by text such as a name.
-4. When you select a row in the list, the details appear below.
+3. Click a count to filter by format or status, or use the search box. Choose "Show all" to clear the filters.
+4. Select a row and choose "Show details" or "AI conversion request" above the list. Click the "Problem" heading to put affected rows first.
 
-The columns of the "Shader list" are Status, Source Shader, Relative path and Usage. The source shader name has the same icon as in the Project window, which differs between Shader Graphs and hand-written shaders (`.shader`).
+The list shows Status, Source Shader, Format, Relative Path, Usage and Problem. The Problem column shows reasons such as a failed conversion, an invalid reference or a view-direction warning.
+
+### Generate the selected Shader's logarithmic version
+
+1. Use "All Assets" to find Shaders that aren't used in the open Scenes. Select the target row and choose "Generate logarithmic Shader" above the list. If the row is out of date, choose "Update logarithmic Shader".
+2. When generation or update succeeds, Unity selects the logarithmic Shader asset in the Project window. For a row with a ready version, choose "Select logarithmic Shader in Project".
+3. To load the Shader through Addressables, add the selected logarithmic asset to an Addressables group.
+
+Single-Shader generation prepares the selected Shader and the files it needs for conversion. Use the rendering switch at the top to change Material assignments and the Scene rendering mode.
 
 ### Status
 
@@ -37,16 +44,16 @@ The columns of the "Shader list" are Status, Source Shader, Relative path and Us
 | --- | --- |
 | Exists | The file of the logarithmic version exists. Whether it is in use is shown in the use-count column |
 | Native | The Shader itself implements the logarithmic transform, so it does not need to be created (it is judged by whether it declares `_RadialGlobal_UseRadialTransform`) |
-| None | There is no logarithmic version yet |
-| Needs Regeneration | What was created does not match the output of the current converter |
+| Created on switch | The logarithmic version is missing. Use "Generate logarithmic Shader" or the rendering switch to create it |
+| Logarithmic version needs updating | The generated version differs from the current converter output. Use "Update logarithmic Shader" or the rendering switch to update it |
 | Invalid | It references a Shader with the same name as an Omni logarithmic Shader but a different GUID |
 | Skip | Not a target of conversion |
 
-The "Show only items that need generation" filter narrows the list to "None" and "Needs Regeneration" only.
+Choose "Review rendering switch" to confirm changes for the scope selected at the top.
 
 ### Summary (Scene Summary)
 
-The numbers of Total, Hand-Written, ShaderGraph, Generated, None, Needs Regeneration, Invalid references and Skip appear. The numbers of "View Direction Warnings" and "Marked as Handled" also appear here.
+The summary groups Shader counts by format, logarithmic version and items that need review. Click a count to show its rows.
 
 ### View Direction Warnings and "Marked as Handled"
 
@@ -59,28 +66,12 @@ In a Shader Graph, Omni replaces the view direction (such as the View Direction 
 
 "Mark as Handled" is your declaration. It does not mean that Omni has verified that it is correct.
 
-### Rendering effects
-
-This shows whether the shared URP Shaders are the Omni version. The Omni version converts the logarithmic depth back to the logical position before it calculates. If they are not the Omni version, a build of a Scene that contains RadialCamera stops.
-
-| Item | Meaning |
-| --- | --- |
-| Camera motion vectors | Used by motion blur, TAA and the motion vector debug view |
-| SSAO (ambient occlusion) | Used when the SSAO Renderer Feature is enabled |
-
-- When the switch to logarithmic finishes, both are connected to the Omni version automatically. They are not removed when you go back to Standard (the Omni version does the same calculation as Standard on a Camera without RadialCamera).
-- If someone else has set a value other than the URP default, it is not overwritten. The reason appears in the warning at the top of the Omni Manager.
-- To operate by hand, open "Change manually". It has the buttons "Install Omni Shader", "Restore URP Shader" and "Install both Omni versions". The result appears in the log inside the tab.
-- The status is shown as "✔ Omni version" or "Omni version needs setup".
-
-For a Renderer that uses the URP Screen Space Shadows Renderer Feature, the switch to logarithmic automatically replaces that Feature's Shader with the Omni version (`Hidden/Omni/Radial Screen Space Shadows`). When you go back to Standard, it is restored. If someone else has set a different Shader, it is not overwritten, and the reason appears in a warning.
-
-### Unpatched VFX
+### Project-wide VFX without logarithmic support
 
 The "Unpatched VFX: N (of M)" section shows the number of VFX in the project (including Packages) whose display Shader has no logarithmic patch, and their paths.
 
 - Omni re-imports automatically only the VFX used by loaded Scenes and by the logarithmic Scenes in Build Settings.
-- When you use a VFX with RadialCamera that is loaded only from Resources, Addressables or code, press "Reimport All Unpatched VFX…". After a confirmation, they are re-imported together in one go. The result of the re-import appears in the log inside the tab.
+- For an unpatched VFX used with RadialCamera and loaded only from Resources, Addressables or code, find its `.vfx` asset by the displayed path, then right-click it in the Project window and choose "Reimport".
 - After a re-import, some unpatched VFX may remain. These are outputs that Omni does not support, or patch failures. See `[Omni VFX]` in the Console.
 
 ### Requesting AI conversion of your own Shader
@@ -98,7 +89,7 @@ On the row of your own Shader (a `.shader` or `.shadergraph` under `Assets/`, an
 
 Only what passes the machine check (up to generation and compilation) becomes blue. Even when it is "Exists", it is red if it did not pass the machine check.
 
-When you select a row, an "AI Conversion" section appears under the list. It has the first failure, the details of the verdict, copying of prompts for chat and for agents, importing the AI's reply, re-judging, marking as confirmed, approving a false positive, and restoring from quarantine. For the procedure and the writing rules, read [Ask an AI to convert a shader](../04_DeveloperGuide/ai-shader-conversion.md) and [Make your own shaders work](../04_DeveloperGuide/custom-shaders.md).
+Select a row and choose "AI conversion request" or "Show details" above the list to copy a prompt, import a reply, or run judgement again. When the state reads "Repair instructions received", select the row and choose "Show repair instructions". The popup displays numbered steps and has a "Copy instructions" button. Operation logs go to the Unity Console. For the procedure and the writing rules, see [Ask an AI to convert a shader](../04_DeveloperGuide/ai-shader-conversion.md) and [Make your own shaders work](../04_DeveloperGuide/custom-shaders.md).
 
 If even one request is pending or unconfirmed, the notification at the top of the Omni Manager shows "AI requests pending: N / Converted, not confirmed: N".
 
@@ -107,15 +98,13 @@ If even one request is pending or unconfirmed, the notification at the top of th
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | List range | The range of Shaders to inspect | Used in Scene | Used in Scene, All Assets |
-| Show | Filters the rows | All | All, Needs preparation, Problems |
+| Summary count | Filters the rows that match a count | All | Format, logarithmic version, or items needing review |
 | Search box | Filters by the path of the original Shader and so on | Empty | Any text |
-| Change manually (rendering effects) | Installing and restoring Camera Motion Vectors and SSAO | Closed | Open, closed |
 
 ## What happens when you change a setting
 
 - If you choose "All Assets", Shaders that no Scene uses also enter the list. The inspection takes longer.
 - When you press "Mark as Handled", the view-direction warning of that Graph stops. When the contents of the Graph change, the warning comes back.
-- If you set Camera Motion Vectors and SSAO to "Restore URP Shader", a build of a Scene that contains RadialCamera stops until you connect them to the Omni version again.
 
 ## Relationship to other features
 
@@ -132,7 +121,7 @@ If even one request is pending or unconfirmed, the notification at the top of th
 
 ## Related
 
-![The Shaders tab. It shows the URP profile, rendering effects, scene summary counts, and the shader list (state, source shader, relative path, use count).](../../Shared/Images/shaders-tab.png)
+![The Shaders tab has filter counts by format and logarithmic version, actions above the list, and a Problem column on the right.](../../Shared/Images/shaders-tab.png)
 
 - [Omni Manager overview](omni-manager.md)
 - [Materials tab](omni-manager-materials.md)

@@ -18,6 +18,7 @@ namespace Omni.Editor.Manager.Tests
         private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
+        private string m_QueueGraphPath;
 
         [SetUp]
         public void SetUp()
@@ -43,6 +44,11 @@ namespace Omni.Editor.Manager.Tests
             OmniMaterialShaderSwitchService.SetStoreForTests(null);
             Object.DestroyImmediate(this.m_Store);
             AssetDatabase.DeleteAsset(TestRoot);
+            if(!string.IsNullOrEmpty(this.m_QueueGraphPath))
+            {
+                AssetDatabase.DeleteAsset(this.m_QueueGraphPath);
+                this.m_QueueGraphPath=null;
+            }
             AssetDatabase.Refresh();
         }
 
@@ -130,7 +136,8 @@ namespace Omni.Editor.Manager.Tests
             Shader graph=AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/SixWay.shadergraph");
             Assert.That(graph,Is.Not.Null);
-            OmniShaderCatalogResolver.SetPairForTests(graph,this.m_Target);
+            var target=CreateQueueTarget(true);
+            OmniShaderCatalogResolver.SetPairForTests(graph,target);
             Material material=CreateMaterial("AutoQueue",graph);
             Assert.That(material.HasProperty("_QueueControl"),Is.True);
             material.SetFloat("_QueueControl",0f);
@@ -147,16 +154,108 @@ namespace Omni.Editor.Manager.Tests
             // Editor を開き直した取り込みで、Shader Graph が自動の Queue（3000−50）を計算し直した状態を
             // 再現します。適用時の1950とは違うが、利用者の編集ではありません。
             Material reloaded=material;
-            reloaded.renderQueue=2950;
+            Assert.That(reloaded.shader,Is.SameAs(target));
+            Assert.That(reloaded.HasProperty("_QueueControl"),Is.True);
+            Assert.That(reloaded.HasProperty("_Surface"),Is.True);
+            reloaded.SetFloat("_Surface",1f);
+            reloaded.SetFloat("_QueueControl",0f);
+            ValidateGraph(reloaded);
             Assert.That(reloaded.GetFloat("_QueueControl"),Is.EqualTo(0f),"前提: 自動の Queue");
             Assert.That(reloaded.rawRenderQueue,Is.EqualTo(2950));
+            Assert.That(this.m_Store.Entries[0].OriginalRawRenderQueue,Is.EqualTo(1950),"original");
+            Assert.That(this.m_Store.Entries[0].PinnedAutomaticQueue,Is.False,"Surface override");
             OmniMaterialShaderSwitchService.Result reverted=
                 OmniMaterialShaderSwitchService.RevertAll(false);
 
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             Assert.That(reloaded.shader,Is.SameAs(graph));
-            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(1950));
+            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(1950),
+                $"queue control={reloaded.GetFloat("_QueueControl")} serialized={GetSerializedQueue(reloaded)}");
             Assert.That(GetSerializedQueue(reloaded),Is.EqualTo(1950));
+        }
+
+        private const string QueueSourcePath="Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/SixWay.shadergraph";
+
+        private static void ValidateGraph(Material material)
+        {
+            var guiType=System.Type.GetType("UnityEditor.ShaderGraphLitGUI, Unity.RenderPipelines.Universal.Editor",true);
+            var gui=(ShaderGUI)System.Activator.CreateInstance(guiType,nonPublic:true);
+            gui.ValidateMaterial(material);
+        }
+
+        private Shader CreateQueueTarget(bool allowSurfaceOverride)
+        {
+            // Assets/Radial 内では生成物の注入契約も検査されるため、テスト用の対はその外に置く。
+            this.m_QueueGraphPath=AssetDatabase.GenerateUniqueAssetPath("Assets/QueueTarget.shadergraph");
+            string graph=File.ReadAllText(QueueSourcePath);
+            if(allowSurfaceOverride)
+                graph=graph.Replace("\"m_AllowMaterialOverride\": false","\"m_AllowMaterialOverride\": true");
+            File.WriteAllText(this.m_QueueGraphPath,graph);
+            AssetDatabase.ImportAsset(this.m_QueueGraphPath,ImportAssetOptions.ForceSynchronousImport);
+            return AssetDatabase.LoadAssetAtPath<Shader>(this.m_QueueGraphPath);
+        }
+
+        /// <summary>固定SurfaceのGraphを切り替え、URPの検証、保存、再取り込みをまたいで順序を確認します。</summary>
+        [TestCase(1950,0f,false)]
+        [TestCase(2950,0f,false)]
+        [TestCase(2451,1f,false)]
+        [TestCase(-1,1f,false)]
+        [TestCase(1950,0f,true)]
+        public void GraphQueue_SurvivesValidationAndReimport(int queue,float control,bool editWhileApplied)
+        {
+            Shader source=AssetDatabase.LoadAssetAtPath<Shader>(QueueSourcePath);
+            Shader target=CreateQueueTarget(false);
+            Assert.That(target,Is.Not.Null);
+            OmniShaderCatalogResolver.SetPairForTests(source,target);
+            Material material=CreateMaterial("GraphQueue",source);
+            string path=AssetDatabase.GetAssetPath(material);
+            Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material,out string guid,out long fileId),Is.True);
+            material.SetFloat("_QueueControl",control);
+            material.SetFloat("_QueueOffset",-50f);
+            material.renderQueue=queue;
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            Assert.That(material.rawRenderQueue,Is.EqualTo(queue));
+            var originalKeywords=material.shaderKeywords;
+            var originalPasses=new Dictionary<string,bool>();
+            for(int i=0;i<material.passCount;i++)
+            {
+                string pass=material.GetPassName(i);
+                if(!string.IsNullOrEmpty(pass)) originalPasses[pass]=material.GetShaderPassEnabled(pass);
+            }
+            var plan=OmniMaterialShaderSwitchService.Analyze(new[] {material});
+            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
+            Assert.That(plan.Items.Count,Is.EqualTo(1),string.Join("\n",plan.Issues));
+            var applied=OmniMaterialShaderSwitchService.Apply(plan);
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(material.shader,Is.SameAs(target));
+            ValidateGraph(material);
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+            var loaded=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(loaded.shader,Is.SameAs(target));
+            Assert.That(loaded.rawRenderQueue,Is.EqualTo(queue));
+            Assert.That(GetSerializedQueue(loaded),Is.EqualTo(queue));
+            if(editWhileApplied)
+            {
+                loaded.SetFloat("_QueueControl",1f);
+                loaded.renderQueue=3077;
+                EditorUtility.SetDirty(loaded);
+                AssetDatabase.SaveAssets();
+            }
+            var restored=OmniMaterialShaderSwitchService.RevertAll(false);
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(AssetDatabase.AssetPathToGUID(path),Is.EqualTo(guid));
+            Assert.That(loaded.shader,Is.SameAs(source));
+            Assert.That(loaded.rawRenderQueue,Is.EqualTo(editWhileApplied?3077:queue));
+            Assert.That(loaded.GetFloat("_QueueControl"),Is.EqualTo(editWhileApplied?1f:control));
+            Assert.That(loaded.GetFloat("_QueueOffset"),Is.EqualTo(-50f));
+            Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(loaded,out string loadedGuid,out long loadedId),Is.True);
+            Assert.That((loadedGuid,loadedId),Is.EqualTo((guid,fileId)));
+            Assert.That(loaded.shaderKeywords,Is.EquivalentTo(originalKeywords));
+            foreach(var pass in originalPasses)
+                Assert.That(loaded.GetShaderPassEnabled(pass.Key),Is.EqualTo(pass.Value),pass.Key);
         }
 
         /// <summary>

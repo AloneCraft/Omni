@@ -51,6 +51,7 @@ namespace Omni.Editor.Manager
             internal Mode Mode;
             internal MaterialScanScope Scope;
             internal IReadOnlyList<MaterialEntry> Entries;
+            internal IReadOnlyList<string> ShaderUpdates;
             internal string Current;
             internal string Target;
             internal string Materials;
@@ -247,7 +248,7 @@ namespace Omni.Editor.Manager
                     else
                     {
                         var bundled = new HashSet<string>(profile.ResolveBundledShaders().Paths, StringComparer.Ordinal);
-                        requiresConverter = RequiresConverter(plan, bundled);
+                        requiresConverter = RequiresConverter(plan, bundled) || materials.ShaderUpdatesSnapshot.Count != 0;
                         prepareProfile = deployment.activeProfile != profile.Profile.profileId ||
                             (requiresConverter && deployment.ConverterProfile != profile.Profile.profileId);
                         prepareGrass = GrassManagerOperation.NeedsPreparation(scope);
@@ -260,6 +261,7 @@ namespace Omni.Editor.Manager
                 Mode = mode,
                 Scope = scope,
                 Entries = materials.MaterialEntriesForTesting,
+                ShaderUpdates = logarithmic ? materials.ShaderUpdatesSnapshot : Array.Empty<string>(),
                 Current = CurrentRenderingLabel(materials, in cameras),
                 Target = DescribeLoadedSceneTarget(),
                 Materials = logarithmic
@@ -330,6 +332,7 @@ namespace Omni.Editor.Manager
             if (this == null) return;
             m_ProfileStatus = OmniUrpProfiles.ReadSwitchCandidate(fresh: false);
             UpdateProfileConclusion();
+            RefreshRendererResourceAttention();
             Repaint();
         }
 
@@ -442,7 +445,8 @@ namespace Omni.Editor.Manager
                 .Select(UnityEngine.SceneManagement.SceneManager.GetSceneAt)
                 .Select(scene => scene.handle + ":" + scene.path + ":" + scene.name);
             string text = string.Join("\n", review.Target, review.Materials, review.Cameras, review.HardMaterialIssues,
-                review.Resources.Fingerprint(), string.Join("\n", scenes), string.Join("\n", entries));
+                review.Resources.Fingerprint(), string.Join("\n", scenes), string.Join("\n", entries),
+                string.Join("\n", review.ShaderUpdates));
             return UrpProfileManifestResolver.FileHash(Encoding.UTF8.GetBytes(text));
         }
 
@@ -562,7 +566,7 @@ namespace Omni.Editor.Manager
                         pending.diagnosticMaterials, review.DiagnosticMaterials))
                 {
                     m_SwitchReview = null;
-                    RequestSwitch(review.Mode, review.Scope, review.Entries, grass, pending.requireConverter);
+                    RequestSwitch(review.Mode, review.Scope, review.Entries, grass, pending.requireConverter, review.ShaderUpdates);
                 }
                 else
                 {
@@ -623,6 +627,9 @@ namespace Omni.Editor.Manager
                     EditorGUILayout.LabelField(OmniL10n.Tr("Switch target"), EditorStyles.boldLabel);
                     DrawReviewLine(review.Target);
                     DrawReviewLine(review.Materials);
+                    if (review.ShaderUpdates.Count != 0)
+                        DrawReviewLine(OmniL10n.Tr("Logarithmic Shaders to update: {0}", review.ShaderUpdates.Count) +
+                            "\n" + string.Join("\n", review.ShaderUpdates));
                     if (review.Scope == MaterialScanScope.LoadedScenes)
                         DrawReviewLine(OmniL10n.Tr("Changes to shared Materials also affect other Scenes that use them."));
                     DrawReviewLine(review.Cameras);
@@ -634,7 +641,6 @@ namespace Omni.Editor.Manager
                 {
                     EditorGUILayout.LabelField(OmniL10n.Tr("Project-wide rendering settings"), EditorStyles.boldLabel);
                     DrawReviewLine(OmniL10n.Tr("These settings also affect other Scenes in the project."));
-                    DrawReviewLine(review.Resources.Summary(review.Mode));
                     if ((OmniRenderingModeSettings.Mode == OmniRenderingModeSettings.RenderingMode.Logarithmic)
                         != (review.Mode == Mode.Logarithmic))
                     {
@@ -642,14 +648,11 @@ namespace Omni.Editor.Manager
                             ? OmniL10n.Tr("Enable automatic RadialCamera setup for opening Scenes, Play and Build.")
                             : OmniL10n.Tr("Turn off automatic RadialCamera setup."));
                     }
-                    m_ShowReviewResources = EditorGUILayout.Foldout(m_ShowReviewResources, OmniL10n.Tr("Breakdown"), true);
-                    if (m_ShowReviewResources || review.Resources.NeedsAttention)
-                        review.Resources.DrawRows();
-                    if (review.Resources.NeedsAttention && GUILayout.Button(OmniL10n.Tr("Open Shaders tab")))
+                    if (review.Resources.HasShadowDetails)
                     {
-                        m_SwitchReview = null;
-                        SelectTab<ShadersTab>();
-                        GUIUtility.ExitGUI();
+                        m_ShowReviewResources = EditorGUILayout.Foldout(m_ShowReviewResources,
+                            OmniL10n.Tr("Screen-space shadows"), true);
+                        if (m_ShowReviewResources) review.Resources.DrawShadowDetails();
                     }
                 }
 
@@ -661,7 +664,7 @@ namespace Omni.Editor.Manager
                 {
                     RadialRenderingSwitch.State state = m_RadialSwitchStateCache?.State ?? default;
                     if (m_Notices == null || Event.current.type == EventType.Layout)
-                        RebuildNotices(in state, materials);
+                        RebuildNotices(in state, materials, includeRendererSettings: false);
                     DrawNoticePanel(0, NoticePanelMinHeight);
                 }
 #if OMNI_DEVELOPMENT
@@ -679,7 +682,14 @@ namespace Omni.Editor.Manager
                     GUIUtility.ExitGUI();
                 }
                 bool stale = !ready || !ReferenceEquals(review.Entries, materials.MaterialEntriesForTesting);
-                using (new EditorGUI.DisabledScope(!ready || (!stale && !string.IsNullOrEmpty(review.BlockedReason))))
+                bool rendererBlocked = review.Mode == Mode.Logarithmic && RendererResourcesBlockApply;
+                if (rendererBlocked && GUILayout.Button(OmniL10n.Tr("See rendering settings notice"), GUILayout.ExpandWidth(false)))
+                {
+                    m_SwitchReview = null;
+                    ScrollToRendererResourceNotice();
+                    GUIUtility.ExitGUI();
+                }
+                using (new EditorGUI.DisabledScope(!ready || rendererBlocked || (!stale && !string.IsNullOrEmpty(review.BlockedReason))))
                 {
                     string label = stale ? OmniL10n.Tr("Review latest changes")
                         : review.RequiresConverter && review.PrepareProfile ? OmniL10n.Tr("Apply converter and switch")
@@ -706,7 +716,8 @@ namespace Omni.Editor.Manager
                             review.Resources.Equals(m_SwitchReview.Resources))
                         {
                             if (review.ConfirmProfile) ApplyReviewedProfile(review);
-                            else RequestSwitch(review.Mode, review.Scope, review.Entries, requireConverter: review.RequiresConverter);
+                            else RequestSwitch(review.Mode, review.Scope, review.Entries, requireConverter: review.RequiresConverter,
+                                reviewedShaderUpdates: review.ShaderUpdates);
                             m_SwitchReview = null;
                         }
                         else
@@ -730,16 +741,34 @@ namespace Omni.Editor.Manager
         private readonly string m_Ssao;
         private readonly string m_Shadows;
         private readonly int m_Changes;
-        internal bool NeedsAttention { get; }
-        internal string Fingerprint() => string.Join("\n", m_Motion, m_Ssao, m_Shadows, m_Changes, NeedsAttention);
+        internal string MotionIssue { get; }
+        internal string SsaoIssue { get; }
+        internal UniversalRendererData SsaoRenderer { get; }
+        internal bool MotionReady { get; }
+        internal bool SsaoReady { get; }
+        internal bool NeedsAutomaticConfiguration { get; }
+        internal Shader MotionOverride { get; }
+        internal Shader SsaoOverride { get; }
+        internal bool HasShadowDetails => m_Shadows != null;
+        internal string Fingerprint() => string.Join("\n", m_Motion, m_Ssao, m_Shadows, m_Changes);
 
-        private RendererResourceReview(string motion, string ssao, string shadows, int changes, bool attention)
+        private RendererResourceReview(string motion, string ssao, string shadows, int changes,
+            bool motionReady = false, bool ssaoReady = false, string motionIssue = null, string ssaoIssue = null,
+            UniversalRendererData ssaoRenderer = null, bool needsAutomaticConfiguration = false,
+            Shader motionOverride = null, Shader ssaoOverride = null)
         {
             m_Motion = motion;
             m_Ssao = ssao;
             m_Shadows = shadows;
             m_Changes = changes;
-            NeedsAttention = attention;
+            MotionReady = motionReady;
+            SsaoReady = ssaoReady;
+            MotionIssue = motionIssue;
+            SsaoIssue = ssaoIssue;
+            SsaoRenderer = ssaoRenderer;
+            NeedsAutomaticConfiguration = needsAutomaticConfiguration;
+            MotionOverride = motionOverride;
+            SsaoOverride = ssaoOverride;
         }
 
         internal static RendererResourceReview Read(Mode mode, bool restoreSharedResources = true,
@@ -775,9 +804,10 @@ namespace Omni.Editor.Manager
                 return new RendererResourceReview(retained,
                     restoreSharedResources && ssaoConnected ? restore : retained,
                     restoreSharedResources && shadowChanges > 0 ? restore : null,
-                    restoreSharedResources ? (ssaoConnected ? 1 : 0) + (shadowChanges > 0 ? 1 : 0) : 0, false);
+                    restoreSharedResources ? (ssaoConnected ? 1 : 0) + (shadowChanges > 0 ? 1 : 0) : 0);
             }
 
+            Shader motionOverride = null;
             if (!motionReady && GraphicsSettings.TryGetRenderPipelineSettings(out UniversalRendererResources resources) &&
                 resources != null)
             {
@@ -788,16 +818,28 @@ namespace Omni.Editor.Manager
                         OmniUniversalRendererResourceInstaller.RadialCameraMotionShaderPath) != null
                         ? null : OmniL10n.Tr("The Omni motion vector Shader is missing.");
                 }
-                else
+                else if (path != OmniUniversalRendererResourceInstaller.RadialCameraMotionShaderPath)
                 {
+                    motionOverride = resources.cameraMotionVector;
                     motionError = OmniL10n.Tr("A custom Shader is assigned: {0}", path);
                 }
             }
             string ssaoError = null;
             if (!ssaoReady)
                 OmniSsaoResourceAdapter.CanInstallFromCurrentResource(out ssaoError);
-            bool attention = !string.IsNullOrEmpty(motionError) || !string.IsNullOrEmpty(ssaoError) ||
-                !string.IsNullOrEmpty(shadowError);
+            UniversalRendererData ssaoRenderer = null;
+            bool urp = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
+            {
+                foreach (ScriptableRendererData candidate in pipeline.rendererDataList)
+                {
+                    if (candidate is not UniversalRendererData renderer ||
+                        !renderer.rendererFeatures.Any(feature => feature is ScreenSpaceAmbientOcclusion && feature.isActive))
+                        continue;
+                    ssaoRenderer = renderer;
+                    break;
+                }
+            }
             return new RendererResourceReview(
                 motionReady ? installed : ResourceAction(motionError, automatic),
                 ssaoReady ? installed : ResourceAction(ssaoError, automatic),
@@ -805,35 +847,19 @@ namespace Omni.Editor.Manager
                     : shadowChanges == 0 ? installed : ResourceAction(shadowError, automatic),
                 (!motionReady && string.IsNullOrEmpty(motionError) ? 1 : 0) +
                 (!ssaoReady && string.IsNullOrEmpty(ssaoError) ? 1 : 0) +
-                (shadowChanges > 0 && string.IsNullOrEmpty(shadowError) ? 1 : 0), attention);
+                (shadowChanges > 0 && string.IsNullOrEmpty(shadowError) ? 1 : 0),
+                motionReady, ssaoReady,
+                urp && !motionReady && !string.IsNullOrEmpty(motionError) ? motionError : null,
+                ssaoRenderer != null && !ssaoReady && !string.IsNullOrEmpty(ssaoError) ? ssaoError : null,
+                ssaoRenderer, urp && ((!motionReady && string.IsNullOrEmpty(motionError)) ||
+                    (ssaoRenderer != null && !ssaoReady && string.IsNullOrEmpty(ssaoError))),
+                motionOverride, ssaoRenderer != null && !ssaoReady ? OmniSsaoResourceAdapter.ReadCustomOverride() : null);
         }
 
         private static string ResourceAction(string error, string action) => string.IsNullOrEmpty(error)
             ? action : OmniL10n.Tr("Check required: {0}", error);
 
-        internal string Summary(Mode mode) => DescribeSummary(mode, m_Changes, NeedsAttention);
-
-        /// <summary>自動設定の件数と、確認が必要な項目を概要として表示します。</summary>
-        internal static string DescribeSummary(Mode mode, int changes, bool needsAttention)
-        {
-            string summary = changes == 0
-                ? (mode == Mode.Logarithmic && !needsAttention
-                    ? OmniL10n.Tr("Rendering effects are configured.")
-                    : OmniL10n.Tr("No automatic changes to rendering effects."))
-                : mode == Mode.Logarithmic
-                    ? OmniL10n.Tr("{0} rendering effect setting(s) will be configured automatically on switch.", changes)
-                    : OmniL10n.Tr("{0} rendering effect setting(s) will be restored to URP.", changes);
-            return needsAttention ? summary + "\n" + OmniL10n.Tr("Review the settings that need attention in the breakdown.")
-                : summary;
-        }
-
-        internal void DrawRows()
-        {
-            DrawRow(OmniL10n.Tr("Camera movement (motion vectors)"), m_Motion);
-            DrawRow(OmniL10n.Tr("Contact shading (SSAO)"), m_Ssao);
-            if (m_Shadows != null)
-                DrawRow(OmniL10n.Tr("Screen-space shadows"), m_Shadows);
-        }
+        internal void DrawShadowDetails() => DrawRow(OmniL10n.Tr("Screen-space shadows"), m_Shadows);
 
         private static void DrawRow(string name, string status)
         {
