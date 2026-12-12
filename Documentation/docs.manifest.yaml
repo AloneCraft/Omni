@@ -1097,7 +1097,7 @@ sections:
         tier: A
         sources:
           - Assets/Omni/Core/Editor/Manager/OmniManagerTab.cs
-          - Assets/Omni/Core/Editor/Manager/Extensions
+          - Assets/Omni/Core/Editor/Manager/Extensions.meta
           - Assets/Omni/Core/Editor/State
         brief: "利用者が使ってよい Editor の拡張点があるかを実装で確かめる(Manager のタブ、Scene View の状態)。正式な拡張点が無い場合は、無いと書き、できる範囲(公開 API を使った自作の EditorWindow)を示す。"
 

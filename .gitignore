@@ -198,6 +198,7 @@ __pycache__/
 /Developer/bin/
 /Developer/obj/
 !/Developer/Omni.Developer.Cli.csproj
+!/Documentation/Tools/ApiGenerator/Extract/ApiExtract.csproj
 /.claude/
 # GitHub: workflows are versioned; the rest (e.g. local copilot instructions) stays local.
 /.github/*
