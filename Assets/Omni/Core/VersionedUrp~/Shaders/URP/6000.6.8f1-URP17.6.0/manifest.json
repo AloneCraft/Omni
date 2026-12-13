@@ -272,7 +272,7 @@
         },
         {
             "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl",
-            "hash": "ea9947c13c1226dc729e819bfdf4271502617248b7eeb2e25b36acee6541f0c8"
+            "hash": "3ce835fee3a086903cb1007fd66025c71c4ea331ed4c39031e39a7e233073f9d"
         },
         {
             "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl.meta",
@@ -280,7 +280,7 @@
         },
         {
             "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
-            "hash": "0dc3c6a3f9e8cdcd5242a6e5b176a6edb4aeedb86379dc9ce8507d70a07f5a9d"
+            "hash": "f52f19c061bd4b7bdf4457b5da0622bb07c051ed6325be80442619151a1c6a43"
         },
         {
             "path": "Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl.meta",
@@ -504,5 +504,5 @@
         }
     ],
     "deletes": [],
-    "resolvedHash": "4ab3672f55cbb600598cc6c85a4e3aa4d60e9dbb772a4fc093149ec1e0a21c31"
+    "resolvedHash": "59e643bfa46b051ac00356b5ff3785e8f8bc27d8fb8f65c3e452301d0f35a699"
 }

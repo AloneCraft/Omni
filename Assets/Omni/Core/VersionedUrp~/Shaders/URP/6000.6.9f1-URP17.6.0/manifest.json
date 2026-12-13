@@ -4,8 +4,8 @@
     "kind": "shaders",
     "mode": "delta",
     "parent": "6000.6.8f1-URP17.6.0",
-    "parentResolvedHash": "4ab3672f55cbb600598cc6c85a4e3aa4d60e9dbb772a4fc093149ec1e0a21c31",
+    "parentResolvedHash": "59e643bfa46b051ac00356b5ff3785e8f8bc27d8fb8f65c3e452301d0f35a699",
     "overrides": [],
     "deletes": [],
-    "resolvedHash": "4ab3672f55cbb600598cc6c85a4e3aa4d60e9dbb772a4fc093149ec1e0a21c31"
+    "resolvedHash": "59e643bfa46b051ac00356b5ff3785e8f8bc27d8fb8f65c3e452301d0f35a699"
 }

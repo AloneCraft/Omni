@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return new HlslRewriteRules.RuleResult { Text = source };
             if (source.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
                 source.Contains("outputDepth = OmniRadialResolveFragmentDepth(", StringComparison.Ordinal))
-                return new HlslRewriteRules.RuleResult { Text = source };
+                return AddPatchSurfaceNormals(source, 0, depthNormals: false);
 
             string text = source;
             int matches = 0;
@@ -154,7 +154,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("TerrainLit depth fragment setup changed.");
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
-            return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+            return AddPatchSurfaceNormals(text, matches, depthNormals: false);
         }
 
         /// <summary>
@@ -165,7 +165,7 @@ namespace Omni.Editor.Manager.Hlsl
         private static HlslRewriteRules.RuleResult ApplyDepthNormals(string source)
         {
             if (source.Contains("outputDepth = OmniRadialResolveFragmentDepth(", StringComparison.Ordinal))
-                return new HlslRewriteRules.RuleResult { Text = source };
+                return AddPatchSurfaceNormals(source, 0, depthNormals: true);
 
             string text = source;
             int matches = 0;
@@ -193,6 +193,25 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("TerrainLit depth-normals fragment setup changed.");
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
+            return AddPatchSurfaceNormals(text, matches, depthNormals: true);
+        }
+
+        private static HlslRewriteRules.RuleResult AddPatchSurfaceNormals(string text, int matches, bool depthNormals)
+        {
+            const string includeName = "Runtime/Sharders/RadialTerrainPatchNormals.hlsl";
+            if (text.Contains(includeName, StringComparison.Ordinal))
+                return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+
+            string fragment = depthNormals ? "void DepthNormalOnlyFragment(" : "void InitializeInputData(";
+            const string vertexBasis = "half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)";
+            string fallback = depthNormals ? "half3 normalWS = IN.normal;" : "inputData.normalWS = IN.normal;";
+            if (!ReplaceOne(ref text, fragment,
+                    "#include \"" + OmniProductPaths.Combine(includeName) + "\"\n\n" + fragment, ref matches) ||
+                !ReplaceOne(ref text, vertexBasis,
+                    "OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, " + vertexBasis + ")", ref matches) ||
+                !ReplaceOne(ref text, fallback,
+                    fallback.Replace("IN.normal", "OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal)"), ref matches))
+                return Fail("TerrainLit patch normal anchors changed.");
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 

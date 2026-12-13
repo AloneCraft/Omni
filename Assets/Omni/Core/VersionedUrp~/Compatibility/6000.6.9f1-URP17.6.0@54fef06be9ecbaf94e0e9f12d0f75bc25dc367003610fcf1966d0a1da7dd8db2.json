@@ -1,94 +1,94 @@
 {
-    "schemaVersion": 1,
-    "profileId": "6000.6.9f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2",
-    "unityVersion": "6000.6.9f1",
-    "converterManifest": "Converter/6000.6.9f1-URP17.6.0/manifest.json",
-    "shadersManifest": "Shaders/URP/6000.6.9f1-URP17.6.0/manifest.json",
-    "converterResolvedHash": "85ddfaca9c78aa51192d37b0bf9a3fe7c4dc5886925b69c7af2cde97bd080d34",
-    "shadersResolvedHash": "4ab3672f55cbb600598cc6c85a4e3aa4d60e9dbb772a4fc093149ec1e0a21c31",
-    "dependencyHashSpecification": "package-tree-sha256-v1",
-    "dependencies": [
+  "schemaVersion": 1,
+  "profileId": "6000.6.9f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2",
+  "unityVersion": "6000.6.9f1",
+  "converterManifest": "Converter/6000.6.9f1-URP17.6.0/manifest.json",
+  "shadersManifest": "Shaders/URP/6000.6.9f1-URP17.6.0/manifest.json",
+  "converterResolvedHash": "08b84dcaedf0894850b56abf96c85712531e2faa44e7a2454fe1f07a3e5f3ad3",
+  "shadersResolvedHash": "59e643bfa46b051ac00356b5ff3785e8f8bc27d8fb8f65c3e452301d0f35a699",
+  "dependencyHashSpecification": "package-tree-sha256-v1",
+  "dependencies": [
+    {
+      "name": "com.unity.render-pipelines.universal",
+      "version": "17.6.0",
+      "contentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46"
+    },
+    {
+      "name": "com.unity.render-pipelines.core",
+      "version": "17.6.0",
+      "contentSha256": "13d6bb210d3748675c1cbef7f0fc07f633c9c67ee42e1d73bf2f1b28d61d28ba"
+    },
+    {
+      "name": "com.unity.render-pipelines.universal-config",
+      "version": "17.0.1",
+      "contentSha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+    },
+    {
+      "name": "com.unity.shadergraph",
+      "version": "17.6.0",
+      "contentSha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+    }
+  ],
+  "runtimeContract": "omni-radial/1",
+  "controllerInterfaceVersion": 1,
+  "requiredCapabilities": [],
+  "incompatibleFacts": [],
+  "features": [
+    "ShaderLab",
+    "Shader Graph",
+    "Terrain",
+    "SSAO",
+    "Screen Space Shadows"
+  ],
+  "injectionSha256": "d824645be46d8db5733e0ff0e12cdad8bd58e0acc273472168751889155a3156",
+  "converterSettings": "Generated with the development converter. Shader paths target the Omni UPM package. No rendering qualification.",
+  "sourceCommit": "",
+  "verification": [
+    {
+      "unityVersion": "6000.6.9f1",
+      "dependencies": [
         {
-            "name": "com.unity.render-pipelines.universal",
-            "version": "17.6.0",
-            "contentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46"
+          "name": "com.unity.render-pipelines.universal",
+          "version": "17.6.0",
+          "contentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46"
         },
         {
-            "name": "com.unity.render-pipelines.core",
-            "version": "17.6.0",
-            "contentSha256": "13d6bb210d3748675c1cbef7f0fc07f633c9c67ee42e1d73bf2f1b28d61d28ba"
+          "name": "com.unity.render-pipelines.core",
+          "version": "17.6.0",
+          "contentSha256": "13d6bb210d3748675c1cbef7f0fc07f633c9c67ee42e1d73bf2f1b28d61d28ba"
         },
         {
-            "name": "com.unity.render-pipelines.universal-config",
-            "version": "17.0.1",
-            "contentSha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
+          "name": "com.unity.render-pipelines.universal-config",
+          "version": "17.0.1",
+          "contentSha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
         },
         {
-            "name": "com.unity.shadergraph",
-            "version": "17.6.0",
-            "contentSha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
+          "name": "com.unity.shadergraph",
+          "version": "17.6.0",
+          "contentSha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
         }
-    ],
-    "runtimeContract": "omni-radial/1",
-    "controllerInterfaceVersion": 1,
-    "requiredCapabilities": [],
-    "incompatibleFacts": [],
-    "features": [
-        "ShaderLab",
-        "Shader Graph",
-        "Terrain",
-        "SSAO",
-        "Screen Space Shadows"
-    ],
-    "injectionSha256": "d289c19393d287dc838361da7f40cb4fa0310cbb1340472e7aad817d7958bc4c",
-    "converterSettings": "Generated with the development converter. Shader paths target the Omni UPM package. No rendering qualification.",
-    "sourceCommit": "",
-    "verification": [
-        {
-            "dependencies": [
-                {
-                    "name": "com.unity.render-pipelines.universal",
-                    "version": "17.6.0",
-                    "contentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46"
-                },
-                {
-                    "name": "com.unity.render-pipelines.core",
-                    "version": "17.6.0",
-                    "contentSha256": "13d6bb210d3748675c1cbef7f0fc07f633c9c67ee42e1d73bf2f1b28d61d28ba"
-                },
-                {
-                    "name": "com.unity.render-pipelines.universal-config",
-                    "version": "17.0.1",
-                    "contentSha256": "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
-                },
-                {
-                    "name": "com.unity.shadergraph",
-                    "version": "17.6.0",
-                    "contentSha256": "bdf9a99b1eab651356236b16c4e4524b1037c5b84f75714893bd0c379452257c"
-                }
-            ],
-            "converterResolvedHash": "5c4589cf715101a7ce08b6bce053cc9a84e9598f263081b10e036c71573fd1a6",
-            "shadersResolvedHash": "c2b7e2f4ec0964ce9b499395517d1a4c95fe1783617f1a5924b5ffe15d840ace",
-            "runtimeContract": "omni-radial/1",
-            "injectionSha256": "d289c19393d287dc838361da7f40cb4fa0310cbb1340472e7aad817d7958bc4c",
-            "controllerInterfaceVersion": 1,
-            "unityVersion": "6000.6.9f1",
-            "unityRevision": "8c45277fb9c5",
-            "status": "rendered",
-            "runId": "20261204-669-official-qualification",
-            "testedCases": [
-                "representative shader and material lifecycle",
-                "near and 100m standard comparison",
-                "1e21 projection",
-                "visible subject, shadow and fog controls"
-            ],
-            "untestedCases": [
-                "formal sample corpus",
-                "Windows D3D12 Player",
-                "Manager OS input"
-            ],
-            "graphicsApi": "Direct3D12",
-            "gpu": "NVIDIA GeForce RTX 4060 Ti"
-        }
-    ]
+      ],
+      "converterResolvedHash": "08b84dcaedf0894850b56abf96c85712531e2faa44e7a2454fe1f07a3e5f3ad3",
+      "shadersResolvedHash": "59e643bfa46b051ac00356b5ff3785e8f8bc27d8fb8f65c3e452301d0f35a699",
+      "runtimeContract": "omni-radial/1",
+      "injectionSha256": "d824645be46d8db5733e0ff0e12cdad8bd58e0acc273472168751889155a3156",
+      "controllerInterfaceVersion": 1,
+      "unityRevision": "8c45277fb9c5",
+      "status": "rendered",
+      "runId": "s612q9c",
+      "testedCases": [
+        "representative shader and material lifecycle",
+        "near and 100m standard comparison",
+        "1e21 projection",
+        "visible subject, shadow and fog controls"
+      ],
+      "untestedCases": [
+        "formal sample corpus",
+        "Windows D3D12 Player",
+        "Manager OS input"
+      ],
+      "graphicsApi": "Direct3D12",
+      "gpu": "NVIDIA GeForce RTX 4060 Ti"
+    }
+  ]
 }

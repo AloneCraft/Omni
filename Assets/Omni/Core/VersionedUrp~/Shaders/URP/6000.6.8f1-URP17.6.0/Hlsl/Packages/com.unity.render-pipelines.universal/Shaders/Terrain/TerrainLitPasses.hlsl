@@ -60,6 +60,8 @@ struct Varyings
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+
 void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
 {
     inputData = (InputData)0;
@@ -72,7 +74,8 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
 
     #if defined(_NORMALMAP) && !defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
         half3 viewDirWS = half3(IN.normal.w, IN.tangent.w, IN.bitangent.w);
-        inputData.tangentToWorld = half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz);
+        // inputData.tangentToWorld = half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        inputData.tangentToWorld = OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
         inputData.normalWS = TransformTangentToWorld(normalTS, inputData.tangentToWorld);
         half3 SH = 0;
     #elif defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
@@ -85,8 +88,9 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
         half3 SH = IN.vertexSH;
     #else
         // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // inputData.normalWS = IN.normal; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
         half3 viewDirWS = IN.omniLogicalViewDirectionWS; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        inputData.normalWS = IN.normal;
+        inputData.normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
         half3 SH = IN.vertexSH;
     #endif
 

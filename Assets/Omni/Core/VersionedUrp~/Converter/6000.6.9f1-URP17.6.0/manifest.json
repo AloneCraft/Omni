@@ -4,25 +4,13 @@
     "kind": "converter",
     "mode": "delta",
     "parent": "6000.6.8f1-URP17.6.0",
-    "parentResolvedHash": "f56ac415ce4a5acea87a78141b354d33d24a0f0c3f41b90b4e93bed965dd8553",
+    "parentResolvedHash": "fb05cea6c13212f793c7bc3ffe658add1b5be7fafa96e8df96b6bc32b460120e",
     "overrides": [
-        {
-            "path": "Hlsl/HlslRadialDepthRewrite.cs",
-            "hash": "548c226fcd4428e587484e916410503ba27280f95cd112c08836e4938ca67a3c"
-        },
-        {
-            "path": "Hlsl/HlslRadialFacePlaneRewrite.cs",
-            "hash": "b538f938b87980ee2237111b8da58276e0f9018defbc2ecffa165c6933b95e52"
-        },
         {
             "path": "Omni.ActiveShaderConverter.asmdef",
             "hash": "b308890d5391f95d0fd1fc60e4542f25229f8617042ed56b9da70a4174e51283"
-        },
-        {
-            "path": "Radial/6.6.8f1/OmniShaderPatcher.cs",
-            "hash": "8385ca33475388c8fe666db6bc3a07cd5188746db8740d2f63c59a61245d78db"
         }
     ],
     "deletes": [],
-    "resolvedHash": "85ddfaca9c78aa51192d37b0bf9a3fe7c4dc5886925b69c7af2cde97bd080d34"
+    "resolvedHash": "08b84dcaedf0894850b56abf96c85712531e2faa44e7a2454fe1f07a3e5f3ad3"
 }

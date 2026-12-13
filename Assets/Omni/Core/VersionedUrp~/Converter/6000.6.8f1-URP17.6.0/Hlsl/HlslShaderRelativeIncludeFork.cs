@@ -65,6 +65,8 @@ namespace Omni.Editor.Manager.Hlsl
             result.Text = ApplyEdits(patchedText, edits);
             annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, ShaderConversionAnnotations.RelativeIncludes);
             ApplyUnityToonDxc(result, sourcePath, fs, annotations);
+            if (result.Text != null && sourcePath == UnityToonRoot + "UnityToon.shader")
+                ApplyUnityToonOutline(result, fs, annotations);
             return result;
         }
 
@@ -113,6 +115,20 @@ namespace Omni.Editor.Manager.Hlsl
                 return;
             }
             string originalBody = body;
+            // Toon の UnityObjectToClipPos は独自の行列積で、Radial の頂点フックを通らない。
+            // Lit の照明初期化には同じ頂点の物理位置を復元できる補間値も渡す。
+            if (body.Contains("TEXCOORD12") || !TryReplaceOnce(ref body, "float4 pos : SV_POSITION;",
+                    "float4 pos : SV_POSITION;\n    float4 omniToonDepthPositionOS : TEXCOORD11;\n    float omniUvWeight : TEXCOORD12;") ||
+                !TryReplaceOnce(ref body, "o.pos = UnityObjectToClipPos(v.vertex);",
+                    "o.pos = TransformObjectToHClip(v.vertex.xyz);\n" +
+                    "    o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);\n" +
+                    "    float authoredW = UnityObjectToClipPos(v.vertex).w;\n" +
+                    "    o.omniUvWeight = abs(authoredW) > 1e-6 ? o.pos.w / authoredW : 1.0;\n" +
+                    "    o.uv0 *= o.omniUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    o.uv1 *= o.omniUvWeight;\n#endif\n"))
+            {
+                FailUnityToonDxc(result, UnityToonBody);
+                return;
+            }
             foreach (string variant in new[]
                  { "UniversalToonBodyDoubleShadeWithFeather.hlsl", "UniversalToonBodyShadingGradeMap.hlsl" })
             {
@@ -123,6 +139,12 @@ namespace Omni.Editor.Manager.Hlsl
                 const string axis = "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);";
                 const string emissive = "#ifdef _EMISSIVE_SIMPLE";
                 if (string.IsNullOrEmpty(text) ||
+                    !TryReplaceOnce(ref text, "const float2 Set_UV0 = i.uv0;",
+                        "float invUvWeight = abs(i.omniUvWeight) > 1e-6 ? rcp(i.omniUvWeight) : 1.0;\n" +
+                        "    i.uv0 *= invUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    i.uv1 *= invUvWeight;\n#endif\n" +
+                        "    const float2 Set_UV0 = i.uv0;") ||
+                    !TryReplaceOnce(ref text, "InitializeInputData(input, surfaceData.normalTS, inputData);",
+                        "input.omniDepthPositionOS = i.omniToonDepthPositionOS;\n    InitializeInputData(input, surfaceData.normalTS, inputData);") ||
                     !TryReplaceOnce(ref body, "#include \"" + variant + "\"", "#include \"" + sidecar + "\"") ||
                     !TryReplaceOnce(ref text, "#include \"../../Shaders/UTSLighting.hlsl\"",
                         "#include \"" + UnityToonRoot + "UTSLighting.hlsl\"") ||
@@ -136,15 +158,51 @@ namespace Omni.Editor.Manager.Hlsl
                     return;
                 }
                 if (annotations != null)
-                    text = AnnotateFork(original, text, "Use fragment-local values for the Unity Toon DXC variant.");
+                    text = AnnotateFork(original, text, "Supply the lighting position and use fragment-local values for the Unity Toon DXC variant.");
                 result.Sidecars.Add(new KeyValuePair<string, string>(sidecar, text));
             }
 
             if (annotations != null)
-                body = AnnotateFork(originalBody, body, "Select the fragment-local Unity Toon DXC includes.");
+                body = AnnotateFork(originalBody, body, "Project the Toon mesh and pass its lighting position to the DXC fragments.");
             result.Sidecars.Add(new KeyValuePair<string, string>(bodySidecar, body));
             result.Text = ApplyEdits(result.Text, edits);
             annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Select the Unity Toon include that compiles with DXC.");
+        }
+
+        private static void ApplyUnityToonOutline(Result result, IShaderFileSystem fs, ShaderConversionAnnotations annotations)
+        {
+            const string path = UnityToonRoot + "URP/UniversalToonOutline.hlsl";
+            if (!ShaderLabParser.TryParse(result.Text, out var document, out _, out _)) return;
+            var edits = new List<(int Start, int End, string Text)>();
+            string output = ToonDxcPath(path);
+            foreach (SubShaderNode sub in document.Shader.SubShaders)
+            foreach (PassNode pass in sub.Passes)
+            foreach (ProgramNode program in pass.Programs)
+            {
+                if (program.IsIncludeBlock) continue;
+                var scan = HlslDirectiveScanner.Scan(result.Text, program.Body.Start, program.Body.End, null, EmptySymbols);
+                if (!scan.Includes.Exists(i => i.RawPath.EndsWith("/RadialVertexInject.hlsl", StringComparison.Ordinal))) continue;
+                foreach (var include in scan.Includes)
+                    if (include.RawPath == path && TryRawRange(result.Text, include, out int start, out int end))
+                        edits.Add((start, end, output));
+            }
+            if (edits.Count == 0) return;
+            string original = fs.ReadAllText(path);
+            string text = original;
+            const string assign = "o.pos = UnityObjectToClipPos(";
+            if (string.IsNullOrEmpty(text) || text.Split(new[] { assign }, StringSplitOptions.None).Length != 3 ||
+                !TryReplaceOnce(ref text, "#include \"../../Shaders/UTSLighting.hlsl\"", "#include \"" + UnityToonRoot + "UTSLighting.hlsl\"") ||
+                !TryReplaceOnce(ref text, "VertexOutput vert(VertexInput v)", "float4 OmniToonOutlineProjection(float4 positionOS)\n" +
+                    "{\n    return TransformObjectToHClip(positionOS.xyz);\n}\n\nVertexOutput vert(VertexInput v)"))
+            {
+                FailUnityToonDxc(result, path);
+                return;
+            }
+            text = text.Replace(assign, "o.pos = OmniToonOutlineProjection(");
+            const string reason = "Project the expanded Toon outline vertices in the same space as the mesh.";
+            result.Sidecars.Add(new KeyValuePair<string, string>(output, annotations == null ? text : AnnotateFork(original, text, reason)));
+            result.Text = ApplyEdits(result.Text, edits);
+            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, reason);
         }
 
         private static string ToonDxcPath(string path) =>

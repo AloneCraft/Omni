@@ -71,6 +71,8 @@ VaryingsDepthNormal DepthNormalOnlyVertex(AttributesDepthNormal v)
     return o;
 }
 
+#include "Packages/com.omni.rendering/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+
 void DepthNormalOnlyFragment(
     VaryingsDepthNormal IN
     , out float outputDepth : SV_Depth // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
@@ -93,7 +95,8 @@ void DepthNormalOnlyFragment(
     NormalMapMix(IN.uvSplat01, IN.uvSplat23, splatControl, normalTS);
 
     #if defined(_NORMALMAP) && !defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
-        half3 normalWS = TransformTangentToWorld(normalTS, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz));
+        // half3 normalWS = TransformTangentToWorld(normalTS, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        half3 normalWS = TransformTangentToWorld(normalTS, OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz))); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     #elif defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
         half3 viewDirWS = IN.viewDir;
         float2 sampleCoords = (IN.uvMainAndLM.xy / _TerrainHeightmapRecipSize.zw + 0.5f) * _TerrainHeightmapRecipSize.xy;
@@ -101,7 +104,8 @@ void DepthNormalOnlyFragment(
         half3 tangentWS = cross(GetObjectToWorldMatrix()._13_23_33, normalWS);
         half3 normalWS = TransformTangentToWorld(normalTS, half3x3(-tangentWS, cross(normalWS, tangentWS), normalWS));
     #else
-        half3 normalWS = IN.normal;
+        // half3 normalWS = IN.normal; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        half3 normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
     #endif
 
     #if defined(_GBUFFER_NORMALS_OCT)

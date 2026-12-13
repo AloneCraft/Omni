@@ -24,6 +24,8 @@ namespace Omni.ActiveGraph
         private const string PRESERVE_DECAL_ALPHA_FUNCTION_NAME = "RadialPreserveDecalAlpha";
         private const string PRESERVE_FULLSCREEN_COLOR_FUNCTION_NAME = "RadialPreserveFullscreenColor";
         private const string FULLSCREEN_DEPTH_FUNCTION_NAME = "RadialFullscreenDepth";
+        private const string FULLSCREEN_WORLD_POSITION_FUNCTION_NAME = "RadialFullscreenWorldPosition";
+        private const string FULLSCREEN_LINEAR_SCENE_DEPTH_FUNCTION_NAME = "RadialFullscreenLinearSceneDepth";
         /// <summary>Fullscreen の Depth Write Mode（FullscreenDepthWriteMode の順）ごとの深度のブロック。</summary>
         private static readonly string[] FULLSCREEN_DEPTH_BLOCKS =
         {
@@ -489,7 +491,7 @@ namespace Omni.ActiveGraph
 
         /// <summary>
         /// Fullscreen Graph用の注入です。頂点は変換せず、Radialのper-object propertyの宣言と、
-        /// RadialWarpNode.hlslを展開させる恒等のBaseColorノードだけを足します（Fullscreen Graphは
+        /// RadialWarpNode.hlslを展開させる恒等のBaseColorノードを足します（Fullscreen Graphは
         /// 必ずBaseColorを持ちます。Alphaを持たないGraphがあるため、Alphaではなく色を使います）。
         /// 展開されたScene Depth置換が、深度バッファの写像後の深度を物理の深度へ戻します（霧・深度表示など）。
         /// Depth Write を有効にした Graph では、深度のブロック（Eye／Linear01／Raw）の手前に変換のノードを挟み、
@@ -538,15 +540,17 @@ namespace Omni.ActiveGraph
                     $"Fullscreen ShaderGraph has no SurfaceDescription.BaseColor block: {shaderGraphPath}");
             }
 
-            if (hasFunction && hasProperties && (depthMode < 0 || hasDepthFunction))
+            var stableIds = new StableIds(shaderGraphPath);
+            var newObjects = new List<string>();
+            string rootJson = InjectFullscreenWorldPositions(objects, stableIds, newObjects);
+            if (depthMode < 0)
+                rootJson = InjectFullscreenLinearSceneDepth(rootJson, objects, stableIds, newObjects);
+            if (newObjects.Count == 0 && hasFunction && hasProperties && (depthMode < 0 || hasDepthFunction))
             {
                 Debug.Log($"[ShaderGraphInjector] Fullscreen Graph現行schema: {shaderGraphPath}");
                 return sourceBytes;
             }
 
-            var stableIds = new StableIds(shaderGraphPath);
-            string rootJson = objects[0].json;
-            var newObjects = new List<string>();
             if (!hasFunction)
             {
                 int colorSlotNumber = FindFirstSlotNumber(objects, colorBlockId);
@@ -643,6 +647,125 @@ namespace Omni.ActiveGraph
             byte[] result = BuildGraphBytes(rootJson, objects, newObjects);
             Debug.Log($"[ShaderGraphInjector] Fullscreen深度復元注入完了: {shaderGraphPath}");
             return result;
+        }
+
+        internal static byte[] NormalizeFullscreenLinearSceneDepth(byte[] graphBytes, string shaderGraphPath)
+        {
+            string graph = Encoding.UTF8.GetString(graphBytes);
+            if (graph.IndexOf("UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget", StringComparison.Ordinal) < 0 ||
+                graph.IndexOf("UnityEditor.ShaderGraph.SceneDepthNode", StringComparison.Ordinal) < 0)
+                return graphBytes;
+            List<JsonObject> objects = ParseObjects(graph);
+            if (objects.Count == 0 || FindFullscreenDepthWriteMode(objects) >= 0) return graphBytes;
+
+            var newObjects = new List<string>();
+            string root = InjectFullscreenLinearSceneDepth(objects[0].json, objects, new StableIds(shaderGraphPath), newObjects);
+            return newObjects.Count == 0 ? graphBytes : BuildGraphBytes(root, objects, newObjects);
+        }
+
+        private static string InjectFullscreenLinearSceneDepth(string root, List<JsonObject> objects,
+            StableIds stableIds, List<string> newObjects)
+        {
+            const string edgeArray = "m_Edges";
+            const int sceneDepthOutput = 1;
+            const string precisionField = "\"m_Precision\"";
+            var addedNodes = new List<string>();
+            var edges = new StringBuilder();
+            foreach (JsonObject item in objects)
+            {
+                if (!HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.SceneDepthNode") ||
+                    ReadNumericField(item.json, "m_DepthSamplingMode") != "0")
+                    continue;
+                string source = ReadStringField(item.json, "m_ObjectId");
+                string key = "fullscreen-linear-scene-depth-" + source;
+                string function = stableIds.For(key);
+                if (objects.Exists(candidate => ReadStringField(candidate.json, "m_ObjectId") == function)) continue;
+
+                bool IsConsumer(string edge) => GetEdgeNodeId(edge, "m_OutputSlot") == source &&
+                    GetEdgeSlotId(edge, "m_OutputSlot") == sceneDepthOutput;
+                List<string> consumers = GetArrayObjects(root, edgeArray).FindAll(IsConsumer);
+                if (consumers.Count == 0) continue;
+
+                // The intermediate distance divided by the logical Far can be too small for half precision.
+                const string singlePrecision = precisionField + ":1";
+                const string precisionPattern = precisionField + "\\s*:\\s*\\d+";
+                item.json = Regex.IsMatch(item.json, precisionPattern)
+                    ? Regex.Replace(item.json, precisionPattern, singlePrecision)
+                    : item.json.Insert(item.json.LastIndexOf('}'), "," + singlePrecision);
+
+                string input = stableIds.For(key + "-input");
+                string output = stableIds.For(key + "-output");
+                newObjects.Add(BuildFloatInputSlot(input, 0, "NormalizedDepth", 0.0f, stageCapability: 2));
+                newObjects.Add(BuildVector1OutputSlot(output, 1, "Out", stageCapability: 2));
+                newObjects.Add(BuildCFNNode(function, FULLSCREEN_LINEAR_SCENE_DEPTH_FUNCTION_NAME, new[] { input, output }));
+                addedNodes.Add(function);
+                root = FilterRootArray(root, edgeArray, edge => !IsConsumer(edge));
+                AddEdge(edges, source, sceneDepthOutput, function, 0);
+                foreach (string consumer in consumers)
+                    AddEdge(edges, function, 1, GetEdgeNodeId(consumer, "m_InputSlot"), GetEdgeSlotId(consumer, "m_InputSlot"));
+            }
+
+            return addedNodes.Count == 0 ? root : InjectEdges(InjectIdRefs(root, "\"m_Nodes\"", addedNodes.ToArray()), edges.ToString());
+        }
+
+        /// <summary>Fullscreen のワールド位置を読むノードへ、背景の位置復元を接続します。</summary>
+        private static string InjectFullscreenWorldPositions(
+            List<JsonObject> objects, StableIds stableIds, List<string> newObjects)
+        {
+            const string edgeArray = "m_Edges";
+            string root = objects[0].json;
+            string screenNode = stableIds.For("fullscreen-position-uv0");
+            string rayNode = stableIds.For("fullscreen-position-uv1");
+            var addedNodes = new List<string>();
+            var edges = new StringBuilder();
+            foreach (JsonObject item in objects)
+            {
+                if (!HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.PositionNode") ||
+                    ReadNumericField(item.json, "m_PositionSource") != "0")
+                    continue;
+                string space = ReadNumericField(item.json, "m_Space");
+                // Shader Graph CoordinateSpace の World と AbsoluteWorld。
+                if (space != "2" && space != "4") continue;
+
+                string position = ReadStringField(item.json, "m_ObjectId");
+                string key = "fullscreen-position-" + position;
+                string function = stableIds.For(key);
+                bool IsConsumer(string edge) => GetEdgeNodeId(edge, "m_OutputSlot") == position &&
+                    GetEdgeSlotId(edge, "m_OutputSlot") == 0 && GetEdgeNodeId(edge, "m_InputSlot") != function;
+                List<string> consumers = GetArrayObjects(root, edgeArray).FindAll(IsConsumer);
+                if (consumers.Count == 0) continue;
+
+                string[] slots = { stableIds.For(key + "-position"), stableIds.For(key + "-screen"),
+                    stableIds.For(key + "-ray"), stableIds.For(key + "-space"), stableIds.For(key + "-output") };
+                newObjects.Add(BuildVector3InputSlot(slots[0], 0, "OriginalPosition"));
+                newObjects.Add(BuildVector4InputSlot(slots[1], 1, "ScreenUv"));
+                newObjects.Add(BuildVector4InputSlot(slots[2], 2, "ViewRay"));
+                newObjects.Add(BuildFloatInputSlot(slots[3], 3, "AbsoluteWorld", space == "4" ? 1f : 0f, 3));
+                newObjects.Add(BuildVector3OutputSlot(slots[4], 4, "Out"));
+                newObjects.Add(BuildCFNNode(function, FULLSCREEN_WORLD_POSITION_FUNCTION_NAME, slots));
+                addedNodes.Add(function);
+                root = FilterRootArray(root, edgeArray, edge => !IsConsumer(edge));
+                AddEdge(edges, position, 0, function, 0);
+                AddEdge(edges, screenNode, 0, function, 1);
+                AddEdge(edges, rayNode, 0, function, 2);
+                foreach (string consumer in consumers)
+                    AddEdge(edges, function, 4, GetEdgeNodeId(consumer, "m_InputSlot"), GetEdgeSlotId(consumer, "m_InputSlot"));
+            }
+
+            if (addedNodes.Count == 0) return root;
+            // URP Fullscreen の標準テンプレートが深度と視線を取る Varyings と同じ値を使います。
+            AddUvNode(screenNode, 0);
+            AddUvNode(rayNode, 1);
+            return InjectEdges(InjectIdRefs(root, "\"m_Nodes\"", addedNodes.ToArray()), edges.ToString());
+
+            void AddUvNode(string node, int channel)
+            {
+                if (objects.Exists(item => ReadStringField(item.json, "m_ObjectId") == node)) return;
+                string slot = stableIds.For("fullscreen-position-uv-slot-" + channel);
+                newObjects.Add(BuildVector4OutputSlot(slot));
+                newObjects.Add($"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.UVNode\",\"m_ObjectId\":\"{node}\",\"m_Name\":\"UV\",\"m_Slots\":[{{\"m_Id\":\"{slot}\"}}],\"m_OutputChannel\":{channel}}}");
+                addedNodes.Add(node);
+            }
         }
 
         /// <summary>
@@ -782,6 +905,28 @@ namespace Omni.ActiveGraph
                 "\"m_Path\": \"" + category + "\"" +
                 rootJson.Substring(match.Index + match.Length);
             return BuildGraphBytes(rootJson, objects, null);
+        }
+
+        internal static byte[] AddTerrainPatchNormalVariant(byte[] graphBytes, string destinationGraphPath)
+        {
+            const string terrainTarget = "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTerrainLitSubTarget";
+            const string keyword = "ENABLE_TERRAIN_PERPIXEL_NORMAL";
+            string source = Encoding.UTF8.GetString(graphBytes);
+            if (!source.Contains(terrainTarget, StringComparison.Ordinal)) return graphBytes;
+
+            List<JsonObject> objects = ParseObjects(source);
+            if (!objects.Exists(item => HasFieldValue(item.json, "m_Type", terrainTarget))) return graphBytes;
+            string id = new StableIds(destinationGraphPath).For("terrain-patch-pixel-normal-keyword");
+            if (objects.Exists(item => HasFieldValue(item.json, "m_ObjectId", id))) return graphBytes;
+            // Mesh patch の Material は実行中に作るため、Playerにも両方のvariantを含める。
+            string variant = $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.ShaderKeyword\"," +
+                $"\"m_ObjectId\":\"{id}\",\"m_Guid\":{{\"m_GuidSerialized\":\"{StableSerializedGuid(id)}\"}}," +
+                $"\"m_Name\":\"Omni Terrain Patch Pixel Normal\",\"m_DefaultRefNameVersion\":1," +
+                $"\"m_OverrideReferenceName\":\"{keyword}\",\"m_GeneratePropertyBlock\":false," +
+                "\"m_KeywordType\":0,\"m_KeywordDefinition\":1,\"m_KeywordScope\":0,\"m_KeywordStages\":63," +
+                "\"m_Entries\":[],\"m_Value\":0,\"m_IsEditable\":false}";
+            string root = InjectIdRefs(objects[0].json, "\"m_Keywords\"", new[] { id });
+            return BuildGraphBytes(root, objects, new List<string> { variant });
         }
 
         /// <summary>一般の注入（Vertex の Position）で物理照明の約束を確かめた URP の SubTarget。</summary>
