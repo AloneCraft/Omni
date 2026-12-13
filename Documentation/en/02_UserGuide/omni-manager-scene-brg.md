@@ -2,7 +2,7 @@
 id: guide.omni-manager-scene-brg
 status: draft
 description: "The Batched rendering (BRG) tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: f7623e0a839a0609
+translationOf: ecf593cb262bd80d
 ---
 # Batched rendering (BRG) tab
 
@@ -106,6 +106,7 @@ The following Renderers are not put into Scene BRG, and are drawn through the or
 | It uses a Material that is not a persistent Asset (for example, a copy a script made in Edit Mode) | It cannot be returned to the original Asset |
 | You attached `RadialIdentityWarp` | Scene BRG has no mechanism for switching an object to the identity mapping |
 | It uses SpeedTree 7, SpeedTree 7 Billboard, SpeedTree 8, or their logarithmic versions | They do not support the SRP Batcher, and BatchRendererGroup refuses to draw them |
+| The Shader Graph depends on the SpeedTree 8 or 9 wind HLSL | Wind history and Scene BRG transforms use the same DOTS constant buffer, so Omni uses the regular radial renderer |
 
 To take one out, attach `RadialSceneBatchRendererExclusion` (Add Component) to the object's GameObject. It has no settings. When you toggle it enabled and disabled, Scene BRG is rebuilt.
 

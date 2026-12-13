@@ -95,13 +95,17 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Does.Contain("Blend SrcAlpha OneMinusSrcAlpha\nZWrite Off\nZTest LEqual"));
             Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"omniDepth : SV_Depth").Count, Is.EqualTo(3));
             Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"OmniVfxResolveFragmentDepth\(").Count, Is.EqualTo(3));
-            Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"nointerpolation float omniDepthExponent : TEXCOORD14").Count,
+            Assert.That(System.Text.RegularExpressions.Regex.Matches(result.Text, @"nointerpolation float omniDepthExponent : OMNIVFXDEPTHEXPONENT0").Count,
                 Is.EqualTo(3));
             Assert.That(result.Text, Does.Contain("omniDepth = i.VFX_VARYING_POSCS.z;\nif (transparent) return;"));
             Assert.That(result.Text.Substring(result.Text.IndexOf("\"ShadowCaster\"", System.StringComparison.Ordinal)),
                 Does.Not.Contain("SV_Depth"));
             Assert.That(RadialVfxShaderPatcher.Patch(old).Text, Is.EqualTo(result.Text));
-            string version10 = result.Text.Replace(RadialVfxShaderPatcher.SchemaMarker, "// OMNI_RADIAL_VFX_PATCH_SCHEMA 10")
+            string version11 = result.Text.Replace(RadialVfxShaderPatcher.SchemaMarker, "// OMNI_RADIAL_VFX_PATCH_SCHEMA 11")
+                .Replace("OMNIVFXPHYSICALDEPTH0", "TEXCOORD15")
+                .Replace("OMNIVFXDEPTHEXPONENT0", "TEXCOORD14");
+            Assert.That(RadialVfxShaderPatcher.Patch(version11).Text, Is.EqualTo(result.Text));
+            string version10 = version11.Replace("// OMNI_RADIAL_VFX_PATCH_SCHEMA 11", "// OMNI_RADIAL_VFX_PATCH_SCHEMA 10")
                 .Replace("\n    nointerpolation float omniDepthExponent : TEXCOORD14;", string.Empty)
                 .Replace(", o.omniDepthExponent", string.Empty)
                 .Replace(", i.omniDepthExponent", string.Empty);
@@ -125,11 +129,24 @@ namespace Omni.Editor.Manager.Tests
         public void Patch_ParticleCameraPass_RejectsAnOccupiedExponentSemantic()
         {
             string shader = CutoutShader(CutoutPass("UniversalForwardOnly"))
-                .Replace("float4 pos : SV_POSITION;", "float4 pos : SV_POSITION; float existing : TEXCOORD14;");
+                .Replace("float4 pos : SV_POSITION;", "float4 pos : SV_POSITION; float existing : OMNIVFXDEPTHEXPONENT0;");
             var result = RadialVfxShaderPatcher.Patch(shader);
             Assert.That(result.Supported, Is.False);
             Assert.That(result.Error, Does.Contain("UniversalForwardOnly"));
             Assert.That(result.Text, Is.EqualTo(shader));
+        }
+
+        [Test]
+        public void Patch_ParticleCameraPass_PreservesSixWaySmokeInterpolators()
+        {
+            string shader = CutoutShader(CutoutPass("UniversalForwardOnly"))
+                .Replace("float4 pos : SV_POSITION;", "float4 pos : SV_POSITION;" +
+                    "\nfloat4 lightmapRemapRanges : TEXCOORD14;\nfloat absorptionRange : TEXCOORD15;");
+            var result = RadialVfxShaderPatcher.Patch(shader);
+            Assert.That(result.Supported, Is.True, result.Error);
+            Assert.That(result.Text, Does.Contain("lightmapRemapRanges : TEXCOORD14;"));
+            Assert.That(result.Text, Does.Contain("absorptionRange : TEXCOORD15;"));
+            Assert.That(result.Text, Does.Contain("omniPhysicalDepth : OMNIVFXPHYSICALDEPTH0;"));
         }
 
         [Test]

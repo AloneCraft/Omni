@@ -105,6 +105,7 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 | 永続的な Asset ではない Material を使う(Edit Mode で、スクリプトが作った複製など) | 元の Asset へ戻せない |
 | `RadialIdentityWarp` を付けた | Scene BRG には、物ごとに恒等の写像へ切り替える仕組みが無い |
 | SpeedTree 7、SpeedTree 7 Billboard、SpeedTree 8 と、その対数版を使う | SRP Batcher に対応せず、BatchRendererGroup が描画を断る |
+| Shader Graph が SpeedTree 8 または 9 の風の HLSL に依存する | 風の履歴と Scene BRG の座標変換が同じ DOTS 定数バッファーを使うため、通常の対数描画を使う |
 
 外すときは、物の GameObject へ `RadialSceneBatchRendererExclusion`(Add Component)を付けます。設定の項目はありません。有効と無効を切り替えると、Scene BRG が作り直されます。
 

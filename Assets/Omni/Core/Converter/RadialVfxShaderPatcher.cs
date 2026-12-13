@@ -7,8 +7,8 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 11;
-        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 11";
+        public const int SchemaVersion = 12;
+        public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 12";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public static readonly string InjectInclude =
             "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialVfxInject.hlsl") + "\"";
@@ -21,6 +21,9 @@ namespace Omni.Converter
         private const string Schema8Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 8";
         private const string Schema9Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 9";
         private const string Schema10Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 10";
+        private const string Schema11Marker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 11";
+        private const string PhysicalDepthSemantic = "OMNIVFXPHYSICALDEPTH0";
+        private const string DepthExponentSemantic = "OMNIVFXDEPTHEXPONENT0";
         private const string GraphVaryingsInclude =
             "#include \"Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl\"";
         private const string GraphNativeEyeDepth =
@@ -78,6 +81,9 @@ namespace Omni.Converter
 
             if (source.IndexOf(SchemaMarker, StringComparison.Ordinal) >= 0)
                 return new PatchResult(source, false, true, IsRenderShader(source), null);
+
+            if (source.IndexOf(Schema11Marker, StringComparison.Ordinal) >= 0)
+                return MigrateParticleDepthSemantics(source);
 
             bool renderShader = IsRenderShader(source);
             bool presentationSource = renderShader || IsPresentationCompute(source);
@@ -268,7 +274,25 @@ namespace Omni.Converter
             @"(?<entry>\b\w+\s+frag\(\s*ps_input\s+i\b)(?<parameters>[^{}]*?)(?<body>\)\s*(?::\s*SV_Target0?\s*)?\{)",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         private static readonly Regex s_DepthConflict = new Regex(
-            @"\b(?:SV_Depth(?:GreaterEqual|LessEqual)?|TEXCOORD1[45])\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+            @"\b(?:SV_Depth(?:GreaterEqual|LessEqual)?|" + PhysicalDepthSemantic + "|" + DepthExponentSemantic + @")\b",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        private static PatchResult MigrateParticleDepthSemantics(string source)
+        {
+            const string oldPhysical = "float4 omniPhysicalDepth : TEXCOORD15;";
+            const string oldExponent = "nointerpolation float omniDepthExponent : TEXCOORD14;";
+            bool render = IsRenderShader(source);
+            if ((source.Contains(oldPhysical) || source.Contains(oldExponent)) &&
+                Regex.IsMatch(source, @"\b(?:" + PhysicalDepthSemantic + "|" + DepthExponentSemantic + @")\b",
+                    RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
+                return new PatchResult(source, false, false, render,
+                    "VFX schema 11 migration requires unused Omni fragment depth semantics.");
+
+            string migrated = source.Replace(oldPhysical, "float4 omniPhysicalDepth : " + PhysicalDepthSemantic + ";")
+                .Replace(oldExponent, "nointerpolation float omniDepthExponent : " + DepthExponentSemantic + ";")
+                .Replace(Schema11Marker, SchemaMarker);
+            return new PatchResult(migrated, true, true, render, null);
+        }
 
         private static bool TryInjectCameraFragmentDepth(string source, string newline, out string patched, out string error)
         {
@@ -298,8 +322,8 @@ namespace Omni.Converter
                 }
 
                 pass = s_DepthPayload.Replace(pass, "$0" + newline +
-                    "    float4 omniPhysicalDepth : TEXCOORD15;" + newline +
-                    "    nointerpolation float omniDepthExponent : TEXCOORD14;");
+                    "    float4 omniPhysicalDepth : " + PhysicalDepthSemantic + ";" + newline +
+                    "    nointerpolation float omniDepthExponent : " + DepthExponentSemantic + ";");
                 pass = vertex.Replace(pass, "$0" + newline +
                     "    o.omniPhysicalDepth = OmniVfxPhysicalDepthVarying(vPos, o.VFX_VARYING_POSCS.w, o.omniDepthExponent);");
                 // 深度パスの末尾の引数はプリプロセッサで変わる。先頭に追加し、どの return にも初期値を渡す。

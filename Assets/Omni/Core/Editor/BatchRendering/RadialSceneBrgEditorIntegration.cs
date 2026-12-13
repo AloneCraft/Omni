@@ -24,7 +24,7 @@ namespace Omni.Editor.BatchRendering
         /// 出力規則が変わった場合は、この値を変えて既存sidecarを1度ずつ再生成させます。
         /// v8: URP全Passを同期検査し、DirectDraw判定を保存します。
         /// </summary>
-        private const string SidecarGeneratorSchema = "radial-base-v8-direct-draw-all-passes";
+        private const string SidecarGeneratorSchema = "radial-base-v9-user-metadata";
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -1524,7 +1524,8 @@ namespace Omni.Editor.BatchRendering
                         AssetDatabase.SaveAssetIfDirty(sidecar);
                     }
 
-                    bool directDraw = HasBrgCompileError(sidecar, out string directReason);
+                    bool directDraw = HasBrgCompileError(sidecar, out string directReason)
+                        || RequiresNativeWindData(brgShader, out directReason);
                     string checkedHash = ComputeDependencyHash(item.Source, brgShader, item.BaseShader);
                     if (directDraw && (!existingBySource.TryGetValue(item.Source, out var previousEntry) ||
                         !previousEntry.DirectDraw || previousEntry.DependencyHash != checkedHash ||

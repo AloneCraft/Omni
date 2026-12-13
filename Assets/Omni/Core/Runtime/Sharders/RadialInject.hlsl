@@ -147,8 +147,15 @@ bool OmniRadialDiagnosticFeatureEnabled(int feature)
 // これにより、同じEditor frameでGame/Preview/Scene Viewが描画されても、後続Cameraの
 // global packetでScene Viewの頂点変換が上書きされません。
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-// SpeedTree の風データが使う UserPropertyMetadata と別の定数バッファにします。
+// Unity は独自名のブロックに BRG の MetadataValue を設定しない。
+// SpeedTree の風がこの枠を使う Graph は準備時に DirectDraw へ振り分ける。
+// その DOTS variant も Unity がコンパイルするため、重複宣言は避ける。
+#if defined(OMNI_BRG_SIDECAR) && !defined(SPEEDTREE_WIND_8_INCLUDED) && !defined(SPEEDTREE_WIND_9_INCLUDED)
+#define OMNI_BRG_USER_METADATA
+UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
+#else
 UNITY_DOTS_INSTANCING_START(OmniPropertyMetadata)
+#endif
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_UseRadialTransform)
     UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_RadialTransformRelative)
     UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_RadialTransformExponents)
@@ -178,7 +185,12 @@ UNITY_DOTS_INSTANCING_START(OmniPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow1)
     UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_PreviousViewRow2)
 #endif
+#if defined(OMNI_BRG_USER_METADATA)
+UNITY_DOTS_INSTANCING_END(UserPropertyMetadata)
+#undef OMNI_BRG_USER_METADATA
+#else
 UNITY_DOTS_INSTANCING_END(OmniPropertyMetadata)
+#endif
 #endif
 
 float4 OmniRadialCameraStateValue()
