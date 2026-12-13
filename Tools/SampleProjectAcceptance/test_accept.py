@@ -2267,6 +2267,20 @@ class OnlyStepReceiptTests(unittest.TestCase):
         self.record()
         self.assertEqual(self.unity()["exitCode"], 0)
 
+    def test_lower_worker_count_limits_unity_and_bee(self):
+        config = self.root / "host.json"
+        paths = {key: str(self.root / key) for key in accept.CONFIG_PATHS}
+        run.write(config, {**paths, "unityWorkerCount": 1})
+        worker_count = accept.paths(config, direct=True)["unityWorkerCount"]
+        with mock.patch.object(run.subprocess, "Popen", side_effect=AssertionError("Unity started")) as popen, \
+                mock.patch.object(run, "memory_load", return_value=10), self.assertRaises(AssertionError):
+            run.unity(self.root, "base", self.project, "store-tests", editor=self.root / "Unity.exe",
+                      temp_root=self.root / "temp", worker_count=worker_count)
+        args = popen.call_args.args[0]
+        self.assertEqual(args[args.index("-job-worker-count") + 1], "1")
+        self.assertEqual(args[args.index("-background-job-worker-count") + 1], "1")
+        self.assertEqual(popen.call_args.kwargs["env"]["BEE_BUILD_THREADS"], "1")
+
     def test_changed_arguments_do_not_reuse_the_receipt(self):
         self.record()
         before = self.receipt.read_bytes()

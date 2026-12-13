@@ -877,6 +877,11 @@ def paths(config_path, direct=False):
     result["transport"] = config.get("transport", "file")
     if result["transport"] not in ("file", "pipe"):
         raise ValueError("Transport must be explicitly file or pipe")
+    if "unityWorkerCount" in config:
+        workers = config["unityWorkerCount"]
+        if type(workers) is not int or not 1 <= workers <= 4:
+            raise ValueError("unityWorkerCount must be an integer from 1 to 4")
+        result["unityWorkerCount"] = workers
     return result
 
 
@@ -1453,6 +1458,7 @@ def identity(config, profile, args, sources, requested, trees=None):
     return {
         **compatibility,
         **project_scope,
+        **({"unityWorkerCount": config["unityWorkerCount"]} if "unityWorkerCount" in config else {}),
         **({"runPurpose": "qualify-converter"} if getattr(args, "qualify_converter", False) else {}),
         "profile": args.profile, "environment": profile,
         "packageSha256": args.sha256, "unityExeSha256": harness.sha(config["editor"]),
@@ -2192,7 +2198,8 @@ class Execution:
             self.lease.check()
         try:
             result = harness.unity(run, name, project, step, method, extra,
-                                   temp_root=self.temp, editor=self.config["editor"])
+                                   temp_root=self.temp, editor=self.config["editor"],
+                                   worker_count=self.config.get("unityWorkerCount", 4))
         except harness.MemoryPrerequisiteError as error:
             raise SharedInfrastructureError(str(error)) from error
         if self.lease is not None:

@@ -68,6 +68,29 @@ class QualifiedProfilesTests(unittest.TestCase):
         receipt = self.run_stage()
         self.assertEqual(set(receipt["profiles"]), {"nine"})
 
+    def test_corpus_and_original_project_profiles_both_require_records(self):
+        corpus = staging.accept.read(staging.accept.HERE / "profiles.json")["OmniRelease"]
+        original = staging.accept.original_project_profile(corpus)
+        self.definitions = {"OmniRelease": corpus, "UnityUpgradeEnvironments": {}}
+        for path in (self.input / "Compatibility").glob("*.json"):
+            path.unlink()
+        profiles = [profile["converterProfile"] for profile in (corpus, original)]
+        for profile in profiles:
+            (self.input / "Compatibility" / (profile + ".json")).write_text(
+                json.dumps({"profileId": profile, "verification": []}), encoding="utf-8")
+        with tarfile.open(self.candidate, "w:gz") as archive:
+            archive.add(self.input, arcname="package/VersionedUrp~")
+        candidate = staging.accept.harness.sha(self.candidate)
+        self.records = [{"profileId": profile, "qualificationPackageSha256": candidate,
+                         "verification": {"runId": run.name, "status": "rendered"}}
+                        for profile, run in zip(profiles, self.runs, strict=True)]
+        with patch.object(staging.qualify_record, "draft", side_effect=self.records):
+            with self.assertRaisesRegex(ValueError, "one distinct qualification Run"):
+                staging.stage(self.candidate, self.input, self.output, self.runs[:1], self.definitions)
+        self.assertFalse(self.output.exists())
+        receipt = self.run_stage()
+        self.assertEqual(set(receipt["profiles"]), set(profiles))
+
 
 if __name__ == "__main__":
     unittest.main()

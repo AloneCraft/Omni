@@ -295,7 +295,7 @@ def execution_outcome(observations):
     return 'Passed'
 
 
-def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, editor=None, inputs=None):
+def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, editor=None, inputs=None, worker_count=4):
     """inputs を渡さない呼び出し（通しの段と accept.py）は、受領書があればそのまま返して再開する。
 
     inputs を渡す呼び出し（--only-step）は、引数と入力の指紋が同じ受領書だけを再利用する。
@@ -306,8 +306,9 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
     if inputs is None and receipt.exists():
         return json.loads(receipt.read_text(encoding='utf-8'))
     log = result / f'{step}.log'
+    background_worker_count = str(min(2, worker_count))
     args = [str(editor or default_editor()), '-batchmode', '-projectPath', str(project), '-logFile', str(log),
-            '-job-worker-count', '4', '-background-job-worker-count', '2',
+            '-job-worker-count', str(worker_count), '-background-job-worker-count', background_worker_count,
             '-acceptanceOutput', str(result), '-acceptanceStep', step]
     if '-acceptanceTerrainDrawEvents' in extra:
         if os.environ.get('OMNI_ACCEPT_ISOLATION_REQUIRED') != '1' or not method:
@@ -338,7 +339,7 @@ def unity(run, name, project, step, method=None, extra=(), *, temp_root=None, ed
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     # Unity's documented Bee driver setting controls child compiler processes; the
     # JobSystem worker count alone does not keep Bee within the broker's process quota.
-    env['BEE_BUILD_THREADS'] = '2'
+    env['BEE_BUILD_THREADS'] = background_worker_count
     temp_root.mkdir(parents=True, exist_ok=True)
     with (result / f'{step}.stdout.log').open('w', encoding='utf-8') as output:
         proc = subprocess.Popen(args, cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT,

@@ -43,6 +43,7 @@ def stage(core, staging, destination, runs, definitions):
     configured = {profile["converterProfile"] for profile in profiles}
     if len(configured) != len(profiles) or any(not item or any(separator in item for separator in "/\\:") for item in configured):
         raise ValueError("Configured converter identities must be distinct file names")
+    configured.update(accept.original_project_profile(profile)["converterProfile"] for profile in profiles)
     candidate = accept.harness.sha(core)
     payload = payload_from_core(core)
     if payload_from_tree(staging) != payload:

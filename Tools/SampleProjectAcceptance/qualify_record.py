@@ -34,6 +34,8 @@ def draft(run):
     profile = inputs["environment"]
     definitions = accept.read(frozen.parent / "profiles.json")
     selected = accept.select_profile(definitions, inputs["profile"], profile["environment"])
+    if profile.get("replaceLegacyUrpConfig") is True:
+        selected = accept.standard_urp_profile(selected)
     if profile != selected:
         raise ValueError("The recorded environment differs from the frozen profile definition")
     name = profile["representative"]

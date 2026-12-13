@@ -85,6 +85,7 @@ Grass のサンプル工程は、標準復元の Scene と Asset を保存し、
 - 画像比較の数値は差を探すための観測で、意図した物体が描画された証明ではない。対象画素と同じ条件の参照画像を確認する。
 - BuildPipelineの直接呼出しでは、対象SceneをBuild Settingsと揃え、製品の公開 `OmniRadialBuildPreparation.Prepare()` を先に呼ぶ。ビルド失敗Sceneを黙って対象から外さない。
 - UnityのJobSystem workerは4、Beeは `BEE_BUILD_THREADS=2` とし、brokerのプロセス数上限を維持する。このBee設定は[Unity公式リリースノート](https://unity.com/ru/releases/editor/beta/6000.1.0b8)に記載されている。
+- メモリ圧迫で起動済みの試験が取り消された場合、ホスト設定の `unityWorkerCount` に1〜4の整数を指定して並列数を下げられる。バックグラウンド実行とBeeは指定数と2の小さい方を使う。設定はRunの入力識別子に記録され、変更時は新しいRun IDで実行する。メモリガードと描画の判定条件は通常どおり適用する。
 - `store-tests`と`ai-prepare`は描画・全Shaderコンパイルを行わない軽量Gate。`-nographics`で実行する。変換、AIの完全再判定、画像、Player BuildではCPU/GPUを排他調停する。
 
 AI実験は `ai-prepare`、許可された範囲の修正と `result.json`、`ai-ingest`、適用と描画確認を別の段階で記録する。この実験の決まった3箇所のシェーダー修正は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- acceptance apply-outline-sample-fix <隔離したサンプルプロジェクト>` で実行する。依頼で指定されたアウトライン用シェーダーと `result.json` を保存し、確認は後続の `ai-ingest` から行う。
