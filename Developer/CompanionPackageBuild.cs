@@ -35,7 +35,7 @@ internal static partial class CompanionPackageBuild
                 continue;
             }
             string[] option = args[i].Split('=', 2);
-            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch" or "--core-tgz" or "--experimental-tgz" or "--core-sha256"))
+            if (option[0] is not ("--root" or "--out" or "--version" or "--tag" or "--epoch" or "--core-tgz" or "--experimental-tgz" or "--core-sha256" or "--moon-packs"))
                 throw new ArgumentException("Unknown option: " + option[0]);
             string value = option.Length == 2 ? option[1] : ++i < args.Length ? args[i] : "";
             if (value.Length == 0 || value.StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("Missing value for " + option[0]);
@@ -48,10 +48,15 @@ internal static partial class CompanionPackageBuild
         if (!uint.TryParse(options.GetValueOrDefault("--epoch") ?? Environment.GetEnvironmentVariable("SOURCE_DATE_EPOCH") ?? "0",
             NumberStyles.None, CultureInfo.InvariantCulture, out uint epoch)) throw new ArgumentException("Invalid archive epoch");
         var config = readConfiguration ? JsonNode.Parse(Console.In.ReadToEnd())!.AsObject() : Read(root, "Packaging/packages.json");
-        if (args[0] == "all") return BuildAll(root, output, version, epoch, config, log);
+        if (options.ContainsKey("--moon-packs") && args[0] is not ("demo" or "all"))
+            throw new ArgumentException("--moon-packs applies to release build demo and release build all.");
+        string[] moonPacks = args[0] is "demo" or "all"
+            ? DemoMoonPacks(root, options.GetValueOrDefault("--moon-packs"))
+            : [];
+        if (args[0] == "all") return BuildAll(root, output, version, epoch, config, moonPacks, log);
         string path = args[0] switch
         {
-            "demo" => BuildDemoZip(root, output, version, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--experimental-tgz")),
+            "demo" => BuildDemoZip(root, output, version, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--experimental-tgz"), moonPacks),
             "demo-unitypackage" => BuildDemoUnityPackage(root, output, version, epoch, config),
             "demo-samples" => BuildDemoSamples(root, output, version, epoch, config, options.GetValueOrDefault("--core-tgz"), options.GetValueOrDefault("--core-sha256")),
             _ => Build(root, args[0], output, version, epoch, config)
@@ -61,13 +66,14 @@ internal static partial class CompanionPackageBuild
         return 0;
     }
 
-    private static int BuildAll(string root, string output, string version, uint epoch, JsonObject config, TextWriter? log)
+    private static int BuildAll(string root, string output, string version, uint epoch, JsonObject config,
+        string[] moonPacks, TextWriter? log)
     {
         string core = Build(root, "core", output, version, epoch, config);
         string timeline = Build(root, "timeline", output, version, epoch, config);
         string experimental = Build(root, "experimental", output, version, epoch, config);
         string samples = Build(root, "samples", output, version, epoch, config);
-        string demo = BuildDemoZip(root, output, version, config, core, experimental);
+        string demo = BuildDemoZip(root, output, version, config, core, experimental, moonPacks);
         string importableDemo = BuildDemoUnityPackage(root, output, version, epoch, config);
         return ReleaseManifest.Run(root, ["--version", version, "--out", output, "--archive", core, "--archive", timeline,
             "--archive", experimental, "--archive", samples, "--archive", demo, "--archive", importableDemo], log);

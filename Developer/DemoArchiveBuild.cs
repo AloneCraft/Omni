@@ -83,7 +83,7 @@ internal static partial class CompanionPackageBuild
     }
 
     private static string BuildDemoZip(string root, string output, string version, JsonObject config,
-        string? coreArchive, string? experimentalArchive)
+        string? coreArchive, string? experimentalArchive, string[] moonPacks)
     {
         var demo = config["demo"]!.AsObject();
         var core = config["core"]!.AsObject();
@@ -133,6 +133,8 @@ internal static partial class CompanionPackageBuild
         string folder = $"Omni.Demo-{version}";
         var assets = DemoAssets(root, demo, target);
         var rewrites = DemoRewrites(config);
+        string template = Path.GetFullPath(Required(demo, "projectTemplate"), root);
+        ValidateDemoTemplatePipeline(root, template);
         return PublishArchive(output, folder + ".zip", stream =>
         {
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
@@ -145,21 +147,19 @@ internal static partial class CompanionPackageBuild
                 }
                 if (asset.Meta != null) Copy(asset.Target + ".meta", asset.Meta);
             }
-            string template = Path.GetFullPath(Required(demo, "projectTemplate"), root);
-            if (Directory.Exists(template))
+            foreach (string file in OrderedFiles(template))
             {
-                foreach (string file in OrderedFiles(template))
-                {
-                    RequireOwnedFile(root, file);
-                    string relative = Path.GetRelativePath(template, file).Replace('\\', '/');
-                    if (relative is not ("ProjectSettings/ProjectVersion.txt" or "Packages/manifest.json" or "README.md") &&
-                        !legal.ContainsKey(relative)) Copy(relative, file);
-                }
+                RequireOwnedFile(root, file);
+                string relative = Path.GetRelativePath(template, file).Replace('\\', '/');
+                if (relative is not ("ProjectSettings/ProjectVersion.txt" or "Packages/manifest.json" or "README.md") &&
+                    !legal.ContainsKey(relative)) Copy(relative, file);
             }
             Bytes("ProjectSettings/ProjectVersion.txt", Utf8.GetBytes($"m_EditorVersion: {editor}\n"));
             Bytes("Packages/manifest.json", Utf8.GetBytes(manifest.ToJsonString(Json) + "\n"));
             foreach (string package in new[] { coreArchive, experimentalArchive, timeline })
                 Copy("Packages/" + Path.GetFileName(package), package);
+            foreach (string pack in moonPacks)
+                Copy("Assets/StreamingAssets/MoonPacks/" + Path.GetFileName(pack), pack);
             Bytes("README.md", DemoReadme(version, editor, minor, coreName, Path.GetFileName(coreArchive)));
             foreach (var (name, data) in legal) Bytes(name, data);
 
@@ -184,6 +184,66 @@ internal static partial class CompanionPackageBuild
                 Write(path, data);
             }
         });
+    }
+
+    private static string[] DemoMoonPacks(string root, string? input)
+    {
+        string folder = Path.GetFullPath(input ?? Path.Combine(root, "Assets/StreamingAssets/MoonPacks"));
+        var paths = new List<string>(12);
+        Span<byte> header = stackalloc byte[128];
+        foreach (string layer in new[] { "height", "albedo" })
+        {
+            for (byte face = 0; face < 6; face++)
+            {
+                string path = Path.Combine(folder, $"moon-{layer}-f{face}.otp");
+                if (!File.Exists(path))
+                    throw new InvalidDataException($"Moon pack is missing: {path}. Generate the packs and pass --moon-packs.");
+                RequireOwnedFile(folder, path);
+                using var stream = File.OpenRead(path);
+                if (stream.Length <= header.Length)
+                    throw new InvalidDataException("Truncated Moon pack: " + path);
+                stream.ReadExactly(header);
+                // OTPK stores the cube face at byte 16 of its 128-byte header.
+                if (!header[..4].SequenceEqual("OTPK"u8) || header[16] != face)
+                    throw new InvalidDataException("Invalid Moon pack header: " + path);
+                paths.Add(path);
+            }
+        }
+        return paths.ToArray();
+    }
+
+    private static void ValidateDemoTemplatePipeline(string root, string template)
+    {
+        var availableAssets = new HashSet<string>(StringComparer.Ordinal);
+        string templateAssets = Path.Combine(template, "Assets");
+        if (Directory.Exists(templateAssets))
+        {
+            foreach (string meta in Directory.EnumerateFiles(templateAssets, "*.asset.meta", SearchOption.AllDirectories))
+            {
+                RequireOwnedFile(root, meta);
+                Match guid = Regex.Match(File.ReadAllText(meta), @"^guid: ([0-9a-f]{32})", RegexOptions.Multiline);
+                if (guid.Success && File.Exists(meta[..^5]))
+                    availableAssets.Add(guid.Groups[1].Value);
+            }
+        }
+
+        foreach (string setting in new[] { "GraphicsSettings.asset", "QualitySettings.asset" })
+        {
+            string path = Path.Combine(template, "ProjectSettings", setting);
+            RequireOwnedFile(root, path);
+            string settings = File.ReadAllText(path);
+            var references = Regex.Matches(settings,
+                @"^[\t ]*(?:m_CustomRenderPipeline|customRenderPipeline):[\t ]*\{fileID: [1-9]\d*, guid: ([0-9a-f]{32}),",
+                RegexOptions.Multiline);
+            if (setting == "GraphicsSettings.asset" && references.Count == 0)
+                throw new InvalidDataException("The demo project template must configure a default render pipeline.");
+            foreach (Match reference in references)
+            {
+                string guid = reference.Groups[1].Value;
+                if (!availableAssets.Contains(guid))
+                    throw new InvalidDataException($"Demo project template {setting} references missing render pipeline asset {guid}.");
+            }
+        }
     }
 
     private static string PublishArchive(string output, string name, Action<FileStream> build, bool overwrite = true)

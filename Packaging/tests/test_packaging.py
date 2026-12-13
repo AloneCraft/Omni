@@ -425,6 +425,22 @@ class DemoLicenseTests(unittest.TestCase):
         self.repo._asset('Assets/Omni/Demos', None, '5')
         for index in range(3):
             self.repo._asset('Assets/Omni/Demos/Scene%d.unity' % index, '%YAML 1.1\n', str(index + 6))
+        template = self.repo.config['demo']['projectTemplate']
+        pipeline_guid = '0123456789abcdef0123456789abcdef'
+        self.repo._write(f'{template}/ProjectSettings/GraphicsSettings.asset',
+                         '  m_CustomRenderPipeline: {fileID: 11400000, guid: %s, type: 2}\n' % pipeline_guid)
+        self.repo._write(f'{template}/ProjectSettings/QualitySettings.asset',
+                         '  customRenderPipeline: {fileID: 11400000, guid: %s, type: 2}\n' % pipeline_guid)
+        self.repo._write(f'{template}/Assets/Settings/DemoURP.asset', '%YAML 1.1\n')
+        self.repo._write(f'{template}/Assets/Settings/DemoURP.asset.meta', 'guid: %s\n' % pipeline_guid)
+        self.moon_packs = Path(self.repo.root) / 'Assets/StreamingAssets/MoonPacks'
+        self.moon_packs.mkdir(parents=True)
+        for layer in ('height', 'albedo'):
+            for face in range(6):
+                header = bytearray(128)
+                header[:4] = b'OTPK'
+                header[16] = face
+                (self.moon_packs / f'moon-{layer}-f{face}.otp').write_bytes(header + b'fixture')
 
     def build(self):
         core, _ = self.repo.build(self.out)
@@ -477,6 +493,18 @@ class DemoLicenseTests(unittest.TestCase):
         with open(path, 'rb') as handle:
             self.assertEqual(handle.read(), original)
         self.assertEqual(sorted(os.listdir(self.out)), original_outputs)
+
+    def test_demo_zip_includes_the_moon_packs_and_rejects_a_missing_face(self):
+        archive_path = self.build()
+        with zipfile.ZipFile(archive_path) as archive:
+            for pack in self.moon_packs.glob('*.otp'):
+                entry = 'Omni.Demo-0.1.0/Assets/StreamingAssets/MoonPacks/' + pack.name
+                self.assertEqual(archive.read(entry), pack.read_bytes())
+        missing = self.moon_packs / 'moon-height-f3.otp'
+        missing.unlink()
+        with self.assertRaisesRegex(op.PackagingError, 'Moon pack is missing: .*moon-height-f3'):
+            build_archive('demo', self.repo.root, self.repo.config, '0.1.0', self.out, 0,
+                          core=os.path.join(self.out, 'Omni-0.1.0.tgz'), experimental=self.repo.experimental_tgz)
 
     def test_archive_has_nc_demo_license_and_original_core_license_and_credits(self):
         path = self.build()

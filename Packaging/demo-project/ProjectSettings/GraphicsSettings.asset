@@ -5,7 +5,7 @@ GraphicsSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 16
   m_VideoShadersIncludeMode: 2
-  m_CustomRenderPipeline: {fileID: 11400000, guid: 5586623a08a6049459a7f90f1655dc19, type: 2}
+  m_CustomRenderPipeline: {fileID: 11400000, guid: ecd42848f0e667346b88d50f103e945f, type: 2}
   m_TransparencySortMode: 0
   m_TransparencySortAxis: {x: 0, y: 0, z: 1}
   m_DefaultRenderingPath: 1

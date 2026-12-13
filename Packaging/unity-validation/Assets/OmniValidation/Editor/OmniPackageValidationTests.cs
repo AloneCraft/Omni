@@ -284,6 +284,33 @@ namespace OmniPackageValidation
                 Assert.Ignore("This project is not the demo project.");
             }
 
+            Assert.That(GraphicsSettings.defaultRenderPipeline?.GetType().Name,
+                Is.EqualTo("UniversalRenderPipelineAsset"), "The demo project's default URP asset did not resolve.");
+            Assert.That(GraphicsSettings.currentRenderPipeline?.GetType().Name,
+                Is.EqualTo("UniversalRenderPipelineAsset"), "The demo project's active quality must use URP.");
+            var pipeline = new SerializedObject(GraphicsSettings.currentRenderPipeline);
+            SerializedProperty renderers = pipeline.FindProperty("m_RendererDataList");
+            int rendererIndex = pipeline.FindProperty("m_DefaultRendererIndex").intValue;
+            Assert.That(rendererIndex, Is.InRange(0, renderers.arraySize - 1));
+            UnityEngine.Object renderer = renderers.GetArrayElementAtIndex(rendererIndex).objectReferenceValue;
+            Assert.That(renderer, Is.Not.Null, "The demo's default Universal Renderer did not resolve.");
+            SerializedProperty features = new SerializedObject(renderer).FindProperty("m_RendererFeatures");
+            Assert.That(Enumerable.Range(0, features.arraySize)
+                .Select(i => features.GetArrayElementAtIndex(i).objectReferenceValue)
+                .Any(feature => feature != null && feature.GetType().FullName ==
+                    "VirtualizedGeometry.VirtualGeometryRenderFeature" &&
+                    new SerializedObject(feature).FindProperty("m_Active").boolValue),
+                Is.True, "The demo's default renderer must draw Virtual Geometry.");
+            string moonPacks = Path.Combine(Application.streamingAssetsPath, "MoonPacks");
+            foreach (string layer in new[] { "height", "albedo" })
+            {
+                for (int face = 0; face < 6; face++)
+                {
+                    string pack = Path.Combine(moonPacks, $"moon-{layer}-f{face}.otp");
+                    Assert.That(File.Exists(pack), Is.True, $"The demo's Moon pack is missing: {pack}");
+                }
+            }
+
             string root = "Assets/Samples/Omni/" + expected.version + "/Demos";
             Assert.That(AssetDatabase.IsValidFolder(root), Is.True, root);
             string[] scenes = AssetDatabase.FindAssets("t:Scene", new[] { root })

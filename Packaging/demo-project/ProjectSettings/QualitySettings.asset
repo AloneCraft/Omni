@@ -19,7 +19,7 @@ QualitySettings:
     antiAliasing: 0
     vSyncCount: 0
     lodBias: 2
-    customRenderPipeline: {fileID: 11400000, guid: 5586623a08a6049459a7f90f1655dc19, type: 2}
+    customRenderPipeline: {fileID: 11400000, guid: ecd42848f0e667346b88d50f103e945f, type: 2}
   m_PerPlatformDefaultQuality:
     Standalone: 0
     WebGL: 0

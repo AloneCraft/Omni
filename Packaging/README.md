@@ -49,6 +49,10 @@ dotnet run --project Developer/Omni.Developer.Cli.csproj -- release build sample
 
 デモのインポート用ファイルは `release build demo-unitypackage --version 0.1.0 --out dist` で書き出します。Unity プロジェクト一式の ZIP は `release build demo` を使い、`--core-tgz` と `--experimental-tgz` で同梱するファイルを指定します。対応する Timeline の `.tgz` は先に同じ出力先へ書き出します。
 
+デモ ZIP の Graphics／Quality 設定は `demo-project/Assets/Settings` に同梱する URP アセットを参照します。テンプレート内で参照GUIDが解決できなければ ZIP の生成を停止します。
+
+デモ ZIP の月面は、既定の Forward+ Renderer に含まれる Virtual Geometry Feature と、`Assets/StreamingAssets/MoonPacks` に同梱する高さ・色のデータを使います。配布用の Unity Editor で `-batchmode -nographics -projectPath <project> -executeMethod Omni.Moon.Editor.MoonAlbedoPackBuilder.BuildAllCommandLine -moonPackOutput=<dir>` を実行し、各6面のOTPを生成してください。`release build demo` と `release build all` は `--moon-packs <dir>` に指定した12ファイルを同梱します。省略時は製造元の `Assets/StreamingAssets/MoonPacks` を読みます。ファイルが足りない場合は生成を停止します。
+
 ## 署名（Package Manager の「Signature Missing」を消す）
 
 Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確認する。署名の無い `.tgz` には警告（Signature Missing）が出る。**Omni Developer → 配布** で本体だけが必要な場合は「Omni 本体のみを書き出す」、デモも必要な場合は「Omni 本体とデモを書き出す」を使う。どちらも `Client.Pack` で本体に署名する。
@@ -77,7 +81,7 @@ Unity -batchmode -projectPath work/validate-packages -runTests -testPlatform Edi
 
 - `core` は `--urp-template` に Editor 同梱の `com.unity.template.urp-blank-*.tgz` を指定します。URP の描画設定を使い、本体と Test Framework だけを追加します。GPU を有効にして、Quick Start の標準 Camera で手前の球を表示した画像と隠した画像を比較し、Missing Script と任意パッケージの有無も確認します。
 - `packages` は Core、Timeline、Experimental、旧 Samples を追加し、アセンブリの読み込みとサンプルの取り込みを検査します。
-- `demo` はデモのプロジェクト ZIP を展開し、各シーンを開いて Missing Script を検査します。
+- `demo` はデモのプロジェクト ZIP を展開し、既定と有効な品質設定で URP が解決されることと、各シーンに Missing Script がないことを検査します。
 
 ## リリースの手順
 
