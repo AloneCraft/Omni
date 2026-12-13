@@ -244,6 +244,22 @@ namespace Omni.Verification.Tests
                     Assert.That(floor.forceRenderingOff, Is.False, "Legacy床が抑止されている場合は測定しません。");
                     if (persistentDemo) Assert.That(RadialBatchRendererRegistry.Mode, Is.EqualTo(originalBackend));
                     string stem = (stage < 3 ? "current-" : "historical-") + stage % 3 + "-S" + steps[stage % 3].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                    // カメラ専用の Volume stack を作る前に、通常描画で URP を初期化します。
+                    if (!UnityEngine.Rendering.VolumeManager.instance.isInitialized)
+                    {
+                        RenderTexture warmup = RenderTexture.GetTemporary(512, 512, 24);
+                        try
+                        {
+                            UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera,
+                                new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = warmup });
+                            Assert.That(UnityEngine.Rendering.VolumeManager.instance.isInitialized, Is.True);
+                            TestContext.WriteLine("URP initialized by a standard render request before the existing comparison.");
+                        }
+                        finally
+                        {
+                            RenderTexture.ReleaseTemporary(warmup);
+                        }
+                    }
                     captures[stage] = LightingVerificationCaptureService.CaptureHdr(camera, floor, directory, stem,
                         512, 512, requireInputBuffers: true, captureRendererMask: false);
                     var capture = captures[stage];
