@@ -5,7 +5,7 @@ namespace Omni.SolarSystem.Surface{
     public enum SolarSurfaceState{
         /// <summary>地形なし(メッシュ球だけ)。</summary>
         Far,
-        /// <summary>地形を準備中(地形を有効にし、メッシュ球を地面より内側へ縮めて両方描く。地形が届いた所は深度で地形が勝つ)。</summary>
+        /// <summary>地形を準備中。地形を描けるまでは元の大きさのメッシュ球を使い、描ける間は内側に縮めて重ねる。</summary>
         Warm,
         /// <summary>地形だけを描く(メッシュ球は描かない)。</summary>
         Near,
@@ -34,6 +34,7 @@ namespace Omni.SolarSystem.Surface{
         }
 
         private int m_ReadyFrames;
+        private bool m_TerrainDrawable;
 
         public SolarSurfaceState State{get;private set;}=SolarSurfaceState.Far;
         /// <summary>地形を持っている天体(Far では null)。</summary>
@@ -42,10 +43,11 @@ namespace Omni.SolarSystem.Surface{
         public bool TerrainActive=>this.State!=SolarSurfaceState.Far;
         /// <summary>メッシュ球を描くか。</summary>
         public bool MeshVisible=>this.State!=SolarSurfaceState.Near;
-        /// <summary>メッシュ球を地面より内側へ縮めるか(地形と一緒に描く間)。</summary>
-        public bool MeshShrunk=>this.State!=SolarSurfaceState.Far;
+        /// <summary>描画と照明を確認できた地形に合わせ、メッシュ球を地面より内側へ縮めるか。</summary>
+        public bool MeshShrunk=>this.TerrainActive&&this.m_TerrainDrawable;
 
         public void Step(in Input input){
+            this.m_TerrainDrawable=this.TerrainActive&&input.TerrainReady&&input.ShadingValid;
             switch(this.State){
                 case SolarSurfaceState.Far:
                     if(!input.Blocked&&input.Candidate.HasValue&&input.AltitudeRadii<input.WarmAltitudeRadii){
@@ -54,13 +56,13 @@ namespace Omni.SolarSystem.Surface{
                     break;
                 case SolarSurfaceState.Warm:
                     if(this.ShouldLeave(in input)){this.State=SolarSurfaceState.Cooling;break;}
-                    this.m_ReadyFrames=input.TerrainReady&&input.ShadingValid?this.m_ReadyFrames+1:0;
+                    this.m_ReadyFrames=this.m_TerrainDrawable?this.m_ReadyFrames+1:0;
                     if(this.m_ReadyFrames>=ReadyFramesForNear){this.State=SolarSurfaceState.Near;}
                     break;
                 case SolarSurfaceState.Near:
                     if(this.ShouldLeave(in input)){this.State=SolarSurfaceState.Cooling;break;}
                     // 照明が無効・地形が描けなくなったら、メッシュ球を戻して準備から待ち直す。
-                    if(!input.ShadingValid||!input.TerrainReady){this.State=SolarSurfaceState.Warm;this.m_ReadyFrames=0;}
+                    if(!this.m_TerrainDrawable){this.State=SolarSurfaceState.Warm;this.m_ReadyFrames=0;}
                     break;
                 default:
                     this.State=SolarSurfaceState.Far;this.Body=null;this.m_ReadyFrames=0;
@@ -73,6 +75,6 @@ namespace Omni.SolarSystem.Surface{
         }
 
         /// <summary>直ちに Far へ戻す(地形の準備に失敗したときなど)。</summary>
-        public void Reset(){this.State=SolarSurfaceState.Far;this.Body=null;this.m_ReadyFrames=0;}
+        public void Reset(){this.State=SolarSurfaceState.Far;this.Body=null;this.m_ReadyFrames=0;this.m_TerrainDrawable=false;}
     }
 }

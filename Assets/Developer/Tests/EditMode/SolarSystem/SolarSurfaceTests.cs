@@ -64,10 +64,11 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(machine.TerrainActive,Is.False);Assert.That(machine.MeshVisible,Is.True);Assert.That(machine.MeshShrunk,Is.False);
             machine.Step(Near(SolarBody.Moon,9));
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));
-            Assert.That(machine.TerrainActive,Is.True);Assert.That(machine.MeshShrunk,Is.True);
-            Assert.That(machine.MeshVisible,Is.True,"地形が届くまで、縮めたメッシュ球を描き続ける");
+            Assert.That(machine.TerrainActive,Is.True);Assert.That(machine.MeshShrunk,Is.False);
+            Assert.That(machine.MeshVisible,Is.True,"地形の描画を確認するまで元の大きさのメッシュ球を表示する");
             Step(machine,Near(SolarBody.Moon,9),SolarSurfaceSwitch.ReadyFramesForNear-1);
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));
+            Assert.That(machine.MeshShrunk,Is.True,"描画できる地形は奥へ縮めた球より手前に出る");
             machine.Step(Near(SolarBody.Moon,9));
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Near));
             Assert.That(machine.MeshVisible,Is.False);Assert.That(machine.Body,Is.EqualTo(SolarBody.Moon));
@@ -78,9 +79,11 @@ namespace Omni.SolarSystem.Tests{
             var notReady=new SolarSurfaceSwitch();
             Step(notReady,Near(SolarBody.Moon,1,ready:false),100);
             Assert.That(notReady.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(notReady.MeshVisible,Is.True);
+            Assert.That(notReady.MeshShrunk,Is.False);
             var noLighting=new SolarSurfaceSwitch();
             Step(noLighting,Near(SolarBody.Moon,1,shading:false),100);
             Assert.That(noLighting.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(noLighting.MeshVisible,Is.True,"照明の入力が無い間は、地形だけにしない（Fail Closed）");
+            Assert.That(noLighting.MeshShrunk,Is.False);
         }
 
         [Test]
@@ -90,6 +93,7 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Near));
             machine.Step(Near(SolarBody.Moon,1,shading:false));
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Warm));Assert.That(machine.MeshVisible,Is.True);
+            Assert.That(machine.MeshShrunk,Is.False);
         }
 
         [Test]
@@ -102,8 +106,10 @@ namespace Omni.SolarSystem.Tests{
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Cooling));
             Assert.That(machine.MeshVisible,Is.True,"メッシュ球を先に出してから地形を外す");
             Assert.That(machine.TerrainActive,Is.True);
+            Assert.That(machine.MeshShrunk,Is.True);
             machine.Step(Near(SolarBody.Moon,15));
             Assert.That(machine.State,Is.EqualTo(SolarSurfaceState.Far));Assert.That(machine.Body,Is.Null);Assert.That(machine.TerrainActive,Is.False);
+            Assert.That(machine.MeshShrunk,Is.False);
         }
 
         [Test]
