@@ -46,7 +46,7 @@ float4 OmniWarpObjectToHClip(float3 positionOS)
 // 製品採用前に全depth/Picking経路と境界GPU試験を揃える。
 bool OmniRadialGraphPhysicalPerspectiveRaster()
 {
-#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH) || defined(OMNI_RADIAL_DECAL_MESH_FRAGMENT_DEPTH)
     return (_RadialGlobal_SplitProjection.x > 0.5f && _RadialGlobal_SplitProjection.y > 0.5f) && OmniRadialUsesAnyTransform() && unity_OrthoParams.w < 0.5f &&
         OmniRadialUseRigidAnchorValue() < 0.5f && !OmniRadialCameraEyeOffCenter() &&
         !OmniRadialUsesCameraFacingLabel();
@@ -59,7 +59,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
     _OmniRadialTrueWS = OmniRadialShadowPhysicalPosition(positionOS);
     _OmniRadialHasSample = 0.0f;
-#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH) || defined(OMNI_RADIAL_DECAL_MESH_FRAGMENT_DEPTH)
     // Graphの画素ごとの深度の元（RadialWarpNodeのvertがvaryingへ写す）。頂点変形後の位置です。
     precise float4 depthPositionOS = OmniRadialInvariantDepthPosition(positionOS);
     if (OmniRadialGraphPhysicalPerspectiveRaster())

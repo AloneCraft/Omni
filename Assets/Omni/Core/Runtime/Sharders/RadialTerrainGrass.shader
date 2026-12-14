@@ -112,6 +112,7 @@ Shader "Omni/RadialTerrainGrass"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
+            #pragma multi_compile_fragment _ _WRITE_RENDERING_LAYERS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -232,7 +233,10 @@ Shader "Omni/RadialTerrainGrass"
 
             void LitPassFragment(
                 Varyings input,
-                out half4 outputColor : SV_Target,
+                out half4 outputColor : SV_Target0,
+            #ifdef _WRITE_RENDERING_LAYERS
+                out uint outRenderingLayers : SV_Target1,
+            #endif
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -312,6 +316,9 @@ Shader "Omni/RadialTerrainGrass"
                 half4 finalColor = UniversalFragmentBlinnPhong(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
+            #ifdef _WRITE_RENDERING_LAYERS
+                outRenderingLayers = EncodeMeshRenderingLayer();
+            #endif
                 outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }
@@ -508,8 +515,11 @@ Shader "Omni/RadialTerrainGrass"
 
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _ALPHATEST_ON
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_fragment _ _WRITE_RENDERING_LAYERS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
             #include "RadialInject.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -561,17 +571,13 @@ Shader "Omni/RadialTerrainGrass"
                 float3 grassPosition = OmniGrassPosition(input.positionOS.xyz, input.uv, input.color, input.tangentOS, grassTint);
                 if (OmniRadialUsesLogicalTransform())
                 {
-                    RadialMapSample sample =
-                        OmniRadialObjectSample(grassPosition);
                     output.positionCS =
                         OmniRadialCameraRelativeToHClip(
                             OmniRadialObjectToCameraRelative(
                                 grassPosition));
-                    output.normalWS = OmniRadialObjectToMappedNormal(
-                        grassPosition, input.normalOS, sample);
+                    output.normalWS = OmniRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
-                        OmniRadialObjectToMappedDirection(
-                            input.tangentOS.xyz, sample),
+                        OmniRadialObjectToLogicalDirection(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 else
@@ -589,7 +595,10 @@ Shader "Omni/RadialTerrainGrass"
 
             void DepthNormalsFragment(
                 Varyings input,
-                out half4 outputColor : SV_Target,
+                out half4 outputColor : SV_Target0,
+            #ifdef _WRITE_RENDERING_LAYERS
+                out uint outRenderingLayers : SV_Target1,
+            #endif
                 out float outputDepth : SV_Depth)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -609,7 +618,16 @@ Shader "Omni/RadialTerrainGrass"
                     normalTS, half3x3(tangentWS, bitangentWS, normalWS));
                 #endif
 
-                outputColor = half4(normalWS * 0.5 + 0.5, 0);
+                #if defined(_GBUFFER_NORMALS_OCT)
+                float2 octNormalWS = PackNormalOctQuadEncode(normalize(normalWS));
+                float2 remappedOctNormalWS = saturate(octNormalWS * 0.5 + 0.5);
+                outputColor = half4(PackFloat2To888(remappedOctNormalWS), 0.0);
+                #else
+                outputColor = half4(NormalizeNormalPerPixel(normalWS), 0.0);
+                #endif
+                #ifdef _WRITE_RENDERING_LAYERS
+                outRenderingLayers = EncodeMeshRenderingLayer();
+                #endif
                 outputDepth = OmniRadialResolveFragmentDepth(
                     input.positionOS, input.positionCS.z);
             }

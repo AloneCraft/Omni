@@ -3611,10 +3611,12 @@ namespace Omni
         /// </summary>
         private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
+            OmniDecalEntityGuard.EnsureRegistered();
             RadialCameraPhysicalOrigin.BeginContext(cameras);
             RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
             s_ReflectionProbes = null;
+            s_DecalProjectors = null;
         }
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
@@ -3658,6 +3660,7 @@ namespace Omni
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            OmniDecalEntityGuard.EnsureRegistered();
             RadialCameraPhysicalOrigin.Prepare(camera);
             // 遠い場所の Point／Spot を、この Camera の近くへ置く（Camera の元の位置を決めた後、culling の前）。
             RadialLightPresentation.Prepare(camera, PositionalLights());
@@ -4694,6 +4697,65 @@ namespace Omni
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
         private static ReflectionProbe[] s_ReflectionProbes;
         private static readonly Plane[] s_ReflectionProbeFrustum = new Plane[6];
+        private static DecalProjector[] s_DecalProjectors;
+        private static readonly Plane[] s_DecalProjectorFrustum = new Plane[6];
+
+        /// <summary>
+        /// URP の <c>DecalUpdateCullingGroupSystem</c> は物理座標の境界球をカメラの投影錐台でカリングします。
+        /// 対数表示で Far を写像空間の Far へ短縮すると、物理距離が写像 Far より遠い有効な
+        /// <see cref="DecalProjector"/> がカリングで消えるため、元の Far の範囲内で必要な距離まで引き上げます。
+        /// 既に <paramref name="renderFar"/> の内側にある投影体だけでは値を変えません。
+        /// </summary>
+        internal static float ResolveDecalProjectorFar(
+            Camera camera, float renderFar, IReadOnlyList<DecalProjector> projectors)
+        {
+            if (camera == null || projectors == null || projectors.Count == 0) return renderFar;
+
+            GeometryUtility.CalculateFrustumPlanes(camera.cullingMatrix, s_DecalProjectorFrustum);
+            Matrix4x4 view = camera.worldToCameraMatrix;
+            Vector3 forward = new Vector3(-view.m20, -view.m21, -view.m22);
+            Vector3 cameraPosition = camera.transform.position;
+            float authoredFar = camera.farClipPlane;
+            float originalRenderFar = renderFar;
+            int cullingMask = camera.cullingMask;
+
+            for (int i = 0; i < projectors.Count; i++)
+            {
+                DecalProjector projector = projectors[i];
+                if (!projector || !projector.isActiveAndEnabled) continue;
+                if ((cullingMask & (1 << projector.gameObject.layer)) == 0) continue;
+
+                float drawDistance = projector.drawDistance;
+                if (!(drawDistance > 0f) || !float.IsFinite(drawDistance)) continue;
+
+                Transform t = projector.transform;
+                Matrix4x4 localToWorld = projector.scaleMode == DecalScaleMode.InheritFromHierarchy
+                    ? t.localToWorldMatrix
+                    : Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                Matrix4x4 decalToWorld = localToWorld *
+                    Matrix4x4.Translate(projector.pivot) * Matrix4x4.Scale(projector.size);
+                Vector3 cornerMin = decalToWorld.MultiplyPoint3x4(new Vector3(-0.5f, -0.5f, -0.5f));
+                Vector3 cornerMax = decalToWorld.MultiplyPoint3x4(new Vector3(0.5f, 0.5f, 0.5f));
+                Vector3 center = (cornerMin + cornerMax) * 0.5f;
+                float radius = (cornerMax - cornerMin).magnitude * 0.5f;
+                if (!float.IsFinite(radius)) continue;
+
+                if ((cameraPosition - center).magnitude > drawDistance + radius) continue;
+
+                float centerDepth = Vector3.Dot(forward, center) - view.m23;
+                float depth = centerDepth + radius;
+                if (!float.IsFinite(depth) || depth <= originalRenderFar || depth <= renderFar ||
+                    centerDepth - radius > authoredFar) continue;
+
+                Bounds sphereBounds = new Bounds(center, Vector3.one * (radius * 2f));
+                if (!GeometryUtility.TestPlanesAABB(s_DecalProjectorFrustum, sphereBounds)) continue;
+
+                renderFar = Mathf.Min(authoredFar, depth * FarClipMarginFactor);
+                if (renderFar >= authoredFar) break;
+            }
+
+            return renderFar;
+        }
 
         internal static float ResolveReflectionProbeFar(
             Camera camera, float renderFar, IReadOnlyList<ReflectionProbe> probes)
@@ -7062,6 +7124,14 @@ namespace Omni
             {
                 s_ReflectionProbes ??= UnityEngine.Object.FindObjectsByType<ReflectionProbe>();
                 newFar = ResolveReflectionProbeFar(camera, newFar, s_ReflectionProbes);
+            }
+
+            // URP の Decal CullingGroup は物理座標の境界球をカメラ投影錐台でカリングします。
+            // Far 短縮で画面内の遠距離 DecalProjector が消えないよう、必要な距離だけ戻します。
+            if (newFar < far && driver != null && driver.enabled)
+            {
+                s_DecalProjectors ??= UnityEngine.Object.FindObjectsByType<DecalProjector>();
+                newFar = ResolveDecalProjectorFar(camera, newFar, s_DecalProjectors);
             }
 
             float newNear;

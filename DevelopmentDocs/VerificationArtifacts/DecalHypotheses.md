@@ -105,3 +105,19 @@
 ### 2026-11-19 元の通常 Game View で3シーンを切り替えた確認
 
 Projector を切った BRG の床試験とは別に、表示機能を使う `Decal_ProjectedChecker → Texture_FloorUvAtHighViewScale → Decal_CheckerFootprint` の順を通常の Editor で実行した。最初の採取で標準・対数・CPU の床は108,674／108,408／108,174画素、青い投影は142,817／143,373／143,317画素。GPU の深度は D24S8。欠落は未再現で、同一フレームの欠落診断は発動しなかった。品質設定・例示シーンの SHA-256、シーン構成、選択、Scene View は実行前後で一致した。[通常 Game View](../../Logs/ExampleComparison/Decal_CheckerFootprint/Capture-20261119-024721/game-view.png)・[採点結果](../../TestResults/DecalRendererSwitch/20261119-024722-036-2e18ebfe870c4193b1858be5d784a83a/results.json)
+
+### 2026-12-15 PaintSplat（URP 17.7.0 / 6000.7.0f1）部分欠落の根本原因特定と製品修正
+
+- **症状**。`convdecal / PaintSplat`（Unity 6000.7.0f1 / URP 17.7.0 / D3D12）の対数撮影において、先行12シーン後および `BlobShadow → PaintSplat` 順では左右端の青いデカール 2 個が欠落（対 `formalStandard` = 6,012 画素差）、`BlobShadow` 抜きの先行11シーン（`Decals.unity` 含む）では 3 個が欠落（10,409 画素差）、単独実行では 6 個全表示（3 画素差）となった。
+- **仮説**。先行シーンの描画により作成された `DecalRendererFeature.sharedDecalEntityManager` が、`PaintSplat` の `Renderer` 切替・`Dispose()` 時に既存 `DecalProjector.decalEntity` をリセットせず、新マネージャの `Get()` (`FindObjectsByType<DecalProjector>` 順) で再登録する際、古い `{index, version}` が新マネージャの先頭登録エンティティと偶然一致して `IsValid == true` と誤判定され、一部の `DecalProjector` が登録スキップされる。
+- **変更条件と診断結果**。`f670paintdiag2`（Unity 6000.7.0f1 / 署名済み Core）にて `blob-before`、`blob-no-capture`（BlobShadow 撮影なし）、`blob-feature-off`（BlobShadow の `DecalRendererFeature` 無効）の 3 条件を比較し、`SharedDecalEntityManager` と全 `DecalProjector` の `{index, version}` を記録した。
+- **判定**。**支持（100% 実測確定）**。
+  - `blob-before`: `BlobShadow` で `mgrHash=-1599592848 (refCount=1)` が生成された後、`PaintSplat` 描画時（`end-camera`）に `mgrHash=-614600832` へ再生成され、既存投影体の旧 `decalEntity`（`{1,1}`, `{2,1}`）が新マネージャと衝突して `Decal Projector` と `Decal Projector (2)` が登録スキップされ 4/6 個のみ登録（正式不合格 PNG と SHA-256 `bf22bca2...` 完全一致、6,012 画素差）。
+  - `blob-no-capture` / `blob-feature-off`: 新規マネージャで 6/6 個登録され、対 `formalStandard` = 3 画素差（単独実行と同一 SHA-256 `1e5fc81c...`）。
+- **製品修正と検証**。
+  - `Assets/Omni/Core/Runtime/Render/OmniDecalEntityGuard.cs` を新設し、`RadialGlobalRenderSystem`（`OnBeginContextRendering` / `OnBeginCameraRendering`）から URP `SharedDecalEntityManager` の世代変化を監視して旧 `decalEntity` 事前リセットおよび未登録投影体の再登録を実施。
+  - あわせて Omni 全体のデカール監査で検出した 5 件の独立不具合（遠距離 `DecalProjector` の対数 Far カリング、正投影・鏡映カメラガード、`ScreenSpace/GBuffer Decal` の物理空間深度法線再構築、Mesh Decal の画素対数深度 `SV_Depth`、VFX Decal の非 Reversed-Z / `VFXSampleDepth` / Forward 検出 / 診断マスク、`RadialGlobalLit` / `RadialTerrainGrass` の `_WRITE_RENDERING_LAYERS` および `DepthNormals` 物理法線・OCT エンコード）を修正。
+  - Unity 6000.6.12f1 EditMode 回帰テスト（`editmode-612-v3`: `DecalComprehensiveRegressionTests` / `OmniDecalFragmentPortTests` / `DecalMixedStateTests` / `RadialVfxShaderPatcherTests`）で 33/33 件合格。
+  - Unity 6000.7.0f1 隔離検証（`f670decalfix4`）にて、`blob-before`（`convert` / `repeat` / `restore` / `reenter`）、`without-blob`、`alone` のすべてで 6/6 個全表示を回復（対数 4 条件すべて対 `formalStandard` 3 画素差・SHA-256 `1e5fc81c...`、復元 0 画素差）。
+  - **残件**: 新発見デカール 4 条件の実 GPU 描画比較（`f670decalfix5 --phase suite`）は、ホスト上の `F:\OmniAcceptanceHost\AcceptedBackgroundOps\BackgroundOps.exe` 不在によりブロック・未実行。
+- **証跡**。[f670paintdiag2 比較](../../TestResults/FantasyAcceptance-612-670/formal-signed/runs/f670paintdiag2/paint-splat-scene-order-comparison.json) · [editmode-612-v3 結果](../../TestResults/DecalComprehensive/editmode-612-v3/summary.json) · [f670decalfix4 PaintSplat 検証](../../TestResults/FantasyAcceptance-612-670/formal-signed/runs/f670decalfix4/paint-splat-fix-summary.json)

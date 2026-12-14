@@ -153,7 +153,8 @@ namespace Omni.Converter
             return source.IndexOf("SHADERPASS_DBUFFER_PROJECTOR", StringComparison.Ordinal) >= 0 ||
                 source.IndexOf("SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR", StringComparison.Ordinal) >= 0 ||
                 source.IndexOf("SHADERPASS_DECAL_GBUFFER_PROJECTOR", StringComparison.Ordinal) >= 0 ||
-                source.IndexOf("DBufferProjectorVFX", StringComparison.Ordinal) >= 0;
+                source.IndexOf("DBufferProjectorVFX", StringComparison.Ordinal) >= 0 ||
+                source.IndexOf("worldToDecal0", StringComparison.Ordinal) >= 0;
         }
 
         private static string RemovePreviousInjection(string source)

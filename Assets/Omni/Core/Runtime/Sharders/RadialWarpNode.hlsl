@@ -80,13 +80,28 @@ VertexPositionInputs OmniRadialShadowVertexPositionInputs(float3 positionOS)
 #endif
 
 #if defined(OMNI_RADIAL_DECAL_PROJECTOR)
+bool OmniRadialDecalProjectorActive()
+{
+    if (OmniRadialCameraStateValue().x <= 0.5f ||
+        unity_OrthoParams.w > 0.5f ||
+        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+        return false;
+
+    float3 row0 = OmniRadialCameraViewRow0Value().xyz;
+    float3 row1 = OmniRadialCameraViewRow1Value().xyz;
+    float3 row2 = OmniRadialCameraViewRow2Value().xyz;
+    if (determinant((float3x3)UNITY_MATRIX_V) * dot(cross(row0, row1), row2) < 0.0f)
+        return false;
+
+    return true;
+}
+
 float3 OmniRadialDecalComputeWorldSpacePosition(
     float2 positionSS,
     float depth,
     float4x4 inverseViewProjection)
 {
-    if (OmniRadialCameraStateValue().x <= 0.5f ||
-        !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+    if (!OmniRadialDecalProjectorActive())
         return ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection);
 
     // 小さいmapped距離を絶対Camera位置へ足してから引くと、失われた仮数が
@@ -110,12 +125,162 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
 #define ComputeWorldSpacePosition(positionSS, depth, inverseViewProjection) \
     OmniRadialDecalComputeWorldSpacePosition(positionSS, depth, inverseViewProjection)
 
+// ScreenSpace / GBuffer Decal は NormalReconstruction.hlsl で深度の勾配から受け面法線を再構築します。
+// 対数圧縮された深度のまま微分すると遠距離ほど法線がカメラ向きに傾き、ライティングと AngleFade が壊れます。
+// 先に NormalReconstruction.hlsl を取り込み（include guard により後続の重複取込みは無効化）、
+// 対数有効時だけ物理空間のカメラ相対位置へ逆写像してから法線を再構築します。
+#if (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || \
+    (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR) || \
+    defined(DECAL_ANGLE_FADE)
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/NormalReconstruction.hlsl"
+
+float3 OmniRadialDecalPhysicalViewPosAtScreenUV(float2 uv, float rawDepth)
+{
+    float3 viewSpaceRay = mul(_NormalReconstructionMatrix[unity_eyeIndex],
+        float4(uv * 2.0f - 1.0f, 1.0f, 1.0f) * _ProjectionParams.z).xyz;
+    float linear01 = OmniRadialSplitProjectionEnabled()
+        ? (max(OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow()), 1.0e-6f) /
+           max(_ProjectionParams.z, 1.0e-6f))
+        : Linear01Depth(rawDepth, _ZBufferParams);
+
+    float3 mappedCameraRelative = viewSpaceRay * linear01;
+    float4 curve = OmniRadialCameraCurveValue();
+    float4 state = OmniRadialCameraStateValue();
+    float4 eye = OmniRadialCameraEyeRelativeValue();
+    RadialMapSample eyeSample = OmniRadialCameraEyeSample();
+
+    float3 physicalMantissa;
+    float physicalExponent;
+    RadialUnmapRelativeExponent(
+        mappedCameraRelative + eyeSample.mappedRelative,
+        curve.x, curve.y, curve.z, curve.w,
+        physicalMantissa, physicalExponent);
+    if (state.z <= 0.5f)
+    {
+        float3 diffMantissa;
+        float diffExponent;
+        RadialAddExponentVectors(
+            physicalMantissa, physicalExponent,
+            -eye.xyz, eye.w,
+            diffMantissa, diffExponent);
+        physicalMantissa = diffMantissa;
+        physicalExponent = diffExponent;
+    }
+
+    float3 pos = physicalMantissa * exp2(clamp(physicalExponent, -80.0f, 80.0f));
+    return all(isfinite(pos)) ? pos : mappedCameraRelative;
+}
+
+float3 OmniRadialDecalPhysicalViewPosAtPixel(float2 positionSS, float rawDepth)
+{
+    return OmniRadialDecalPhysicalViewPosAtScreenUV(positionSS * _ScreenSize.zw, rawDepth);
+}
+
+float3 OmniRadialDecalPhysicalViewPosAtPixel(float2 positionSS)
+{
+    float2 uv = positionSS * _ScreenSize.zw;
+    return OmniRadialDecalPhysicalViewPosAtScreenUV(uv, GetRawDepth(uv));
+}
+
+half3 OmniRadialDecalReconstructNormalDerivative(float2 positionSS, float deviceDepth)
+{
+    if (!OmniRadialDecalProjectorActive())
+        return ReconstructNormalDerivative(positionSS, deviceDepth);
+
+    float3 pos = OmniRadialDecalPhysicalViewPosAtPixel(positionSS, deviceDepth);
+    float3 hDeriv = ddy(pos);
+    float3 vDeriv = ddx(pos);
+    return half3(SafeNormalize(cross(hDeriv, vDeriv)));
+}
+
+half3 OmniRadialDecalReconstructNormalDerivative(float2 positionSS)
+{
+    if (!OmniRadialDecalProjectorActive())
+        return ReconstructNormalDerivative(positionSS);
+
+    float3 pos = OmniRadialDecalPhysicalViewPosAtPixel(positionSS);
+    float3 hDeriv = ddy(pos);
+    float3 vDeriv = ddx(pos);
+    return half3(SafeNormalize(cross(hDeriv, vDeriv)));
+}
+
+half3 OmniRadialDecalReconstructNormalTap5(float2 positionSS)
+{
+    if (!OmniRadialDecalProjectorActive())
+        return ReconstructNormalTap5(positionSS);
+
+    float3 posC = OmniRadialDecalPhysicalViewPosAtPixel(positionSS);
+    float3 posL = OmniRadialDecalPhysicalViewPosAtPixel(positionSS + float2(-1.0f, 0.0f));
+    float3 posR = OmniRadialDecalPhysicalViewPosAtPixel(positionSS + float2(1.0f, 0.0f));
+    float3 posD = OmniRadialDecalPhysicalViewPosAtPixel(positionSS + float2(0.0f, -1.0f));
+    float3 posU = OmniRadialDecalPhysicalViewPosAtPixel(positionSS + float2(0.0f, 1.0f));
+
+    float3 l = posC - posL;
+    float3 r = posR - posC;
+    float3 d = posC - posD;
+    float3 u = posU - posC;
+
+    float3 hDeriv = abs(l.z) < abs(r.z) ? l : r;
+    float3 vDeriv = abs(d.z) < abs(u.z) ? d : u;
+    return half3(SafeNormalize(cross(vDeriv, hDeriv)));
+}
+
+half3 OmniRadialDecalReconstructNormalTap9(float2 positionSS)
+{
+    if (!OmniRadialDecalProjectorActive())
+        return ReconstructNormalTap9(positionSS);
+
+    float2 uv = positionSS * _ScreenSize.zw;
+    float c = GetRawDepth(uv);
+    float3 posC = OmniRadialDecalPhysicalViewPosAtScreenUV(uv, c);
+    float2 uvL = uv + float2(-1.0f, 0.0f) * _ScreenSize.zw;
+    float2 uvR = uv + float2(1.0f, 0.0f) * _ScreenSize.zw;
+    float2 uvD = uv + float2(0.0f, -1.0f) * _ScreenSize.zw;
+    float2 uvU = uv + float2(0.0f, 1.0f) * _ScreenSize.zw;
+
+    float dL = GetRawDepth(uvL);
+    float dR = GetRawDepth(uvR);
+    float dD = GetRawDepth(uvD);
+    float dU = GetRawDepth(uvU);
+
+    float3 posL = OmniRadialDecalPhysicalViewPosAtScreenUV(uvL, dL);
+    float3 posR = OmniRadialDecalPhysicalViewPosAtScreenUV(uvR, dR);
+    float3 posD = OmniRadialDecalPhysicalViewPosAtScreenUV(uvD, dD);
+    float3 posU = OmniRadialDecalPhysicalViewPosAtScreenUV(uvU, dU);
+
+    float3 l = posC - posL;
+    float3 r = posR - posC;
+    float3 d = posC - posD;
+    float3 u = posU - posC;
+
+    half4 H = half4(
+        dL, dR,
+        GetRawDepth(uv + float2(-2.0f, 0.0f) * _ScreenSize.zw),
+        GetRawDepth(uv + float2(2.0f, 0.0f) * _ScreenSize.zw));
+    half4 V = half4(
+        dD, dU,
+        GetRawDepth(uv + float2(0.0f, -2.0f) * _ScreenSize.zw),
+        GetRawDepth(uv + float2(0.0f, 2.0f) * _ScreenSize.zw));
+
+    half2 he = abs((2.0h * H.xy - H.zw) - (half)c);
+    half2 ve = abs((2.0h * V.xy - V.zw) - (half)c);
+
+    float3 hDeriv = he.x < he.y ? l : r;
+    float3 vDeriv = ve.x < ve.y ? d : u;
+    return half3(SafeNormalize(cross(vDeriv, hDeriv)));
+}
+
+#define ReconstructNormalDerivative OmniRadialDecalReconstructNormalDerivative
+#define ReconstructNormalTap5 OmniRadialDecalReconstructNormalTap5
+#define ReconstructNormalTap9 OmniRadialDecalReconstructNormalTap9
+#endif
+
 // Projectorのcubeは物理距離で描かれ、depth bufferは写像後の距離 log2(1 + d * M) です。
 // Mが大きいと写像後のシーン深度がcubeの背面より遠くなり、URP固定のZTest Greater
 // （背面がシーンより奥のときだけ通す）が全面で落ちて、Decalが消えます。
 // 体積の内外はfragmentで復元位置からclipするため、深度テストを通しても結果は変わりません。
-// xyとwは変えず、clip zだけをfar面へ固定します（reversed-Zでは0、そうでなければw）。
-// 発動条件は復元側（上のOmniRadialDecalComputeWorldSpacePosition）と同じにします。
+// xyとwは変えず、clip zだけをfar面へ固定します（reversed-Zでは0、そうでなければwの僅か内側）。
+// 発動条件は復元側（上のOmniRadialDecalProjectorActive）と同じにします。
 //
 // 目Eが写像中心Cから離れているとき（客観の比較表示、E≠CのObserver）は、写像が視線方向を
 // 保たず、物理のcubeの画面範囲が写像後の床と一致しません（cubeの直線で切れる）。その間だけ、
@@ -124,20 +289,24 @@ float3 OmniRadialDecalComputeWorldSpacePosition(
 // 体積の内外は上の復元位置でclipされるので、描かれる範囲は足跡そのものです。
 PackedVaryings OmniRadialDecalPackVaryings(Varyings input, float3 positionOS)
 {
-    if (OmniRadialCameraStateValue().x > 0.5f &&
-        OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_DECAL_PROJECTOR))
+    if (OmniRadialDecalProjectorActive())
     {
+#if UNITY_REVERSED_Z
+        const float decalFarZ = UNITY_RAW_FAR_CLIP_VALUE;
+#else
+        const float decalFarZ = 0.999999f;
+#endif
         if (OmniRadialCameraEyeOffCenter())
         {
             input.positionCS = float4(
                 positionOS.x > 0.0f ? 1.0f : -1.0f,
                 positionOS.y > 0.0f ? 1.0f : -1.0f,
-                UNITY_RAW_FAR_CLIP_VALUE,
+                decalFarZ,
                 1.0f);
         }
         else
         {
-            input.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * input.positionCS.w;
+            input.positionCS.z = decalFarZ * input.positionCS.w;
         }
     }
     return PackVaryings(input);
@@ -312,6 +481,13 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
     // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置から書きます（RadialVertexHooks）。
     static float4 _OmniRadialGraphDepthPositionOS;
     static float4 _OmniRadialFragmentDepthPositionOS;
+#elif defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED) && \
+    !defined(HAVE_VFX_MODIFICATION) && defined(OMNI_RADIAL_DECAL_MESH)
+    // Mesh Decal（DBufferMesh / ScreenSpaceMesh / GBufferMesh / ForwardEmissiveMesh）は ZTest LEqual で
+    // 受け側メッシュの画素深度（SV_Depth）と比較されます。頂点補間深度のままでは大きな床・壁の対数カーブで
+    // 受け側の裏へ潜って欠けるため、同じ画素深度を SV_Depth で出力します。
+    #define OMNI_RADIAL_DECAL_MESH_FRAGMENT_DEPTH 1
+    static float4 _OmniRadialGraphDepthPositionOS;
 #endif
 #include "RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
@@ -505,6 +681,104 @@ void frag(
 // この条件はShadow/Meta/Fullscreen/Decal（Mesh/Projector）には成立しません。
 #define PackVaryings(input) OmniRadialGraphPackVaryings(input)
 #define UnpackVaryings(input) OmniRadialGraphUnpackVaryings(input)
+#endif
+
+#if defined(OMNI_RADIAL_DECAL_MESH_FRAGMENT_DEPTH)
+struct OmniRadialDecalMeshDepthVaryings
+{
+    float4 depthPositionOS : OMNI_RADIAL_DEPTH_POSITION;
+    PackedVaryings packed;
+};
+
+PackedVaryings OmniRadialDecalMeshVert(Attributes inputMesh);
+
+OmniRadialDecalMeshDepthVaryings Vert(Attributes inputMesh)
+{
+    _OmniRadialGraphDepthPositionOS = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    OmniRadialDecalMeshDepthVaryings output;
+    output.packed = OmniRadialDecalMeshVert(inputMesh);
+    output.depthPositionOS = _OmniRadialGraphDepthPositionOS;
+    return output;
+}
+
+float OmniRadialDecalMeshFragmentDepth(OmniRadialDecalMeshDepthVaryings input)
+{
+    UNITY_SETUP_INSTANCE_ID(input.packed);
+    precise float depth = OmniRadialResolveFragmentDepth(
+        input.depthPositionOS, input.packed.positionCS.z);
+    if (OmniRadialUsesAnyTransform())
+    {
+        if (_OmniDecalMeshProjection > 0.5f)
+        {
+#if UNITY_REVERSED_Z
+            depth = saturate(depth + 2.0e-2f);
+#else
+            depth = saturate(depth - 2.0e-2f);
+#endif
+        }
+        else if (_DecalMeshBiasType < 0.5f && _DecalMeshDepthBias != 0.0f)
+        {
+            // ShaderPassDecal の MeshDecalsPositionZBias と同符号の深度バイアスを画素深度へ反映します。
+            float ndcBias = _DecalMeshDepthBias * input.packed.positionCS.w;
+#if UNITY_REVERSED_Z
+            depth = saturate(depth - ndcBias);
+#else
+            depth = saturate(depth + ndcBias);
+#endif
+        }
+    }
+    return depth;
+}
+
+void OmniRadialDecalMeshFrag(
+    PackedVaryings packedInput,
+#if SHADERPASS == SHADERPASS_DBUFFER_MESH
+    OUTPUT_DBUFFER(outDBuffer)
+#elif SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_MESH
+    out half4 outColor : SV_Target0
+#elif SHADERPASS == SHADERPASS_DECAL_GBUFFER_MESH
+    out GBufferFragOutput fragmentOutput
+#elif SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_MESH
+    out half4 outEmissive : SV_Target0
+#endif
+);
+
+void Frag(
+    OmniRadialDecalMeshDepthVaryings input,
+#if SHADERPASS == SHADERPASS_DBUFFER_MESH
+    OUTPUT_DBUFFER(outDBuffer),
+#elif SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_MESH
+    out half4 outColor : SV_Target0,
+#elif SHADERPASS == SHADERPASS_DECAL_GBUFFER_MESH
+    out GBufferFragOutput fragmentOutput,
+#elif SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_MESH
+    out half4 outEmissive : SV_Target0,
+#endif
+    out float outputDepth : SV_Depth)
+{
+    OmniRadialDecalMeshFrag(
+        input.packed,
+#if SHADERPASS == SHADERPASS_DBUFFER_MESH
+#if defined(_DBUFFER_MRT3)
+        outDBuffer0, outDBuffer1, outDBuffer2
+#elif defined(_DBUFFER_MRT2)
+        outDBuffer0, outDBuffer1
+#else
+        outDBuffer0
+#endif
+#elif SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_MESH
+        outColor
+#elif SHADERPASS == SHADERPASS_DECAL_GBUFFER_MESH
+        fragmentOutput
+#elif SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_MESH
+        outEmissive
+#endif
+    );
+    outputDepth = OmniRadialDecalMeshFragmentDepth(input);
+}
+
+#define Vert OmniRadialDecalMeshVert
+#define Frag OmniRadialDecalMeshFrag
 #endif
 
 // Graphのfragmentが見る位置（Position、Screen Position）は物理（Logical）値ですが、
