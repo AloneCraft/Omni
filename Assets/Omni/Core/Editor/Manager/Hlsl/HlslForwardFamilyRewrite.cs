@@ -136,7 +136,8 @@ namespace Omni.Editor.Manager.Hlsl
             if (source.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
                 source.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
                 source.Contains("SampleProbeSHVertex(_OmniRadialTrueWS,", StringComparison.Ordinal) &&
-                source.Contains("OmniGetFragmentShadowCoordTrue(", StringComparison.Ordinal))
+                source.Contains("OmniGetFragmentShadowCoordTrue(", StringComparison.Ordinal) &&
+                source.Contains(HlslRewriteRules.Urp177PhysicalFog, StringComparison.Ordinal))
                 return new HlslRewriteRules.RuleResult { Text = source };
 
             var included = HlslRewriteRules.InsertShadowSpaceInclude(source);
@@ -167,6 +168,7 @@ namespace Omni.Editor.Manager.Hlsl
                  "VertexLighting(_OmniRadialTrueWS, normalInput.normalWS)", 1),
                 ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
                  "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+                (HlslRewriteRules.Urp177ScreenFog, HlslRewriteRules.Urp177PhysicalFog, 1),
             };
             foreach (var edit in edits)
             {
@@ -309,7 +311,12 @@ namespace Omni.Editor.Manager.Hlsl
 
         private static HlslRewriteRules.RuleResult ApplyUnlit(string source)
         {
-            if (source.Contains("output.positionWS = _OmniRadialTrueWS;", StringComparison.Ordinal))
+            bool useDistanceFog = source.Contains("ShaderLibrary/DistanceFog.hlsl", StringComparison.Ordinal);
+            const string physicalFog = "BlendDistanceFogColorFromEyeDepth(finalColor.rgb, " +
+                "-TransformWorldToView(OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z, " +
+                "unity_FogColor.rgb * inputData.preExposureMultiplier)";
+            if (source.Contains("output.positionWS = _OmniRadialTrueWS;", StringComparison.Ordinal) &&
+                (!useDistanceFog || source.Contains(physicalFog, StringComparison.Ordinal)))
                 return new HlslRewriteRules.RuleResult { Text = source };
 
             string text = source;
@@ -327,7 +334,15 @@ namespace Omni.Editor.Manager.Hlsl
                     out int second))
                 return Fail("Unlit debug position anchor changed.");
             int fog = 0;
-            if (!text.Contains("ShaderLibrary/DistanceFog.hlsl", StringComparison.Ordinal))
+            if (useDistanceFog)
+            {
+                // The Unlit surface color is already pre-exposed. Only the fog color needs the multiplier.
+                if (!ReplaceOne(ref text,
+                        "BlendDistanceFogExposed(finalColor.rgb, input.positionCS, inputData.preExposureMultiplier)",
+                        physicalFog, out fog))
+                    return Fail("Unlit URP 17.7 distance fog anchor changed.");
+            }
+            else
             {
                 // URP 17.6 は頂点の positionVS.z（Omni では写像後）を霧の奥行きにする。
                 // 標準と同じ濃さにするため、画素ごとに復元した物理の位置から奥行きを求める（Lit と同じ）。

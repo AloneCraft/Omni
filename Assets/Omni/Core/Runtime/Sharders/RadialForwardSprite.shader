@@ -81,8 +81,13 @@ Shader "Omni/Radial/Compatibility/ForwardSprite"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
-                float3 positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
+                // Both Core2D versions expose the instanced flip, but URP 17.7 removed its setup function.
+            #if defined(UNITY_INSTANCING_ENABLED) && !defined(HAVE_VFX_MODIFICATION)
+                float2 spriteFlip = unity_SpriteFlip;
+            #else
+                float2 spriteFlip = unity_SpriteProps.xy;
+            #endif
+                float3 positionOS = UnityFlipSprite(input.positionOS, spriteFlip);
                 output.depthPositionOS = OmniRadialInvariantDepthPosition(positionOS);
                 output.positionCS = TransformObjectToHClip(positionOS);
                 output.uv = input.uv;

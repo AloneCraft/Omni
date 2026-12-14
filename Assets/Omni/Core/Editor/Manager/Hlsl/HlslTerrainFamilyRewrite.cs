@@ -204,13 +204,23 @@ namespace Omni.Editor.Manager.Hlsl
 
             string fragment = depthNormals ? "void DepthNormalOnlyFragment(" : "void InitializeInputData(";
             const string vertexBasis = "half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)";
-            string fallback = depthNormals ? "half3 normalWS = IN.normal;" : "inputData.normalWS = IN.normal;";
+            string assignment = depthNormals ? "half3 normalWS = " : "inputData.normalWS = ";
+            const string legacyNormal = "IN.normal";
+            const string modernNormal = "IN.normal.xyz";
+            string legacyFallback = assignment + legacyNormal + ";";
+            string modernFallback = assignment + modernNormal + ";";
+            // 両系列で代入先は同じです。元の法線の型を保ち、未知の形や複数の候補は拒否します。
+            int legacyMatches = Count(text, legacyFallback);
+            int modernMatches = Count(text, modernFallback);
+            if (legacyMatches + modernMatches != 1)
+                return Fail("TerrainLit patch normal anchors changed.");
+            string normal = modernMatches == 1 ? modernNormal : legacyNormal;
             if (!ReplaceOne(ref text, fragment,
                     "#include \"" + OmniProductPaths.Combine(includeName) + "\"\n\n" + fragment, ref matches) ||
                 !ReplaceOne(ref text, vertexBasis,
                     "OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, " + vertexBasis + ")", ref matches) ||
-                !ReplaceOne(ref text, fallback,
-                    fallback.Replace("IN.normal", "OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal)"), ref matches))
+                !ReplaceOne(ref text, assignment + normal + ";",
+                    assignment + "OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, " + normal + ");", ref matches))
                 return Fail("TerrainLit patch normal anchors changed.");
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }

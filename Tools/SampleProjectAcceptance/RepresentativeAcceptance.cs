@@ -133,6 +133,8 @@ public static class RepresentativeAcceptance
         Urp + "Shaders/Particles/ParticlesLit.shader",
         Urp + "Shaders/Particles/ParticlesSimpleLit.shader",
         Urp + "Shaders/Particles/ParticlesUnlit.shader",
+        Urp + "Shaders/SimpleLit.shader",
+        Urp + "Shaders/Unlit.shader",
         Lit
     };
 
@@ -390,6 +392,23 @@ public static class RepresentativeAcceptance
             {
                 report.errors.Add(error.Message);
             }
+
+            try
+            {
+                // URP 17.7 はインスタンスの反転とスキニングの入力を変更した。
+                const string forwardSprite = "Omni/Radial/Compatibility/ForwardSprite";
+                Compile(Shader.Find(forwardSprite), forwardSprite, report, new[]
+                {
+                    Array.Empty<string>(),
+                    new[] { "INSTANCING_ON" },
+                    new[] { "SKINNED_SPRITE" },
+                    new[] { "INSTANCING_ON", "SKINNED_SPRITE" }
+                });
+            }
+            catch (InvalidOperationException error)
+            {
+                report.errors.Add(error.Message);
+            }
         }
 
         // Do not claim restoration if generation itself failed.
@@ -515,7 +534,7 @@ public static class RepresentativeAcceptance
         }
     }
 
-    private static void Compile(Shader shader, string name, Report report)
+    private static void Compile(Shader shader, string name, Report report, string[][] requestedVariants = null)
     {
         Require(shader != null && shader.isSupported, "Unsupported generated Shader: " + name);
         Require(OmniUrpSubshader.TryGet(shader, out ShaderData.Subshader subshader),
@@ -525,7 +544,7 @@ public static class RepresentativeAcceptance
         if (subshader.FindTagValue(new ShaderTagId("OmniRadialDepth")).name == "FacePlane")
             CompileFacePlane(shader, subshader, name, report);
         else
-            CompileVariants(subshader, name, report);
+            CompileVariants(subshader, name, report, requestedVariants);
         foreach (var message in ShaderUtil.GetShaderMessages(shader))
         {
             if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
@@ -533,7 +552,8 @@ public static class RepresentativeAcceptance
         }
     }
 
-    private static void CompileVariants(ShaderData.Subshader subshader, string name, Report report)
+    private static void CompileVariants(ShaderData.Subshader subshader, string name, Report report,
+        string[][] requestedVariants)
     {
         int compiledStages = 0;
         for (int passIndex = 0; passIndex < subshader.PassCount; passIndex++)
@@ -543,13 +563,13 @@ public static class RepresentativeAcceptance
             {
                 if (!pass.HasShaderStage(stage))
                     continue;
-                string[][] variants = stage == ShaderType.Fragment && pass.Name == "SSAO_Occlusion"
+                string[][] variants = requestedVariants ?? (stage == ShaderType.Fragment && pass.Name == "SSAO_Occlusion"
                     ? new[]
                     {
                         new[] { "_BLUE_NOISE", "_SOURCE_DEPTH_NORMALS", "_SAMPLE_COUNT_MEDIUM" },
                         new[] { "_BLUE_NOISE", "_SOURCE_DEPTH_NORMALS", "_SAMPLE_COUNT_MEDIUM", "_GTAO_MODE" }
                     }
-                    : new[] { Array.Empty<string>() };
+                    : new[] { Array.Empty<string>() });
                 foreach (string[] keywords in variants)
                 {
                     var compiled = pass.CompileVariant(stage, keywords,

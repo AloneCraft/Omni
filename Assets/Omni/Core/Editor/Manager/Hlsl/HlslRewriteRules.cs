@@ -509,6 +509,10 @@ namespace Omni.Editor.Manager.Hlsl
 
         // URP 17.7 uses runtime shadow selection and SampleProbeSHVertex. Keep the old Lit
         // rewrite for the previous upstream layout and validate this layout's anchors independently.
+        internal const string Urp177ScreenFog = "BlendDistanceFog(color.rgb, input.positionCS)";
+        internal const string Urp177PhysicalFog =
+            "BlendDistanceFogFromEyeDepth(color.rgb, -TransformWorldToView(inputData.positionWS).z)";
+
         private static RuleResult ApplyUrp177LitLightingSpaceRules(string src)
         {
             const string shadow = "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())";
@@ -516,7 +520,8 @@ namespace Omni.Editor.Manager.Hlsl
                 src.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
                 src.Contains("SampleProbeSHVertex(omniPositionWSTrue,", StringComparison.Ordinal) &&
                 src.Contains("OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", StringComparison.Ordinal) &&
-                src.Contains(shadow, StringComparison.Ordinal))
+                src.Contains(shadow, StringComparison.Ordinal) &&
+                src.Contains(Urp177PhysicalFog, StringComparison.Ordinal))
                 return new RuleResult { Text = src, MatchCount = 0 };
 
             if (src.Contains("InitializeInputDataFog(", StringComparison.Ordinal) ||
@@ -551,6 +556,8 @@ namespace Omni.Editor.Manager.Hlsl
                  "output.positionWS = omniPositionWSTrue;", 1),
                 ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
                  "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+                // SV_Position belongs to the radial raster. URP fog needs physical eye depth.
+                (Urp177ScreenFog, Urp177PhysicalFog, 1),
             };
             foreach (var edit in edits)
             {
