@@ -1813,6 +1813,7 @@ namespace Omni.BatchRendering
             public byte ReceiveShadows;
             public byte StaticShadowCaster;
             public byte Transparent;
+            public byte FlipWinding;
             public SceneBatchData(
                 in DrawReferenceBuildRecord source, int start, int count,
                 BatchMeshID meshId, BatchMaterialID materialId)
@@ -1829,6 +1830,7 @@ namespace Omni.BatchRendering
                 ReceiveShadows = source.Key.ReceiveShadows ? (byte)1 : (byte)0;
                 StaticShadowCaster = source.Key.StaticShadowCaster ? (byte)1 : (byte)0;
                 Transparent = source.Key.Transparent ? (byte)1 : (byte)0;
+                FlipWinding = source.Key.FlipWinding ? (byte)1 : (byte)0;
             }
         }
     }

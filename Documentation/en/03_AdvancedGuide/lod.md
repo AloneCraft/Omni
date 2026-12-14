@@ -2,7 +2,7 @@
 id: advanced.lod
 status: draft
 description: Explains, to the extent learned by reading the implementation, at what distance Unity's LODGroup switches in logarithmic rendering. Anything not confirmed on a real device is marked unverified. The experimental VirtualObject is introduced separately.
-translationOf: c3251fb653cf8610
+translationOf: 32e563f1905017fd
 ---
 # Work with LOD
 
@@ -16,7 +16,7 @@ The conclusion first.
 | --- | --- |
 | LODGroup switching uses the unmapped distance (the logical distance) | **Reading the implementation suggests so. Unverified on a real device** |
 | A LODGroup at huge coordinates (outside the safe zone) is given the correct relative distance and size | The implementation exists and there is a unit test. The test was not run in writing this page |
-| LODGroup of objects drawn by Scene BRG | **Unverified** (no LOD-specific processing could be found in the Scene BRG implementation) |
+| LODGroup when Scene BRG is active | Mesh Renderers listed in a `LODGroup` are automatically excluded from Scene BRG and use normal Mesh Renderer drawing with Unity's LOD selection and CrossFade |
 | A real-device measurement of the distance at which it switches | **Unverified** (not measured) |
 
 ## Distinguish two distances before measuring a transition
@@ -121,7 +121,7 @@ How to install and use it is in the VirtualObject section of [Experimental featu
 - If you do not put the LODGroup under a Logical Transform, Omni does not pass relative values even at huge coordinates. In a large world, put it under a Logical Transform ([Build a large world](large-world.md)).
 - 2D (Sprite and so on) is outside the scope of logarithmic rendering.
 - DOTS / Entities Graphics objects are outside the scope of Omni 0.1's logarithmic rendering.
-- The LOD of objects drawn by Scene BRG is unverified. When you use it, check in your own environment with the steps above.
+- Mesh Renderers listed in a `LODGroup` are automatically excluded from Scene BRG and use the normal rendering path so Unity's LOD selection and CrossFade continue to work ([Scene BRG (batched drawing)](../02_UserGuide/scene-brg.md)).
 
 ## Related
 

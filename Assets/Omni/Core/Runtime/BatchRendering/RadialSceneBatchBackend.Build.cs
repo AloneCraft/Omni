@@ -300,7 +300,8 @@ namespace Omni.BatchRendering
                         renderer.staticShadowCaster, renderer.motionVectorGenerationMode,
                         renderer.rendererPriority, transparent,
                         (int)renderer.lightProbeUsage, (int)renderer.reflectionProbeUsage,
-                        GetSceneCullingMask(renderer));
+                        GetSceneCullingMask(renderer),
+                        HasNegativeScaleDeterminant(renderer, usesRadialPose, in pose));
                     references.Add(new DrawReferenceBuildRecord(
                         in key, residentIndex, mesh, sidecar));
                 }
@@ -973,6 +974,45 @@ namespace Omni.BatchRendering
         {
             ulong raw = EntityId.ToULong(value.GetEntityId());
             return unchecked((int)(raw ^ (raw >> 32)));
+        }
+
+        private static bool HasNegativeScaleDeterminant(
+            Renderer renderer,
+            bool usesRadialPose,
+            in Omni.Logical.RenderPose pose)
+        {
+            if (usesRadialPose &&
+                pose.Basis.M00.TryToDouble(out double m00) &&
+                pose.Basis.M01.TryToDouble(out double m01) &&
+                pose.Basis.M02.TryToDouble(out double m02) &&
+                pose.Basis.M10.TryToDouble(out double m10) &&
+                pose.Basis.M11.TryToDouble(out double m11) &&
+                pose.Basis.M12.TryToDouble(out double m12) &&
+                pose.Basis.M20.TryToDouble(out double m20) &&
+                pose.Basis.M21.TryToDouble(out double m21) &&
+                pose.Basis.M22.TryToDouble(out double m22))
+            {
+                double maxAbs = Math.Max(Math.Abs(m00), Math.Max(Math.Abs(m01), Math.Max(Math.Abs(m02),
+                    Math.Max(Math.Abs(m10), Math.Max(Math.Abs(m11), Math.Max(Math.Abs(m12),
+                    Math.Max(Math.Abs(m20), Math.Max(Math.Abs(m21), Math.Abs(m22)))))))));
+                if (maxAbs > 0.0)
+                {
+                    double inv = 1.0 / maxAbs;
+                    m00 *= inv; m01 *= inv; m02 *= inv;
+                    m10 *= inv; m11 *= inv; m12 *= inv;
+                    m20 *= inv; m21 *= inv; m22 *= inv;
+                    double det = m00 * (m11 * m22 - m12 * m21)
+                               - m01 * (m10 * m22 - m12 * m20)
+                               + m02 * (m10 * m21 - m11 * m20);
+                    return det < 0.0;
+                }
+            }
+
+            Matrix4x4 m = renderer.transform.localToWorldMatrix;
+            float fdet = m.m00 * (m.m11 * m.m22 - m.m12 * m.m21)
+                       - m.m01 * (m.m10 * m.m22 - m.m12 * m.m20)
+                       + m.m02 * (m.m10 * m.m21 - m.m11 * m.m20);
+            return fdet < 0f;
         }
 
         private static ulong GetSceneCullingMask(MeshRenderer renderer)

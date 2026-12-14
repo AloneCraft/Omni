@@ -58,6 +58,12 @@ namespace Omni.BatchRendering
                 return true;
             }
 
+            // LODGroupが管理するRendererはUnityのLOD選択とCrossFadeを維持するためScene BRGへ移しません。
+            if (IsControlledByLodGroup(renderer))
+            {
+                return true;
+            }
+
             if (s_ExternalMaterialOwnership != null)
             {
                 Material[] materials = renderer.sharedMaterials;
@@ -184,6 +190,37 @@ namespace Omni.BatchRendering
         /// 明示登録されていないRendererが、少なくとも1つ描画可能なMaterialを持つかを返します。
         /// MeshCollider用に残された無効Rendererのnull slotをBRG候補へ入れません。
         /// </summary>
+        private static bool IsControlledByLodGroup(MeshRenderer renderer)
+        {
+            for (Transform current = renderer.transform; current != null; current = current.parent)
+            {
+                if (!current.TryGetComponent<LODGroup>(out LODGroup group))
+                {
+                    continue;
+                }
+
+                LOD[] lods = group.GetLODs();
+                for (int i = 0; i < lods.Length; i++)
+                {
+                    Renderer[] renderers = lods[i].renderers;
+                    if (renderers == null)
+                    {
+                        continue;
+                    }
+
+                    for (int j = 0; j < renderers.Length; j++)
+                    {
+                        if (ReferenceEquals(renderers[j], renderer))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
         internal static bool HasAutomaticDrawMaterial(MeshRenderer renderer)
         {
             if (renderer == null)

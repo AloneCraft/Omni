@@ -108,7 +108,8 @@ namespace Omni.BatchRendering
             bool transparent,
             int lightProbeUsage = 0,
             int reflectionProbeUsage = 0,
-            ulong sceneCullingMask = 0)
+            ulong sceneCullingMask = 0,
+            bool flipWinding = false)
         {
             MeshInstanceId = meshInstanceId;
             MaterialInstanceId = materialInstanceId;
@@ -126,6 +127,7 @@ namespace Omni.BatchRendering
             LightProbeUsage = lightProbeUsage;
             ReflectionProbeUsage = reflectionProbeUsage;
             SceneCullingMask = sceneCullingMask;
+            FlipWinding = flipWinding;
         }
 
         /// <summary>共有MeshのUnity instance IDです。</summary>
@@ -176,6 +178,8 @@ namespace Omni.BatchRendering
         /// <summary>Editor Scene可視性に使用するAuthoring GameObjectのmaskです。</summary>
         public ulong SceneCullingMask { get; }
 
+        public bool FlipWinding { get; }
+
         /// <summary>submeshだけを置き換えたkeyを返します。</summary>
         public RadialSceneBatchKey WithSubmeshIndex(int submeshIndex) =>
             new RadialSceneBatchKey(
@@ -183,7 +187,7 @@ namespace Omni.BatchRendering
                 Layer, RenderingLayerMask, LightmapIndex, ShadowCastingMode,
                 ReceiveShadows, StaticShadowCaster, MotionMode, RendererPriority,
                 Transparent, LightProbeUsage, ReflectionProbeUsage,
-                SceneCullingMask);
+                SceneCullingMask, FlipWinding);
 
         /// <summary>透明状態とrender queueだけを置き換えたkeyを返します。</summary>
         public RadialSceneBatchKey WithTransparency(bool transparent, int renderQueue) =>
@@ -192,7 +196,7 @@ namespace Omni.BatchRendering
                 Layer, RenderingLayerMask, LightmapIndex, ShadowCastingMode,
                 ReceiveShadows, StaticShadowCaster, MotionMode, RendererPriority,
                 transparent, LightProbeUsage, ReflectionProbeUsage,
-                SceneCullingMask);
+                SceneCullingMask, FlipWinding);
 
         /// <inheritdoc />
         public bool Equals(RadialSceneBatchKey other) =>
@@ -211,7 +215,8 @@ namespace Omni.BatchRendering
             Transparent == other.Transparent &&
             LightProbeUsage == other.LightProbeUsage &&
             ReflectionProbeUsage == other.ReflectionProbeUsage &&
-            SceneCullingMask == other.SceneCullingMask;
+            SceneCullingMask == other.SceneCullingMask &&
+            FlipWinding == other.FlipWinding;
 
         /// <inheritdoc />
         public override bool Equals(object obj) =>
@@ -237,6 +242,7 @@ namespace Omni.BatchRendering
             first.Add(LightProbeUsage);
             first.Add(ReflectionProbeUsage);
             first.Add(SceneCullingMask);
+            first.Add(FlipWinding);
             return first.ToHashCode();
         }
 
@@ -275,7 +281,9 @@ namespace Omni.BatchRendering
             if (comparison != 0) return comparison;
             comparison = ReflectionProbeUsage.CompareTo(other.ReflectionProbeUsage);
             if (comparison != 0) return comparison;
-            return SceneCullingMask.CompareTo(other.SceneCullingMask);
+            comparison = SceneCullingMask.CompareTo(other.SceneCullingMask);
+            if (comparison != 0) return comparison;
+            return FlipWinding.CompareTo(other.FlipWinding);
         }
 
         /// <summary>2つのkeyが同じBatchを表すかを返します。</summary>

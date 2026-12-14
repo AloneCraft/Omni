@@ -933,5 +933,127 @@ namespace Omni.BatchRendering.Tests
                 Object.DestroyImmediate(source);
             }
         }
+
+        /// <summary>負スケール鏡像のFlipWinding差分がBatchKeyを分割し、派生キーにも引き継がれることを固定します。</summary>
+        [Test, Category("Unit")]
+        public void BatchKey_FlipWinding差分で分割され派生生成でも維持される()
+        {
+            var normal = new RadialSceneBatchKey(
+                meshInstanceId: 10,
+                materialInstanceId: 20,
+                submeshIndex: 0,
+                renderQueue: 2000,
+                layer: 0,
+                renderingLayerMask: 1U,
+                lightmapIndex: -1,
+                shadowCastingMode: ShadowCastingMode.On,
+                receiveShadows: true,
+                staticShadowCaster: false,
+                motionMode: MotionVectorGenerationMode.Object,
+                rendererPriority: 0,
+                transparent: false,
+                flipWinding: false);
+            var flipped = new RadialSceneBatchKey(
+                meshInstanceId: 10,
+                materialInstanceId: 20,
+                submeshIndex: 0,
+                renderQueue: 2000,
+                layer: 0,
+                renderingLayerMask: 1U,
+                lightmapIndex: -1,
+                shadowCastingMode: ShadowCastingMode.On,
+                receiveShadows: true,
+                staticShadowCaster: false,
+                motionMode: MotionVectorGenerationMode.Object,
+                rendererPriority: 0,
+                transparent: false,
+                flipWinding: true);
+
+            Assert.That(normal, Is.Not.EqualTo(flipped));
+            Assert.That(normal.CompareTo(flipped), Is.LessThan(0));
+            Assert.That(flipped.WithSubmeshIndex(1).FlipWinding, Is.True);
+            Assert.That(flipped.WithTransparency(true, 3000).FlipWinding, Is.True);
+            Assert.That(normal.WithSubmeshIndex(1).FlipWinding, Is.False);
+        }
+
+        /// <summary>LODGroupが管理するMeshRendererはScene BRGから除外し、通常MeshRendererは除外しない契約を固定します。</summary>
+        [Test, Category("Unit")]
+        public void SceneBatchExclusion_LODGroup管理下Rendererを除外し通常Rendererは維持する()
+        {
+            var root = new GameObject("LodGroupRoot") { hideFlags = HideFlags.HideAndDontSave };
+            var lodChild = new GameObject("Lod0") { hideFlags = HideFlags.HideAndDontSave };
+            var unlistedChild = new GameObject("Unlisted") { hideFlags = HideFlags.HideAndDontSave };
+            var plain = new GameObject("Plain") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                lodChild.transform.SetParent(root.transform, false);
+                unlistedChild.transform.SetParent(root.transform, false);
+                var rLod = lodChild.AddComponent<MeshRenderer>();
+                var rUnlisted = unlistedChild.AddComponent<MeshRenderer>();
+                var rPlain = plain.AddComponent<MeshRenderer>();
+                var group = root.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(0.25f, new Renderer[] { rLod }) });
+
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(rLod), Is.True);
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(rUnlisted), Is.False);
+                Assert.That(RadialSceneBatchRendererExclusion.IsExcluded(rPlain), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(plain);
+            }
+        }
+
+        /// <summary>通常Transformと宇宙スケールLogical基底の負スケール行列式判定が桁あふれせず符号一致することを固定します。</summary>
+        [Test, Category("Unit")]
+        public void NegativeScaleDeterminant_通常Transformと宇宙スケールLogical基底の符号を判定する()
+        {
+            const System.Reflection.BindingFlags anyStatic =
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.MethodInfo method = typeof(RadialSceneBatchBackend).GetMethod(
+                "HasNegativeScaleDeterminant", anyStatic);
+            Assert.That(method, Is.Not.Null);
+
+            var cosmicPos = new GameObject("CosmicPos") { hideFlags = HideFlags.HideAndDontSave };
+            var cosmicNeg = new GameObject("CosmicNeg") { hideFlags = HideFlags.HideAndDontSave };
+            var ordinaryEven = new GameObject("OrdinaryEven") { hideFlags = HideFlags.HideAndDontSave };
+            var ordinaryOdd = new GameObject("OrdinaryOdd") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var rPos = cosmicPos.AddComponent<MeshRenderer>();
+                var rNeg = cosmicNeg.AddComponent<MeshRenderer>();
+                var rEven = ordinaryEven.AddComponent<MeshRenderer>();
+                var rOdd = ordinaryOdd.AddComponent<MeshRenderer>();
+
+                var ltPos = Omni.Logical.Transform.AddTo(cosmicPos);
+                var ltNeg = Omni.Logical.Transform.AddTo(cosmicNeg);
+                Assert.That(Omni.Logical.Scalar.TryFromDouble(1e18, out var bigPos), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryFromDouble(1e12, out var bigScale), Is.True);
+                Assert.That(Omni.Logical.Scalar.TryFromDouble(-1e12, out var negBigScale), Is.True);
+                ltPos.LocalPosition = new Omni.Logical.Vector3(bigPos, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
+                ltPos.LocalScale = new Omni.Logical.Vector3(bigScale, bigScale, bigScale);
+                ltNeg.LocalPosition = new Omni.Logical.Vector3(bigPos, Omni.Logical.Scalar.Zero, Omni.Logical.Scalar.Zero);
+                ltNeg.LocalScale = new Omni.Logical.Vector3(negBigScale, bigScale, bigScale);
+
+                Assert.That(Omni.Logical.RenderPose.TryResolve(cosmicPos.transform, out var posePos), Is.True);
+                Assert.That(Omni.Logical.RenderPose.TryResolve(cosmicNeg.transform, out var poseNeg), Is.True);
+
+                Assert.That((bool)method.Invoke(null, new object[] { rPos, true, posePos }), Is.False);
+                Assert.That((bool)method.Invoke(null, new object[] { rNeg, true, poseNeg }), Is.True);
+
+                ordinaryEven.transform.localScale = new Vector3(-2f, -3f, 5f);
+                ordinaryOdd.transform.localScale = new Vector3(-2f, 3f, 5f);
+                Assert.That((bool)method.Invoke(null, new object[] { rEven, false, default(Omni.Logical.RenderPose) }), Is.False);
+                Assert.That((bool)method.Invoke(null, new object[] { rOdd, false, default(Omni.Logical.RenderPose) }), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(cosmicPos);
+                Object.DestroyImmediate(cosmicNeg);
+                Object.DestroyImmediate(ordinaryEven);
+                Object.DestroyImmediate(ordinaryOdd);
+            }
+        }
     }
 }

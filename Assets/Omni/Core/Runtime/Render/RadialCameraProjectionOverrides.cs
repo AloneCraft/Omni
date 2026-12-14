@@ -226,15 +226,23 @@ namespace Omni
             float mappedFar=camera.farClipPlane;
             bool mappedPhysical=camera.usePhysicalProperties;
             bool mappedIsAutomatic=mappedPhysical||IsAutomaticProjection(camera,in mappedProjection);
+            Matrix4x4 mappedCulling=camera.cullingMatrix;
+            bool hadExternalCulling=!mappedCulling.Equals(mappedProjection*camera.worldToCameraMatrix);
             bool accepted=false;
             try
             {
                 camera.nearClipPlane=state.NearClipPlane;
                 RestoreAutomaticProjection(camera, state.UsePhysicalProperties);
                 Matrix4x4 physicalProjection=camera.projectionMatrix;
-                if(!RadialSplitProjectionContract.TryCreate(
-                    in physicalProjection,in mappedProjection,out RadialSplitProjectionContract contract)||
-                    !(contract.PhysicalFrustumContainsMappedFrustum||(mappedIsAutomatic&&state.NearClipPlane<=mappedNear))||
+                bool contractOk=RadialSplitProjectionContract.TryCreate(
+                    in physicalProjection,in mappedProjection,out RadialSplitProjectionContract contract);
+                bool containsMapped=contractOk &&
+                    (contract.PhysicalFrustumContainsMappedFrustum||(mappedIsAutomatic&&state.NearClipPlane<=mappedNear));
+                bool preserveMappedNearCulling=contractOk && !containsMapped &&
+                    camera.cameraType==CameraType.Game && mappedIsAutomatic && !hadExternalCulling &&
+                    state.NearClipPlane>mappedNear && state.FarClipPlane>=mappedFar;
+                if(!contractOk||
+                    !(containsMapped||preserveMappedNearCulling)||
                     !RadialSplitProjectionContract.TryGetGpuDepthRow(
                         in physicalProjection,in mappedProjection,out Vector4 depthRow)||
                     !RadialSplitProjectionContract.TryPackGpuDepthRow(
@@ -248,7 +256,15 @@ namespace Omni
                     s_ProjectionStates.Add(camera,state);
                 }
                 s_ProjectionOverridden.Add(camera);
-                PreserveAuthoredShadowFar(camera,in state,mainShadowDistance,mappedIsAutomatic);
+                if(preserveMappedNearCulling)
+                {
+                    camera.cullingMatrix=mappedCulling;
+                    s_ShadowCullingOverridden[camera]=mappedFar;
+                }
+                else
+                {
+                    PreserveAuthoredShadowFar(camera,in state,mainShadowDistance,mappedIsAutomatic);
+                }
                 accepted=true;
                 return true;
             }
@@ -312,6 +328,12 @@ namespace Omni
         }
 
         /// <summary>Unity Terrain の物理描画に必要な自動カリングを、影用の上書きから戻します。</summary>
+        internal static bool HasContainingCullingOverride(Camera camera)
+        {
+            return s_ShadowCullingOverridden.TryGetValue(camera, out float mappedFar) &&
+                mappedFar >= camera.farClipPlane;
+        }
+
         internal static bool TryUseAuthoredCullingForNativeTerrain(Camera camera)
         {
             if (!s_ShadowCullingOverridden.TryGetValue(camera, out float mappedFar) || mappedFar >= camera.farClipPlane)

@@ -3322,7 +3322,8 @@ namespace Omni
 
             return float.IsFinite(farthestDepth) && farthestDepth < camera.farClipPlane &&
                 (camera.cullingMatrix.Equals(camera.projectionMatrix * physicalView) ||
-                 RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera));
+                 RadialCameraProjectionOverrides.TryUseAuthoredCullingForNativeTerrain(camera) ||
+                 RadialCameraProjectionOverrides.HasContainingCullingOverride(camera));
         }
 
 

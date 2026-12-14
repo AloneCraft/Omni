@@ -483,6 +483,10 @@ namespace Omni.BatchRendering
             {
                 flags |= BatchDrawCommandFlags.HasMotion;
             }
+            if (batch.FlipWinding != 0)
+            {
+                flags |= BatchDrawCommandFlags.FlipWinding;
+            }
 
             allocation.DrawCommands[commandIndex] = new BatchDrawCommand
             {

@@ -275,18 +275,82 @@ namespace Omni.Editor.Manager.Tests{
         public void NarrowPhysicalFrustum_KeepsMappedCullingAndExistingRestoration(){
             var camera=CreateCamera(0.5f,128f);
             var authored=camera.projectionMatrix;
+            var authoredCulling=camera.cullingMatrix;
             ApplyMapped(camera,0.3f);
-            var mapped=camera.projectionMatrix;
+            var mappedGpu=GL.GetGPUProjectionMatrix(camera.projectionMatrix,true);
+            var mappedCulling=camera.cullingMatrix;
 
             Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
-                camera,out var packet),Is.False);
-            Assert.That(packet,Is.EqualTo(Vector4.zero));
-            Assert.That(camera.nearClipPlane,Is.EqualTo(0.3f));
-            Assert.That(camera.projectionMatrix,Is.EqualTo(mapped));
+                camera,out var packet),Is.True);
+            Assert.That(packet,Is.EqualTo(new Vector4(1,1,mappedGpu.m22,mappedGpu.m23)));
+            Assert.That(camera.nearClipPlane,Is.EqualTo(0.5f));
+            Assert.That(camera.projectionMatrix,Is.EqualTo(authored));
+            Assert.That(camera.cullingMatrix,Is.EqualTo(mappedCulling));
+            Assert.That(RadialCameraProjectionOverrides.HasContainingCullingOverride(camera),Is.True);
 
             RadialCameraProjectionOverrides.Restore(camera);
             Assert.That(camera.nearClipPlane,Is.EqualTo(0.5f));
             Assert.That(camera.projectionMatrix,Is.EqualTo(authored));
+            Assert.That(camera.cullingMatrix,Is.EqualTo(authoredCulling));
+            Assert.That(RadialCameraProjectionOverrides.HasContainingCullingOverride(camera),Is.False);
+        }
+
+        [Test]
+        public void NarrowPhysicalFrustum_PhysicalCamera_RestoresAuthoredNearAndPreservesMappedCulling(){
+            var camera=CreateCamera(5f,1500f);
+            camera.usePhysicalProperties=true;
+            camera.focalLength=50f;
+            camera.sensorSize=new Vector2(36f,24f);
+            var authored=camera.projectionMatrix;
+            var authoredCulling=camera.cullingMatrix;
+            ApplyMapped(camera,2.54264116f);
+            var mappedGpu=GL.GetGPUProjectionMatrix(camera.projectionMatrix,true);
+            var mappedCulling=camera.cullingMatrix;
+
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                camera,out var packet,1500f),Is.True);
+            Assert.That(packet,Is.EqualTo(new Vector4(1,1,mappedGpu.m22,mappedGpu.m23)));
+            Assert.That(camera.nearClipPlane,Is.EqualTo(5f));
+            Assert.That(camera.projectionMatrix,Is.EqualTo(authored));
+            Assert.That(camera.cullingMatrix,Is.EqualTo(mappedCulling));
+            Assert.That(RadialCameraProjectionOverrides.HasContainingCullingOverride(camera),Is.True);
+
+            RadialCameraProjectionOverrides.Restore(camera);
+            Assert.That(camera.nearClipPlane,Is.EqualTo(5f));
+            Assert.That(camera.projectionMatrix,Is.EqualTo(authored));
+            Assert.That(camera.cullingMatrix,Is.EqualTo(authoredCulling));
+            Assert.That(RadialCameraProjectionOverrides.HasContainingCullingOverride(camera),Is.False);
+        }
+
+        [Test]
+        public void NarrowPhysicalFrustum_ExternalCulling_RemainsDeclinedAndPreservesExternalCulling(){
+            var camera=CreateCamera(5f,1500f);
+            var externalCulling=camera.cullingMatrix;
+            externalCulling.m03+=2f;
+            camera.cullingMatrix=externalCulling;
+            ApplyMapped(camera,2.5f);
+            var mapped=camera.projectionMatrix;
+
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                camera,out var packet,1500f),Is.False);
+            Assert.That(packet,Is.EqualTo(Vector4.zero));
+            Assert.That(camera.projectionMatrix,Is.EqualTo(mapped));
+
+            RadialCameraProjectionOverrides.Restore(camera);
+            Assert.That(camera.cullingMatrix,Is.EqualTo(externalCulling));
+        }
+
+        [Test]
+        public void NarrowPhysicalFrustum_ExpandedMappedFar_RemainsDeclined(){
+            var camera=CreateCamera(5f,100f);
+            RadialCameraProjectionOverrides.ApplySynchronized(camera,2.5f,500f,
+                Matrix4x4.Perspective(camera.fieldOfView,camera.aspect,2.5f,500f));
+            var mapped=camera.projectionMatrix;
+
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(
+                camera,out var packet,50f),Is.False);
+            Assert.That(packet,Is.EqualTo(Vector4.zero));
+            Assert.That(camera.projectionMatrix,Is.EqualTo(mapped));
         }
 
         [Test]
