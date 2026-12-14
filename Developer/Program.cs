@@ -8,7 +8,7 @@ internal static class Program
 {
     private const string Usage = """
         Omni Developer
-        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>] [--reuse-variant <dir> --reuse-sha256 <SHA-256>]
+        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>] [--low-memory] [--reuse-variant <dir> --reuse-sha256 <SHA-256>]
         urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]

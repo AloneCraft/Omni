@@ -20,7 +20,7 @@ internal static class UrpManufacture
     private static readonly Regex ShaderGuid = new(@"^guid:\s*([0-9a-fA-F]{32})\s*$", RegexOptions.Multiline);
     private sealed record ReusedVariant(string identity, string sha256);
     private sealed record Request(Dictionary<string, string> editors, Dictionary<string, JsonObject[]> editorsToGenerate,
-        string[] packageRoots, ReusedVariant? reuse = null);
+        string[] packageRoots, ReusedVariant? reuse = null, bool lowMemory = false);
     private sealed record Outcome(string unity, string status,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? profiles = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? reason = null);
@@ -34,10 +34,12 @@ internal static class UrpManufacture
         string editorRoot = DefaultEditorRoot;
         var roots = new List<string>();
         bool planOnly = false;
+        bool lowMemory = false;
         for (int index = 0; index < arguments.Length; index++)
         {
             string option = arguments[index];
             if (option == "--plan-only") { planOnly = true; continue; }
+            if (option == "--low-memory") { lowMemory = true; continue; }
             string name = option.Split('=', 2)[0];
             Require(name is "--unity" or "--editor-root" or "--package-root" or "--reuse-variant" or "--reuse-sha256",
                 $"Unexpected URP generation option: {option}");
@@ -88,7 +90,7 @@ internal static class UrpManufacture
                 "The reused dependencies must match one environment and leave another environment of the same profile to generate.");
             reuse = new ReusedVariant(Text(variants[0], "profileId"), reuseSha256!.ToLowerInvariant());
         }
-        WriteLine(JsonSerializer.Serialize(new { baselines = new JsonObject(), manufacture = requested.Keys.ToArray(), reuse }), receipt);
+        WriteLine(JsonSerializer.Serialize(new { baselines = new JsonObject(), manufacture = requested.Keys.ToArray(), reuse, lowMemory }), receipt);
         if (planOnly) return 0;
 
         string results = Results(project);
@@ -104,7 +106,7 @@ internal static class UrpManufacture
                 WriteTree(path, reusedFiles!);
                 Require(PackageContentDigest.Compute(path) == reuse.sha256, "The frozen variant tree SHA-256 does not match.");
             }
-            int code = Launch(project, run, snapshot, editors, requested, roots, receipt, reuse);
+            int code = Launch(project, run, snapshot, editors, requested, roots, receipt, reuse, lowMemory);
             if (code == 0 && unity != null)
                 foreach (Outcome outcome in ReadOutcomes(run))
                     foreach (string profile in outcome.profiles ?? []) WriteLine("Generated candidate: " + Path.Combine(run, profile), receipt);
@@ -136,12 +138,13 @@ internal static class UrpManufacture
     }
 
     private static int Launch(string project, string run, Dictionary<string, byte[]> snapshot, Dictionary<string, string> editors,
-        Dictionary<string, JsonObject[]> requested, IEnumerable<string> packageRoots, TextWriter? receipt, ReusedVariant? reuse)
+        Dictionary<string, JsonObject[]> requested, IEnumerable<string> packageRoots, TextWriter? receipt, ReusedVariant? reuse,
+        bool lowMemory = false)
     {
         WriteLine("Generation receipts: " + run, receipt);
         WriteTree(Path.Combine(run, "input"), snapshot);
         string[] roots = packageRoots.Concat(SamplePackageRoots(project)).Distinct(RecordingValidation.PathComparer).ToArray();
-        File.WriteAllBytes(Path.Combine(run, "request.json"), JsonBytes(new Request(editors, requested, roots, reuse)));
+        File.WriteAllBytes(Path.Combine(run, "request.json"), JsonBytes(new Request(editors, requested, roots, reuse, lowMemory)));
         int code = new UrpManufactureHost(project, run).RunWorker();
         foreach (Outcome outcome in ReadOutcomes(run).Where(item => item.status != "Passed"))
             WriteLine($"Unity {outcome.unity} の同梱候補を生成できませんでした。{outcome.reason}", receipt);
@@ -237,7 +240,7 @@ internal static class UrpManufacture
                     string label = $"{unity}-{++number}";
                     var generated = Manufacture(host, activity, job, project, run, label,
                         (++workspaceIndex).ToString(System.Globalization.CultureInfo.InvariantCulture), editor, unity, revision,
-                        packages, metadata, expected);
+                        packages, metadata, expected, request.lowMemory);
                     activity.Check();
                     string profile = CompleteCandidate(generated);
                     string identity = requestedId ?? profile;
@@ -375,7 +378,7 @@ internal static class UrpManufacture
 
     private static Dictionary<string, byte[]> Manufacture(UrpManufactureHost host, UrpManufactureHost.MemoryLease activity, string job,
         string source, string run, string label, string workspace, string editor, string unity, string revision, Dictionary<string, string> packagePaths,
-        string metadata, Dictionary<string, (string Version, string Digest)>? expected)
+        string metadata, Dictionary<string, (string Version, string Digest)>? expected, bool lowMemory)
     {
         string work = Directory.CreateDirectory(Path.Combine(host.WorkRoot, workspace)).FullName;
         string project = Path.Combine(work, "p");
@@ -385,6 +388,14 @@ internal static class UrpManufacture
         File.WriteAllText(Path.Combine(project, "ProjectSettings/ProjectVersion.txt"), $"m_EditorVersion: {unity}\n");
         string manifestPath = Path.Combine(project, "Packages/manifest.json");
         JsonObject manifest = UrpManufactureHost.Read(manifestPath);
+        // 6.7.0f1 は開発元の Addressables 2.11.2 をコンパイルできないため、
+        // 開発元を保持し、この版の生成用コピーには Unity 6.7 向け公式版を解決します。
+        const string addressablesPackage = "com.unity.addressables";
+        if (unity == "6000.7.0f1" && (string?)manifest["dependencies"]?[addressablesPackage] == "2.11.2")
+        {
+            manifest["dependencies"]![addressablesPackage] = "4.2.0";
+        }
+
         foreach ((string name, string package) in packagePaths)
         {
             string embedded = Path.Combine(project, "Packages", name);
@@ -407,7 +418,7 @@ internal static class UrpManufacture
         string candidate = Path.Combine(work, "candidate");
         string temp = Directory.CreateDirectory(Path.Combine(work, "temp")).FullName;
         activity.Check();
-        var (process, log) = RunUnity(editor, project, result, temp, candidate, metadata, job);
+        var (process, log) = RunUnity(editor, project, result, temp, candidate, metadata, job, lowMemory);
         bool failed = process.exitCode != 0 || process.lastTundraSuccess <= process.lastCompileError ||
             Regex.IsMatch(log, @"^\s*Shader error\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
         VerifyIsolation(result, job, process, failed);
@@ -475,15 +486,18 @@ internal static class UrpManufacture
         finally { File.Delete(temporary); }
     }
 
-    private static (UnityProcess Process, string Log) RunUnity(string editor, string project, string result, string temp, string candidate, string metadata, string job)
+    private static (UnityProcess Process, string Log) RunUnity(string editor, string project, string result, string temp, string candidate,
+        string metadata, string job, bool lowMemory)
     {
         string log = Path.Combine(result, "manufacture.log");
-        string[] args = ["-batchmode", "-projectPath", project, "-logFile", log, "-job-worker-count", "4", "-background-job-worker-count", "2",
+        string[] args = ["-batchmode", "-projectPath", project, "-logFile", log,
+            "-job-worker-count", lowMemory ? "1" : "4", "-background-job-worker-count", lowMemory ? "1" : "2",
             "-acceptanceOutput", result, "-acceptanceStep", "manufacture", "-force-d3d12", "-executeMethod", "RepresentativeAcceptance.ManufactureLocalProfile",
             "-acceptanceLocalProfile", "-omniUrpCandidateOutput", candidate, "-omniUrpCandidateForDistribution", "-omniUrpPublishedShaderMetadata", metadata];
         ProcessStartInfo start = UrpManufactureHost.StartInfo(editor, args, project, temp);
-        start.Environment["BEE_BUILD_THREADS"] = "2";
-        start.Environment["DOTNET_PROCESSOR_COUNT"] = "2";
+        string buildWorkers = lowMemory ? "1" : "2";
+        start.Environment["BEE_BUILD_THREADS"] = buildWorkers;
+        start.Environment["DOTNET_PROCESSOR_COUNT"] = buildWorkers;
         start.Environment["UNITY_MCP_DISABLE_BATCH"] = "1";
         start.Environment["OMNI_ACCEPT_ISOLATION_REQUIRED"] = "1";
         start.Environment["OMNI_ACCEPT_BGO_JOB"] = job;
