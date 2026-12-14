@@ -4,6 +4,7 @@ using Omni.Converter;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -105,28 +106,55 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 意図した失敗は維持する: 対象が無い Scene を対数へは切り替えない（Camera は自動作成しない）。
-        /// 失敗する段階は環境で変わる（バッチ実行では PreValidation、ウィンドウ付き Editor では PostValidation で落ちた）ので、
-        /// 成功しないことと、何も変えないことだけを確かめる。
+        /// シーンに切替対象が無いことを、適用を始める前に判定します。
         /// </summary>
         [Test]
         public void EmptyCameraLessScene_SwitchToLogarithmic_StillFails_AndChangesNothing()
         {
-            // 失敗の段階によって、警告（PreValidation）かエラー（PostValidation）のログが出る。どちらも期待どおりなので無視する。
-            bool previous = UnityEngine.TestTools.LogAssert.ignoreFailingMessages;
-            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            RadialRenderingSwitch.RadialRenderingSwitchResult result =
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+
+            Assert.That(result.Succeeded, Is.False, Describe(result));
+            Assert.That(result.FailedAt, Is.EqualTo(RadialRenderingSwitch.FailureStage.PreValidation), Describe(result));
+            Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include), Is.Empty);
+            Assert.That(m_Store.Entries, Is.Empty);
+        }
+
+        [Test]
+        public void CameraLessScene_WithOnlyPipelineMaterial_LeavesSharedMaterialUntouched()
+        {
+            const string path = TestRoot + "/PipelineOverride.mat";
+            var material = new Material(m_Source);
+            AssetDatabase.CreateAsset(material, path);
+            AssetDatabase.SaveAssets();
+            var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+            var feature = ScriptableObject.CreateInstance<RenderObjects>();
+            feature.settings.overrideMode = RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material;
+            feature.settings.overrideMaterial = material;
+            feature.SetActive(true);
+            renderer.rendererFeatures.Add(feature);
+            UniversalRenderPipelineAsset pipeline = UniversalRenderPipelineAsset.Create(renderer);
+            OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(pipeline);
+
             try
             {
+                Assert.That(OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(), Does.Contain(material));
                 RadialRenderingSwitch.RadialRenderingSwitchResult result =
                     RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
 
-                string detail = Describe(result);
-                Assert.That(result.Succeeded, Is.False, detail);
-                Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include), Is.Empty, "no Camera is created");
-                Assert.That(m_Store.Entries, Is.Empty, detail);
+                Assert.That(result.Succeeded, Is.False, Describe(result));
+                Assert.That(result.FailedAt, Is.EqualTo(RadialRenderingSwitch.FailureStage.PreValidation), Describe(result));
+                Assert.That(result.RollbackAttempted, Is.False);
+                Assert.That(material.shader, Is.SameAs(m_Source));
+                Assert.That(m_Store.Entries, Is.Empty);
+                Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include), Is.Empty);
             }
             finally
             {
-                UnityEngine.TestTools.LogAssert.ignoreFailingMessages = previous;
+                OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(null);
+                Object.DestroyImmediate(pipeline);
+                Object.DestroyImmediate(renderer);
+                Object.DestroyImmediate(feature);
             }
         }
 
