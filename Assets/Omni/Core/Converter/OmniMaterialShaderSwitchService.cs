@@ -111,6 +111,13 @@ namespace Omni.Converter{
             return materials;
         }
 
+        /// <summary>共有パイプラインの参照を除き、ロード済みシーンに材質の切替候補があるかを調べます。</summary>
+        internal static bool HasLoadedSceneMaterialCandidates(){
+            var materials=new HashSet<Material>();
+            CollectLoadedSceneMaterialReferences(materials,new Dictionary<Material,int>());
+            return materials.Count>0;
+        }
+
         /// <summary>ロード済みSceneの永続Materialを重複なく収集し、変更せずに解析します。</summary>
         public static Plan AnalyzeLoadedScenes()=>
             BuildLoadedScenePlan(allowUserGeneration:false,includeProjectUsagesOnSuccess:true);
@@ -1472,6 +1479,12 @@ namespace Omni.Converter{
 
         private static void CollectLoadedSceneMaterials(
             HashSet<Material> materials,Dictionary<Material,int> usageCount){
+            CollectLoadedSceneMaterialReferences(materials,usageCount);
+            CollectLoadedPipelineMaterials(materials,usageCount);
+        }
+
+        private static void CollectLoadedSceneMaterialReferences(
+            HashSet<Material> materials,Dictionary<Material,int> usageCount){
             foreach(Renderer renderer in RadialSceneMaterialState.EnumerateRenderers()){
                 Material[] slots=renderer.sharedMaterials;
                 for(int slot=0;slots!=null&&slot<slots.Length;slot++){
@@ -1497,7 +1510,9 @@ namespace Omni.Converter{
             foreach(Material material in OmniExternalMaterialSources.Enumerate()){
                 AddMaterial(material,materials,usageCount);
             }
+        }
 
+        private static void CollectLoadedPipelineMaterials(HashSet<Material> materials,Dictionary<Material,int> usageCount){
             var pipeline=s_LoadedScenePipelineForTests;
             if(pipeline==null){
                 pipeline=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;

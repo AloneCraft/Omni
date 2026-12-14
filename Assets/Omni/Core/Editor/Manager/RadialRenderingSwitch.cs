@@ -790,14 +790,21 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded: true);
             }
 
-            // 過去に（sourceGuid 追跡が無かった頃に）生成された古いマテリアルの逆引きを
-            // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
-            // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い
-            // マテリアルが、Unityレンダリングへ戻すときに永久に解決できなくなります。
+            List<Camera> allCameras = new List<Camera>(OmniCameraScanner.EnumerateCameras());
+            RadialVfxSceneState vfxState = RadialVfxBackend.ScanLoadedScenes();
+            const string noTargetsReason = "切替対象のCamera、Material、VFXがありません。Cameraは自動作成しません。";
+            // Loaderなど、共有URP資産にだけ材質があるシーンでは書き込み前に止めます。
+            if (allCameras.Count == 0 && vfxState.RequiredAssets == 0 &&
+                !OmniMaterialShaderSwitchService.HasLoadedSceneMaterialCandidates())
+            {
+                Debug.LogWarning("[RadialSwitch] " + noTargetsReason);
+                return Failed(FailureStage.PreValidation, noTargetsReason, rollbackSucceeded: true);
+            }
+
+            // 旧manifestの逆引きを補完し、適用済みの材質を標準へ戻せるようにします。
             using (OmniSwitchActivity.Measure("backfillSourceIds"))
                 _ = RadialSourceResolver.BackfillSourceIds();
 
-            List<Camera> allCameras = new List<Camera>(OmniCameraScanner.EnumerateCameras());
             var missing = new List<Camera>();
             var disabled = new List<RadialCamera>();
 
@@ -808,7 +815,6 @@ namespace Omni.Editor.Manager
                 else if (!rc.enabled) disabled.Add(rc);
             }
 
-            RadialVfxSceneState vfxState = RadialVfxBackend.ScanLoadedScenes();
             if (!RadialVfxBackend.PrepareStaticMeshGraphShadersForLoadedScenes(out rollbackVfx, out string vfxError) ||
                 (!vfxState.IsReady && !RadialVfxBackend.GenerateForLoadedScenes(out vfxError)))
             {
@@ -851,10 +857,8 @@ namespace Omni.Editor.Manager
             int materialTargetCount=materialPlan.Items.Count+materialPlan.BuiltInItems.Count+
                 materialPlan.DiagnosticItems.Count+materialPlan.AlreadyRadialMaterials.Count;
             if(allCameras.Count==0&&materialTargetCount==0&&vfxState.RequiredAssets==0){
-                const string reason=
-                    "切替対象のCamera、Material、VFXがありません。Cameraは自動作成しません。";
-                Debug.LogWarning("[RadialSwitch] "+reason);
-                return Failed(FailureStage.PreValidation,reason,rollbackSucceeded:true);
+                Debug.LogWarning("[RadialSwitch] "+noTargetsReason);
+                return Failed(FailureStage.PreValidation,noTargetsReason,rollbackSucceeded:true);
             }
 
             Undo.IncrementCurrentGroup();
