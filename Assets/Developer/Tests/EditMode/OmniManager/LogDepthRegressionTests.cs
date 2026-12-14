@@ -174,11 +174,16 @@ namespace Omni.Editor.Manager.Tests
         public void GeneratedTerrainDepthNormals_UsesFragmentDepth()
         {
             string path="Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitDepthNormalsPass.hlsl";
-            var result=HlslSidecarMaterializer.MaterializeRadialLighting(path,new UnityShaderFileSystem());
+            var fileSystem = new UnityShaderFileSystem();
+            string source = fileSystem.ReadAllText(path);
+            var result=HlslSidecarMaterializer.MaterializeRadialLighting(path,fileSystem);
             Assert.That(result.Failed,Is.False,result.FailureReason);
             StringAssert.Contains(", out float outputDepth : SV_Depth",result.Text);
             StringAssert.Contains("o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);",result.Text);
             StringAssert.Contains("outputDepth = OmniRadialResolveFragmentDepth(\n        IN.omniDepthPositionOS, IN.clipPos.z);",result.Text);
+            string sourceNormal = source.Contains("half3 normalWS = IN.normal.xyz;") ? "IN.normal.xyz" : "IN.normal";
+            StringAssert.Contains(
+                $"half3 normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, {sourceNormal});", result.Text);
         }
 
         /// <summary>

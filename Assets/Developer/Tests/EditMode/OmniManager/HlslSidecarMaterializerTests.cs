@@ -520,9 +520,11 @@ namespace Omni.Editor.Manager.Tests
         {
             const string logicalPath =
                 "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl";
+            var fileSystem = new UnityShaderFileSystem();
+            string source = fileSystem.ReadAllText(logicalPath);
             HlslSidecarMaterializer.MaterializeResult result =
                 HlslSidecarMaterializer.MaterializeRadialLighting(
-                    logicalPath, new UnityShaderFileSystem());
+                    logicalPath, fileSystem);
 
             Assert.IsFalse(result.Failed, result.FailureReason);
             StringAssert.Contains(
@@ -539,7 +541,9 @@ namespace Omni.Editor.Manager.Tests
                 result.Text);
             StringAssert.Contains("Runtime/Sharders/RadialTerrainPatchNormals.hlsl", result.Text);
             StringAssert.Contains("OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy,", result.Text);
-            StringAssert.Contains("OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal)", result.Text);
+            string sourceNormal = source.Contains("inputData.normalWS = IN.normal.xyz;") ? "IN.normal.xyz" : "IN.normal";
+            StringAssert.Contains(
+                $"inputData.normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, {sourceNormal});", result.Text);
         }
 
         [TestCase("SpatialMappingOcclusion.shader", false)]
