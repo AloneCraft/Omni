@@ -48,6 +48,11 @@ KNOWN_FANTASY_FLOOR_SOURCES = {
          "sha256": "8fd2f20f6f105094900680232b933f68ea859ee8f03c375f070139c65fbd78a5"},
     )
 }
+# The source repair removes five broken references and leaves the same floor material slot.
+REPAIRED_FANTASY_ORIGINAL_FLOOR_SOURCE = {
+    **KNOWN_FANTASY_FLOOR_SOURCES[sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE],
+    "sha256": KNOWN_FANTASY_FLOOR_SOURCE["sha256"],
+}
 
 
 def selected_stages(full, has_samples, stop_after=None, with_player=False):
@@ -490,7 +495,12 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         scene_result = {"index": index, "outcome": outcome, "reason": reason}
         if require_fantasy_floor and scene in sample_visual.FANTASY_VFX_TEST_SCENES and outcome == "Passed":
             floor_outcome, floor_reason = inspect_fantasy_player_floor(output, index)
-            if (require_clock and fantasy_floor_source == KNOWN_FANTASY_FLOOR_SOURCES[scene]
+            known_source = (
+                fantasy_floor_source == KNOWN_FANTASY_FLOOR_SOURCES[scene]
+                or (scene == sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE
+                    and fantasy_floor_source == REPAIRED_FANTASY_ORIGINAL_FLOOR_SOURCE)
+            )
+            if (require_clock and known_source
                     and (floor_outcome, floor_reason) == ("Unavailable", FANTASY_FLOOR_MATERIAL_UNAVAILABLE)):
                 known_floor_unavailable = True
                 scene_result["floor"] = {"outcome": floor_outcome, "reason": floor_reason,
@@ -1353,8 +1363,9 @@ def inspect_sample_dependencies(sources, names, profile):
 
 def known_fantasy_floor_source(project):
     source = filesystem_path(Path(project))
-    matching = [entry for scene, entry in KNOWN_FANTASY_FLOOR_SOURCES.items()
-                if (source / scene).is_file() and harness.sha(source / scene) == entry["sha256"]]
+    evidence_by_scene = (*KNOWN_FANTASY_FLOOR_SOURCES.values(), REPAIRED_FANTASY_ORIGINAL_FLOOR_SOURCE)
+    matching = [entry for entry in evidence_by_scene
+                if (source / entry["scene"]).is_file() and harness.sha(source / entry["scene"]) == entry["sha256"]]
     if len(matching) != 1:
         return None
     evidence = matching[0]

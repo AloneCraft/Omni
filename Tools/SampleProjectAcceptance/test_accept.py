@@ -1200,6 +1200,8 @@ class PlayerInspectionTests(unittest.TestCase):
             self.assertEqual(inspect(), "Passed")
             self.assertEqual(observations[scene]["floor"]["outcome"], "Unavailable")
             self.assertEqual(observations[scene]["floor"]["source"], source)
+            self.assertEqual(inspect(accept.REPAIRED_FANTASY_ORIGINAL_FLOOR_SOURCE), "Passed")
+            self.assertEqual(inspect(accept.KNOWN_FANTASY_FLOOR_SOURCE), "Unavailable")
             run.write(clock_path, {**clock, "radialCameraEnabled": False})
             self.assertEqual(inspect(), "Failed")
             run.write(clock_path, clock)
@@ -1218,6 +1220,16 @@ class PlayerInspectionTests(unittest.TestCase):
                 self.assertEqual(accept.known_fantasy_floor_source(root), source)
                 scene.with_suffix(".mat.meta").write_text(f"guid: {source['materialGuid']}\n", encoding="utf-8")
                 self.assertIsNone(accept.known_fantasy_floor_source(root))
+
+    def test_repaired_original_fantasy_floor_requires_its_pinned_scene(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = accept.REPAIRED_FANTASY_ORIGINAL_FLOOR_SOURCE
+            scene = root / source["scene"]
+            scene.parent.mkdir(parents=True)
+            scene.write_text("fixture", encoding="utf-8")
+            with mock.patch.object(accept.harness, "sha", return_value=source["sha256"]):
+                self.assertEqual(accept.known_fantasy_floor_source(root), source)
 
     def test_fog_player_pair_requires_the_rendered_overlay_in_both_modes(self):
         with tempfile.TemporaryDirectory() as folder:
