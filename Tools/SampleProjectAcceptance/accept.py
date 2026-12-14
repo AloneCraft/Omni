@@ -1387,12 +1387,14 @@ def known_fantasy_floor_source(project):
     return dict(evidence)
 
 
-def digest_tree(root, folders=None):
+def digest_tree(root, folders=None, *, manager_source_order=False):
     root = filesystem_path(root)
     result = hashlib.sha256()
     files = root.rglob("*") if folders is None else (
         path for folder in folders for path in (root / folder).rglob("*"))
-    for path in sorted(files):
+    # Manager evidence v2 uses the same slash-separated ordinal order as the C# producer.
+    sort_key = (lambda path: path.relative_to(root).as_posix().encode("utf-16-be")) if manager_source_order else None
+    for path in sorted(files, key=sort_key):
         if path.is_file():
             inside(filesystem_path(path.resolve()), root)
             result.update(path.relative_to(root).as_posix().encode() + b"\0")
@@ -1516,9 +1518,14 @@ def identity(config, profile, args, sources, requested, trees=None):
     compatibility = {}
     if (profile.get("compatibility") and not getattr(args, "qualify_converter", False)
             and config.get("compatibilityUiEvidence") is not None):
-        _, digest, _ = ui_compatibility.load(config["compatibilityUiEvidence"], profile, args.sha256,
-                                             trees["sources"][profile["representative"]]["sha256"])
-        compatibility = {"compatibilityUiEvidenceSha256": digest}
+        evidence, digest, _ = ui_compatibility.load(config["compatibilityUiEvidence"], profile, args.sha256)
+        representative = profile["representative"]
+        representative_sha = trees["sources"][representative]["sha256"]
+        if evidence["schemaVersion"] == 2:
+            representative_sha = digest_tree(sources[representative], INPUT_DIRS, manager_source_order=True)
+        ui_compatibility.verify_representative_source(evidence, representative_sha)
+        compatibility = {"compatibilityUiEvidenceSha256": digest,
+                         "compatibilityUiRepresentativeSha256": representative_sha}
     project_scope = {}
     if "projectInputs" in config:
         root = config["projectInputs"]
@@ -2566,7 +2573,7 @@ class Execution:
                     if not expected_evidence:
                         raise RuntimeError("Manager UI evidence is required for zero, multiple, and unsupported converter cases")
                     ui_compatibility.archive(self.config["compatibilityUiEvidence"], self.profile,
-                                             self.inputs["packageSha256"], self.inputs["sources"][name]["sha256"],
+                                             self.inputs["packageSha256"], self.inputs["compatibilityUiRepresentativeSha256"],
                                              expected_evidence, directory / "manager-compatibility")
                 else:
                     rule, match = observed.get("selectedUrpRule"), observed.get("selectedUrpMatch")

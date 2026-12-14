@@ -93,7 +93,9 @@ Omni Developer の「256灯の基本構成で検証する」、または `-Stand
 dotnet run --project Developer/Omni.Developer.Cli.csproj --no-launch-profile -- manager-evidence snapshot <隔離プロジェクト> <プロジェクト外のスナップショット.json>
 ```
 
-JSON の最上位には `schemaVersion: 1`、同じ署名済み Core の `packageSha256`、対象版の `editor`（`version` と `revision`）、`inputRoute: "OS"`、代表サンプル原本の `representativeSourceSha256` と `cases` を記録する。`cases` のキーは `zero`、`multiple`、`unsupported` とし、それぞれ `matchCount` は `0`、`2`（2件以上）、`0`、`reason` は `no-match`、`multiple-matches`、`unsupported-environment` とする。各ケースには `action: "switch-to-logarithmic"`、実際に停止したときの `outcome: "BlockedBeforeAssetWrite"`、画面に表示された `displayedReason`、`artifacts` を記録する。`artifacts` の `nativeInput`、`screen`、`editorLog`、`assetSnapshotBefore`、`assetSnapshotAfter` はそれぞれ、この JSON と同じフォルダー内の相対 `path` と `sha256` で指定する。別々に採取した前後のスナップショットが一致することを確認する。
+JSON の最上位には `schemaVersion: 2`、同じ署名済み Core の `packageSha256`、対象版の `editor`（`version` と `revision`）、`inputRoute: "OS"`、代表サンプル原本の `representativeSourceSha256` と `cases` を記録する。バージョン2の代表原本の指紋は、相対パスの区切りを `/` に統一し、大文字と小文字を区別して UTF-16 コード単位順に並べたファイルから計算する。既存のバージョン1は、従来の受入ハーネスの原本指紋と照合する。
+
+`cases` のキーは `zero`、`multiple`、`unsupported` とし、それぞれ `matchCount` は `0`、`2`（2件以上）、`0`、`reason` は `no-match`、`multiple-matches`、`unsupported-environment` とする。各ケースには `action: "switch-to-logarithmic"`、実際に停止したときの `outcome: "BlockedBeforeAssetWrite"`、画面に表示された `displayedReason`、`artifacts` を記録する。`artifacts` の `nativeInput`、`screen`、`editorLog`、`assetSnapshotBefore`、`assetSnapshotAfter` はそれぞれ、この JSON と同じフォルダー内の相対 `path` と `sha256` で指定する。別々に採取した前後のスナップショットが一致することを確認する。
 
 ハーネスは候補・Editor・入力の指紋を照合し、環境工程へ証拠ファイルを保存する。入力記録と画面の内容は実機試験の担当者が照合する。証拠の欠落、指紋の変更、資産の差があれば、環境工程の合格として扱わない。
 

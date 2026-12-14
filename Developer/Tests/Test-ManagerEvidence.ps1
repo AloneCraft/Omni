@@ -1,4 +1,4 @@
-param([string]$Configuration = 'Debug')
+param([string]$Configuration = 'Debug', [string]$Python = 'python.exe')
 
 $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot '../Omni.Developer.Cli.csproj'
@@ -27,6 +27,10 @@ try {
     $corpus = Join-Path $work 'corpus'
     $sample = Join-Path $corpus "source/$($profile.environment)/$($profile.representative)"
     New-Project $sample
+    [IO.File]::WriteAllText((Join-Path $sample 'Assets/GBuffer_Visualization.mat'), 'material')
+    [IO.File]::WriteAllText((Join-Path $sample 'Assets/GbufferVisualization.cs'), 'renderer feature')
+    [IO.File]::WriteAllText((Join-Path $sample 'Assets/𠮷.asset'), 'supplementary character')
+    [IO.File]::WriteAllText((Join-Path $sample ('Assets/' + [char]0xE000 + '.asset')), 'BMP character')
     [IO.File]::WriteAllText((Join-Path $sample 'Packages/manifest.json'),
         '{"dependencies":{"com.unity.render-pipelines.universal":"' + $profile.urp + '"}}')
     $package = Join-Path $work 'candidate.tgz'
@@ -57,14 +61,29 @@ try {
     Invoke-Evidence @('assemble',$draft,$output) 0 | Out-Null
     $good = Get-FileHash -LiteralPath $output
     $result = Get-Content -Raw -LiteralPath $output | ConvertFrom-Json
-    if ($result.schemaVersion -ne 1 -or $result.inputRoute -ne 'OS' -or $result.cases.multiple.matchCount -ne 2) {
+    if ($result.schemaVersion -ne 2 -or $result.inputRoute -ne 'OS' -or $result.cases.multiple.matchCount -ne 2) {
         throw 'C# evidence manifest failed validation'
     }
+    @'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path("Tools/SampleProjectAcceptance").resolve()))
+import accept
+import ui_compatibility
+
+source, evidence_path, package_sha = sys.argv[1:]
+profiles = accept.read(accept.HERE / "profiles.json")
+profile = profiles["UnityUpgrade"]
+source_sha = accept.digest_tree(Path(source), accept.INPUT_DIRS, manager_source_order=True)
+ui_compatibility.load(Path(evidence_path), profile, package_sha, source_sha)
+'@ | & $Python -B - $sample $output $observations.packageSha256
+    if ($LASTEXITCODE -ne 0) { throw 'Python acceptance rejected the C# evidence for the same source' }
     [IO.File]::WriteAllText($observations.cases.zero.assetSnapshotAfter, 'changed')
     $errorText = Invoke-Evidence @('assemble',$draft,$output) 2
     if (!$errorText.Contains('identical asset state') -or (Get-FileHash -LiteralPath $output).Hash -ne $good.Hash) {
         throw 'The previous manifest changed after invalid evidence was rejected'
     }
-    'PASS isolated project snapshots, no overwrites, 3-case evidence, failure preserves previous manifest'
+    'PASS isolated project snapshots, C# to Python evidence validation, failure preserves previous manifest'
 }
 finally { Pop-Location }

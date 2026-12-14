@@ -20,7 +20,7 @@ internal static class ManagerEvidence
         string output = ResolvePath(outputPath);
         Require(!PathComparer.Equals(project, output) && !IsStrictChild(project, output), "Supply an output outside the isolated Unity project.");
         ValidateProject(project);
-        string hash = DigestTree(project);
+        string hash = DigestTree(project, ComparePathParts);
         // Keep snapshots byte-compatible with previous captures. Formal acceptance compares their SHA-256.
         string json = "{\n  \"project\": " + QuoteAsciiJson(project)
             + ",\n  \"roots\": [\n    \"Assets\",\n    \"Packages\",\n    \"ProjectSettings\"\n  ],\n  \"treeSha256\": \"" + hash + "\"\n}\n";
@@ -61,7 +61,8 @@ internal static class ManagerEvidence
             Require(Regex.IsMatch(projectVersion, @"(?m)^m_EditorVersion:\s*" + Regex.Escape(unity) + @"\s*$"),
                 $"Unexpected source Editor version: {source}");
         }
-        string baseline = DigestTree(source);
+        // The acceptance harness orders slash-separated relative paths by UTF-16 code unit.
+        string baseline = DigestTree(source, StringComparer.Ordinal.Compare);
         string candidate = ResolvePath(String(draft, "package"));
         string sha = FileSha(candidate);
         Require(sha == String(draft, "packageSha256"), "The selected Omni package changed. Open a new Manager observation for this package.");
@@ -120,7 +121,7 @@ internal static class ManagerEvidence
         {
             File.WriteAllBytes(staged, UrpLayers.JsonBytes(new JsonObject
             {
-                ["schemaVersion"] = 1, ["packageSha256"] = sha,
+                ["schemaVersion"] = 2, ["packageSha256"] = sha,
                 ["editor"] = new JsonObject { ["version"] = unity, ["revision"] = revision },
                 ["inputRoute"] = "OS", ["representativeSourceSha256"] = baseline, ["cases"] = cases
             }));
@@ -130,7 +131,7 @@ internal static class ManagerEvidence
         return 0;
     }
 
-    private static string DigestTree(string root)
+    private static string DigestTree(string root, Comparison<string> comparePaths)
     {
         var paths = new List<string>();
         foreach (string folder in ProjectRoots)
@@ -145,17 +146,18 @@ internal static class ManagerEvidence
                     {
                         if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(entry.FullName);
                     }
-                    else if (File.Exists(entry.FullName)) paths.Add(Path.GetRelativePath(root, entry.FullName));
+                    else if (File.Exists(entry.FullName))
+                        paths.Add(Path.GetRelativePath(root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/'));
                 }
             }
         }
-        paths.Sort(ComparePathParts);
+        paths.Sort(comparePaths);
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (string path in paths)
         {
             string absolute = Path.Combine(root, path);
             Require(IsStrictChild(root, ResolvePath(absolute)), $"Path is outside its owned root: {absolute}");
-            digest.AppendData(Encoding.UTF8.GetBytes(path.Replace(Path.DirectorySeparatorChar, '/') + "\0"));
+            digest.AppendData(Encoding.UTF8.GetBytes(path + "\0"));
             using var stream = File.OpenRead(absolute);
             digest.AppendData(SHA256.HashData(stream));
         }
@@ -164,8 +166,8 @@ internal static class ManagerEvidence
 
     private static int ComparePathParts(string left, string right)
     {
-        string[] a = left.Split(Path.DirectorySeparatorChar);
-        string[] b = right.Split(Path.DirectorySeparatorChar);
+        string[] a = left.Split('/');
+        string[] b = right.Split('/');
         for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
         {
             int order = PathComparer.Compare(a[i], b[i]);

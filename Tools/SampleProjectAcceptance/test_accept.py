@@ -746,12 +746,13 @@ class StageTests(unittest.TestCase):
                 self.assertIn(expected, result["reason"])
         worker.config = {"compatibilityUiEvidence": Path("observations.json")}
         worker.inputs = {"compatibilityUiEvidenceSha256": "2" * 64, "packageSha256": "3" * 64,
-                         "sources": {"grass": {"sha256": "4" * 64}}, "urpSha256": "5" * 64}
+                         "sources": {"grass": {"sha256": "4" * 64}}, "urpSha256": "5" * 64,
+                         "compatibilityUiRepresentativeSha256": "6" * 64}
         worker.passed = mock.Mock(return_value={"status": "Passed"})
         worker.inspect_identity.return_value = good
         with mock.patch.object(ui_compatibility, "archive") as archive, mock.patch.object(accept.harness, "write"):
             self.assertEqual(accept.Execution.stage(worker, "environment")["status"], "Passed")
-        self.assertEqual(archive.call_args.args[2:5], ("3" * 64, "4" * 64, "2" * 64))
+        self.assertEqual(archive.call_args.args[2:5], ("3" * 64, "6" * 64, "2" * 64))
 
     def test_representative_shaders_and_render_require_the_pinned_converter_in_each_editor(self):
         expected = "6000.6.9f1-URP17.6.0@" + "a" * 64

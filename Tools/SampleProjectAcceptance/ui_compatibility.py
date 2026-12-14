@@ -34,13 +34,15 @@ def load(path, profile, package_sha, representative_sha=None):
     payload = path.read_bytes()
     evidence = json.loads(payload.decode("utf-8-sig"))
     expected_editor = {"version": profile["unity"], "revision": profile["revision"]}
-    if (not isinstance(evidence, dict) or evidence.get("schemaVersion") != 1 or evidence.get("packageSha256") != package_sha
+    if (not isinstance(evidence, dict) or type(evidence.get("schemaVersion")) is not int
+            or evidence["schemaVersion"] not in (1, 2) or evidence.get("packageSha256") != package_sha
             or evidence.get("editor") != expected_editor or evidence.get("inputRoute") != "OS"):
         raise ValueError("Manager UI evidence must describe this candidate, Editor and OS input route")
     baseline = evidence.get("representativeSourceSha256")
-    if (not isinstance(baseline, str) or not SHA256.fullmatch(baseline)
-            or (representative_sha is not None and baseline != representative_sha)):
+    if not isinstance(baseline, str) or not SHA256.fullmatch(baseline):
         raise ValueError("Manager UI evidence does not identify this representative sample source")
+    if representative_sha is not None:
+        verify_representative_source(evidence, representative_sha)
     cases = evidence.get("cases")
     if not isinstance(cases, dict) or cases.keys() != CASES.keys():
         raise ValueError("Expected exactly the three Manager UI compatibility cases")
@@ -79,6 +81,11 @@ def load(path, profile, package_sha, representative_sha=None):
             if not any(line.rstrip("\r\n") == signature for line in log):
                 raise ValueError(f"Manager UI Editor log does not identify the required revision: {name}")
     return evidence, hashlib.sha256(payload).hexdigest(), verified
+
+
+def verify_representative_source(evidence, expected_sha):
+    if evidence["representativeSourceSha256"] != expected_sha:
+        raise ValueError("Manager UI evidence does not identify this representative sample source")
 
 
 def archive(path, profile, package_sha, representative_sha, expected_sha, destination):
