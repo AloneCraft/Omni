@@ -653,7 +653,8 @@ namespace Omni.BatchRendering
             m_Instances[resident] = CreateInstanceData(
                 source.Renderer,
                 localBounds,
-                source.Renderer.localToWorldMatrix);
+                source.Renderer.localToWorldMatrix,
+                source.FlipWinding);
         }
 
         /// <summary>
@@ -728,7 +729,7 @@ namespace Omni.BatchRendering
                 m_StaticBatchResidents.Add(resident);
             }
             m_Instances[resident] =
-                CreateInstanceData(renderer, localBounds, objectToWorld);
+                CreateInstanceData(renderer, localBounds, objectToWorld, source.FlipWinding);
             SetResidentRenderer(resident, renderer);
             m_MeshByResident[resident] = source.Mesh;
 

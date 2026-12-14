@@ -184,11 +184,67 @@ namespace Omni.BatchRendering
             return UploadDirtyResidentData();
         }
 
+        private void UpdateResidentWinding(int slot, bool flipWinding)
+        {
+            SceneInstanceData instance = m_Instances[slot];
+            byte winding = flipWinding ? (byte)1 : (byte)0;
+            if (instance.FlipWinding != winding)
+            {
+                instance.FlipWinding = winding;
+                m_Instances[slot] = instance;
+                m_BatchWindingChanged = true;
+            }
+        }
+
+        private bool CommitBatchWinding()
+        {
+            var references = m_KnownPatchReferences;
+            references.Clear();
+            foreach (DrawReferenceBuildRecord reference in m_DrawReferences)
+            {
+                bool flipWinding = m_Instances[reference.ResidentIndex].FlipWinding != 0;
+                RadialSceneBatchKey key = reference.Key.FlipWinding == flipWinding
+                    ? reference.Key
+                    : reference.Key.WithFlipWinding(flipWinding);
+                references.Add(new DrawReferenceBuildRecord(in key, reference.ResidentIndex,
+                    reference.Mesh, reference.Material));
+            }
+
+            // 元の所有権と GPU slot を保ち、符号が変わったフレームだけ既存の描画束を組み直します。
+            NativeArray<SceneBatchData> batches = default;
+            NativeArray<int> instanceIds = default;
+            try
+            {
+                references.Sort(s_DrawReferenceComparison);
+                CreateBatchArrays(references, out batches, out instanceIds);
+                SwapBatchSnapshots(references, ref batches, ref instanceIds);
+                m_BatchWindingChanged = false;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                EnterFatalFault(exception.Message);
+                return false;
+            }
+            finally
+            {
+                DisposeArray(ref batches);
+                DisposeArray(ref instanceIds);
+                references.Clear();
+            }
+        }
+
         private bool UploadDirtyResidentData()
         {
-            if (m_ResidentStateIndex.DrainDirty(m_DirtyResidentScratch) == 0)
+            bool windingChanged = m_BatchWindingChanged;
+            if (windingChanged && !CommitBatchWinding())
             {
                 return false;
+            }
+
+            if (m_ResidentStateIndex.DrainDirty(m_DirtyResidentScratch) == 0)
+            {
+                return windingChanged;
             }
 
             m_TransformUploadResidentScratch.Clear();
@@ -262,6 +318,15 @@ namespace Omni.BatchRendering
                 if (m_TransformChangedResidents[residentIndex] == 0)
                 {
                     continue;
+                }
+
+                if (m_UseRadialTransform[residentIndex] < 0f)
+                {
+                    RadialPackedMatrix matrix = m_ObjectToWorld[residentIndex];
+                    UpdateResidentWinding(residentIndex, HasNegativeDeterminant(
+                        matrix.Packed0.x, matrix.Packed0.w, matrix.Packed1.z,
+                        matrix.Packed0.y, matrix.Packed1.x, matrix.Packed1.w,
+                        matrix.Packed0.z, matrix.Packed1.y, matrix.Packed2.x));
                 }
 
                 if (!m_ResidentStateIndex.TryGetHandleBySlot(
@@ -357,6 +422,10 @@ namespace Omni.BatchRendering
 
                 // 絶対座標をfloatへ丸める前の正本です。従来の原点基準DrawTransformが
                 // 同じfloat値に丸められた場合でも、この姿勢を基にcamera相対値を更新します。
+                if (!pose.Basis.Equals(m_LogicalPoseByResident[residentIndex].Basis))
+                {
+                    UpdateResidentWinding(residentIndex, HasNegativeScaleDeterminant(renderer, true, in pose));
+                }
                 m_LogicalPoseByResident[residentIndex] = pose;
                 m_LogicalPoseChangedResidentScratch.Add(residentIndex);
 
@@ -1420,7 +1489,7 @@ namespace Omni.BatchRendering
         }
 
         private static SceneInstanceData CreateInstanceData(
-            MeshRenderer renderer, Bounds localBounds, Matrix4x4 matrix)
+            MeshRenderer renderer, Bounds localBounds, Matrix4x4 matrix, bool flipWinding)
         {
             TransformBounds(localBounds.center, localBounds.extents, matrix,
                 out Vector3 center, out Vector3 extents);
@@ -1429,7 +1498,8 @@ namespace Omni.BatchRendering
                 Center = center,
                 Extents = extents,
                 ObjectEntityId = renderer.gameObject.GetEntityId(),
-                Enabled = renderer.enabled && renderer.gameObject.activeInHierarchy ? (byte)1 : (byte)0
+                Enabled = renderer.enabled && renderer.gameObject.activeInHierarchy ? (byte)1 : (byte)0,
+                FlipWinding = flipWinding ? (byte)1 : (byte)0
             };
         }
 

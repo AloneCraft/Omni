@@ -1046,6 +1046,13 @@ namespace Omni.BatchRendering.Tests
                 ordinaryOdd.transform.localScale = new Vector3(-2f, 3f, 5f);
                 Assert.That((bool)method.Invoke(null, new object[] { rEven, false, default(Omni.Logical.RenderPose) }), Is.False);
                 Assert.That((bool)method.Invoke(null, new object[] { rOdd, false, default(Omni.Logical.RenderPose) }), Is.True);
+
+                // 行列の各成分が非ゼロでも、行列式は float の最小値より小さくなります。
+                ordinaryOdd.transform.localScale = new Vector3(-1e-16f, 1e-16f, 1e-16f);
+                Assert.That((bool)method.Invoke(null, new object[] { rOdd, false, default(Omni.Logical.RenderPose) }), Is.True);
+
+                ordinaryOdd.transform.localScale = new Vector3(-1e-16f, 0f, 1e-16f);
+                Assert.That((bool)method.Invoke(null, new object[] { rOdd, false, default(Omni.Logical.RenderPose) }), Is.False);
             }
             finally
             {

@@ -3253,6 +3253,73 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>同じ Mesh を共有していても、姿勢更新後に反転する resident だけが別の描画束に入ります。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UpdateResidentData_WindingChanges_RepartitionsTheDrawBatch(bool useLogical)
+        {
+            CreateRenderer(out MeshRenderer changing, out _, out Material source, out Material sidecar);
+            MeshRenderer unchanged = CreateRendererSharing(changing, "Unchanged Draw Winding");
+            Omni.Logical.Transform logical = useLogical
+                ? Omni.Logical.Transform.AddTo(changing.gameObject)
+                : null;
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(changing, out var changingHandle), Is.True);
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(unchanged, out var unchangedHandle), Is.True);
+            AssertBatchWinding(changingHandle.Slot, false);
+            AssertBatchWinding(unchangedHandle.Slot, false);
+
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                if (logical != null)
+                {
+                    logical.LocalScale = Vector(sign == -1 ? "-1" : "1", "1", "1");
+                }
+                else
+                {
+                    changing.transform.localScale = new Vector3(sign, 1f, 1f);
+                }
+
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+
+                Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(changing, out var currentHandle), Is.True);
+                Assert.That(currentHandle, Is.EqualTo(changingHandle));
+                Assert.That(changing.forceRenderingOff, Is.True);
+                AssertBatchWinding(changingHandle.Slot, sign < 0);
+                AssertBatchWinding(unchangedHandle.Slot, false);
+            }
+        }
+
+        private static void AssertBatchWinding(int slot, bool expected)
+        {
+            RadialSceneBatchBackend backend = CameraTestBackend();
+            var residents = CameraBackendField<Unity.Collections.NativeArray<int>>(backend, "m_BatchInstanceIds");
+            object batches = CameraBackendField<object>(backend, "m_Batches");
+            System.Type batchesType = batches.GetType();
+            int count = (int)batchesType.GetProperty("Length").GetValue(batches);
+            var getBatch = batchesType.GetProperty("Item");
+            for (int index = 0; index < count; index++)
+            {
+                object batch = getBatch.GetValue(batches, new object[] { index });
+                System.Type type = batch.GetType();
+                int first = (int)type.GetField("InstanceStart").GetValue(batch);
+                int length = (int)type.GetField("InstanceCount").GetValue(batch);
+                for (int i = first; i < first + length; i++)
+                {
+                    if (residents[i] == slot)
+                    {
+                        Assert.That((byte)type.GetField("FlipWinding").GetValue(batch) != 0, Is.EqualTo(expected),
+                            $"Resident {slot} の描画束の向き");
+                        return;
+                    }
+                }
+            }
+
+            Assert.Fail($"Resident {slot} は描画束に含まれていません。");
+        }
+
         /// <summary>
         /// 位置が変わらないLogical回転だけでも、同一Editor更新内の複数通知を1回へ集約し、
         /// 次の明示的な安全境界で対象residentだけをGPU用basisへ反映します。

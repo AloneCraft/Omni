@@ -180,6 +180,15 @@ namespace Omni.BatchRendering
 
         public bool FlipWinding { get; }
 
+        /// <summary>常駐中に姿勢が反転したとき、描画の向きだけを置き換えます。</summary>
+        internal RadialSceneBatchKey WithFlipWinding(bool flipWinding) =>
+            new RadialSceneBatchKey(
+                MeshInstanceId, MaterialInstanceId, SubmeshIndex, RenderQueue,
+                Layer, RenderingLayerMask, LightmapIndex, ShadowCastingMode,
+                ReceiveShadows, StaticShadowCaster, MotionMode, RendererPriority,
+                Transparent, LightProbeUsage, ReflectionProbeUsage,
+                SceneCullingMask, flipWinding);
+
         /// <summary>submeshだけを置き換えたkeyを返します。</summary>
         public RadialSceneBatchKey WithSubmeshIndex(int submeshIndex) =>
             new RadialSceneBatchKey(

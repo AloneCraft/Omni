@@ -191,6 +191,7 @@ namespace Omni.BatchRendering
         private NativeArray<Vector3> m_LocalBoundsExtents;
         private NativeArray<SceneInstanceData> m_Instances;
         private NativeArray<SceneBatchData> m_Batches;
+        private bool m_BatchWindingChanged;
         private NativeArray<int> m_BatchInstanceIds;
         private NativeArray<int> m_TransformChanged;
         private NativeArray<byte> m_TransformChangedResidents;
@@ -1714,6 +1715,7 @@ namespace Omni.BatchRendering
             public int ResidentIndex => ResidentHandle.Slot;
             public readonly bool Precise;
             public readonly bool CameraFacingLabel;
+            public readonly bool FlipWinding;
             public bool UsesRadialPose => Precise || CameraFacingLabel;
             public readonly Omni.Logical.RenderPose LogicalPose;
             public readonly Omni.Rendering.Radial.DrawTransform RadialTransform;
@@ -1721,12 +1723,13 @@ namespace Omni.BatchRendering
                 MeshRenderer renderer,
                 Mesh mesh,
                 RadialSceneResidentHandle residentHandle,
-                bool precise, bool cameraFacingLabel,
+                bool precise, bool cameraFacingLabel, bool flipWinding,
                 in Omni.Logical.RenderPose logicalPose,
                 in Omni.Rendering.Radial.DrawTransform radialTransform)
             {
                 Renderer = renderer; Mesh = mesh; ResidentHandle = residentHandle;
                 Precise = precise; CameraFacingLabel = cameraFacingLabel;
+                FlipWinding = flipWinding;
                 LogicalPose = logicalPose;
                 RadialTransform = radialTransform;
             }
@@ -1794,6 +1797,7 @@ namespace Omni.BatchRendering
             public Vector3 Extents;
             public EntityId ObjectEntityId;
             public byte Enabled;
+            public byte FlipWinding;
         }
 
         private struct SceneBatchData

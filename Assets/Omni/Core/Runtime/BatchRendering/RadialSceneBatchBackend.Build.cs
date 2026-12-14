@@ -283,9 +283,10 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
+                bool flipWinding = HasNegativeScaleDeterminant(renderer, usesRadialPose, in pose);
                 instances.Add(new InstanceBuildRecord(
                     renderer, mesh, residentHandle, precise, cameraFacingLabel,
-                    in pose,
+                    flipWinding, in pose,
                     in radialTransform));
                 for (int draw = 0; draw < drawCount; draw++)
                 {
@@ -301,7 +302,7 @@ namespace Omni.BatchRendering
                         renderer.rendererPriority, transparent,
                         (int)renderer.lightProbeUsage, (int)renderer.reflectionProbeUsage,
                         GetSceneCullingMask(renderer),
-                        HasNegativeScaleDeterminant(renderer, usesRadialPose, in pose));
+                        flipWinding);
                     references.Add(new DrawReferenceBuildRecord(
                         in key, residentIndex, mesh, sidecar));
                 }
@@ -495,7 +496,7 @@ namespace Omni.BatchRendering
                     m_StaticBatchResidents.Add(resident);
                 }
                 m_Instances[resident] = CreateInstanceData(
-                    source.Renderer, localBounds, objectToWorld);
+                    source.Renderer, localBounds, objectToWorld, source.FlipWinding);
                 if (source.UsesRadialPose)
                 {
                     WriteRadialTransform(resident, in source.RadialTransform);
@@ -1001,18 +1002,25 @@ namespace Omni.BatchRendering
                     m00 *= inv; m01 *= inv; m02 *= inv;
                     m10 *= inv; m11 *= inv; m12 *= inv;
                     m20 *= inv; m21 *= inv; m22 *= inv;
-                    double det = m00 * (m11 * m22 - m12 * m21)
-                               - m01 * (m10 * m22 - m12 * m20)
-                               + m02 * (m10 * m21 - m11 * m20);
-                    return det < 0.0;
+                    return HasNegativeDeterminant(m00, m01, m02, m10, m11, m12, m20, m21, m22);
                 }
             }
 
-            Matrix4x4 m = renderer.transform.localToWorldMatrix;
-            float fdet = m.m00 * (m.m11 * m.m22 - m.m12 * m.m21)
-                       - m.m01 * (m.m10 * m.m22 - m.m12 * m.m20)
-                       + m.m02 * (m.m10 * m.m21 - m.m11 * m.m20);
-            return fdet < 0f;
+            // 静的バッチでは Transform 自身の行列と GPU に渡す行列が異なります。
+            Matrix4x4 m = renderer.localToWorldMatrix;
+            return HasNegativeDeterminant(m.m00, m.m01, m.m02, m.m10, m.m11, m.m12, m.m20, m.m21, m.m22);
+        }
+
+        private static bool HasNegativeDeterminant(
+            double m00, double m01, double m02,
+            double m10, double m11, double m12,
+            double m20, double m21, double m22)
+        {
+            // 有限な float の基底でも、3 成分の積は float の範囲を外れます。
+            double determinant = m00 * (m11 * m22 - m12 * m21)
+                               - m01 * (m10 * m22 - m12 * m20)
+                               + m02 * (m10 * m21 - m11 * m20);
+            return determinant < 0.0;
         }
 
         private static ulong GetSceneCullingMask(MeshRenderer renderer)

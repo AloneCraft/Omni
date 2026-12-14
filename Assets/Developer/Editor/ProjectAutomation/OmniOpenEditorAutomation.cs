@@ -2696,6 +2696,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_CompareEqualKeys_DoesNotAllocate",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests.BatchKey_EnumOrdering_PreservesNumericOrder",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
+                        "NegativeScaleDeterminant_通常Transformと宇宙スケールLogical基底の符号を判定する",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "RadialInject_DotsPreciseLogicalTransformRequiresEnabledCameraPacket",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "CullingView_LightはRadial変形をせず候補をFailOpenする",
@@ -2707,6 +2709,8 @@ public static class OmniOpenEditorAutomation
                         "GlobalCullingProxyBoundsは非有限Camera位置を有限値へ倒す",
                         "Omni.BatchRendering.Tests.RadialSceneBatchCoreTests." +
                         "LightmapMaterialCache_DotsLightmapArray契約を構築する",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "UpdateResidentData_WindingChanges_RepartitionsTheDrawBatch",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
