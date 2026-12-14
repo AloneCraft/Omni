@@ -1199,25 +1199,24 @@ class ParityTests(unittest.TestCase):
         self.assertNotIn("excludedScenes", result)
 
     def test_fantasy_loader_defers_only_verified_editor_bootstrap_to_player(self):
-        loader = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
-        self.sample.write({step: {"A-0": scene_image()} for step in STEPS}, uncaptured=(loader,))
-        for step in STEPS:
-            path = self.sample.root / (step + ".json")
-            report = json.loads(path.read_text(encoding="utf-8"))
-            next(row for row in report["scenes"] if row["path"] == loader).update(
-                bootstrapOverlay=True, cameras=0, noSwitchTargetsObserved=step in ("convert", "repeat", "reenter"))
-            path.write_text(json.dumps(report), encoding="utf-8")
-        self.assertEqual(visual.inspect(self.sample.root, "fantasy", POLICY)["outcome"], "Unavailable")
-        def inspect():
-            return visual.inspect(self.sample.root, "fantasy", POLICY, defer_fantasy_loader=True)
-        result = inspect()
-        self.assertEqual(result["outcome"], "Passed")
-        self.assertEqual(next(row for row in result["rows"] if row["scene"] == loader)["outcome"], "DeferredToPlayer")
-        path = self.sample.root / "reenter.json"
-        report = json.loads(path.read_text(encoding="utf-8"))
-        next(row for row in report["scenes"] if row["path"] == loader)["noSwitchTargetsObserved"] = False
-        path.write_text(json.dumps(report), encoding="utf-8")
-        self.assertEqual(inspect()["outcome"], "Unavailable")
+        for sample, loader in visual.FANTASY_LOADER_BY_SAMPLE.items():
+            with self.subTest(sample=sample):
+                self.sample.write({step: {"A-0": scene_image()} for step in STEPS}, uncaptured=(loader,))
+                for step in STEPS:
+                    path = self.sample.root / (step + ".json")
+                    report = json.loads(path.read_text(encoding="utf-8"))
+                    next(row for row in report["scenes"] if row["path"] == loader).update(
+                        bootstrapOverlay=True, cameras=0, noSwitchTargetsObserved=step in ("convert", "repeat", "reenter"))
+                    path.write_text(json.dumps(report), encoding="utf-8")
+                self.assertEqual(visual.inspect(self.sample.root, sample, POLICY)["outcome"], "Unavailable")
+                result = visual.inspect(self.sample.root, sample, POLICY, defer_fantasy_loader=True)
+                self.assertEqual(result["outcome"], "Passed")
+                self.assertEqual(next(row for row in result["rows"] if row["scene"] == loader)["outcome"], "DeferredToPlayer")
+                path = self.sample.root / "reenter.json"
+                report = json.loads(path.read_text(encoding="utf-8"))
+                next(row for row in report["scenes"] if row["path"] == loader)["noSwitchTargetsObserved"] = False
+                path.write_text(json.dumps(report), encoding="utf-8")
+                self.assertEqual(visual.inspect(self.sample.root, sample, POLICY, defer_fantasy_loader=True)["outcome"], "Unavailable")
 
     def test_agreement_of_wrong_category_does_not_apply(self):
         agreed = dict(POLICY, agreements=[{"sample": "s", "key": "A-0", "category": "noSubject"}])

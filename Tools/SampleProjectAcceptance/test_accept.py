@@ -1611,36 +1611,40 @@ class PlayerInspectionTests(unittest.TestCase):
             self.assertIn("shadow-off", reason)
 
     def test_fantasy_loader_requires_the_authored_startup_load_and_demo_capture(self):
-        loader = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
-        demo = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity"
-        extra = "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity"
-        with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(self.player(folder, [loader, demo, extra], ["", "Demo Camera", "Extra"],
-                                         expected={loader})[0], "Unavailable")
-            output = Path(folder) / "build-player"
-            def inspect():
-                return accept.inspect_player(folder, "build", {loader}, expected_unity=PLAYER_ENVIRONMENT["unity"])[0]
-            camera = output / "scene-0.camera.json"
-            run.write(camera, {"scene": loader, "camera": "Demo Camera", "cameraScene": demo, "expectedNoCamera": False})
-            (output / "scene-0.png").write_bytes(b"png")
-            path = output / "scene-0.loader.json"
-            receipt = {"scene": loader, "loadedScenes": [loader, demo, extra], "fadeObserved": True, "ready": True}
-            run.write(path, receipt)
-            self.assertEqual(inspect(), "Passed")
-            for change in ({"loadedScenes": [loader, demo]}, {"loadedScenes": [loader, demo, extra, loader]},
-                           {"fadeObserved": False}, {"ready": False}):
-                with self.subTest(change=change):
+        for sample, loader in accept.sample_visual.FANTASY_LOADER_BY_SAMPLE.items():
+            demo = accept.sample_visual.FANTASY_DEMO_BY_SAMPLE[sample]
+            extra = accept.sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE if sample != "fantasy" else (
+                "Assets/ThirdParty/FantasyKingdom/Scenes/SampleScene.unity")
+            with self.subTest(sample=sample), tempfile.TemporaryDirectory() as folder:
+                self.assertEqual(self.player(folder, [loader, demo, extra], ["", "Demo Camera", "Extra"],
+                                             expected={loader})[0], "Unavailable")
+                output = Path(folder) / "build-player"
+                def inspect():
+                    return accept.inspect_player(folder, "build", {loader}, expected_unity=PLAYER_ENVIRONMENT["unity"])[0]
+                camera = output / "scene-0.camera.json"
+                run.write(camera, {"scene": loader, "camera": "Demo Camera", "cameraScene": demo, "expectedNoCamera": False})
+                (output / "scene-0.png").write_bytes(b"png")
+                path = output / "scene-0.loader.json"
+                receipt = {"scene": loader, "loadedScenes": [loader, demo, extra], "fadeObserved": True, "ready": True}
+                run.write(path, receipt)
+                self.assertEqual(inspect(), "Passed")
+                for change in ({"loadedScenes": [loader, demo]}, {"loadedScenes": [loader, demo, extra, loader]},
+                               {"fadeObserved": False}, {"ready": False}):
                     run.write(path, {**receipt, **change})
                     self.assertEqual(inspect(), "Failed")
-            run.write(path, receipt)
-            run.write(camera, {**accept.read(camera), "cameraScene": extra})
-            self.assertEqual(inspect(), "Failed")
+                run.write(path, receipt)
+                run.write(camera, {**accept.read(camera), "cameraScene": extra})
+                self.assertEqual(inspect(), "Failed")
 
     def test_fantasy_loader_must_not_start_again_as_an_additive_destination(self):
-        loader = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
-        demo = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity"
-        with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(self.player(folder, [demo, loader], ["Demo Camera", ""], expected={loader})[0], "Failed")
+        for sample, loader in accept.sample_visual.FANTASY_LOADER_BY_SAMPLE.items():
+            demo = accept.sample_visual.FANTASY_DEMO_BY_SAMPLE[sample]
+            scenes, cameras = [demo, loader], ["Demo Camera", ""]
+            if sample != "fantasy":
+                scenes.append(accept.sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE)
+                cameras.append("VFX Camera")
+            with self.subTest(sample=sample), tempfile.TemporaryDirectory() as folder:
+                self.assertEqual(self.player(folder, scenes, cameras, expected={loader})[0], "Failed")
 
     def test_camera_less_scene_still_needs_zero_errors(self):
         scenes = ["Assets/Loader.unity"]

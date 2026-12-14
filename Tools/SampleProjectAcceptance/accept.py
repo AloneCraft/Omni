@@ -440,6 +440,14 @@ def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False, re
     return "Passed", "Grass body, shadow, stability and restoration verified"
 
 
+def fantasy_loaders_in_build(scenes):
+    return {
+        loader: sample_visual.FANTASY_DEMO_BY_SAMPLE[sample]
+        for sample, loader in sample_visual.FANTASY_LOADER_BY_SAMPLE.items()
+        if loader in scenes and (sample == "fantasy" or sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE in scenes)
+    }
+
+
 def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None,
                    require_clock=False, require_fantasy_floor=False, fantasy_floor_source=None, scene_evidence=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
@@ -455,11 +463,11 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return "Unavailable", "Build report or Player process receipt is missing"
     record = read(build_report)
     scenes = record["scenes"]
-    fantasy_loader = sample_visual.FANTASY_LOADER_SCENE
-    fantasy_demo = sample_visual.FANTASY_DEMO_SCENE
     if record["result"] != "Succeeded" or record["errors"] or not scenes:
         return "Failed", "Build result is not a clean success"
-    if fantasy_loader in scenes and (scenes[0] != fantasy_loader or scenes.count(fantasy_loader) != 1 or fantasy_demo not in scenes):
+    fantasy_loaders = fantasy_loaders_in_build(scenes)
+    if any(scenes[0] != loader or scenes.count(loader) != 1 or demo not in scenes
+           for loader, demo in fantasy_loaders.items()):
         return "Failed", "Fantasy Loader must appear once, at startup, with Demo in the build"
     if grass_mode and record.get("radialPreparation") is not (grass_mode == "radial"):
         return "Failed", f"Grass {grass_mode} build selected the wrong preparation mode"
@@ -521,7 +529,7 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return first_problem
     if require_grass:
         return inspect_grass_player(output, scenes, grass_mode, require_capture_proof=require_clock)
-    reason = f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - {fantasy_loader})} without a camera by design"
+    reason = f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - fantasy_loaders.keys())} without a camera by design"
     if known_floor_unavailable:
         reason += "; Fantasy VFXTestScene floor Unavailable: known missing source material"
     return "Passed", reason
@@ -542,7 +550,8 @@ def inspect_player_scene(output, index, scenes, without_camera, require_clock, *
         observation = read(camera)
         if observation["scene"] != scene:
             return "Failed", f"Scene {index} is {observation['scene']}, expected {scene}"
-        if scene == sample_visual.FANTASY_LOADER_SCENE:
+        fantasy_demo = fantasy_loaders_in_build(scenes).get(scene)
+        if fantasy_demo:
             receipt = output / f"scene-{index}.loader.json"
             if not receipt.is_file():
                 return "Unavailable", "Fantasy Loader startup receipt is missing"
@@ -555,7 +564,7 @@ def inspect_player_scene(output, index, scenes, without_camera, require_clock, *
                     or set(loaded) != set(scenes)
                     or startup.get("ready") is not True or startup.get("fadeObserved") is not True):
                 return "Failed", "Fantasy Loader did not complete the additive loads and overlay fade"
-            if not observation["camera"] or observation.get("cameraScene") != sample_visual.FANTASY_DEMO_SCENE:
+            if not observation["camera"] or observation.get("cameraScene") != fantasy_demo:
                 return "Failed", "Fantasy Loader was not captured through the loaded Demo camera"
         if not observation["camera"]:
             if scene in without_camera and observation.get("expectedNoCamera") is True:
@@ -2223,7 +2232,14 @@ class Execution:
             frozen.mkdir()
             for name in ("SampleAcceptance.cs", "SamplePlayerAcceptance.cs", "SampleRsuvInput.cs"):
                 shutil.copyfile(HERE / name, frozen / name)
+            if sample_visual.FANTASY_ORIGINAL_PROJECT in self.names:
+                self.freeze_corpus_harness(run / sample_visual.FANTASY_ORIGINAL_PROJECT)
             return
+        self.freeze_corpus_harness(run)
+
+    def freeze_corpus_harness(self, run):
+        run.mkdir(exist_ok=True)
+        frozen = run / "harness"
         self.sample_runner.OMNI = harness.REPO
         self.sample_runner.load_harness(run)
         # The historical version adapter does not rewrite this helper.
@@ -2232,6 +2248,9 @@ class Execution:
 
     def new_project(self, run, name, *, order_speaker_led=False):
         frozen = run / "harness"
+        fantasy_harness = run / sample_visual.FANTASY_ORIGINAL_PROJECT / "harness"
+        if name == sample_visual.FANTASY_ORIGINAL_PROJECT and fantasy_harness.is_dir():
+            frozen = fantasy_harness
         with self.timed("project-copy", name):
             project = create_project(self.sources[name], self.temp / run.name / name,
                                      self.inputs["sources"][name]["sha256"], frozen if frozen.is_dir() else HERE)
@@ -2382,7 +2401,7 @@ class Execution:
             if not isinstance(fixture, dict) or fixture.get("outcome") not in ("Passed", "Failed", "Unavailable"):
                 fixture = {"outcome": "Unavailable", "reason": "Visual receipt missing or malformed"}
         with self.timed("visual-parity", name):
-            player_planned = name == "fantasy" and "player" in selected_stages(
+            player_planned = name in sample_visual.FANTASY_LOADER_BY_SAMPLE and "player" in selected_stages(
                 self.args.full, True, self.args.stop_after, self.args.with_player)
             parity = sample_visual.inspect(directory, name, sample_visual.load_policy(), defer_fantasy_loader=player_planned,
                                            review_unity=self.profile["unity"] if "projectInputs" in self.config else None,

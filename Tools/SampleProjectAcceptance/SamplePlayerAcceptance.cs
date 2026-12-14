@@ -53,11 +53,20 @@ public static class SampleCameraCapture
 public sealed class SamplePlayerAcceptance : MonoBehaviour
 {
     public const string FantasyLoaderScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity";
+    public const string FantasyOriginalLoaderScene = "Assets/Scenes/Loader.unity";
     const string FantasyVfxTestScene = "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity";
     const string FantasyOriginalVfxTestScene = "Assets/Art/FX/VFX_Files/VFXTestScene.unity";
     public const string VfxLearningScene = "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity";
     public const string FantasyDemoScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity";
+    public const string FantasyOriginalDemoScene = "Assets/Scenes/Demo.unity";
     const string TransparentFogScene = "Assets/URPFog/Scenes/TransparentScene.unity";
+
+    public static string FantasyDemoForLoader(string path, bool originalFantasy)
+    {
+        if (path == FantasyLoaderScene) return FantasyDemoScene;
+        if (originalFantasy && path == FantasyOriginalLoaderScene) return FantasyOriginalDemoScene;
+        return null;
+    }
 
     [Serializable] sealed class IsolationReceipt
     {
@@ -1145,17 +1154,19 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             yield break;
         }
         int failed = 0;
+        bool originalFantasy = SceneUtility.GetBuildIndexByScenePath(FantasyOriginalVfxTestScene) >= 0;
         for (int i = 0; i < SceneManager.sceneCountInBuildSettings; i++)
         {
             errors.Clear();
             string path = SceneUtility.GetScenePathByBuildIndex(i);
+            string fantasyDemo = FantasyDemoForLoader(path, originalFantasy);
             Scene active = SceneManager.GetActiveScene();
             // Reuse the authored startup scene when it is already the first scene to verify.
             bool reuseStartup = i == 0 && active.isLoaded && active.buildIndex == i && StringComparer.Ordinal.Equals(active.path, path);
             var timing = new PlayerSceneTiming { scene = path, reusedStartupScene = reuseStartup };
             var sceneClock = Stopwatch.StartNew();
             var operationClock = Stopwatch.StartNew();
-            if (path == FantasyLoaderScene && !reuseStartup)
+            if (fantasyDemo != null && !reuseStartup)
             {
                 File.WriteAllLines(Path.Combine(output, "scene-" + i + ".errors.txt"), new[]
                 { "Fantasy Loader must already be running as the startup scene." });
@@ -1182,14 +1193,14 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
             }
             operationClock.Restart();
             LoaderReceipt loader = null;
-            if (path == FantasyLoaderScene)
+            if (fantasyDemo != null)
             {
                 loader = new LoaderReceipt { scene = path };
                 yield return ObserveFantasyLoader(active, loader);
                 File.WriteAllText(Path.Combine(output, "scene-" + i + ".loader.json"), JsonUtility.ToJson(loader, true));
             }
             Camera[] screenCameras = Camera.allCameras.Where(c => IsBaseGameCamera(c) && c.targetTexture == null &&
-                (loader == null || (loader.ready && c.gameObject.scene.path == FantasyDemoScene))).ToArray();
+                (loader == null || (loader.ready && c.gameObject.scene.path == fantasyDemo))).ToArray();
             Camera camera = screenCameras.Contains(Camera.main) ? Camera.main : screenCameras.FirstOrDefault();
             bool expectedNoCamera = loader == null && camera == null && ExpectedNoCamera.Contains(path);
             RenderTexture originalTarget = camera != null ? camera.targetTexture : null;

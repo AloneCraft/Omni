@@ -184,7 +184,7 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_co
             if all_clocks:
                 captures, _ = sample_visual.step_captures(proof, "installed")
                 problems = sample_visual.fixed_clock_problems(proof, {scene for scene, _ in captures.values()},
-                                                               all_scenes=True)
+                                                               all_scenes=True, sample=name)
                 if problems:
                     raise ValueError("Capture clock evidence is invalid: " + " / ".join(problems.values()))
             if name == "grass":
@@ -197,11 +197,12 @@ def editor_evidence_problems(run, evidence, roster, expected_scenes, expected_co
                 observed = accept.inspect_grass_editor_pair(proof, sample_visual.GRASS_SCENE)
                 if observed["outcome"] != "Passed" or read(proof / "grass-editor-pair.json") != observed:
                     raise ValueError(f"Grass Editor draw evidence is invalid: {observed['reason']}")
-            if name == "fantasy" and sample_visual.FANTASY_LOADER_SCENE in (expected_scenes or {}).get(name, ()):
+            loader_path = sample_visual.FANTASY_LOADER_BY_SAMPLE.get(name)
+            if loader_path in (expected_scenes or {}).get(name, ()):
                 loader = [row for row in parity.get("rows", [])
-                          if row.get("scene") == sample_visual.FANTASY_LOADER_SCENE]
+                          if row.get("scene") == loader_path]
                 if (len(loader) != 1 or loader[0].get("outcome") != "DeferredToPlayer"
-                        or not sample_visual.fantasy_loader_editor_ready(proof)):
+                        or not sample_visual.fantasy_loader_editor_ready(proof, loader_path)):
                     raise ValueError("Fantasy Loader Editor bootstrap evidence is invalid")
             history_paths = {scene for scene in (expected_scenes or {}).get(name, ()) if sample_visual.history_scene(scene)}
             if history_paths:

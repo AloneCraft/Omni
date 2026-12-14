@@ -3194,7 +3194,9 @@ float4 AcceptanceVfxProjectedGraphXY(float3 positionWS)
                 CaptureRsuv(scene, camera, record, step);
                 continue;
             }
-            if (scene.path == SamplePlayerAcceptance.FantasyDemoScene)
+            if (scene.path == SamplePlayerAcceptance.FantasyDemoScene
+                || (scene.path == SamplePlayerAcceptance.FantasyOriginalDemoScene
+                    && AssetDatabase.AssetPathToGUID(scene.path) == "23d8661265deed742959416ea58475f7"))
             {
                 // The authored waterfall shader uses render time for animation.
                 CaptureAtFixedTimes(camera, record, step, 1f, 2f);
@@ -5210,13 +5212,16 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
             paths = EditorBuildSettings.scenes.Where(scene => scene.enabled && eligible.Contains(scene.path))
                 .Select(scene => scene.path).Concat(paths).Distinct(StringComparer.Ordinal).ToArray();
         }
-        if (paths.Contains(SamplePlayerAcceptance.FantasyLoaderScene))
+        string fantasyLoader = paths.SingleOrDefault(path => path == SamplePlayerAcceptance.FantasyLoaderScene
+            || (path == SamplePlayerAcceptance.FantasyOriginalLoaderScene
+                && AssetDatabase.AssetPathToGUID(path) == "a2bcfd0088dab57498427eb47330d215"));
+        if (fantasyLoader != null)
         {
-            if (!paths.Contains(SamplePlayerAcceptance.FantasyDemoScene))
+            string fantasyDemo = SamplePlayerAcceptance.FantasyDemoForLoader(fantasyLoader, originalFantasy: true);
+            if (!paths.Contains(fantasyDemo))
                 throw new InvalidOperationException("Fantasy Loader requires its Demo scene in the build.");
             // RuntimeLoader additively loads every scene after index zero.
-            paths = new[] { SamplePlayerAcceptance.FantasyLoaderScene }.Concat(
-                paths.Where(path => path != SamplePlayerAcceptance.FantasyLoaderScene)).ToArray();
+            paths = new[] { fantasyLoader }.Concat(paths.Where(path => path != fantasyLoader)).ToArray();
         }
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });

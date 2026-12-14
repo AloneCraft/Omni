@@ -36,6 +36,15 @@ SHIP_SETUP_SCENE = "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity"
 MIRROR_SCENE = "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity"
 FANTASY_LOADER_SCENE = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity"
 FANTASY_DEMO_SCENE = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity"
+FANTASY_ORIGINAL_PROJECT = "FantasyKingdomInUnity6URP"
+FANTASY_LOADER_BY_SAMPLE = {
+    "fantasy": FANTASY_LOADER_SCENE,
+    FANTASY_ORIGINAL_PROJECT: "Assets/Scenes/Loader.unity",
+}
+FANTASY_DEMO_BY_SAMPLE = {
+    "fantasy": FANTASY_DEMO_SCENE,
+    FANTASY_ORIGINAL_PROJECT: "Assets/Scenes/Demo.unity",
+}
 FANTASY_VFX_TEST_SCENE = "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity"
 FANTASY_ORIGINAL_VFX_TEST_SCENE = "Assets/Art/FX/VFX_Files/VFXTestScene.unity"
 FANTASY_VFX_TEST_SCENES = frozenset((FANTASY_VFX_TEST_SCENE, FANTASY_ORIGINAL_VFX_TEST_SCENE))
@@ -597,7 +606,7 @@ def validate_capture_clock(entry, seconds, submissions):
         raise ValueError("requested shader times or render pass executions differ")
 
 
-def required_capture_clocks(scene, names, step):
+def required_capture_clocks(scene, names, step, *, sample=None):
     history = history_scene(scene)
     count = len(names)
     submissions = 1 if history or scene in (VFX_LEARNING_SCENE, WATER_SCENE) else 2
@@ -605,7 +614,8 @@ def required_capture_clocks(scene, names, step):
         times = (0.13, 0.41)
     elif scene == DISTORT_TUNNEL_SCENE:
         times = (1.0, 2.0, 1.0, 2.0)
-    elif scene in MULTI_TIME_SCENES or all("-showcase-" in name for name in names):
+    elif (scene in MULTI_TIME_SCENES or scene == FANTASY_DEMO_BY_SAMPLE.get(sample)
+          or all("-showcase-" in name for name in names)):
         if count % 2:
             raise ValueError("two time samples are required per camera")
         times = (1.0, 2.0) * (count // 2)
@@ -619,7 +629,7 @@ def required_capture_clocks(scene, names, step):
     return expected
 
 
-def fixed_clock_problems(directory, scenes, *, all_scenes=False,
+def fixed_clock_problems(directory, scenes, *, all_scenes=False, sample=None,
                          steps=("installed", "baseline", *COMPARED_STEPS), vfx_frames=None):
     problems = {}
     if not scenes:
@@ -650,7 +660,7 @@ def fixed_clock_problems(directory, scenes, *, all_scenes=False,
                     expected = {(step + suffix, name): (vfx_frames / 60, 1)
                                 for suffix in suffixes for name in names}
                 elif all_scenes:
-                    expected = required_capture_clocks(scene, names, step)
+                    expected = required_capture_clocks(scene, names, step, sample=sample)
                 elif scene == GLITCH_SCENE:
                     expected = {(stage, name): (seconds, 2)
                                 for stage in (step, step + "-glitch-off")
@@ -667,7 +677,8 @@ def fixed_clock_problems(directory, scenes, *, all_scenes=False,
                     seen[key] = entry
                 if not expected.keys() <= seen.keys() or (not all_scenes and seen.keys() != expected.keys()):
                     raise ValueError("clock entries do not match the documented captures")
-                if all_scenes and vfx_frames is None and scene in MULTI_TIME_SCENES:
+                if (all_scenes and vfx_frames is None
+                        and (scene in MULTI_TIME_SCENES or scene == FANTASY_DEMO_BY_SAMPLE.get(sample))):
                     for first, second in zip(names[::2], names[1::2], strict=True):
                         if seen[step, first]["camera"] != seen[step, second]["camera"]:
                             raise ValueError("the two time samples used different cameras")
@@ -931,11 +942,11 @@ def subject_presence(directory, sample, policy, control=None, *,
     return {"outcome": outcome, "rows": rows}
 
 
-def fantasy_loader_editor_ready(directory):
+def fantasy_loader_editor_ready(directory, loader=FANTASY_LOADER_SCENE):
     try:
         for step in ("baseline", "installed", *COMPARED_STEPS):
             report = json.loads((Path(directory) / (step + ".json")).read_text(encoding="utf-8-sig"))
-            scenes = [scene for scene in report["scenes"] if scene["path"] == FANTASY_LOADER_SCENE]
+            scenes = [scene for scene in report["scenes"] if scene["path"] == loader]
             if len(scenes) != 1:
                 return False
             scene = scenes[0]
@@ -1006,7 +1017,7 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
     photographed_scenes = {scene for scene, _ in installed.values()}
     clock_problems = {}
     if require_all_clocks:
-        clock_problems = fixed_clock_problems(directory, photographed_scenes, all_scenes=True, vfx_frames=vfx_frames,
+        clock_problems = fixed_clock_problems(directory, photographed_scenes, all_scenes=True, sample=sample, vfx_frames=vfx_frames,
                                               steps=("installed", "baseline", *compared_steps))
     elif policy.get("requireFixedClock"):
         clock_problems = fixed_clock_problems(directory, FIXED_CLOCK_SCENES & photographed_scenes)
@@ -1036,8 +1047,8 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
     for scene in uncaptured:
         if scene in exclusions:
             continue
-        if (defer_fantasy_loader and sample == "fantasy" and scene == FANTASY_LOADER_SCENE
-                and fantasy_loader_editor_ready(directory)):
+        if (defer_fantasy_loader and scene == FANTASY_LOADER_BY_SAMPLE.get(sample)
+                and fantasy_loader_editor_ready(directory, scene)):
             rows.append({"key": scene, "scene": scene, "outcome": "DeferredToPlayer",
                          "reason": "The authored loader and overlay were observed in the Editor; additive loading requires Player evidence"})
             continue
@@ -1247,8 +1258,9 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
         result["excludedScenes"] = exclusions
     if require_all_clocks:
         result["fixedClockCoverage"] = "all"
-        if vfx_frames is None and FANTASY_DEMO_SCENE not in clock_problems:
-            demo_keys = [key for key, (scene, _) in installed.items() if scene == FANTASY_DEMO_SCENE]
+        fantasy_demo = FANTASY_DEMO_BY_SAMPLE.get(sample, FANTASY_DEMO_SCENE)
+        if vfx_frames is None and fantasy_demo not in clock_problems:
+            demo_keys = [key for key, (scene, _) in installed.items() if scene == fantasy_demo]
             changes = []
             for step, captures in (("installed", installed), *others.items()):
                 if not captures:
