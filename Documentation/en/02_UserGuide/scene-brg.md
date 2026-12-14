@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 8dda2e5dd141a931
+translationOf: 061b33b0ba0a6f0d
 ---
 # Scene BRG (batched rendering)
 
@@ -87,7 +87,7 @@ Scene BRG automatically collects the Mesh Renderers of the loaded normal Scenes.
 | It has a MaterialPropertyBlock set by something other than Omni (a Renderer whose `material.*` is written by an Animator, for example) | It cannot be expressed in batched rendering |
 | It uses a Material that is not a persistent asset (a copy made by a script, for example) | A BRG Material cannot be made |
 | `RadialIdentityWarp` is attached | There is no mechanism to switch to the identity for each Instance |
-| Listed in a parent `LODGroup`'s LOD renderers | Kept on normal rendering to preserve Unity's LOD selection and CrossFade |
+| Listed in a `LODGroup` on the same GameObject or one of its ancestors | Excluded from automatic Scene BRG registration so regular rendering preserves Unity's LOD selection and CrossFade |
 | A SpeedTree Material (URP's SpeedTree 7, SpeedTree 7 Billboard, SpeedTree 8 and their logarithmic variants) | It falls outside the rules of the SRP Batcher, and BatchRendererGroup refuses to draw it |
 | A patch that is rebuilt every time near a long triangle (`OmniNearPatch`) | Its shape keeps changing |
 | It is under a hidden GameObject that is not saved | Not a target of automatic collection |

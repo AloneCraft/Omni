@@ -86,7 +86,7 @@ Scene BRG は、読み込んだ通常の Scene の Mesh Renderer を自動で集
 | Omni 以外が設定した MaterialPropertyBlock を持つ(Animator が `material.*` を書く Renderer など) | 一括描画で表せない |
 | 永続的な資産ではない Material を使う(スクリプトが作った複製など) | BRG 用の Material を作れない |
 | `RadialIdentityWarp` を付けた | Instance ごとに恒等へ切り替える仕組みが無い |
-| `LODGroup` の LOD 一覧に登録されている | Unity の LOD 選択と CrossFade を維持するため通常の描画へ残す |
+| Renderer 自身または祖先の `LODGroup` の LOD 一覧に登録されている | Scene BRG の自動登録から除外し、通常の描画で Unity の LOD 選択と CrossFade を維持する |
 | SpeedTree の Material(URP の SpeedTree 7、SpeedTree 7 Billboard、SpeedTree 8 とその対数版) | SRP Batcher の規則から外れ、BatchRendererGroup が描画を拒否する |
 | 長い三角形の近くを毎回作り直す patch(`OmniNearPatch`) | 形が変わり続ける |
 | 保存されない隠しの GameObject の下にある | 自動の収集の対象外 |

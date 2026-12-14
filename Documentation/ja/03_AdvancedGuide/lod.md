@@ -15,7 +15,7 @@ description: "Unity の LODGroup が対数レンダリングでどの距離で�
 | --- | --- |
 | LODGroup の切り替えに、写像前の距離(論理の距離)が使われる | **実装を読むと、そう読める。実機では未検証** |
 | 巨大な座標(安全域の外)にある LODGroup へ、正しい相対の距離と大きさが渡される | 実装があり、単体の試験がある。試験は、このページの作成では実行していない |
-| Scene BRG 有効時の LODGroup | `LODGroup` に登録された Mesh Renderer は Scene BRG から自動除外され、通常の Mesh Renderer 経路で Unity の LOD 選択・CrossFade を行う |
+| Scene BRG 有効時の LODGroup | 自身または祖先の `LODGroup` に登録された Mesh Renderer は Scene BRG の自動登録から除外され、通常の描画で Unity の LOD 選択と CrossFade が働く |
 | 実機で、切り替わる距離を測った結果 | **未検証**(測定していない) |
 
 ## 切替距離を試す前に、2種類の距離を見分ける
@@ -120,7 +120,7 @@ VirtualObject(VO)は、物体が画面の上で何画素に見えるかで、描
 - LODGroup を Logical Transform の下に置かないと、Omni は、巨大な座標でも相対の値を渡しません。大規模なワールドでは、Logical Transform の下に置きます([大規模なワールドを作る](large-world.md))。
 - 2D(Sprite など)は、対数レンダリングの対象外です。
 - DOTS / Entities Graphics の物体は、Omni 0.1 の対数レンダリングの対象外です。
-- `LODGroup` に登録された Mesh Renderer は Scene BRG から自動で除外され、通常の描画経路で Unity の LOD 選択・CrossFade を行います([Scene BRG(一括描画)](../02_UserGuide/scene-brg.md))。
+- Mesh Renderer は、自身または祖先の `LODGroup` の LOD 一覧に含まれると、Scene BRG の自動登録から除外されます。Unity の LOD 選択と CrossFade は通常の描画経路で働きます。[Scene BRG(一括描画)](../02_UserGuide/scene-brg.md)
 
 ## 関連
 
