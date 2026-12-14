@@ -1005,7 +1005,10 @@ def clean_acceptance_work(base, run_id, run, *, preserve_checkpoints=False):
                     if native_target.is_dir():
                         shutil.rmtree(native_target, onexc=retry_read_only)
                     else:
-                        native_target.unlink()
+                        try:
+                            native_target.unlink()
+                        except PermissionError as error:
+                            retry_read_only(os.unlink, native_target, error)
                     break
                 except FileNotFoundError:
                     break

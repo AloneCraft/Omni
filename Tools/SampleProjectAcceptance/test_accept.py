@@ -209,11 +209,19 @@ class AcceptanceWorkCleanupTests(unittest.TestCase):
             project.mkdir(parents=True)
             (root / "environment-old").mkdir()
             (root / "samples-old").mkdir()
+            package_lock = root / "upm-temporary.lock"
+            package_lock.write_text("temporary lock")
+            if os.name == "nt":
+                package_lock.chmod(0o444)
             accept.harness.write(root / accept.WORK_OWNER, {"run": str(run.resolve()), "runId": "staged"})
             accept.harness.write(run / "sample-progress.json", {"samples": {
                 "water": {"status": "Passed", "project": {"path": str(project)}},
             }})
-            self.assertEqual(accept.clean_acceptance_work(base, "staged", run, preserve_checkpoints=True), 0)
+            try:
+                self.assertEqual(accept.clean_acceptance_work(base, "staged", run, preserve_checkpoints=True), 0)
+            finally:
+                if package_lock.exists():
+                    package_lock.chmod(0o666)
             self.assertEqual({item.name for item in root.iterdir()}, {accept.WORK_OWNER, "samples-current"})
             self.assertEqual(accept.clean_acceptance_work(base, "staged", run), 0)
             self.assertFalse(root.exists())
