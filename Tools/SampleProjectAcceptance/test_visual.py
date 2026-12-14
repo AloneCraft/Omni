@@ -583,6 +583,46 @@ class ParityTests(unittest.TestCase):
                 self.assertEqual(result["outcome"], "Unavailable")
                 self.assertTrue(any("clock" in row["reason"].lower() for row in result["rows"] if "reason" in row))
 
+    def test_urp_177_effect_scenes_require_authored_clock_and_effect_controls(self):
+        root = self.sample.root
+        glitch = visual.GLITCH_SCENE.replace("/17.6.0/", "/17.7.0/")
+        distort = visual.DISTORT_TUNNEL_SCENE.replace("/17.6.0/", "/17.7.0/")
+        normal, near, off = scene_image(), scene_image(changed=3), scene_image(uniform=True)
+        frames = {f"GlitchEffect-{index}": normal for index in range(2)}
+        frames.update({f"DistortTunnel-{index}": image for index, image in enumerate((normal, normal, near, near))})
+        self.sample.write({step: frames for step in STEPS}, scenes=(glitch, distort))
+        for step in STEPS:
+            self.write_glitch_clock(root, step)
+            report_path = root / f"{step}.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report["scenes"][1]["fixedTimeCaptures"] = [
+                {"stage": stage, "file": f"DistortTunnel-{index}.png", "camera": "Main Camera",
+                 "seconds": time, "previousSeconds": time - 1 / 60, "deltaSeconds": 1 / 60,
+                 "beforeShadows": 2, "afterShadows": 2}
+                for stage in (step, step + "-trails-off") for index, time in enumerate((1, 2, 1, 2))
+            ]
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            for key in frames:
+                suffix = "-glitch-off" if key.startswith("GlitchEffect") else "-trails-off"
+                encode(root / "captures" / (step + suffix) / (key + ".png"), off)
+
+        def inspect():
+            return visual.inspect(root, "convdecal", POLICY, require_all_clocks=True)
+
+        result = inspect()
+        self.assertEqual(result["outcome"], "Passed")
+        self.assertEqual({row["scene"] for row in result["rows"]}, {glitch, distort})
+        self.assertEqual([row["distortView"]["view"] for row in result["rows"] if row["scene"] == distort],
+                         ["authored", "authored", "near", "near"])
+        encode(root / "captures/convert-glitch-off/GlitchEffect-0.png", normal)
+        self.assertEqual(inspect()["outcome"], "Failed")
+        encode(root / "captures/convert-glitch-off/GlitchEffect-0.png", off)
+        encode(root / "captures/restore/DistortTunnel-2.png", scene_image(changed=4))
+        self.assertEqual(inspect()["outcome"], "Failed")
+        encode(root / "captures/restore/DistortTunnel-2.png", near)
+        (root / "captures/reenter-trails-off/DistortTunnel-0.png").unlink()
+        self.assertEqual(inspect()["outcome"], "Failed")
+
     def test_terminal_requires_clock_on_main_camera_capture(self):
         root = self.sample.root
         captures = {"TerminalScene-0": scene_image(), "TerminalScene-1": scene_image(colour=(40, 40, 200))}

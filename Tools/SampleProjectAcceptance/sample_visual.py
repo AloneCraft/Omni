@@ -334,13 +334,15 @@ def subject_fraction(image, threshold):
 
 OUTLINE_SCENE = "Assets/ThirdParty/PerObjectOutlineRenderGraph/Scenes/SampleScene.unity"
 GLITCH_SCENE = "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/GlitchEffect/GlitchEffect.unity"
-FIXED_CLOCK_SCENES = {GLITCH_SCENE, TERMINAL_SCENE}
 DISTORT_TUNNEL_SCENE = "Assets/Samples/Universal RP/17.6.0/URP Package Samples/RendererFeatures/DistortTunnel/DistortTunnel.unity"
+GLITCH_SCENES = {GLITCH_SCENE, GLITCH_SCENE.replace("/17.6.0/", "/17.7.0/")}
+DISTORT_TUNNEL_SCENES = {DISTORT_TUNNEL_SCENE, DISTORT_TUNNEL_SCENE.replace("/17.6.0/", "/17.7.0/")}
+FIXED_CLOCK_SCENES = GLITCH_SCENES | {TERMINAL_SCENE}
 URP_FOG_SAMPLE_SCENE = "Assets/URPFog/Scenes/SampleScene.unity"
 VOLUMETRIC_FOG_SCENES = ("Assets/VolumetricTests/Scenes/VolumetricFog_Perspective.unity",
                          "Assets/VolumetricTests/Scenes/VolumetricFog_Orthographic.unity")
-EFFECT_CONTROLS = {GLITCH_SCENE: ("glitch", "Render Glitch Objects"),
-                   DISTORT_TUNNEL_SCENE: ("trails", "DistortTunnel Trails"),
+EFFECT_CONTROLS = {**dict.fromkeys(GLITCH_SCENES, ("glitch", "Render Glitch Objects")),
+                   **dict.fromkeys(DISTORT_TUNNEL_SCENES, ("trails", "DistortTunnel Trails")),
                    OUTLINE_SCENE: ("outline-feature", "Outline renderer feature"),
                    **dict.fromkeys(VOLUMETRIC_FOG_SCENES, ("volumetric-fog", "Volumetric fog"))}
 OUTLINE_POINTS = (
@@ -610,9 +612,9 @@ def required_capture_clocks(scene, names, step, *, sample=None):
     history = history_scene(scene)
     count = len(names)
     submissions = 1 if history or scene in (VFX_LEARNING_SCENE, WATER_SCENE) else 2
-    if scene == GLITCH_SCENE:
+    if scene in GLITCH_SCENES:
         times = (0.13, 0.41)
-    elif scene == DISTORT_TUNNEL_SCENE:
+    elif scene in DISTORT_TUNNEL_SCENES:
         times = (1.0, 2.0, 1.0, 2.0)
     elif (scene in MULTI_TIME_SCENES or scene == FANTASY_DEMO_BY_SAMPLE.get(sample)
           or all("-showcase-" in name for name in names)):
@@ -622,8 +624,8 @@ def required_capture_clocks(scene, names, step, *, sample=None):
     else:
         times = ({"TrailEffect": 1.7, "KeepFrame": 2.0}.get(history, 1.0),) * count
     expected = {(step, name): (seconds, submissions) for name, seconds in zip(names, times, strict=True)}
-    control = {GLITCH_SCENE: "-glitch-off", DISTORT_TUNNEL_SCENE: "-trails-off"}.get(scene)
-    if control:
+    if scene in GLITCH_SCENES or scene in DISTORT_TUNNEL_SCENES:
+        control = "-glitch-off" if scene in GLITCH_SCENES else "-trails-off"
         expected.update({(step + control, name): (seconds, submissions)
                          for name, seconds in zip(names, times, strict=True)})
     return expected
@@ -661,7 +663,7 @@ def fixed_clock_problems(directory, scenes, *, all_scenes=False, sample=None,
                                 for suffix in suffixes for name in names}
                 elif all_scenes:
                     expected = required_capture_clocks(scene, names, step, sample=sample)
-                elif scene == GLITCH_SCENE:
+                elif scene in GLITCH_SCENES:
                     expected = {(stage, name): (seconds, 2)
                                 for stage in (step, step + "-glitch-off")
                                 for name, seconds in zip(names, (0.13, 0.41), strict=True)}
@@ -1021,13 +1023,13 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
                                               steps=("installed", "baseline", *compared_steps))
     elif policy.get("requireFixedClock"):
         clock_problems = fixed_clock_problems(directory, FIXED_CLOCK_SCENES & photographed_scenes)
-    distort_frames = [(key, path) for key, (scene, path) in installed.items() if scene == DISTORT_TUNNEL_SCENE]
     rsuv_problems = rsuv_state_problems(directory, {scene for scene, _ in installed.values()}) \
         if sample == "rsuv" and policy.get("requireRsuvState") else {}
     distort_views = {}
-    if distort_frames:
+    for distort_scene in sorted(DISTORT_TUNNEL_SCENES & photographed_scenes):
+        distort_frames = [(key, path) for key, (scene, path) in installed.items() if scene == distort_scene]
         if len(distort_frames) != 4:
-            unavailable(DISTORT_TUNNEL_SCENE, DISTORT_TUNNEL_SCENE, "noCapture",
+            unavailable(distort_scene, distort_scene, "noCapture",
                         "DistortTunnel requires two Standard frames at each camera distance")
         elif all(path.is_file() for _, path in distort_frames):
             normal_frames = distort_frames[:2]
@@ -1036,10 +1038,10 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
                 view_differences = [differing_fraction(decode_png(normal), decode_png(near), threshold)
                                     for (_, normal), (_, near) in zip(normal_frames, near_frames, strict=True)]
             except (OSError, ValueError) as error:
-                unavailable(DISTORT_TUNNEL_SCENE, DISTORT_TUNNEL_SCENE, "noCapture", str(error))
+                unavailable(distort_scene, distort_scene, "noCapture", str(error))
             else:
                 if min(view_differences) <= limit:
-                    unavailable(DISTORT_TUNNEL_SCENE, DISTORT_TUNNEL_SCENE, "noCapture",
+                    unavailable(distort_scene, distort_scene, "noCapture",
                                 "DistortTunnel near Standard frames must differ from the authored view")
                 for view, frames in (("authored", normal_frames), ("near", near_frames)):
                     for seconds, (key, _) in enumerate(frames, 1):
@@ -1159,7 +1161,7 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
             try:
                 observed = decode_png(entry[1])
                 restore_outline = outline and step == "restore"
-                restore_distort = scene == DISTORT_TUNNEL_SCENE and step == "restore"
+                restore_distort = scene in DISTORT_TUNNEL_SCENES and step == "restore"
                 fraction = differing_fraction(standard, observed, 0 if restore_outline else threshold)
                 outline_control = outline_points(observed, threshold, standard) if outline else None
                 effect_observed = (effect_control(directory, step, effect_key, entry[1], observed, threshold,
