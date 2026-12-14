@@ -1159,6 +1159,55 @@ class PlayerInspectionTests(unittest.TestCase):
                 frames[output / "scene-0-floor-hidden.png"] = visible
                 self.assertEqual(inspect()[0], "Failed")
 
+    def test_known_fantasy_floor_is_unavailable_without_hiding_camera_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scene = accept.sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE
+            self.player(folder, [scene], ["Main Camera"])
+            build = root / "build.json"
+            run.write(build, {**accept.read(build), "radialPreparation": True})
+            output = root / "build-player"
+            clock_path = output / "scene-0.clock.json"
+            clock = {"stage": "player", "file": "scene-0.png", "camera": "Main Camera", "seconds": 1.0,
+                     "previousSeconds": 1 - 1 / 60, "deltaSeconds": 1 / 60, "beforeShadows": 1, "afterShadows": 1,
+                     "radialCameraObserved": True, "radialCameraEnabled": True}
+            run.write(clock_path, clock)
+            floor_path = output / "scene-0-floor.json"
+            floor = {"renderer": "Plane", "mesh": "Plane", "forceRenderingOffRestored": True,
+                     "materials": [{"name": "", "shader": "", "shaderSupported": False, "passCount": 0}]}
+            source = accept.KNOWN_FANTASY_FLOOR_SOURCES[scene]
+            observations = {}
+
+            def inspect(material_source=source):
+                return accept.inspect_player(root, "build", (), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                             require_clock=True, require_fantasy_floor=True,
+                                             fantasy_floor_source=material_source, scene_evidence=observations)[0]
+
+            self.assertEqual(inspect(), "Unavailable")
+            run.write(floor_path, floor)
+            self.assertEqual(inspect({**source, "sha256": "0" * 64}), "Unavailable")
+            self.assertEqual(inspect(), "Passed")
+            self.assertEqual(observations[scene]["floor"]["outcome"], "Unavailable")
+            self.assertEqual(observations[scene]["floor"]["source"], source)
+            run.write(clock_path, {**clock, "radialCameraEnabled": False})
+            self.assertEqual(inspect(), "Failed")
+            run.write(clock_path, clock)
+            run.write(floor_path, {**floor, "forceRenderingOffRestored": False})
+            self.assertEqual(inspect(), "Failed")
+
+    def test_known_fantasy_floor_source_requires_the_pinned_scene_and_absent_material_guid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = accept.KNOWN_FANTASY_FLOOR_SOURCE
+            scene = root / source["scene"]
+            scene.parent.mkdir(parents=True)
+            scene.write_text("fixture", encoding="utf-8")
+            self.assertIsNone(accept.known_fantasy_floor_source(root))
+            with mock.patch.object(accept.harness, "sha", return_value=source["sha256"]):
+                self.assertEqual(accept.known_fantasy_floor_source(root), source)
+                scene.with_suffix(".mat.meta").write_text(f"guid: {source['materialGuid']}\n", encoding="utf-8")
+                self.assertIsNone(accept.known_fantasy_floor_source(root))
+
     def test_fog_player_pair_requires_the_rendered_overlay_in_both_modes(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

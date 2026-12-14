@@ -54,6 +54,7 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
 {
     public const string FantasyLoaderScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity";
     const string FantasyVfxTestScene = "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity";
+    const string FantasyOriginalVfxTestScene = "Assets/Art/FX/VFX_Files/VFXTestScene.unity";
     public const string VfxLearningScene = "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity";
     public const string FantasyDemoScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity";
     const string TransparentFogScene = "Assets/URPFog/Scenes/TransparentScene.unity";
@@ -1220,7 +1221,7 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                 {
                     using var clock = SampleCaptureClock.Begin(camera);
                     bool radialCameraObserved = false, radialCameraEnabled = false;
-                    if (path == FantasyVfxTestScene)
+                    if (path is FantasyVfxTestScene or FantasyOriginalVfxTestScene)
                     {
                         clock.ObservePrimaryCamera = (_, rendering) =>
                         {
@@ -1314,7 +1315,7 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                     try { CaptureFantasyLoaderMotion(camera, request, Path.Combine(output, "scene-" + i)); }
                     catch (Exception error) { errors.Add(error.ToString()); }
                 }
-                if (path == "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity" &&
+                if ((path is FantasyVfxTestScene or FantasyOriginalVfxTestScene) &&
                     Environment.GetEnvironmentVariable("OMNI_ACCEPT_FANTASY_VFX_FLOOR_CONTROL") == "1")
                 {
                     try { CaptureFantasyVfxFloorControl(active, camera, request, Path.Combine(output, "scene-" + i + "-floor")); }

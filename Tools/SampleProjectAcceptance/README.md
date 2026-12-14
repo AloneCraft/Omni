@@ -103,6 +103,6 @@ Graphicsの既定が未設定で選択中Qualityに既存URP Assetがある場�
 
 PlayerのCamera選択は、アクティブなGame用Base CameraのうちtargetTextureが未設定の画面用Cameraに限定する。画面用MainCameraを優先し、それ以外は最初の画面用Baseを使い、選択名・Base件数・画面用Base件数をscene-<index>.camera.jsonに残す。画面用Baseが無ければUnavailable相当の失敗とし、補助RenderTextureの画像でPlayer出力を認定しない。撮影後は元のtargetTextureへ戻す。OverlayはBaseのcamera stackを通じて描画する。複数Baseの画面全体合成やScreen Space UIはこの単一Camera撮影だけでは受入しない。
 
-Fantasy の `VFXTestScene` では、撮影に使ったカメラの描画処理中に `RadialCamera` が有効かを記録する。標準・対数のビルド設定と実測が違う場合は不合格、実測が欠ける場合は判定不能とする。
+Fantasy の `VFXTestScene` では、撮影に使ったカメラの描画処理中に `RadialCamera` が有効かを記録する。標準・対数のビルド設定と実測が違う場合は不合格、実測が欠ける場合は判定不能とする。既知の素材欠落を原本の指紋で照合できた場合は、`player-check.json` のシーン結果内に床の `Unavailable` と原本の指紋を記録する。そのシーンのカメラ判定と画像の採点基準を維持する。
 
 mailboxはEditor終了時に消えるTempへ置かない。中断したrunはAbandoned/Unavailableの証跡として保持し、共有brokerが所有プロセス停止を確認した後、同じstateと別RunIdで残りを再開する。Libraryの残存cacheを利用しても、成功したBuildやPlayer receiptの無い実行を合格に数えない。

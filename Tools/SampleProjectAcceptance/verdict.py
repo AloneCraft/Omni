@@ -336,7 +336,8 @@ def verify_feature_evidence(path, package_sha, scope_agreement_sha):
         raise ValueError(f"{name} feature evidence is {status!r} without a verified outcome or scope agreement")
 
 
-def verify_player_execution(proof, expected, without_camera, expected_unity, step="build", grass_mode=None):
+def verify_player_execution(proof, expected, without_camera, expected_unity, step="build", grass_mode=None,
+                            fantasy_floor_source=None):
     require_scene_paths(read(proof / (step + ".json"))["scenes"], expected, "Build")
     filename = "player-check.json" if step == "build" else "standard-player-check.json"
     check = read(proof / filename)
@@ -348,7 +349,8 @@ def verify_player_execution(proof, expected, without_camera, expected_unity, ste
     outcome, reason = accept.inspect_player(proof, step, without_camera, expected_unity=expected_unity,
                                             require_grass=grass_mode is not None, grass_mode=grass_mode,
                                             require_clock=check.get("fixedClockCoverage") == "all",
-                                            require_fantasy_floor=accept.sample_visual.FANTASY_VFX_TEST_SCENE in expected,
+                                            require_fantasy_floor=bool(accept.sample_visual.FANTASY_VFX_TEST_SCENES.intersection(expected)),
+                                            fantasy_floor_source=fantasy_floor_source,
                                             scene_evidence=scenes)
     if outcome != "Passed":
         raise ValueError(f"{step} Player execution is {outcome}: {reason}")
@@ -360,6 +362,8 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
     try:
         mapping = evidence_mapping(evidence, roster)
         editor_mapping = evidence_mapping(editor_evidence, roster)
+        report = run / "report.json"
+        fantasy_floors = read(report).get("inputs", {}).get("knownFantasyFloorSources", {}) if report.is_file() else {}
     except (OSError, ValueError) as error:
         return [f"Player evidence manifest is invalid: {error}"]
     problems = []
@@ -369,7 +373,8 @@ def player_evidence_problems(run, evidence, editor_evidence, roster, expected_sc
             editor = sample_proof(run, editor_evidence, name, editor_mapping)
             without_camera = accept.expected_without_camera(editor)
             verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity,
-                                    grass_mode="radial" if name == "grass" else None)
+                                    grass_mode="radial" if name == "grass" else None,
+                                    fantasy_floor_source=fantasy_floors.get(name))
             if name == "urpfog":
                 verify_player_execution(proof, expected_scenes[name], without_camera, expected_unity, "build-standard")
                 recorded = read(proof / "fog-player-pair.json")

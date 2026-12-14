@@ -227,7 +227,7 @@ $plan.sampleDependencies | Select-Object status, failedReferences
 
 Fantasy KingdomのLoaderが使う `HeightFog` と `CubeMapFog` は、配布サンプルに含まれる品質別のレンダラーにある。受入では、初回の標準撮影より前に隔離コピーの各品質設定を対応するパイプラインに接続し、パイプラインのパスを `prepare-loader-pipeline.json` に記録する。このコピーを変換とWindows Playerの入力に使用する。
 
-Fantasy Kingdomの `VFXTestScene` は、Windows Playerで床のマテリアルとシェーダーが有効であり、1秒固定の表示・非表示・再表示で床の画素への寄与と復帰を確認できた場合に合格する。素材を解決できない場合や撮影証跡が足りない場合は、そのシーンを判定不能として台帳に残す。Loaderのロード結果と他のシーンの判定はそれぞれ記録する。
+Fantasy Kingdom の `VFXTestScene` は、Windows Player が実際に撮影したカメラの `RadialCamera` の有効状態を、ビルド時の描画モードと照合する。床は、マテリアルとシェーダーが有効で、1秒固定の表示・非表示・再表示で床の画素への寄与と復帰を確認できた場合に合格する。原本シーンの指紋が一致し、GUID `17b0187c8b12d474fb6aeb1aa150a790`、File ID `239378781582670930` の床材が欠落する既知のケースでは、床を `Unavailable` と台帳に残し、撮影時のカメラを個別に判定する。床の証跡が欠けた試行や、ほかの素材欠落には従来の判定を適用する。画像の採点基準は共通の基準を用いる。Loader のロード結果と各シーンの判定を記録する。
 
 URP の KeepFrame と TrailEffect は、各 Editor 工程で通常の Play Mode の連続フレームを撮る。KeepFrame は固定シードの粒子を先に描き、粒子を隠した最終フレームの履歴を比較する。TrailEffect は元の Sphere のアニメーションを固定時刻で進め、Main Camera と TrailCam の履歴マップを保存する。両方で同じ最終フレームの履歴あり、履歴なし、履歴再作成を照合し、履歴が表示されていること、同じ履歴を再現できること、標準と各工程が共通の画素差基準を満たすことを求める。標準へ復元した画像は、基準を超えた画素が0であることを確認する。正式判定は保存済み画像から履歴の寄与と画素差を再計算する。
 

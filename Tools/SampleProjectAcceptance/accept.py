@@ -34,6 +34,20 @@ HERE = Path(__file__).resolve().parent
 STAGES = ("environment", "shaders", "render", "samples", "player")
 PROFILE_NAMES = ("OmniRelease", "UnityUpgrade")
 MEMORY_HEARTBEAT_RECOVERY_SECONDS = 480
+FANTASY_FLOOR_MATERIAL_UNAVAILABLE = "Fantasy VFXTestScene floor has no usable rendered material"
+KNOWN_FANTASY_FLOOR_SOURCE = {
+    "scene": sample_visual.FANTASY_VFX_TEST_SCENE,
+    "sha256": "930df5dad319a1932734a79d4c40dec990346cefec093e1eceb95edb5e545534",
+    "materialGuid": "17b0187c8b12d474fb6aeb1aa150a790",
+    "materialFileId": 239378781582670930,
+}
+KNOWN_FANTASY_FLOOR_SOURCES = {
+    source["scene"]: source for source in (
+        KNOWN_FANTASY_FLOOR_SOURCE,
+        {**KNOWN_FANTASY_FLOOR_SOURCE, "scene": sample_visual.FANTASY_ORIGINAL_VFX_TEST_SCENE,
+         "sha256": "8fd2f20f6f105094900680232b933f68ea859ee8f03c375f070139c65fbd78a5"},
+    )
+}
 
 
 def selected_stages(full, has_samples, stop_after=None, with_player=False):
@@ -416,7 +430,7 @@ def inspect_grass_player(output, scenes, grass_mode=None, *, near_view=False, re
 
 
 def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None,
-                   require_clock=False, require_fantasy_floor=False, scene_evidence=None):
+                   require_clock=False, require_fantasy_floor=False, fantasy_floor_source=None, scene_evidence=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
     result = Path(result)
     build_process, build_report, output = (result / (step + ".process.json"), result / (step + ".json"),
@@ -463,13 +477,24 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
     if unknown:
         return "Failed", "Expected camera-less scenes are not in the build: " + ", ".join(sorted(unknown))
     first_problem = None
+    known_floor_unavailable = False
     for index, scene in enumerate(scenes):
         outcome, reason = inspect_player_scene(output, index, scenes, without_camera, require_clock,
                                               radial_preparation=record.get("radialPreparation"))
-        if require_fantasy_floor and scene == sample_visual.FANTASY_VFX_TEST_SCENE and outcome == "Passed":
-            outcome, reason = inspect_fantasy_player_floor(output, index)
+        scene_result = {"index": index, "outcome": outcome, "reason": reason}
+        if require_fantasy_floor and scene in sample_visual.FANTASY_VFX_TEST_SCENES and outcome == "Passed":
+            floor_outcome, floor_reason = inspect_fantasy_player_floor(output, index)
+            if (require_clock and fantasy_floor_source == KNOWN_FANTASY_FLOOR_SOURCES[scene]
+                    and (floor_outcome, floor_reason) == ("Unavailable", FANTASY_FLOOR_MATERIAL_UNAVAILABLE)):
+                known_floor_unavailable = True
+                scene_result["floor"] = {"outcome": floor_outcome, "reason": floor_reason,
+                                         "source": fantasy_floor_source}
+                scene_result["reason"] += "; floor Unavailable: known missing source material"
+            else:
+                outcome, reason = floor_outcome, floor_reason
+                scene_result.update(outcome=outcome, reason=reason)
         if scene_evidence is not None:
-            scene_evidence[scene] = {"index": index, "outcome": outcome, "reason": reason}
+            scene_evidence[scene] = scene_result
         if outcome != "Passed" and first_problem is None:
             first_problem = outcome, reason
     if exit_code != 0:
@@ -480,7 +505,10 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return first_problem
     if require_grass:
         return inspect_grass_player(output, scenes, grass_mode, require_capture_proof=require_clock)
-    return "Passed", f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - {fantasy_loader})} without a camera by design"
+    reason = f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - {fantasy_loader})} without a camera by design"
+    if known_floor_unavailable:
+        reason += "; Fantasy VFXTestScene floor Unavailable: known missing source material"
+    return "Passed", reason
 
 
 def inspect_player_scene(output, index, scenes, without_camera, require_clock, *, radial_preparation=None):
@@ -528,7 +556,7 @@ def inspect_player_scene(output, index, scenes, without_camera, require_clock, *
                 sample_visual.validate_capture_clock(clock, 1.0, 1)
             except (OSError, KeyError, TypeError, ValueError) as error:
                 return "Unavailable", f"Scene {scene} fixed clock evidence is invalid: {error}"
-            if scene == sample_visual.FANTASY_VFX_TEST_SCENE:
+            if scene in sample_visual.FANTASY_VFX_TEST_SCENES:
                 if (not isinstance(radial_preparation, bool) or clock.get("radialCameraObserved") is not True
                         or not isinstance(clock.get("radialCameraEnabled"), bool)):
                     return "Unavailable", "Fantasy VFXTestScene render-time camera mode evidence is missing"
@@ -553,7 +581,7 @@ def inspect_fantasy_player_floor(output, index):
         materials = floor["materials"]
         if not materials or any(not item["name"] or not item["shader"] or item["shader"] == "Hidden/InternalErrorShader"
                                 or item["shaderSupported"] is not True or item["passCount"] <= 0 for item in materials):
-            return "Unavailable", "Fantasy VFXTestScene floor has no usable rendered material"
+            return "Unavailable", FANTASY_FLOOR_MATERIAL_UNAVAILABLE
         images = []
         for condition in ("visible", "hidden", "restored"):
             image = prefix.with_name(f"{prefix.name}-{condition}.png")
@@ -1317,6 +1345,22 @@ def inspect_sample_dependencies(sources, names, profile):
     return sample_dependencies.inspect({name: filesystem_path(sources[name]) for name in names}, profile["urp"])
 
 
+def known_fantasy_floor_source(project):
+    source = filesystem_path(Path(project))
+    matching = [entry for scene, entry in KNOWN_FANTASY_FLOOR_SOURCES.items()
+                if (source / scene).is_file() and harness.sha(source / scene) == entry["sha256"]]
+    if len(matching) != 1:
+        return None
+    evidence = matching[0]
+    guid = evidence["materialGuid"].encode("ascii")
+    meta_guid = re.compile(rb"^guid:[ \t]*" + guid + rb"[ \t]*\r?$", re.MULTILINE | re.IGNORECASE)
+    for folder in ("Assets", "Packages"):
+        for meta in (source / folder).rglob("*.meta"):
+            if meta_guid.search(meta.read_bytes()):
+                return None
+    return dict(evidence)
+
+
 def digest_tree(root, folders=None):
     root = filesystem_path(root)
     result = hashlib.sha256()
@@ -1455,9 +1499,12 @@ def identity(config, profile, args, sources, requested, trees=None):
         available, excluded = original_projects(root, profile["unity"])
         project_scope["projectScope"] = {"root": str(root),
                                          "eligible": sorted(available), "excluded": excluded}
+    fantasy_floors = {name: evidence for name in requested if name in sources
+                      and (evidence := known_fantasy_floor_source(sources[name])) is not None}
     return {
         **compatibility,
         **project_scope,
+        **({"knownFantasyFloorSources": fantasy_floors} if fantasy_floors else {}),
         **({"unityWorkerCount": config["unityWorkerCount"]} if "unityWorkerCount" in config else {}),
         **({"runPurpose": "qualify-converter"} if getattr(args, "qualify_converter", False) else {}),
         "profile": args.profile, "environment": profile,
@@ -2370,6 +2417,8 @@ class Execution:
         outcome, reason = inspect_player(directory, step, set(without_camera), expected_unity=self.profile["unity"],
                                          require_grass=name == "grass", grass_mode=grass_mode, require_clock=True,
                                          require_fantasy_floor=require_fantasy_floor,
+                                         fantasy_floor_source=(self.inputs.get("knownFantasyFloorSources", {}).get(name)
+                                                               if require_fantasy_floor else None),
                                          scene_evidence=scene_evidence)
         check = {"build": "player-check.json", "build-standard": "standard-player-check.json"}.get(
             step, f"{step}-player-check.json")
@@ -2407,7 +2456,8 @@ class Execution:
             restore_build_settings(saved, sample_proof, project)
             if name in ("water", "urpfog") and step == "build-standard":
                 self.unity(run, name, project, name + "-prepare-standard", "Restore")
-            player_options = {"require_fantasy_floor": True} if name == "fantasy" else {}
+            require_floor = any((project / scene).is_file() for scene in sample_visual.FANTASY_VFX_TEST_SCENES)
+            player_options = {"require_fantasy_floor": True} if require_floor else {}
             outcome, reason = self.build_player(run, name, project, without_camera, step, **player_options)
             outcomes.append((outcome, reason))
         for blocked in ("Failed", "Unavailable"):
