@@ -298,6 +298,108 @@ namespace Omni.Editor.Manager.Tests
         /// <summary>1画素の色差をこれ以上とみなす閾値（HDR線形、最大チャンネル差）です。</summary>
         private const float ColorTolerance = 0.02f;
 
+        /// <summary>片面の Lit Quad で、鏡像化と復元の各フレームに深度を描くことを確認します。</summary>
+        [UnityTest]
+        public IEnumerator LitQuads_SignedScaleChangesKeepDrawingWithBrg()
+        {
+            Assert.That(SceneManager.GetSceneByPath(ControlScene).isLoaded, Is.False);
+            Scene scene = EditorSceneManager.OpenScene(ControlScene, OpenSceneMode.Additive);
+            m_OpenedScenes.Add(scene);
+            Material material = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (renderer.name.StartsWith("Source - ", StringComparison.Ordinal))
+                    {
+                        material = renderer.sharedMaterial;
+                    }
+                }
+            }
+            Assert.That(material, Is.Not.Null, ControlScene);
+
+            const int layer = 28;
+            var cameraObject = new GameObject("BRG Signed Scale Camera");
+            SceneManager.MoveGameObjectToScene(cameraObject, scene);
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.transform.position = new Vector3(0f, 0f, -4f);
+            camera.cullingMask = 1 << layer;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.fieldOfView = 50f;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 100f;
+            cameraObject.AddComponent<RadialCamera>();
+            MeshRenderer[] quads = new MeshRenderer[2];
+            for (int i = 0; i < quads.Length; i++)
+            {
+                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                SceneManager.MoveGameObjectToScene(quad, scene);
+                quad.layer = layer;
+                quad.transform.position = new Vector3(i == 0 ? -0.9f : 0.9f, 0f, 0f);
+                quads[i] = quad.GetComponent<MeshRenderer>();
+                quads[i].sharedMaterial = material;
+            }
+            Assert.That(TryAssignRadialMaterials(new List<MeshRenderer>(quads), out string materialError),
+                Is.True, materialError);
+            Omni.Logical.Transform logical = Omni.Logical.Transform.AddTo(quads[1].gameObject);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(-1.0, out var negativeOne), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromDouble(1.0, out var one), Is.True);
+            string directory = Path.Combine("TestResults", "BrgSignedScale", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+            ShaderUtil.allowAsyncCompilation = false;
+            var preparation = new SceneReport();
+
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            yield return WaitForPreparationBoundary(preparation);
+            Assert.That(preparation.captureError, Is.Null.Or.Empty);
+            using var legacy = LightingVerificationCaptureService.CaptureHdr(
+                camera, quads[0], directory, "legacy-positive", CaptureSize, CaptureSize, captureRendererMask: false);
+            Assert.That(legacy.RadialActive, Is.True);
+            int[] reference = CountQuadDepthPixels(legacy);
+            Assert.That(reference, Has.All.GreaterThan(CaptureSize), directory);
+
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.BatchRendererGroup);
+            RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            yield return WaitForPreparationBoundary(preparation);
+            Assert.That(preparation.captureError, Is.Null.Or.Empty);
+            var recorded = new List<string> { "legacy-positive " + string.Join(",", reference) };
+            for (int phase = 0; phase < 3; phase++)
+            {
+                quads[0].transform.localScale = new Vector3(phase == 1 ? -1f : 1f, 1f, 1f);
+                logical.LocalScale = new Omni.Logical.Vector3(phase == 1 ? negativeOne : one, one, one);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                Assert.That(quads[0].forceRenderingOff && quads[1].forceRenderingOff, Is.True, directory);
+                string stem = "brg-" + phase;
+                using var capture = LightingVerificationCaptureService.CaptureHdr(
+                    camera, quads[0], directory, stem, CaptureSize, CaptureSize, captureRendererMask: false);
+                int[] actual = CountQuadDepthPixels(capture);
+                recorded.Add(stem + " " + string.Join(",", actual));
+                File.WriteAllLines(Path.Combine(directory, "depth-pixels.txt"), recorded);
+                Assert.That(capture.RadialActive, Is.True, stem);
+                for (int side = 0; side < actual.Length; side++)
+                {
+                    // 片面 Quad の消失を検出します。鏡像化前後の輪郭の丸め差は既存の比較と同じく1行分までです。
+                    Assert.That(actual[side], Is.EqualTo(reference[side]).Within(CaptureSize), stem + " " + directory);
+                }
+            }
+        }
+
+        private static int[] CountQuadDepthPixels(LightingVerificationCaptureService.Capture capture)
+        {
+            var counts = new int[2];
+            for (int pixel = 0; pixel < capture.DepthPixels.Length; pixel++)
+            {
+                if (IsVisibleDepth(capture.DepthPixels[pixel].g))
+                {
+                    counts[pixel % capture.Width < capture.Width / 2 ? 0 : 1]++;
+                }
+            }
+            return counts;
+        }
+
         /// <summary>
         /// Terrain 4種の検証Sceneで、BRGがLegacyと同じ可視形状と色を描き、BRGの描画拒否や
         /// マゼンタを出さず、sidecar ShaderがSRP Batcher互換であることを確認します。
