@@ -38,6 +38,7 @@ VG の移行(Cell 単位から Nanite 方式へ)の間、次の言葉を使い�
 | 仕様の履歴・試行・失敗記録 | [Plans/History/README.md](Plans/History/README.md) |
 | 全機能に共通する制約 | [OmniUniversalInvariants.md](OmniUniversalInvariants.md) |
 | テスト、受入、証拠の扱い | [Verification.md](Verification.md) |
+| 検証済み公式・外部サンプルの再インポート手順・保証範囲・限界（29 コーパス） | [SampleProjects/README.md](SampleProjects/README.md) |
 | 手続き生成の基盤 PcgWfc(PCG と WFC。実験段階) | [Assets/Omni/Experimental/Core/PcgWfc/README.md](../Assets/Omni/Experimental/Core/PcgWfc/README.md)、設計は [refactoring-designs/20261121-1630-pcgwfc.md](refactoring-designs/20261121-1630-pcgwfc.md) |
 | 描画統合回帰のScene・Case・ECS/VFX境界 | [RenderingRegression.md](RenderingRegression.md) |
 | Forward Shaderテストと統合描画テストの責務 | [Plans/0.1.0/ForwardShaderTestOwnership.md](Plans/0.1.0/ForwardShaderTestOwnership.md) |
