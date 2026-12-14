@@ -139,10 +139,15 @@ def standard_urp_profile(profile):
     dependencies = profile.get("renderDependencies", {})
     expected = dependencies.get(URP_CONFIG_PACKAGE, {})
     base, separator, alias = profile.get("converterProfile", "").partition("@")
+    standard = profile.get("standardUrpConfig")
+    if standard is None and profile["urp"] == STANDARD_URP_CONFIG["version"]:
+        standard = STANDARD_URP_CONFIG
     if not separator or alias != LEGACY_URP_CONFIG_SHA or expected.get("sha256") != alias:
-        raise ValueError("Standard URP Config migration is registered for the Unity 6.6.8–6.6.12 corpus")
+        raise ValueError("Standard URP Config migration requires the registered legacy configuration")
+    if standard is None or standard.get("version") != profile["urp"]:
+        raise ValueError("No standard URP Config is pinned for this environment")
     return {**profile, "converterProfile": base,
-            "renderDependencies": {**dependencies, URP_CONFIG_PACKAGE: STANDARD_URP_CONFIG},
+            "renderDependencies": {**dependencies, URP_CONFIG_PACKAGE: standard},
             "replaceLegacyUrpConfig": True}
 
 
@@ -153,13 +158,14 @@ def original_project_profile(profile):
     return profile
 
 
-def use_standard_urp_config(project, *, original_project=False, urp_version=STANDARD_URP_CONFIG["version"]):
+def use_standard_urp_config(project, *, original_project=False, urp_version=STANDARD_URP_CONFIG["version"],
+                            standard_digest=STANDARD_URP_CONFIG["sha256"]):
     packages = project / "Packages"
     embedded = packages / URP_CONFIG_PACKAGE
     if embedded.exists():
         known = {LEGACY_URP_CONFIG_SHA}
         if original_project:
-            known.update((UNIVERSAL_3D_URP_CONFIG_SHA, STANDARD_URP_CONFIG["sha256"]))
+            known.update((UNIVERSAL_3D_URP_CONFIG_SHA, standard_digest))
         if embedded.is_symlink() or not embedded.is_dir() or digest_tree(embedded) not in known:
             raise ValueError(f"Unknown embedded URP Config in the sample copy: {embedded}")
         embedded.rename(project / "LegacyUrpConfig~")
@@ -2223,9 +2229,11 @@ class Execution:
         if "projectInputs" in self.config:
             pin_project_urp(project, self.profile["urp"])
             if self.profile.get("replaceLegacyUrpConfig") or (project / "Packages" / URP_CONFIG_PACKAGE).exists():
-                use_standard_urp_config(project, original_project=True, urp_version=self.profile["urp"])
+                config_dependency = self.profile.get("renderDependencies", {}).get(URP_CONFIG_PACKAGE, {})
+                use_standard_urp_config(project, original_project=True, urp_version=self.profile["urp"],
+                                        standard_digest=config_dependency.get("sha256", STANDARD_URP_CONFIG["sha256"]))
         elif self.profile.get("replaceLegacyUrpConfig"):
-            use_standard_urp_config(project)
+            use_standard_urp_config(project, urp_version=self.profile["urp"])
         if name in self.names:
             dependencies = inspect_sample_dependencies({name: project}, [name], self.profile)
             report = run / "results" / name / "sample-dependencies.json"
@@ -2252,14 +2260,17 @@ class Execution:
         if self.lease is not None:
             self.lease.check()
         log = Path(result["log"]).read_text(encoding="utf-8", errors="replace")
+        shader_error = re.search(r"^[^\S\r\n]*Shader error\b[^\r\n]*", log, re.IGNORECASE | re.MULTILINE)
         failed = (result["exitCode"] != 0 or result["compileErrors"]
-                  or result["lastCompileError"] >= 0
+                  or result["lastCompileError"] >= 0 or shader_error is not None
                   or (step == "import" and result["lastTundraSuccess"] < 0))
         if method:
             directory = run / "results" / name
             check_process_isolation(directory / (step + "-isolation.json"),
                                     directory / (step + "-isolation-error.txt"), result, failed)
         if failed:
+            if shader_error is not None:
+                raise RuntimeError(f"{name}/{step} failed: {shader_error.group().strip()} ({result['log']})")
             raise RuntimeError(f"{name}/{step} failed: {result['log']}")
         signature = self.profile["unity"] + " (" + self.profile["revision"] + ")"
         if signature not in log:
@@ -2879,7 +2890,7 @@ def main(argv=None):
                         help="With --full, use all conversion projects in the configured versioned sample corpus")
     parser.add_argument("--qualify-converter", action="store_true")
     parser.add_argument("--standard-urp-config", action="store_true",
-                        help="Use Editor-standard URP Config in disposable copies of the 6.6.8–6.6.12 corpus")
+                        help="Use the registered Editor-standard URP Config in disposable sample copies")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--plan-only", action="store_true")

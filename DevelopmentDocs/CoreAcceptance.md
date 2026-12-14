@@ -44,6 +44,8 @@ issueの証拠は `{ "path": "...", "sha256": "..." }` のリストを `evidence
 
 同一Runの `-Resume` は合格済みsamples/playerをサンプル単位で再利用する。`sample-progress.json`、証拠ディレクトリ、Playerへ渡すAssets/Packages/ProjectSettingsを照合する。証拠・入力変更時は停止し、失敗項目には新しいattemptを作る。旧形式Runは従来通り実行する。候補や環境、入力、ハーネスが異なる場合は新Runが必要。
 
+初回の `import.log` を含む各 Unity 起動ログを検査する。Tundra の成功と Editor の終了コード0を確認できても、ログに `Shader error` があれば該当する工程を失敗とし、最初の Shader エラーとログの場所を残す。
+
 画像の分類は `-ImageManifest <JSON> -ImageOutput <新しいフォルダ>` で実行する。manifestの `pairs` に一意な `id`、`reference`、`actual`、各SHA (`referenceSha256`, `actualSha256`)、`visibility` と `visibilitySha256`、専用不変条件の `invariantOutcome` を記録する。visibility JSONは同じ画像SHAと正の `referenceSubjectPixels`／`actualSubjectPixels` を持つ必要がある。初期許容差は0。変更する場合は `channelTolerance`、`allowedChangedFraction`、`toleranceReason` を明示する。対象画素・専用条件は実際のfixtureで検証した証拠から設定する。
 
 出力は撮影不能、不一致率10%以上、1%以上、1%未満の失敗、許容内、完全一致に分かれる。各組のフォルダーに移行前、移行後、差分4段階を順に表示する比較 GIF を1枚保存し、`summary.csv` に判定結果を残す。移行の採点は従来どおりαを含む最大チャンネル差を使う。GIF の作成には Pillow と Windows のメイリオが必要。これは実画像比較であり、合成画像による制御テストの成功を製品受入へ広げない。
@@ -65,7 +67,7 @@ Omni のチェックアウトを Unity で開かず、同梱の `Tools/Invoke-Om
 
 `UnityUpgrade -Environment <環境ID>` で、版別定義の `UnityUpgradeEnvironments` に登録した対象を指定できる。省略時は従来の `UnityUpgrade` の既定値を使う。指定環境の完全版、revision、URP、コーパスを事前確認し、worker と再開でも同じ環境を使う。
 
-Unity 6.6.8〜6.6.12 の代表工程（環境、シェーダー、描画）は、URP 本体に加えて Core RP、URP Config、Shader Graph のバージョンと内容 SHA-256 を版別定義と照合する。Unity が登録した実際のパッケージのパスを使用し、合致した記録は各工程の `render-dependency-identity.json` に残す。欠落、重複、バージョン差、内容差があればその工程を不合格とする。Grass を含む29サンプルには可視ライト上限を変更した URP Config が同梱されているため、代表工程の照合にはこのコーパスに固定した内容を使う。Editor 同梱の URP テンプレートで得た標準 URP Config の証跡は、そのテンプレートの環境にひも付ける。
+URP の内容を固定した版別定義の代表工程（環境、シェーダー、描画）は、URP 本体に加えて Core RP、URP Config、Shader Graph のバージョンと内容 SHA-256 を版別定義と照合する。Unity が登録した実際のパッケージのパスを使用し、合致した記録は各工程の `render-dependency-identity.json` に残す。欠落、重複、バージョン差、内容差があればその工程を不合格とする。Grass を含む29サンプルには可視ライト上限を変更した URP Config が同梱されているため、代表工程の照合にはこのコーパスに固定した内容を使う。Editor 同梱の URP テンプレートで得た標準 URP Config の証跡は、そのテンプレートの環境にひも付ける。
 
 Editor 完全版と URP 本体のバージョンが同じ環境を一つの候補に収録する場合、URP Config の異なる追加プロファイルには `<Unity完全版>-URP<URP版>@<URP Configの内容SHA-256>` の ID を使える。追加プロファイルごとに依存実体と描画証跡を照合する。生成差分がゼロで、変換器とシェーダーの両方の解決済み SHA-256 が一致した場合は、同じ生成ファイルを参照できる。
 
@@ -77,7 +79,7 @@ Omni Developer の記録ボタンには URP Config の版と構成を表示す�
 
 ### 256灯の基本構成への移行
 
-Omni Developer の「256灯の基本構成で検証する」、または `-StandardUrpConfig` で、Unity 6.6.8～6.6.12 の試験用コピーを Editor 標準の URP Config に切り替える。コピーを確定した後に、既知の32灯構成と一致する埋め込みパッケージを Unity の解決対象から外し、基本構成のプロファイルを照合する。サンプル原本と旧構成の描画記録は引き続き参照できる。基本構成で正式受入に合格した版から、配布側の旧定義を除く。Developer 側の記録は `Assets/Developer/Verification/UrpProfiles/Compatibility~` に保管する。
+Omni Developer の「256灯の基本構成で検証する」、または `-StandardUrpConfig` で、登録済みの試験用コピーを Editor 標準の URP Config に切り替える。標準の内容 SHA-256 は URP 系列ごとに版別定義と照合する。コピーを確定した後に、既知の32灯構成と一致する埋め込みパッケージを Unity の解決対象から外し、基本構成のプロファイルを照合する。サンプル原本と旧構成の描画記録は引き続き参照できる。基本構成で正式受入に合格した版から、配布側の旧定義を除く。Developer 側の記録は `Assets/Developer/Verification/UrpProfiles/Compatibility~` に保管する。
 
 ### UnityUpgrade の Manager 操作証跡
 
@@ -96,6 +98,10 @@ JSON の最上位には `schemaVersion: 1`、同じ署名済み Core の `packag
 ハーネスは候補・Editor・入力の指紋を照合し、環境工程へ証拠ファイルを保存する。入力記録と画面の内容は実機試験の担当者が照合する。証拠の欠落、指紋の変更、資産の差があれば、環境工程の合格として扱わない。
 
 ### 署名前の変換器の描画確認
+
+6000.7.0f1 の候補変換器を生成するとき、開発元が Addressables 2.11.2 を指定していれば、生成用の隔離コピーで Unity 6.7 向けの Addressables 4.2.0 を解決する。6.6.12f1 の製造元のマニフェストと、正式受入に使うサンプルの依存は維持する。
+
+初回取り込み時のメモリ使用量が大きい場合は、`urp generate --unity <版> --low-memory` で Unity のジョブとスクリプトコンパイルの並列数を各1にできる。生成対象、隔離、メモリ保護の設定は通常の生成と同じ。
 
 同じ Unity 版の版別生成が依存構成の途中で止まった場合は、終了コードと隔離証跡がそろった構成の出力を保全する。`urp generate --unity <版> --reuse-variant <出力フォルダー> --reuse-sha256 <ツリーのSHA-256>` はその出力を固定して残りの構成を生成する。ツリーの指紋は `PackageContentDigest` の規約に従う。再利用する構成の依存情報を生成要求と照合し、新しく生成した構成の変換器・シェーダー・実行時契約が一致した場合に限り、全構成の候補を確定する。`--plan-only` で再利用の選択を確認できる。
 
@@ -147,6 +153,8 @@ Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpComp
 端末から同じ処理を実行する入口は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp` の各サブコマンド。たとえば `generate --unity 6000.6.8f1` で指定版、`generate` でインストール済みの全版の完全版候補を作る。追加の依存パッケージの場所は `--package-root` で指定する。候補を `plan --candidate <フォルダー>` で確認し、同じ候補を `apply --candidate <フォルダー> --require-plan <planToken>` で反映する。既存プロファイルの更新は両方に `--replace` を付ける。描画確認は同梱対象を確定してから行い、完成版ハッシュが変わった組では検証記録を取り直す。
 
 既存プロファイルの再生成には、互換性台帳にあるバージョンと SHA-256 の両方が一致する依存パッケージを使う。同じバージョンの別の内容を取り込まないよう、現在のチェックアウトの `Packages`・`Library/PackageCache` に該当するものがなければ、保全したパッケージの親フォルダーまたはパッケージ自体のフォルダーを `--package-root` で指定する。複数の場所を使う場合はオプションを繰り返す。生成 Run の `request.json` で、対象構成に必要な指紋と実際の検索先を確認できる。
+
+同じ指紋の解決済みパッケージが `Library/PackageCache` にある場合は、元のキャッシュ名を保持したパスを指定できる。製造ツールが `_fingerprint` とキャッシュ名の対応を照合し、隔離コピーの `Library/PackageCache` へ配置する。埋め込みコピーでは Unity のインポーターが `.meta` を更新することがある。生成後に依存指紋で停止した場合は、`generation.json` の期待値と実際のパッケージ実体を照合する。6.6.12f1 の Core RP 17.6.0 では、`Runtime/Debugging/White1px.png.meta` の更新による不一致を、同じ内容の解決済みキャッシュを指定して解消した。
 
 Unity Editor または URP の更新時は、パッチ更新も含め、比較シーンのデカール登録に関する公式修正情報を確認する。同じ不具合の修正が公表されたときも、[デカール登録の回避策を外す条件](CurrentWork.md#デカール登録の回避策を外す条件)に従って見直す。
 

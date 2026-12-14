@@ -369,6 +369,17 @@ class ProfileSelectionTests(unittest.TestCase):
             self.assertTrue(embedded.is_dir())
             self.assertEqual(manifest.read_bytes(), b'{"dependencies":{}}')
 
+    def test_standard_final_670_uses_its_own_config_identity(self):
+        profiles = accept.read(accept.HERE / "profiles.json")
+        corpus = accept.select_profile(profiles, "UnityUpgrade", "6.7.0")
+        standard = accept.original_project_profile(corpus)
+        self.assertEqual((standard["unity"], standard["revision"]), ("6000.7.0f1", "ea2b73bb28cf"))
+        self.assertEqual(standard["converterProfile"], "6000.7.0f1-URP17.7.0")
+        self.assertEqual(standard["renderDependencies"][accept.URP_CONFIG_PACKAGE], corpus["standardUrpConfig"])
+        self.assertEqual(corpus["renderDependencies"][accept.URP_CONFIG_PACKAGE]["sha256"], accept.LEGACY_URP_CONFIG_SHA)
+        self.assertNotEqual(corpus["standardUrpConfig"], accept.STANDARD_URP_CONFIG)
+        self.assertEqual(standard["representative"], accept.PROJECT_REPRESENTATIVE)
+
     def test_upgrade_selects_the_named_environment_without_changing_defaults(self):
         release = {"environment": "6.6.8"}
         default_upgrade = {"environment": "6.7.0b7"}
@@ -1816,6 +1827,32 @@ class SampleIsolationTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError) as raised:
                     instance.unity(instance.run, "grass", instance.temp, "baseline", "Baseline")
             self.assertNotIsInstance(raised.exception, accept.SharedInfrastructureError)
+
+    def test_import_shader_error_with_successful_tundra_and_exit_stops_representative_stage(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = accept.Execution.__new__(accept.Execution)
+            instance.run = instance.temp = Path(folder)
+            instance.config = {"editor": Path("Unity.exe")}
+            instance.profile = {"unity": "6000.7.0f1", "revision": "ea2b73bb28cf",
+                                "representative": "grass"}
+            instance.package = instance.run / "Omni.tgz"
+            instance.profile["converterProfile"] = "6000.7.0f1-URP17.7.0"
+            instance.new_project = mock.Mock(return_value=instance.run)
+            log = instance.run / "import.log"
+            message = "Shader error in 'Omni/Radial/Compatibility/ForwardSprite': undeclared identifier 'SetUpSpriteInstanceProperties'"
+            log.write_text("6000.7.0f1 (ea2b73bb28cf)\nTundra build success\n" + message + "\n", encoding="utf-8")
+            result = {"exitCode": 0, "log": str(log), "compileErrors": [],
+                      "lastCompileError": -1, "lastTundraSuccess": 29}
+            instance.prepare_converter = mock.Mock()
+
+            with mock.patch.object(accept, "memory_ready"), mock.patch.object(run, "install_core"), \
+                    mock.patch.object(accept.shutil, "copyfile"), mock.patch.object(run, "unity", return_value=result) as launch:
+                outcome = instance.stage("environment")
+
+            self.assertEqual(outcome["status"], "Failed", outcome)
+            self.assertIn(message, outcome["reason"])
+            launch.assert_called_once()
+            instance.prepare_converter.assert_not_called()
 
     def test_progress_distinguishes_cancelled_sample_and_new_attempt(self):
         with tempfile.TemporaryDirectory() as folder:
