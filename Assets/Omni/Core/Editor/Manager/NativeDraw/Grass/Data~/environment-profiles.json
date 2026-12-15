@@ -40,6 +40,14 @@
       "editorFullVersion": "6000.6.12f1 (ab2f669eaf9f)",
       "urpVersion": "17.6.0",
       "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88"
+    },
+    {
+      "id": "6000.7-urp17.7",
+      "qualified": true,
+      "editorVersion": "6000.7.0f1",
+      "editorFullVersion": "6000.7.0f1 (ea2b73bb28cf)",
+      "urpVersion": "17.7.0",
+      "urpContentSha256": "42bd5853662c9aa1900c83043bb55f4f4c48a564d310f6008c0d4402b7e9235e"
     }
   ]
 }
