@@ -228,6 +228,73 @@ class ParityTests(unittest.TestCase):
         for changed in (bytes((254, 255, 255)) + expected[3:], scene_image(changed=2)):
             self.assertEqual(self.judge({"convert": {"A-0": changed}}, policy)["outcome"], "Failed")
 
+    def test_lit_177_requires_matching_editor_receipts_and_exact_colors(self):
+        policy = visual.load_policy()
+        scene = "Assets/Samples/Universal RP/17.7.0/URP Package Samples/Shaders/Lit/Lit.unity"
+        key = "9acd9e0559b154c41b9864a33e171300-0"
+        index = 357 * 640 + 33
+        a = bytearray(640 * 360 * 3)
+        b = a.copy()
+        a[index * 3:index * 3 + 3] = bytes((170, 84, 20))
+        b[index * 3:index * 3 + 3] = bytes((202, 207, 214))
+
+        def receipt(phase, unity="6000.7.0f1", urp="17.7.0"):
+            (self.sample.root / (phase + ".json")).write_text(
+                json.dumps(dict(step=phase, unity=unity, urp=urp)), encoding="utf-8")
+
+        def approved(sample="convdecal", phase="convert"):
+            return visual.approved_perceptual_pixels(policy, sample, scene, key, (640, 360, a), (640, 360, b),
+                                                      directory=self.sample.root, step=phase)
+
+        receipt("convert")
+        self.assertFalse(approved())
+        receipt("installed", unity="6000.6.12f1")
+        self.assertFalse(approved())
+        receipt("installed")
+        self.assertEqual(approved(), [index])
+        self.assertFalse(approved("convssao"))
+        self.assertFalse(approved(phase="player"))
+        receipt("convert", urp="17.6.0")
+        self.assertFalse(approved())
+        receipt("convert")
+        b[index * 3] += 1
+        self.assertFalse(approved())
+        b[index * 3] -= 1
+        a[index * 3] += 1
+        self.assertFalse(approved())
+
+    def test_terminal_allowance_requires_pc_high_main_camera_in_both_receipts(self):
+        policy = visual.load_policy()
+        scene = "Assets/Scenes/Terminal/TerminalScene.unity"
+        key = "4496a3dbb8d263043a4460bac5382ac5-1"
+        index = 203 * 640 + 271
+        a = bytearray(640 * 360 * 3)
+        b = a.copy()
+        a[index * 3:index * 3 + 3] = bytes((99, 97, 98))
+        b[index * 3:index * 3 + 3] = bytes((139, 139, 138))
+
+        def receipt(phase, pipeline="Assets/Settings/PC/PC_High.asset", camera="MainCamera"):
+            frame = dict(stage=phase, camera=camera, file=key + ".png")
+            row = dict(path=scene, scenePipeline=pipeline, fixedTimeCaptures=[frame])
+            record = dict(step=phase, unity="6000.6.12f1", urp="17.6.0", scenes=[row])
+            (self.sample.root / (phase + ".json")).write_text(json.dumps(record), encoding="utf-8")
+
+        def approved():
+            return visual.approved_perceptual_pixels(policy, "Universal3Dsample", scene, key,
+                (640, 360, a), (640, 360, b), directory=self.sample.root, step="repeat")
+
+        receipt("installed")
+        receipt("repeat")
+        self.assertEqual(approved(), [index])
+        for phase in ("installed", "repeat"):
+            receipt(phase, pipeline="Assets/Settings/Mobile/Mobile_High.asset")
+            self.assertFalse(approved())
+            receipt(phase, camera="ScreenCamera")
+            self.assertFalse(approved())
+            receipt(phase)
+        b[index * 3 + 2] += 1
+        self.assertFalse(approved())
+
     def test_reviewed_agora_hair_pixel_is_scoped_to_the_approved_capture(self):
         policy = visual.load_policy()
         scene = ("Assets/Samples/Universal Render Pipeline/17.6.0/"

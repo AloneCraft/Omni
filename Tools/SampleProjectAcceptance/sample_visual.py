@@ -238,7 +238,28 @@ def perceptual_comparison(standard, observed, limits, *, maximum_allowance=()):
     return result, distances
 
 
-def approved_perceptual_pixels(policy, sample, scene, key, standard, observed):
+def editor_receipts_match(directory, step, environment, scene, key):
+    if directory is None or step not in OMNI_STEPS:
+        return False
+    for phase in ("installed", step):
+        path = Path(directory) / (phase + ".json")
+        if not path.is_file():
+            return False
+        receipt = json.loads(path.read_text(encoding="utf-8-sig"))
+        if receipt.get("step") != phase or any(receipt.get(k) != environment[k] for k in ("unity", "urp")):
+            return False
+        if "scenePipeline" in environment:
+            records = [r for r in receipt.get("scenes", []) if r.get("path") == scene]
+            if len(records) != 1 or records[0].get("scenePipeline") != environment["scenePipeline"]:
+                return False
+            cameras = [c.get("camera") for c in records[0].get("fixedTimeCaptures", [])
+                       if c.get("stage") == phase and c.get("file") == key + ".png"]
+            if cameras != [environment["camera"]]:
+                return False
+    return True
+
+
+def approved_perceptual_pixels(policy, sample, scene, key, standard, observed, *, directory=None, step=None):
     if standard[:2] != observed[:2]:
         return ()
     width, height = standard[:2]
@@ -248,6 +269,9 @@ def approved_perceptual_pixels(policy, sample, scene, key, standard, observed):
             continue
         for capture in approval["captures"]:
             if capture["scene"] != scene or capture["capture"] != key:
+                continue
+            if "editorEnvironment" in approval and not editor_receipts_match(
+                    directory, step, approval["editorEnvironment"], scene, key):
                 continue
             if "rgbSha256" in capture:
                 if capture["rgbSha256"] == [hashlib.sha256(image[2]).hexdigest() for image in (standard, observed)]:
@@ -496,6 +520,11 @@ def load_policy(path=POLICY):
         if not isinstance(approval, dict) or not all(isinstance(approval.get(name), str) and approval[name].strip()
                 for name in ("agreedBy", "agreedAt", "reason", "evidence")):
             raise ValueError("Perceptual maximum allowance requires approval evidence")
+        if "editorEnvironment" in approval:
+            env = approval["editorEnvironment"]
+            if (not isinstance(env, dict) or set(env) not in ({"unity", "urp"}, {"unity", "urp", "scenePipeline", "camera"})
+                    or not all(isinstance(value, str) and value.strip() for value in env.values())):
+                raise ValueError("Invalid Editor environment for perceptual maximum allowance")
         samples, resolution, captures = (approval.get(name) for name in ("samples", "resolution", "captures"))
         if (not isinstance(samples, list) or not samples or any(not isinstance(s, str) or not s for s in samples)
                 or not isinstance(resolution, list) or len(resolution) != 2
@@ -1188,7 +1217,8 @@ def inspect(directory, sample, policy, *, scene_paths=None, defer_fantasy_loader
                             start = index * 3
                             pixels[start:start + 3] = standard[2][start:start + 3]
                         scored_observed = (observed[0], observed[1], bytes(pixels))
-                    allowed = approved_perceptual_pixels(policy, sample, scene, key, standard, scored_observed)
+                    allowed = approved_perceptual_pixels(policy, sample, scene, key, standard, scored_observed,
+                                                         directory=directory, step=step)
                     perceptual, _ = perceptual_comparison(standard, scored_observed, policy["perceptualLimits"],
                                                                   maximum_allowance=allowed)
                     if scored_observed is not observed:

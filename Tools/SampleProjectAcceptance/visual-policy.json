@@ -26,6 +26,29 @@
   "agreements": [],
   "perceptualMaximumAllowances": [
     {
+      "samples": ["Universal3Dsample"],
+      "editorEnvironment": {
+        "unity": "6000.6.12f1",
+        "urp": "17.6.0",
+        "scenePipeline": "Assets/Settings/PC/PC_High.asset",
+        "camera": "MainCamera"
+      },
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-16",
+      "reason": "TerminalScene の PC_High で確認した MainCamera の1画素。標準と対数の RGB が両方一致する場合に限って最大値の計算から除く。",
+      "evidence": "TestResults/FantasyAcceptance-612-670/terminal-pc-one-owner-decision.json",
+      "captures": [
+        {
+          "scene": "Assets/Scenes/Terminal/TerminalScene.unity",
+          "capture": "4496a3dbb8d263043a4460bac5382ac5-1",
+          "pixels": [
+            {"xy": [271, 203], "standardRgb": [99, 97, 98], "logRgb": [139, 139, 138]}
+          ]
+        }
+      ]
+    },
+    {
       "samples": ["shadingrate"],
       "resolution": [640, 360],
       "agreedBy": "ユーザー",
@@ -405,6 +428,30 @@
             {"xy": [452, 67], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]},
             {"xy": [130, 119], "standardRgb": [50, 132, 160], "logRgb": [98, 98, 98]},
             {"xy": [439, 124], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convdecal"],
+      "editorEnvironment": {"unity": "6000.7.0f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-16",
+      "reason": "Lit の輪郭と文字・模様で確認した7画素だけを、標準と対数の RGB が両方一致する場合に限って最大値の計算から除く。",
+      "evidence": "TestResults/FantasyAcceptance-612-670/urp177-lit-seven-owner-decision.json",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.7.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "capture": "9acd9e0559b154c41b9864a33e171300-0",
+          "pixels": [
+            {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]},
+            {"xy": [281, 302], "standardRgb": [171, 172, 173], "logRgb": [119, 121, 125]},
+            {"xy": [282, 302], "standardRgb": [155, 156, 158], "logRgb": [111, 113, 118]},
+            {"xy": [310, 308], "standardRgb": [111, 113, 118], "logRgb": [156, 157, 159]},
+            {"xy": [311, 308], "standardRgb": [117, 119, 123], "logRgb": [171, 172, 173]},
+            {"xy": [352, 285], "standardRgb": [120, 122, 128], "logRgb": [159, 160, 162]},
+            {"xy": [360, 241], "standardRgb": [94, 94, 82], "logRgb": [126, 126, 99]}
           ]
         }
       ]

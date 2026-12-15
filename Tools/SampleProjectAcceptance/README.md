@@ -20,6 +20,8 @@ Python 3.11以降を使用する。標準との画像一致の計測（sample_vi
 
 標準と対数の画像一致（変換・再変換・対数再適用）は、`visual-policy.json` の RGB 画素数と `perceptualLimits` の両方で判定する。Unity の SDR sRGB 撮影を画素ごとに CIEDE2000 で比較し、ΔE₀₀ が 1・2・5 以上の画素割合、全画面平均、最大値をそれぞれ集計する。2026-12-08 に確認した6組の各指標の最大値が共通上限で、上限と同じ値は範囲内とする。標準の再現性と標準復元は RGB で確認する。確認済みの Cinemachine、SSAO、LargeWorld、MixedFOV、PaintSplat、Agora の境界差は、指定の撮影枠・解像度・座標・標準と対数の RGB 値が一致する画素に限り、ΔE₀₀ の最大値から除く。適用座標と補正前の最大値は `maximumAllowance` に記録する。
 
+許容設定の `editorEnvironment` は、導入直後と比較工程の両方で Unity と URP の版が一致した場合にだけ適用する。6000.7.0f1／URP 17.7.0 の `convdecal` の Lit は確認済みの7画素に限る。6000.6.12f1／URP 17.6.0 の `Universal3Dsample` の TerminalScene は、両工程に `PC_High` と `MainCamera` の記録があるときの (271, 203) に限る。どちらも 640×360 の Editor 撮影で、座標と標準・対数の RGB の組が一致した画素だけを対象とする。RGB の集計、ΔE₀₀ の平均と割合、標準復元、Player の判定は変更しない。
+
 いずれかの色差上限を超えると、受入結果は人の確認待ちとして停止する。`visual-parity.json` の該当工程に今回値・上限・超過量を記録する。不合格の比較工程では、可逆の比較 WebP の相対パスを `comparisonImage` に記録する。書き出しに失敗した場合は `comparisonImageError` に理由を記録する。WebP は標準・比較対象・差分4段階の計6フレームを順に表示する。差分の3段階目は記録済みのRGB判定閾値を超えた画素を示し、超過0画素も同じコマに表示する。表示用の差分は未補正の画像から計算し、採点値と閾値は画像下に併記する。保存済みの撮影から不合格 WebP を出し直す場合は `sample_visual.py <サンプル結果フォルダー> --write` を実行する。合格工程も含めて出力する場合は `image_report.py --formal-visual <visual-parity.json> --policy <Runのvisual-policy.json> --all-steps --output <新規出力フォルダー>` を使う。
 
 閲覧用ギャラリーでユーザーに判定を依頼するときは、既に公開した対象を `image_report.py --gallery-user-review <閲覧ルート> --image <WebPからの相対パス>` で指定する。拡張子の前に `-ユーザー判定待ち` が付き、閲覧台帳と公開リンクも更新される。RGB・色差の機械判定はそのまま記録する。ユーザーの判定を台帳に記録した後は、同じコマンドに `--clear-pending` を付けて待ちの表示を解除する。`--dry-run` で変更後の名前と画像の SHA-256 を照合できる。
