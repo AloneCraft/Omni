@@ -384,6 +384,32 @@
       ]
     },
     {
+      "samples": ["convdecal"],
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-15",
+      "reason": "6000.7.0f1／URP 17.7.0 の MixedFOV と PaintSplat に、承認済みの17.6.0と同じ位置・標準RGB・対数RGBに限って既存の輪郭差の許容を適用する。",
+      "evidence": "TestResults/FantasyAcceptance-612-670/urp177-exact-edge-owner-decision.json",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.7.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "capture": "48080bb42ca764d16b01109d0a6133cf-0",
+          "pixels": [
+            {"xy": [125, 300], "standardRgb": [137, 143, 150], "logRgb": [182, 101, 69]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Universal RP/17.7.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "capture": "43da964a9f8d64b21bcfe5ecded1f664-0",
+          "pixels": [
+            {"xy": [452, 67], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]},
+            {"xy": [130, 119], "standardRgb": [50, 132, 160], "logRgb": [98, 98, 98]},
+            {"xy": [439, 124], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]}
+          ]
+        }
+      ]
+    },
+    {
       "samples": ["convdecal", "convssao"],
       "resolution": [640, 360],
       "agreedBy": "ユーザー",
