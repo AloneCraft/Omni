@@ -96,6 +96,8 @@ def worker_arguments(args):
         arguments += ["--grass-near-view"]
     if getattr(args, "first_samples", None):
         arguments += ["--first-samples", *args.first_samples]
+    if getattr(args, "sample_batch", None):
+        arguments += ["--sample-batch", *args.sample_batch]
     if getattr(args, "priority_input", None):
         arguments += ["--priority-input", str(args.priority_input)]
     return arguments
@@ -2606,7 +2608,11 @@ class Execution:
         first = getattr(getattr(self, "args", None), "first_samples", []) or []
         priority = getattr(self, "priority", None)
         names = priority_plan.order(priority, stage, self.names) if priority is not None else self.names
+        batch = getattr(getattr(self, "args", None), "sample_batch", None)
         for index, name in enumerate(names):
+            if batch and (failures or unavailable_visual or any(n in batch for n in not_run_reasons)):
+                not_run.extend(names[index:])
+                break
             if name not in first and any(key in first for key in (*failures, *unavailable_visual, *not_run_reasons)):
                 not_run.append(name)
                 continue
@@ -2622,6 +2628,10 @@ class Execution:
                     else:
                         evidence_by_sample[name] = saved_checkpoint["evidence"]
                     harness.write(run / "reused" / (name + ".json"), saved_checkpoint)
+                    continue
+                if batch and name not in batch:
+                    not_run.append(name)
+                    not_run_reasons[name] = "Deferred by --sample-batch"
                     continue
                 if stage == "samples":
                     visual = self.sample(run, name)
@@ -2937,6 +2947,7 @@ def main(argv=None):
     parser.add_argument("--priority-input", type=Path)
     parser.add_argument("--priority-table", type=Path, help="Write a Markdown priority table in plan-only mode")
     parser.add_argument("--stop-after", choices=STAGES)
+    parser.add_argument("--sample-batch", nargs="+", help="Only start these pending Editor samples in this invocation")
     parser.add_argument("--with-player", action="store_true")
     parser.add_argument("--grass-near-view", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--direct", action="store_true",
@@ -2998,6 +3009,12 @@ def main(argv=None):
     except ValueError as error:
         parser.error(str(error))
     sources, names = preflight(config, profile, args)
+    if args.sample_batch:
+        batch = set(args.sample_batch)
+        if (not args.full or args.stop_after != "samples" or len(batch) != len(args.sample_batch)
+                or not batch.issubset(names) or not batch.issuperset(args.first_samples or [])
+                or args.priority_input):
+            parser.error("--sample-batch requires --full --stop-after samples, unique in-scope names including all first samples, and no priority input")
     selected = selected_stages(args.full, bool(names), args.stop_after, args.with_player)
     dependencies = None
     if "samples" in selected and not args.resume and not args.worker:
@@ -3019,6 +3036,14 @@ def main(argv=None):
         if digest := existing.get("inputs", {}).get("priorityPlanSha256"):
             inputs["priorityPlanSha256"] = digest
         plan = execution_plan(inputs, run, config["temp"] / ("omni-accept-" + args.run_id), names, selected, sources)
+        if args.sample_batch:
+            row = next(item for item in plan["stages"] if item["stage"] == "samples")
+            if row["action"] == "Execute":
+                actions = row.setdefault("samples", {})
+                for name in names:
+                    if actions.get(name) != "Reuse":
+                        actions[name] = "Execute" if name in batch else "NotRun"
+                plan["workPlan"] = work_plan.build(inputs, {name: sources[name] for name in names}, plan["stages"])
         if profile.get("compatibility") and not args.qualify_converter:
             plan["managerCompatibility"] = {
                 "status": "Passed" if "compatibilityUiEvidenceSha256" in inputs else "Unavailable",

@@ -5,6 +5,7 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$Sha256,
     [string[]]$Samples,
     [string[]]$FirstSamples,
+    [string[]]$SampleBatch,
     [switch]$Preflight,
     [switch]$Direct,
     [switch]$PlanOnly,
@@ -47,6 +48,10 @@ $arguments = @('-B', (Join-Path $PSScriptRoot 'SampleProjectAcceptance\accept.py
 if ($Environment) { $arguments += @('--environment', $Environment) }
 if ($Samples) { $arguments += @('--samples') + $Samples }
 if ($FirstSamples) { $arguments += @('--first-samples') + $FirstSamples }
+if ($PSBoundParameters.ContainsKey('SampleBatch')) {
+    if (-not $SampleBatch) { throw 'SampleBatch must not be empty.' }
+    $arguments += @('--sample-batch') + $SampleBatch
+}
 if ($Preflight) { $arguments += '--preflight' }
 if ($Direct) { $arguments += '--direct' }
 if ($PlanOnly) { $arguments += '--plan-only' }

@@ -353,6 +353,42 @@ class SampleCheckpointTests(unittest.TestCase):
             self.assertEqual(["terrain"], report["notRun"])
             self.assertEqual("Failed", report["status"])
 
+    def test_batch_defers_without_passing_and_resumes_only_missing_samples(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
+            root = Path(folder).resolve()
+            instance = object.__new__(accept.Execution)
+            instance.run = root / "run"; instance.run.mkdir()
+            instance.temp = root / "temp"; instance.temp.mkdir()
+            instance.names = ["a", "held", "b", "c"]
+            instance.args = SimpleNamespace(first_samples=["a"], sample_batch=["a", "b", "c"])
+            instance.sample_runner = SimpleNamespace(load_harness=lambda run: None)
+            calls = []
+
+            def sample(run, name):
+                calls.append(name)
+                if name == "b" and calls.count(name) == 1:
+                    raise RuntimeError("stop this batch")
+                project = instance.temp / name
+                for directory in accept.INPUT_DIRS:
+                    (project / directory).mkdir(parents=True)
+                accept.harness.write(run / "results" / name / "player-input.json", {"path": str(project)})
+                return {"outcome": "Passed"}
+
+            instance.sample = sample
+            failed = instance.sample_stage("samples")
+            self.assertEqual("Failed", failed["status"])
+            self.assertEqual(["held", "c"], failed["notRun"])
+            self.assertEqual(["a", "b"], calls)
+            partial = instance.sample_stage("samples")
+            self.assertEqual("Unavailable", partial["status"])
+            self.assertEqual(["held"], partial["notRun"])
+            self.assertEqual(["a", "b", "b", "c"], calls)
+            instance.args.sample_batch = None
+            complete = instance.sample_stage("samples")
+            self.assertEqual("Passed", complete["status"])
+            self.assertEqual(["a", "b", "b", "c", "held"], calls)
+            self.assertEqual(set(instance.names), set(accept.read(Path(complete["evidence"]) / "sample-evidence.json")))
+
     def test_failed_sample_retries_without_repeating_successful_sample(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as folder:
             root = Path(folder).resolve()
