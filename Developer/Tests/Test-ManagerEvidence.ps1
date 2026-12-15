@@ -27,6 +27,25 @@ try {
     $corpus = Join-Path $work 'corpus'
     $sample = Join-Path $corpus "source/$($profile.environment)/$($profile.representative)"
     New-Project $sample
+    if ($IsWindows) {
+        # Never target an Editor in this test. Even a valid digest must reject this shell.
+        $fixtureFile = Join-Path $work 'fixtures.json'
+        $receipt = Join-Path $work 'native-input.json'
+        $fixture = @{
+            cases = @{zero = @{project = $sample}}
+            editor = Join-Path $work 'Unity.exe'
+            candidateArchive = $project
+            candidateSha256 = '0' * 64
+        }
+        foreach ($expectedText in @('SHA-256', '起動済み Editor')) {
+            $fixture | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $fixtureFile -Encoding utf8
+            $message = Invoke-Evidence @('select-logarithmic',$fixtureFile,'zero',$PID,$receipt) 2
+            if (!$message.Contains($expectedText) -or (Test-Path -LiteralPath $receipt)) {
+                throw "Unexpected native input validation result: $message"
+            }
+            $fixture.candidateSha256 = (Get-FileHash -LiteralPath $project).Hash.ToLowerInvariant()
+        }
+    }
     [IO.File]::WriteAllText((Join-Path $sample 'Assets/GBuffer_Visualization.mat'), 'material')
     [IO.File]::WriteAllText((Join-Path $sample 'Assets/GbufferVisualization.cs'), 'renderer feature')
     [IO.File]::WriteAllText((Join-Path $sample 'Assets/𠮷.asset'), 'supplementary character')

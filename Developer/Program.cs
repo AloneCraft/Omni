@@ -30,6 +30,7 @@ internal static class Program
         release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
+        manager-evidence select-logarithmic <fixtures.json> <case> <editor-pid> <native-input.json>
         depth-fixture prepare <新規プロジェクトフォルダー> [--revision <Git のリビジョン>]
         acceptance prepare-inspection <版別サンプルフォルダー> <シーン台帳.csv> <新規の出力フォルダー>
         acceptance inject-inspection <サンプル名> <シーン台帳.csv> <既存のUnityプロジェクト>
@@ -83,6 +84,8 @@ internal static class Program
                         ["manager-evidence", "snapshot", var isolated, var output] => ManagerEvidence.Snapshot(isolated, output),
                         ["manager-evidence", "assemble", var observations, var output] =>
                             ManagerEvidence.Assemble(project, observations, output),
+                        ["manager-evidence", "select-logarithmic", var fixtures, var managerCase, var pid, var output] =>
+                            ManagerEvidenceInput.SelectLogarithmic(fixtures, managerCase, pid, output),
                         ["depth-fixture", "prepare", ..] => DepthFixture.Prepare(project, arguments.Skip(2).ToArray(), receipt),
                         ["acceptance", "prepare-inspection", var corpus, var ledger, var output] =>
                             SampleInspection.Prepare(project, corpus, ledger, output),

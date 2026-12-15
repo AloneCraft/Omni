@@ -37,6 +37,7 @@
     <Compile Include="NebulaStarRegistration.cs" />
     <Compile Include="PackageValidationProject.cs" />
     <Compile Include="ManagerEvidence.cs" />
+    <Compile Include="ManagerEvidenceInput.cs" />
     <Compile Include="DepthFixture.cs" />
     <Compile Include="SampleInspection.cs" />
     <Compile Include="VerificationToolInventory.cs" />

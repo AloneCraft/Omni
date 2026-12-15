@@ -93,6 +93,14 @@ Omni Developer の「256灯の基本構成で検証する」、または `-Stand
 dotnet run --project Developer/Omni.Developer.Cli.csproj --no-launch-profile -- manager-evidence snapshot <隔離プロジェクト> <プロジェクト外のスナップショット.json>
 ```
 
+Windows では、対象シーンと Omni Manager を開いた隔離 Editor に対し、開発 CLI から選択操作を送れます。検証用の `fixtures.json` に Editor の実行ファイル、候補アーカイブと SHA-256、ケース別の隔離プロジェクトパスを記録し、起動済み Editor の PID を指定します。コマンドは対象を照合してから前面に出し、Manager の切り替え先と、一時メニューの下段に OS のクリックを送ります。Manager またはメニューを確認できない位置へのクリックは中止します。
+
+```powershell
+dotnet run --project Developer/Omni.Developer.Cli.csproj --no-launch-profile -- manager-evidence select-logarithmic <fixtures.json> <zero|multiple|unsupported> <EditorのPID> <native-input.json>
+```
+
+`SelectionSent` は入力送信の記録です。画面を採取し、切り替え先に対数レンダリングが表示され、「適用」が無効で、停止理由が読めることを確認します。画面採取には `Tools/Capture-OmniEditorWindow.ps1 -ProcessId <EditorのPID> -Title 'Omni Manager' -OutPath <screen.png>` を使えます。その後、資産のスナップショットと Editor ログを採取します。
+
 JSON の最上位には `schemaVersion: 2`、同じ署名済み Core の `packageSha256`、対象版の `editor`（`version` と `revision`）、`inputRoute: "OS"`、代表サンプル原本の `representativeSourceSha256` と `cases` を記録する。バージョン2の代表原本の指紋は、相対パスの区切りを `/` に統一し、大文字と小文字を区別して UTF-16 コード単位順に並べたファイルから計算する。既存のバージョン1は、従来の受入ハーネスの原本指紋と照合する。
 
 `cases` のキーは `zero`、`multiple`、`unsupported` とし、それぞれ `matchCount` は `0`、`2`（2件以上）、`0`、`reason` は `no-match`、`multiple-matches`、`unsupported-environment` とする。各ケースには `action: "switch-to-logarithmic"`、実際に停止したときの `outcome: "BlockedBeforeAssetWrite"`、画面に表示された `displayedReason`、`artifacts` を記録する。`artifacts` の `nativeInput`、`screen`、`editorLog`、`assetSnapshotBefore`、`assetSnapshotAfter` はそれぞれ、この JSON と同じフォルダー内の相対 `path` と `sha256` で指定する。別々に採取した前後のスナップショットが一致することを確認する。
