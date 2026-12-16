@@ -22,6 +22,26 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 - source解決、生成先、manifest、Material適用の責務を別々に扱い、片方の成功だけで全変換成功を主張しません。
 - GUID manifestの正本は`ProjectSettings/Omni/Generated.manifest.json`です。既存の`Assets/Radial/Generated.manifest.json`は新正本が無い初回だけ読み、以後は書き込みません。補助メタデータ保存の保留と、生成トランザクションに必須の保存失敗を区別します。
 
+### 固定機能フォントの透視補間
+
+開発用変換器の `TranslateKnownUrpFont` は、対応する固定機能フォントの頂点で
+`OmniRadialInvariantDepthPosition(positionOS).w` を使い、`(u r, v r, r)` を単一の TEXCOORD0 に渡します。
+フラグメントで xy を z で割った後にアルファをサンプルします。
+対象は既存の全文一致による変換に限ります。透明合成、ZWrite、クリップ座標、Picking は従来どおりです。
+
+物理 W を p、描画用 W を m、画面の重心座標を λ とします。
+`r = k m/p` のとき、`Σ(λ A r/m) / Σ(λ r/m) = Σ(λ A/p) / Σ(λ/p)` です。
+頂点間で共通の正の係数 k は消えます。放射倍率を物体原点で正規化するため、
+巨大な絶対位置を Unity の float へ戻さずにこの係数を表せます。
+既存の深度関数が重み 1 を返す正投影、剛体アンカー、視点が原点からずれた経路などでは元の UV 補間が残ります。
+対数倍率の差が既存の制限範囲を超える場合はこの等式による完全復元を保証しません。
+
+`OmniShaderPipelineValidatorTests` でフォントの変換と透視補間を確認します。
+GPU 試験は RGBA32F に物理 W、描画用 W、補正、逆比の各描画結果を順に記録し、
+中心画素の値と微分を検査します。出力は `TestResults/PerspectiveWeight/*.jsonl` です。
+この試験は制御した三角形の比較で、実シーンの UV や深度の直接読み出しとは区別します。
+配布物への反映には版別変換器の再製造が必要です。
+
 ## 生成物の管理（2026-09-29〜）
 
 - この開発リポジトリでは、`Assets/Radial`（生成Shader、生成・管理Material、Scene BRG sidecar、Bake、Materialの対応表）をバージョン管理しません（`.gitignore`）。フォルダごと消して再生成を確かめられるようにするためです。統合切替が必要に応じて作り直します。**GUID台帳`ProjectSettings/Omni/Generated.manifest.json`はバージョン管理します**（2026-10-18から）。台帳が生成物のパスごとにGUIDを記録し、再生成の前に`.meta`を書いてGUIDを固定するので、対数状態で保存した`.mat`／`.unity`をコミットしても、別のcloneで参照が切れません。購入者にも、生成物を参照するSceneがある場合にmanifestをバージョン管理へ含めるよう勧めています（`Assets/Omni/Core/Documentation/README.md`、`ShaderAndMaterialWorkflow.md`）。
@@ -231,6 +251,15 @@ ShadowCasterとMetaは描画カメラ基準のRadial投影を行わず、physica
 Camera MotionVectorsの差し替え（SSAOのShaderも同様）は、対数への切替が完了したときに `RadialRenderingSwitch.EnsureRadialRendererResources` が保存し、Player buildへ含まれます。Shader内でcamera packetの有無を分岐するため、通常CameraとOmni Cameraが同じ共有resourceを使用できます。URP標準参照へ戻す処理は `OmniUniversalRendererResourceInstaller.RestoreDefault` で、Omni ManagerのShadersタブ「Camera MotionVectors / SSAO」欄のボタンと、開発用の `Menu Inventory` の「Omni 導入前の状態を再現する」 が呼びます。
 
 URP更新時はアンカー不一致を部分変換せず失敗させます。Unity／URPを更新した後はsidecar再生成、validator、golden、生成Shaderコンパイルを必ず実行し、新版のpass構成を確認してから対応済みとします。
+
+## 間接描画で生成する草の投影
+
+`culledPositionsBuffer` から位置を構成する草は、インスタンスごとの位置、風、変形を適用した後の `worldPos` を使います。元ソース全文が登録済みの 2 版（Core.hlsl の明示的な include の有無）と一致した場合だけ専用の変換を適用します。バッファ名だけが同じ派生シェーダーには適用しません。
+
+- 透視投影の接線方向の倍率を q = F(r) / r とします。対数投影後の同次座標 (X,Y,Z,W) の全成分を同じ正の q で割ると NDC を維持しつつ、目の位置と写像の中心が一致するときに補間の W が物理空間の値に戻ります。逆数の極端な増幅を防ぐため log₂ q は −60 から 60 までに制限します。正射影と写像が無効な場合は 1 です。
+- 透視投影で双方が有限かつ W が正の場合、補正後の X、Y、W と物理クリップの各成分差がすべて 32 × 2⁻²³ × |W| 以内なら、物理クリップの X、Y、W をそのまま使います。Z は新旧 W の比で調整し、対数深度を維持します。これは通常の浮動小数点演算で生じる丸め差を抑えるための条件です。両投影がこれより離れる場合は写像後の座標を維持します。
+- 霧は物理位置に対する通常のクリップ Z から計算します。テクスチャの被覆と LOD の判定を通過した後に、補間された `i.worldPos` を再投影して `SV_Depth` を出力します。写像を使わないとき、または有限かつ正の W を持つ有効なクリップ座標を得られないときはラスタ深度を使用します。
+- 新しいキーワード、Pass、補間スロット、定数バッファは追加しません。ピクセルごとの再投影に演算が必要で、明示的な深度出力により早期深度テストが制限される場合があります。確認時には草と手前の物体との交差、アルファ境界、復元と再適用を含めます。
 
 ## Scene BRG sidecar
 

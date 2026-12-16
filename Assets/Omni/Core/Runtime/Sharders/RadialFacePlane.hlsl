@@ -97,6 +97,8 @@ struct OmniFacePlaneHit
     bool valid;
     // Logical のカメラ相対位置(m)。
     float3 relative;
+    // 同じ画素で重なる面の奥行きを、共通の視線で比較する。
+    float3 viewRay;
     // 3 頂点に対する重心座標。
     float3 barycentric;
     // 面の向き(Logical、長さ 1)。
@@ -199,6 +201,7 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
         return hit;
     hit.barycentric = float3(1.0f - b1 - b2, b1, b2);
     hit.relative = x;
+    hit.viewRay = ray;
     hit.normal = normal;
     hit.valid = true;
     return hit;
@@ -215,7 +218,12 @@ float OmniFacePlaneDepth(OmniFacePlaneHit hit, float4 linearDepthRange)
     }
     float4 curve = OmniRadialCurveValue();
     RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.x, curve.y, curve.z, curve.w);
-    precise float3 view = OmniRadialCameraRelativeToView(mapped.mappedRelative - OmniRadialEyeSample().mappedRelative);
+    // 交点ごとに normalize(ray * t) を取ると、t による向きの丸めが薄い面の前後を逆転させる。
+    // 透視投影の視線だけを正規化し、交点からは半径だけを使う。非写像時の座標は変えない。
+    precise float radius = RadialMapLog2ScaledDistance(mapped.log2Distance + curve.w, curve.x, curve.y, curve.z);
+    precise float3 unitRay = normalize(hit.viewRay);
+    precise float3 aligned = curve.y < -0.5f ? hit.relative : unitRay * radius;
+    precise float3 view = OmniRadialCameraRelativeToView(aligned - OmniRadialEyeSample().mappedRelative);
     clip(-view.z);
     precise float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
     precise float raw = OmniRadialProjectedRawDepth(projected);

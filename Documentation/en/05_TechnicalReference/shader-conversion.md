@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: f20b57d991faf6b5
+translationOf: 76c498103c01dc01
 ---
 # Shader analysis, conversion and injection
 
@@ -148,6 +148,12 @@ Your own shaders and Graphs that you can edit get a machine verdict instead of a
 | Shader Graph | A shape check, injection, warnings about how the view is used, compiling, and a warning when the HLSL of a Custom Function reads the camera position directly |
 
 For a custom shader that fails the verdict, there is a procedure for asking an AI to convert it ([Ask an AI to convert a shader](../04_DeveloperGuide/ai-shader-conversion.md)).
+
+### Grass drawn with indirect commands
+
+The grass in the Shading Rate sample projects world positions assembled from buffers. The converter corrects the W used for perspective interpolation in two recognized versions of the shader, identified by their full source. When the screen position and W agree within rounding tolerance, the converter uses X, Y and W from the ordinary projection while preserving logarithmic depth. After discarding transparent fragments, the shader computes depth from the interpolated physical position.
+
+Other shaders that use the same buffer name do not automatically receive this conversion. Explicit depth output can limit early depth testing on the GPU.
 
 ## Limits
 

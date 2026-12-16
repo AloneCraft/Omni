@@ -165,6 +165,7 @@ namespace Omni.Editor.Manager.Radial
 
         // 既知のサンプルを、同じ描画状態と色を持つURP Passへ変換する。
         // 全文一致で、同名でも描画内容が異なるカスタムShaderには適用しない。
+        // ラスタ位置と深度を保ち、文字の UV だけを物理面の透視補間へ戻す。除算はテクスチャの微分計算より先に行う。
         internal static string TranslateKnownUrpFont(string source)
         {
             if (source == null || !source.TrimStart().StartsWith(
@@ -229,7 +230,7 @@ namespace Omni.Editor.Manager.Radial
                 "            struct TextVaryings\n" +
                 "            {\n" +
                 "                float4 positionCS : SV_POSITION;\n" +
-                "                float2 uv : TEXCOORD0;\n" +
+                "                float3 uv : TEXCOORD0;\n" +
                 "                UNITY_VERTEX_OUTPUT_STEREO\n" +
                 "            };\n" +
                 "\n" +
@@ -239,14 +240,15 @@ namespace Omni.Editor.Manager.Radial
                 "                UNITY_SETUP_INSTANCE_ID(input);\n" +
                 "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
                 "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
-                "                output.uv = input.uv;\n" +
+                "                float weight = OmniRadialInvariantDepthPosition(input.positionOS).w;\n" +
+                "                output.uv = float3(input.uv * weight, weight);\n" +
                 "                return output;\n" +
                 "            }\n" +
                 "\n" +
                 "            half4 TextFragment(TextVaryings input) : SV_Target\n" +
                 "            {\n" +
                 "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
-                "                half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a;\n" +
+                "                half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv.xy / input.uv.z).a;\n" +
                 "                return half4(_Color.rgb, _Color.a * alpha);\n" +
                 "            }\n" +
                 "            ENDHLSL\n" +

@@ -105,6 +105,62 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void IndirectGrass_UsesPhysicalInterpolationAndDepthAfterCoverage()
+        {
+            const string source = @"struct fragdata { float4 col : SV_Target; };
+v2f vert(vertdata v) {
+    o.vertex = TransformWorldToHClip(worldPos);
+    o.fog = ComputeFogFactor(o.vertex.z);
+    return o;
+}
+fragdata frag(v2f i) {
+    clip(tex.a - _AlphaCutoff);
+    return fragout;
+}";
+            string shader = OmniShaderPatcher.ProjectIndirectGrass(source);
+            StringAssert.Contains("o.vertex /= omniWeight;", shader);
+            StringAssert.Contains("all(isfinite(physicalClip))", shader);
+            StringAssert.Contains("all(abs(physicalClip.xyw - o.vertex.xyw) <= clipTolerance)", shader);
+            StringAssert.Contains("o.vertex.z * (physicalClip.w / o.vertex.w)", shader);
+            StringAssert.Contains("ComputeFogFactor(TransformWorldToHClip(worldPos).z)", shader);
+            StringAssert.Contains("float depth : SV_Depth;", shader);
+            StringAssert.Contains("OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight)", shader);
+            StringAssert.Contains("OmniRadialProjectedRawDepth(omniClip) : i.vertex.z", shader);
+            StringAssert.Contains("clip(tex.a - _AlphaCutoff);", shader);
+            Assert.Less(shader.IndexOf("clip(tex.a", System.StringComparison.Ordinal),
+                shader.IndexOf("fragout.depth =", System.StringComparison.Ordinal));
+            StringAssert.DoesNotContain("#pragma", shader);
+            StringAssert.DoesNotContain("TEXCOORD", shader);
+        }
+
+        [Test]
+        public void FixedFunctionFont_PreservesPhysicalUvAndTransparentState()
+        {
+            const string path = "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/SharedAssets/Shaders/3DText.shader";
+            string source = File.ReadAllText(path);
+            var result = new VersionedShaderConverter().Patch(source, path,
+                OmniShaderGenerator.GetUniqueShaderName(path), new UnityShaderFileSystem());
+            Assert.IsNotNull(result);
+            StringAssert.Contains("Blend SrcAlpha OneMinusSrcAlpha", result.Text);
+            StringAssert.Contains("ZWrite Off", result.Text);
+            StringAssert.Contains("OmniRadialInvariantDepthPosition(input.positionOS).w", result.Text);
+            StringAssert.Contains("float3(input.uv * weight, weight)", result.Text);
+            StringAssert.Contains("sampler_MainTex, input.uv.xy / input.uv.z)", result.Text);
+            string custom = source.Replace("Cull Back ZWrite Off", "Cull Off ZWrite Off");
+            Assert.AreNotEqual(source, custom);
+            Assert.AreEqual(custom, OmniFixedFunctionShaderConversion.TranslateKnownUrpFont(custom));
+        }
+
+        [Test]
+        public void PerspectiveInterpolation_GpuMatchesPhysicalValueAndGradient()
+        {
+            string directory = Directory.CreateDirectory("TestResults/PerspectiveWeight").FullName;
+            string path = Path.Combine(directory, System.Guid.NewGuid().ToString("N") + ".jsonl");
+            Omni.Verification.Editor.PerspectiveWeightProbe.Run(path);
+            Assert.AreEqual(5, File.ReadAllLines(path).Length);
+        }
+
+        [Test]
         public void FixedFunctionStencilShader_ConvertsWithRadialProgramAndKeepsRenderState()
         {
             // 取り込み試験（URPDemo の TerminalScene）で「non-URP render pipeline」と誤って分類され、その後は「プログラムが無い」

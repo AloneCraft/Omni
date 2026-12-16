@@ -45,7 +45,10 @@ namespace Omni.Editor.Manager.Tests
         public void ForwardLightingUsesIntersection()
         {
             const string target = "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
-            string text = HlslRadialFacePlaneRewrite.Apply(ReadSidecar(target), target).Text;
+            // 生成器は注釈を付ける前に書き換える。注釈付きの別パスに再適用せず、描画に使う出力を検査する。
+            string path = HlslRadialFacePlaneRewrite.DestinationPathFor(target);
+            Assert.That(File.Exists(path), Is.True, path);
+            string text = File.ReadAllText(path);
             Assert.That(text, Does.Contain("omniFaceValid ? OmniFacePlanePhysicalPosition(omniFaceHit)"));
             Assert.That(text, Does.Contain("omniFaceValid ? OmniFacePlaneViewDirection(omniFaceHit)"));
             Assert.That(text, Does.Contain("input.uv = OMNI_FACE_PLANE_LERP(input, omniFace_uv"));

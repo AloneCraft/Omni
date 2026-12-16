@@ -2,7 +2,7 @@
 id: technical.vertex-transform
 status: draft
 description: The properties of mapping at the vertices (silhouettes match standard rendering, depth inside a face is off), the error that appears on large triangles, and how it is handled (the face-plane method, logarithmic depth interpolation, near-patch extraction).
-translationOf: 2ae5a1ec02240b30
+translationOf: 82414ffe952eb00d
 ---
 # Vertex transform and large triangles
 
@@ -19,7 +19,7 @@ The methods are called by these four names.
 
 ## Key points
 
-- The mapping preserves direction from the eye, so for an egocentric Camera the **silhouette (the triangle on the screen) of a triangle whose vertices alone are mapped is the same as in standard rendering**. Only the depth inside the triangle differs.
+- The mapping preserves direction from the eye, so in exact arithmetic, for an egocentric Camera the **silhouette (the triangle on the screen) of a triangle whose vertices alone are mapped is the same as in standard rendering**. Only the depth inside the triangle differs.
 - The triangle after mapping is flat, but the mapped true surface is curved. The larger the triangle is compared with its distance from the eye, the more the depth in between is off. Omni recomputes depth for each pixel (`SV_Depth`) to remove this error.
 - Logarithmic depth interpolation is exact on paper, but when a very long triangle is seen close to the eye, the GPU interpolation can run out of digits and break down. The face-plane method does not rely on that interpolation.
 
@@ -46,9 +46,11 @@ $$
 
 What the rasterizer draws is the flat triangle $T'$ connecting the $\mathbf{x}_i$.
 
-### The silhouette is the same as standard
+### Silhouettes match in exact arithmetic
 
 $\mathbf{p}'_i$ lies on the same line of sight as $\mathbf{p}_i$, so the positions of the vertices on the screen are the same before and after the mapping. The triangle on the screen is determined by the vertices, so $T'$ and $T$ are the same triangle on the screen, and which pixels it covers is also the same. Edges stay straight lines on the screen.
+
+A GPU rounds projected vertex positions. When an edge passes very close to a pixel center, standard and logarithmic rendering can differ on whether the triangle covers that pixel. Recomputing depth with the face-plane method cannot recover a pixel that rasterization missed.
 
 ### Depth in between is off
 

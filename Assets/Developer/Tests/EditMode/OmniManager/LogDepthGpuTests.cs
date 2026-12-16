@@ -201,6 +201,25 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(Channel(value,channel),Is.LessThan(5));
             }
         }
+        [TestCase(10f), TestCase(100f), TestCase(1000f), TestCase(10000f), TestCase(50000f)]
+        public void GpuDepth_CloseParallelFaces_NearDrawnLastNeverLoses(float distance)
+        {
+            // Reversed-Z で同値のときにも手前の面が残る順で描き、厳密な逆転だけを検出する。
+            string path = RadialTestShaders.Path("Shaders/Lit.shader");
+            var pixels = Render(true, false, true, 0, false, true, shaderPath: path,
+                depth32: true, depthOverride: distance, extent: distance * 0.8f,
+                layerCount: 2, layerSeparation: distance * 1e-6f);
+            int covered = 0, reversed = 0;
+            for (int y = 16; y < 112; y++)
+            for (int x = 16; x < 112; x++)
+            {
+                Color32 pixel = pixels[y * 128 + x];
+                if (pixel.r > 240 || pixel.g > 240) covered++;
+                if (pixel.g > pixel.r) reversed++;
+            }
+            Assert.That(covered, Is.EqualTo(96 * 96));
+            Assert.That(reversed, Is.Zero);
+        }
         [TestCase(false)] [TestCase(true)]
         public void GpuDepth_CoarseCrossingFacesSwitchFrontAtTheirIntersection(bool reverse)
         {
@@ -1557,6 +1576,8 @@ namespace Omni.Editor.Manager.Tests
                 block.SetVector("_RadialGlobal_ViewRow0", new Vector4(1, 0, 0, 0));
                 block.SetVector("_RadialGlobal_ViewRow1", new Vector4(0, 1, 0, 0));
                 block.SetVector("_RadialGlobal_ViewRow2", new Vector4(0, 0, -1, 0));
+                // DrawMesh は Renderer の主光源マスクを設定しない。URP の非クラスタ経路でも主光源を有効にする。
+                block.SetVector("unity_LightData", new Vector4(0, 0, 1, 0));
                 command.DrawMesh(mesh, model, material, 0, pass, block);
                 Graphics.ExecuteCommandBuffer(command);
                 RenderTexture.active = target;

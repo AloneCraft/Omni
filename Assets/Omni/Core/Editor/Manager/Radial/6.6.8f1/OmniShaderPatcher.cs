@@ -319,13 +319,13 @@ namespace Omni.Editor.Manager.Radial
             result.Text = ApplyEdits(source, edits, annotations);
             // This indirect draw builds world positions from GPU buffers. It has no renderer transform packet.
             if (result.InjectedCount > 0 && source.Contains("StructuredBuffer<float4> culledPositionsBuffer;") &&
-                MatchesShaderSource(source, "3E69EDAB6A4D04768DC9E7698B1C956148F189FBEBA3BF42C88B4903483A82B9"))
+                // The 17.7 source also includes Core.hlsl explicitly. Keep both full-source guards.
+                (MatchesShaderSource(source, "3E69EDAB6A4D04768DC9E7698B1C956148F189FBEBA3BF42C88B4903483A82B9") ||
+                 MatchesShaderSource(source, "D72F78F60386690F5D5627C6339B03429D43678C2F9D0A486BBF3D3BA1B60C96")))
             {
-                result.Text = result.Text.Replace("v2f vert(vertdata v)", IndirectGrassProjection + "\nv2f vert(vertdata v)")
-                    .Replace("o.vertex = TransformWorldToHClip(worldPos);", "o.vertex = OmniIndirectGrassWorldToHClip(worldPos);")
-                    .Replace("ComputeFogFactor(o.vertex.z)", "ComputeFogFactor(TransformWorldToHClip(worldPos).z)");
+                result.Text = ProjectIndirectGrass(result.Text);
                 annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased,
-                    "Project the indirect grass from its authored world position and retain its physical fog depth.");
+                    "Use physical interpolation and per-fragment radial depth for indirect grass.");
             }
             HlslRewriteRules.RuleResult spatialMapping =
                 HlslSpatialMappingFamilyRewrite.Apply(sourcePath, result.Text);
@@ -1225,8 +1225,36 @@ namespace Omni.Editor.Manager.Radial
         private static bool IsKnownGBufferVisualization(string source)
             => MatchesShaderSource(source, "BBC666AF03AB7B4BAE9091E9410846891BC3377DFF882D5CF077282A408D2769");
 
-        private const string IndirectGrassProjection = @"float4 OmniIndirectGrassWorldToHClip(float3 worldPosition)
+        // The caller checks the complete source hash. This draw has no object transform packet.
+        internal static string ProjectIndirectGrass(string text)
+        {
+            return text.Replace("v2f vert(vertdata v)", IndirectGrassProjection + "\nv2f vert(vertdata v)")
+                .Replace("o.vertex = TransformWorldToHClip(worldPos);",
+                    "float omniWeight;\n" +
+                    "                o.vertex = OmniIndirectGrassWorldToHClip(worldPos, omniWeight);\n" +
+                    "                o.vertex /= omniWeight;\n" +
+                    "                float4 physicalClip = TransformWorldToHClip(worldPos);\n" +
+                    "                // Use the original rounding of XYW only for numerically equivalent projections.\n" +
+                    "                float clipTolerance = 32.0f * 1.192092896e-7f * abs(o.vertex.w);\n" +
+                    "                if (unity_OrthoParams.w < 0.5f && o.vertex.w > 0.0f && physicalClip.w > 0.0f &&\n" +
+                    "                    all(isfinite(physicalClip)) && all(isfinite(o.vertex)) &&\n" +
+                    "                    all(abs(physicalClip.xyw - o.vertex.xyw) <= clipTolerance))\n" +
+                    "                    o.vertex = float4(physicalClip.xy, o.vertex.z * (physicalClip.w / o.vertex.w), physicalClip.w);")
+                .Replace("ComputeFogFactor(o.vertex.z)", "ComputeFogFactor(TransformWorldToHClip(worldPos).z)")
+                .Replace("float4 col : SV_Target;", "float4 col : SV_Target;\n                float depth : SV_Depth;")
+                .Replace("return fragout;",
+                    "float unusedWeight;\n" +
+                    "                float4 omniClip = OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight);\n" +
+                    "                fragout.depth = OmniRadialCameraStateValue().x > 0.5f &&\n" +
+                    "                    OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY) &&\n" +
+                    "                    omniClip.w > 0.0f && all(isfinite(omniClip))\n" +
+                    "                    ? OmniRadialProjectedRawDepth(omniClip) : i.vertex.z;\n" +
+                    "                return fragout;");
+        }
+
+        private const string IndirectGrassProjection = @"float4 OmniIndirectGrassWorldToHClip(float3 worldPosition, out float omniWeight)
             {
+                omniWeight = 1.0f;
                 float4 state = OmniRadialCameraStateValue();
                 if (state.x <= 0.5f || !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
                     return TransformWorldToHClip(worldPosition);
@@ -1244,7 +1272,11 @@ namespace Omni.Editor.Manager.Radial
                     exponent = shiftedExponent;
                 }
                 float4 curve = OmniRadialCameraCurveValue();
-                float3 mapped = RadialMapRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
+                RadialMapSample omniSample = RadialSampleRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
+                float3 mapped = omniSample.mappedRelative;
+                // Scaling the entire clip vector preserves NDC and restores physical perspective weights.
+                if (unity_OrthoParams.w < 0.5f)
+                    omniWeight = exp2(clamp(omniSample.log2TangentialScale, -60.0f, 60.0f));
                 float3 cameraRelative = mapped - OmniRadialCameraEyeSample().mappedRelative;
                 float3 view = float3(dot(OmniRadialCameraViewRow0Value().xyz, cameraRelative),
                     dot(OmniRadialCameraViewRow1Value().xyz, cameraRelative), dot(OmniRadialCameraViewRow2Value().xyz, cameraRelative));

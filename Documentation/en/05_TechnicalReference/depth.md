@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: Why the mapped depth is written per pixel (SV_Depth), the rule that every pass that writes depth writes the same value, the relation to Depth Priming, how code that reads depth converts it back, and depth precision compared with standard perspective projection.
-translationOf: 44e0f6d33fda9e1f
+translationOf: e4eea735768c27af
 ---
 # Depth buffer and depth precision
 
@@ -17,6 +17,8 @@ Omni's logarithmic rendering maps a point on the surface for each pixel and writ
 ## Why thin plates swap order in LargeWorld.unity
 
 In `LargeWorld.unity`, a nearer red plate and a farther blue plate cover the same pixels. When both depths round to the same value, the Reversed-Z `GreaterEqual` test lets the last draw determine the visible color. A GPU trace taken after the origin shift found red and blue swapping in the pair placed roughly 50 km ahead with a 5 cm gap. In some pixels, single-precision calculations of the mapped position lost or reversed the depth difference before the depth buffer stored it.
+
+In perspective views, the face-plane method uses the same ray for all surfaces at a pixel and maps the distance to each intersection. This reduces depth reversals caused by rounding when computing a direction from each intersection. Mapped distances or depth values can still round to the same number. For closely spaced plates, check that the nearer surface stays visible in both draw orders.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/largeworld-plate-gap/index.html" title="RadialCamera logical Near and Far and depth precision for thin plates" loading="lazy" height="940"></iframe>
 

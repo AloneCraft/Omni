@@ -9,6 +9,35 @@ namespace Omni.Editor.Manager.Tests{
     /// 設計: DevelopmentDocs/refactoring-designs/20261113-2000-face-plane-mesh-space-precision.md(段階 A)。
     /// </summary>
     public sealed class FacePlaneEyeObjectTests{
+        [Test]
+        public void AbsoluteOriginAndRelativeDistance_KeepIndependentFaceCoordinates(){
+            var basis = Basis(1, 1, 1, 0);
+            var one = Omni.Logical.Scalar.One;
+            var zero = Omni.Logical.Scalar.Zero;
+            // 最大値の 1 m 手前でも、相対差を float に変換する前に取り出せること。
+            Assert.That(Omni.Logical.Scalar.TrySubtract(Omni.Logical.Scalar.MaxValue, one, out var limit), Is.True);
+            var distances = new[] {
+                S(0.001), S(0.01), S(1), S(10), S(100), S(1000), S(1e5), S(1e6),
+                S(6371000), S(384400000), S(149597870700), S(1e13), S(9.4607304725808e15),
+                S(9.4607304725808e20), limit
+            };
+            foreach (var distance in distances){
+                Assert.That(Omni.Logical.Scalar.TryAdd(distance, one, out var translated), Is.True);
+                Assert.That(Omni.Logical.Scalar.TrySubtract(translated, distance, out var delta), Is.True);
+                Assert.That(delta, Is.EqualTo(one));
+                foreach (var relative in new[] { delta, distance }){
+                    var offset = new Omni.Logical.Vector3(zero, zero, relative);
+                    Assert.That(Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
+                        basis, offset, out Vector4 high, out Vector4 low), Is.True);
+                    Assert.That(high.w, Is.EqualTo(1f));
+                    Assert.That(relative.TryToDouble(out double expected), Is.True);
+                    double actual = -((double)high.z + low.z);
+                    Assert.That(Math.Abs(actual - expected) / expected, Is.LessThan(1e-12), expected.ToString("R"));
+                }
+            }
+            Assert.That(Omni.Logical.Scalar.TryAdd(Omni.Logical.Scalar.MaxValue, one, out _), Is.False);
+        }
+
         private static Omni.Logical.Scalar S(double value){
             Assert.That(Omni.Logical.Scalar.TryFromDouble(value,out var result),Is.True,value.ToString("R"));
             return result;
