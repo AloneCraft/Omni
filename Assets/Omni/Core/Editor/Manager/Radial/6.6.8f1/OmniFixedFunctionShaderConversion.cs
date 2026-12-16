@@ -817,6 +817,82 @@ namespace Omni.Editor.Manager.Radial
         }
 
         /// <summary>
+        /// 色を書かない固定機能 Pass に標準投影の DOTS 対応プログラムを加えます。
+        /// 元の ShaderLab の状態と Pass 順序を保ち、深度は通常のラスタライザーに任せます。
+        /// </summary>
+        internal static bool TryBuildStandardBrgShader(
+            string source, string generatedName, out string text, out string reason)
+        {
+            text = null;
+            if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(generatedName) ||
+                generatedName.IndexOfAny(new[] { '"', '\\', '\r', '\n', '\0' }) >= 0)
+            {
+                reason = OmniL10n.Tr("A source Shader and a valid generated Shader name are required.");
+                return false;
+            }
+
+            if (!ShaderLabParser.TryParse(source, out var document, out reason, out _)) return false;
+            if (document.Notes.Count != 0)
+            {
+                reason = string.Join("\n", document.Notes);
+                return false;
+            }
+
+            var classification = Classify(document);
+            if (!classification.IsConvertible)
+            {
+                reason = classification.Reason ?? OmniL10n.Tr("The Shader is not a fixed-function Shader.");
+                return false;
+            }
+
+            var shader = document.Shader;
+            var name = shader.NameToken;
+            string replacement = "\"" + generatedName + "\"";
+            if (name.Length < 2 || source[name.Start] != '"' || name.Of(source) == replacement)
+            {
+                reason = OmniL10n.Tr("The generated Shader must have a distinct name.");
+                return false;
+            }
+
+            // 元の構文木の位置が変わらないよう、末尾から編集します。
+            var output = new StringBuilder(source);
+            for (int s = shader.SubShaders.Count - 1; s >= 0; --s)
+            {
+                var passes = shader.SubShaders[s].Passes;
+                for (int p = passes.Count - 1; p >= 0; --p)
+                    output.Insert(passes[p].CloseBrace, StandardBrgProgram);
+            }
+            output.Remove(name.Start, name.Length).Insert(name.Start, replacement);
+            text = output.ToString();
+            reason = null;
+            return true;
+        }
+
+        private static readonly string StandardBrgProgram = @"
+HLSLPROGRAM
+#pragma target 4.5
+#pragma vertex vert
+#pragma fragment frag
+#pragma multi_compile_instancing
+#pragma multi_compile _ DOTS_INSTANCING_ON
+#include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+struct A { float3 p:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+struct V { float4 p:SV_POSITION; UNITY_VERTEX_OUTPUT_STEREO };
+V vert(A i){
+ UNITY_SETUP_INSTANCE_ID(i);
+ V o=(V)0;
+ UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+ o.p=TransformObjectToHClip(i.p);
+ return o;
+}
+half4 frag(V i):SV_Target{
+ UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+ return 1;
+}
+ENDHLSL
+".Replace("\r\n", "\n");
+
+        /// <summary>
         /// 固定機能の Pass の末尾（閉じ括弧の前）に Radial のプログラムを足す編集を作ります。元の描画の状態の命令には触れません。
         /// 置き換えるのは閉じ括弧の前の空白だけです。
         /// </summary>

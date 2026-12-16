@@ -165,6 +165,48 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void StandardBrgMask_KeepsPassStateAndUsesStandardProjection()
+        {
+            const string generatedName = "Hidden/Tests/StandardMask";
+            string source = FixedFunctionStencilSource.Replace("Custom/StencilOnly", "Tests/OtherMask")
+                .Replace("Pass{}", "Pass{ Name \"Front\" Cull Front } Pass{ Name \"Back\" Cull Back }");
+            Assert.IsTrue(OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                source, generatedName, out string output, out string reason), reason);
+            Assert.AreEqual(source.Replace("Tests/OtherMask", generatedName),
+                Regex.Replace(output, @"\nHLSLPROGRAM[\s\S]*?ENDHLSL\n", ""));
+            Assert.AreEqual(2, Regex.Matches(output, "UNITY_SETUP_INSTANCE_ID\\(").Count);
+            Assert.AreEqual(2, Regex.Matches(output, "TransformObjectToHClip\\(").Count);
+            StringAssert.DoesNotContain("RadialInject", output);
+            StringAssert.DoesNotContain("SV_Depth", output);
+            Assert.AreEqual(Omni.Editor.Build.OmniBrgOverrideCompatibility.Compatible,
+                Omni.Editor.Build.OmniRenderObjectsBrgCompatibilityValidator.ValidateSourceForTests(
+                    output, false, out reason), reason);
+            Assert.AreNotEqual(Omni.Editor.Build.OmniBrgOverrideCompatibility.Compatible,
+                Omni.Editor.Build.OmniRenderObjectsBrgCompatibilityValidator.ValidateSourceForTests(
+                    output, true, out _));
+            Assert.IsFalse(OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                output, generatedName + "Again", out var duplicate, out _));
+            Assert.IsNull(duplicate);
+        }
+
+        [Test]
+        public void StandardBrgMask_RejectsUnsafeInputWithoutPartialOutput()
+        {
+            foreach (string source in new[] { null, "", "Shader", FixedFunctionTexturedSource,
+                FixedFunctionStencilSource.Replace("ColorMask 0", "ColorMask RGBA"),
+                FixedFunctionStencilSource.Replace("Pass{}", "Pass{} Pass{ ColorMask R }") })
+            {
+                Assert.IsFalse(OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                    source, "Hidden/Tests/Mask", out var output, out var reason));
+                Assert.IsNull(output);
+                Assert.IsNotEmpty(reason);
+            }
+            foreach (string name in new[] { "Custom/StencilOnly", "Bad\"Name", "Bad\nName" })
+                Assert.IsFalse(OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                    FixedFunctionStencilSource, name, out _, out _));
+        }
+
+        [Test]
         public void FixedFunctionStencilShader_ConvertedPassMeetsTheSceneBrgContracts()
         {
             // 上書きの Material（Render Objects）と Scene BRG の sidecar の両方で、同じ生成物から DOTS の経路が作れること。
