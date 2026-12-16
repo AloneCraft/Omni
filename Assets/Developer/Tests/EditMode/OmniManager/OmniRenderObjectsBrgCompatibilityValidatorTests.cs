@@ -352,7 +352,17 @@ namespace Omni.Editor.Manager.Tests
                     other.Create();
                     using (var scope = new StandardBrgOverrideScope())
                     {
-                        Assert.True(plan.TryApply(scope, true, out reason), reason);
+                        bool previousAsync = ShaderUtil.allowAsyncCompilation;
+                        try
+                        {
+                            ShaderUtil.allowAsyncCompilation = true;
+                            Assert.True(plan.TryApply(scope, true, out reason), reason);
+                            Assert.True(ShaderUtil.allowAsyncCompilation, "BRG preparation changed the Editor compilation mode.");
+                        }
+                        finally
+                        {
+                            ShaderUtil.allowAsyncCompilation = previousAsync;
+                        }
                         var copy = Current().overrideMaterial;
                         Assert.AreSame(first, copy.shader);
                         Assert.AreSame(material, feature.settings.overrideMaterial);

@@ -116,6 +116,10 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 
 ### 標準描画の Scene BRG と Render Objects
 
+生成済みの HLSL を含まない新規の隔離コピーでは、初回取り込み前に `Assets/Developer/Verification/Core/Shaders/FacePlaneNearestVertex` とその `.meta` をコピーの Assets 外に保管する。`LogDepthGpuTests.GeneratedLit_AgreesWithPicker` の両条件を実行し、`Lit.shader` が参照する通常版と FacePlane 版の HLSL 6 ファイルを確認してからフォルダーと `.meta` を元の位置に戻す。以降の検査は検証素材を含めて行う。
+
+非同期コンパイルの検査では、原本のマスク、遮蔽、空の対照が成立した後、BRG の準備に入る前に非同期を有効にする。生成した上書き Shader の DOTS バリアントを同期で準備し、初回描画前に設定が戻ったことを確認する。`isWarmedUp` だけでは描画可能と判定せず、初回から原本と画素単位で照合する。
+
 Editor の `OmniRenderObjectsBrgCompatibilityValidatorTests` で、生成資産の保護、描画 Pass 再作成後の再束縛、複数 Feature の途中失敗時の復元を確認する。標準描画では BRG 無効時の原本と有効時の一時 Material を区別し、初回フレームからステンシル領域と深度の対照を撮影する。再入場、BRG 解除後の復元、対数描画、Player は個別に確認する。ウォームアップ済みの再撮影だけでは初回描画を合格にしない。
 
 ## 通常のGate

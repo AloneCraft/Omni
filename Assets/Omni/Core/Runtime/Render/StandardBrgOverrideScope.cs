@@ -71,7 +71,22 @@ namespace Omni
                     if (!variants.Contains(variant) && !variants.Add(variant))
                         throw new InvalidOperationException("Missing DOTS variant: " + entry.Generated.name);
                 }
+#if UNITY_EDITOR
+                // 非同期のままでは isWarmedUp が true でも初回のステンシル描画に間に合わない。
+                // 上書き用 DOTS バリアントの準備中だけ同期し、描画前に元の設定に戻す。
+                bool previousAsync = UnityEditor.ShaderUtil.allowAsyncCompilation;
+                try
+                {
+                    UnityEditor.ShaderUtil.allowAsyncCompilation = false;
+                    variants.WarmUp();
+                }
+                finally
+                {
+                    UnityEditor.ShaderUtil.allowAsyncCompilation = previousAsync;
+                }
+#else
                 variants.WarmUp();
+#endif
                 if (!variants.isWarmedUp)
                     throw new InvalidOperationException("Standard BRG variant warmup did not complete.");
             }
