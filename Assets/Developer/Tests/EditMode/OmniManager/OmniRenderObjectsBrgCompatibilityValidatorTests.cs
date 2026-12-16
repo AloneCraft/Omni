@@ -267,6 +267,81 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect_Renderer.asset";
 
         [Test]
+        public void StandardOverride_SharedMaterialRebindsAndRestoresOnlyOwnedPasses()
+        {
+            var owned = new List<Object>();
+            T Own<T>(T value) where T : Object { owned.Add(value); return value; }
+            RenderObjects Feature(Material material)
+            {
+                var feature = Own(ScriptableObject.CreateInstance<RenderObjects>());
+                feature.settings.overrideMode = RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material;
+                feature.settings.overrideMaterial = material;
+                feature.Create();
+                return feature;
+            }
+
+            var field = typeof(RenderObjects).GetField("renderObjectsPass",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.NotNull(field);
+            RenderObjectsPass Current(RenderObjects feature) => (RenderObjectsPass)field.GetValue(feature);
+            try
+            {
+                var original = Own(ShaderUtil.CreateShaderAsset(FixedFunctionStencilSource, true));
+                Assert.IsTrue(Omni.Editor.Manager.Radial.OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                    FixedFunctionStencilSource, "Hidden/OmniTests/StandardOverride", out var text, out var reason), reason);
+                var standard = Own(ShaderUtil.CreateShaderAsset(text, true));
+                var a = Own(new Material(original) { color = Color.green, renderQueue = 2013 });
+                var b = Own(new Material(original) { color = Color.blue });
+                var first = Feature(a);
+                var second = Feature(a);
+                var third = Feature(b);
+                var oldPass = Current(first);
+                string before = EditorJsonUtility.ToJson(first);
+                string materialBefore = EditorJsonUtility.ToJson(a);
+                bool dirty = EditorUtility.IsDirty(first);
+                using var scope = new StandardBrgOverrideScope();
+                Assert.False(scope.TryBind(first, a, original, standard, 1, out _));
+                Assert.False(scope.TryBind(first, b, original, standard, 0, out _));
+                Assert.False(scope.TryBind(first, a, standard, original, 0, out _));
+                Assert.AreSame(a, oldPass.overrideMaterial);
+                Assert.True(scope.TryBind(first, a, original, standard, 0, out var copy));
+                Assert.True(scope.TryBind(second, a, original, standard, 0, out var shared));
+                Assert.True(scope.TryBind(third, b, original, standard, 0, out var independent));
+                Assert.AreSame(copy, oldPass.overrideMaterial);
+                Assert.AreSame(copy, shared);
+                Assert.AreNotSame(copy, independent);
+                Assert.AreEqual(Color.green, copy.color);
+                Assert.AreEqual(Color.blue, independent.color);
+                Assert.AreEqual(2013, copy.renderQueue);
+                Assert.IsTrue(copy.enableInstancing);
+                Assert.AreSame(standard, copy.shader);
+                Assert.AreEqual(HideFlags.HideAndDontSave, copy.hideFlags);
+                Assert.AreEqual(before, EditorJsonUtility.ToJson(first));
+                Assert.AreEqual(dirty, EditorUtility.IsDirty(first));
+                first.Create();
+                Assert.AreSame(a, Current(first).overrideMaterial);
+                Assert.True(scope.TryBind(first, a, original, standard, 0, out var rebound));
+                Assert.AreSame(copy, rebound);
+                Assert.AreSame(a, oldPass.overrideMaterial);
+                Assert.AreSame(copy, Current(first).overrideMaterial);
+                Current(second).overrideMaterial = b;
+                Assert.False(scope.TryBind(second, a, original, standard, 0, out _));
+                scope.Dispose();
+                Assert.AreSame(a, Current(first).overrideMaterial);
+                Assert.AreSame(b, Current(second).overrideMaterial);
+                Assert.AreSame(b, Current(third).overrideMaterial);
+                Assert.IsTrue(copy == null && independent == null);
+                Assert.AreEqual(materialBefore, EditorJsonUtility.ToJson(a));
+                Assert.AreEqual(before, EditorJsonUtility.ToJson(first));
+            }
+            finally
+            {
+                for (int i = owned.Count - 1; i >= 0; --i)
+                    if (owned[i] != null) Object.DestroyImmediate(owned[i]);
+            }
+        }
+
+        [Test]
         public void PlayerBuild_AlwaysRequiresRadialProjection()
         {
             //OcclusionEffect の Render Objects は、Radial 化していない Shader Graph（Dither_Graph。importer が DOTS instancing の variant を作る）で上書きする。
