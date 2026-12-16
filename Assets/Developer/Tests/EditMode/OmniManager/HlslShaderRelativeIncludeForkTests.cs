@@ -149,6 +149,10 @@ namespace Omni.Editor.Manager.Tests
             {
                 Assert.That(root.Value, Does.Contain(variant.Key));
                 Assert.That(variant.Value, Does.Contain("input.omniDepthPositionOS = i.omniToonDepthPositionOS;"));
+                Assert.That(variant.Value, Does.Contain("inout float2 omniShadeSteps"));
+                Assert.That(variant.Value, Does.Contain("omniShadeSteps = saturate(omniShadeSteps + _StepOffset);"));
+                Assert.That(variant.Value, Does.Contain("!USE_CLUSTER_LIGHT_LOOP && !USE_FORWARD_PLUS"));
+                Assert.That(variant.Value, Does.Contain("omniShadeSteps.y;"));
                 Assert.That(variant.Value, Does.Contain("i.uv0 *= invUvWeight;"));
                 Assert.That(variant.Value, Does.Contain("float omniMatCapRotation = _Rotate_MatCapUV;"));
                 Assert.That(variant.Value, Does.Contain("omniMatCapRotation = -1 * omniMatCapRotation;"));
@@ -212,8 +216,22 @@ namespace Omni.Editor.Manager.Tests
                 "    _Rotate_MatCapUV = -1 * _Rotate_MatCapUV;\n" +
                 "    float rotation = (_Rotate_MatCapUV * 3.141592654);\n" +
                 "#ifdef _EMISSIVE_SIMPLE\n    emissive = 1;\n#endif\n    return emissive;\n}\n";
-            files.Files[UnityToonRoot + "URP/" + ToonFeather] = variant;
-            files.Files[UnityToonRoot + "URP/" + ToonGrade] = variant;
+            string WithAdditionalLights(bool grade)
+            {
+                string fn = grade ? "ProcessAdditionalLightSG" : "ProcessAdditionalLight";
+                string steps = grade
+                    ? "float firstShadeColorStep = saturate(_1st_ShadeColor_Step + _StepOffset);\n" +
+                      "float secondShadeColorStep = saturate(_2nd_ShadeColor_Step + _StepOffset);"
+                    : "float baseColorStep = saturate(_BaseColor_Step + _StepOffset);\n" +
+                      "float shadeColorStep = saturate(_ShadeColor_Step + _StepOffset);";
+                string call = $"float3 perLightContribution = {fn}(index);";
+                return $"float3 {fn}(uint index) {{\n{steps}\nreturn 0;\n}}\n" +
+                    variant.Replace("float3 frag() {", "float3 frag() {\nfloat3 pointLightColor = 0;\n" +
+                        "#if USE_CLUSTER_LIGHT_LOOP\n" + call + "\n#endif\n{\n" + call + "\n}");
+            }
+
+            files.Files[UnityToonRoot + "URP/" + ToonFeather] = WithAdditionalLights(false);
+            files.Files[UnityToonRoot + "URP/" + ToonGrade] = WithAdditionalLights(true);
             return files;
         }
 

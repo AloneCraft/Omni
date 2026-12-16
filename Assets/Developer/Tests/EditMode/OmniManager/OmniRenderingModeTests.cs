@@ -90,12 +90,15 @@ namespace Omni.Editor.Manager.Tests
             Scene scene = CreateSavedScene(out Camera bare, out Camera disabledRadial, out Camera observer, bareNear: 0.01f);
             Assert.That(scene.isDirty, Is.False);
 
+            float authoredFar = bare.farClipPlane;
             int changed = OmniCameraScanner.EnsureRadialCameras(scene);
 
             Assert.That(changed, Is.EqualTo(2));
             Assert.That(bare.TryGetComponent(out RadialCamera added), Is.True);
             Assert.That(added.enabled, Is.True);
             Assert.That(added.EffectiveNearClip.TryToFloat(out float initialNear), Is.True);
+            Assert.That(added.EffectiveFarClip.TryToFloat(out float initialFar), Is.True);
+            Assert.That(initialFar, Is.EqualTo(authoredFar));
             Assert.That(initialNear, Is.EqualTo(0.01f));
             Assert.That(bare.nearClipPlane, Is.EqualTo(initialNear));
             Assert.That(disabledRadial.GetComponent<RadialCamera>().enabled, Is.True);
@@ -105,10 +108,13 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniCameraScanner.EnsureRadialCameras(scene), Is.Zero);
 
             added.nearClip = Omni.Logical.ScalarField.FromString("0.125");
+            added.farClip = Omni.Logical.ScalarField.FromString("42");
             added.enabled = false;
             Assert.That(OmniCameraScanner.EnsureRadialCameras(scene), Is.EqualTo(1));
             Assert.That(added.EffectiveNearClip.TryToFloat(out float configuredNear), Is.True);
             Assert.That(configuredNear, Is.EqualTo(0.125f));
+            Assert.That(added.EffectiveFarClip.TryToFloat(out float configuredFar), Is.True);
+            Assert.That(configuredFar, Is.EqualTo(42f));
             Assert.That(bare.nearClipPlane, Is.EqualTo(0.01f));
         }
 

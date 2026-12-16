@@ -147,6 +147,7 @@ namespace Omni.Editor.Manager
                     if (!camera.TryGetComponent(out RadialCamera radial))
                     {
                         RadialCamera added = RadialCamera.GetOrAdd(camera);
+                        InheritCameraFarClip(camera, added);
                         onChanged?.Invoke(added, true);
                         changed++;
                     }
@@ -180,9 +181,22 @@ namespace Omni.Editor.Manager
                 if (added != null)
                 {
                     added.SetIdentityViewScale();
+                    InheritCameraFarClip(cam, added);
                     added.hideFlags |= HideFlags.DontSaveInEditor;
                 }
             }
+        }
+
+        // 自動付与の初回だけ。Logical のカメラでは Unity の遠面は巨大空間の表示範囲を表さない。
+        private static void InheritCameraFarClip(Camera camera, RadialCamera added)
+        {
+            if (camera.cameraType != CameraType.Game ||
+                camera.GetComponentInParent<Omni.Logical.Transform>(true) != null)
+                return;
+
+            float far = RadialCameraProjectionOverrides.GetAuthoredClipRange(camera).y;
+            if (Omni.Logical.Scalar.TryFromFloat(far, out var logicalFar) && logicalFar > added.EffectiveNearClip)
+                added.farClip = logicalFar;
         }
 
         /// <summary>指定 <see cref="RadialCamera"/> 群を有効化します（Undo 対応）。</summary>

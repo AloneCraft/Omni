@@ -74,6 +74,16 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(IsColor(center, Strip), Is.True, "center=" + center);
         }
 
+        [TestCase(23.9f, false)]
+        [TestCase(24.1f, true)]
+        [TestCase(0f, true)]
+        public void LogicalFarClipsPhysicalHitBeforeDepthCompression(float far, bool visible)
+        {
+            Color sample = Render(FacePlane(), 20f, "LogicalFar", occluder: false,
+                stripDistance: 24f, logicalFar: far);
+            Assert.That(IsColor(sample, visible ? Strip : Color.black), Is.True, $"far={far} pixel={sample}");
+        }
+
         private static bool IsColor(Color pixel, Color expected)
         {
             return Mathf.Abs(pixel.r - expected.r) < 0.2f && Mathf.Abs(pixel.g - expected.g) < 0.2f && Mathf.Abs(pixel.b - expected.b) < 0.2f;
@@ -96,7 +106,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>板(赤)を先に、帯(青)を後に描き、画面の中央の色を返します。</summary>
-        private static Color Render(Shader shader, float stripLength, string name, bool occluder = true, float radialScale = 1f, float stripDistance = 24f, float logicalNear = 0.03f, float near = 0.03f, int exponent = 0)
+        private static Color Render(Shader shader, float stripLength, string name, bool occluder = true, float radialScale = 1f, float stripDistance = 24f, float logicalNear = 0.03f, float near = 0.03f, int exponent = 0, float logicalFar = 0f)
         {
             Assert.That(shader, Is.Not.Null);
             bool previousAsync = ShaderUtil.allowAsyncCompilation;
@@ -112,6 +122,7 @@ namespace Omni.Editor.Manager.Tests
             RenderTexture previous = RenderTexture.active;
             Vector4 previousOrtho = Shader.GetGlobalVector("unity_OrthoParams");
             Vector4 previousScreen = Shader.GetGlobalVector("_ScaledScreenParams");
+            float previousLogicalFar = Shader.GetGlobalFloat("_RadialGlobal_LogicalFarClip");
             float previousLogicalNear = Shader.GetGlobalFloat("_RadialGlobal_LogicalNearClip");
             try
             {
@@ -124,6 +135,7 @@ namespace Omni.Editor.Manager.Tests
                 command.ClearRenderTarget(true, true, Color.black, 1.0f);
                 command.SetGlobalVector("unity_OrthoParams", new Vector4(30, 30, 0, 0));
                 command.SetGlobalVector("_ScaledScreenParams", new Vector4(Size, Size, 1f + 1f / Size, 1f + 1f / Size));
+                command.SetGlobalFloat("_RadialGlobal_LogicalFarClip", logicalFar);
                 command.SetGlobalFloat("_RadialGlobal_LogicalNearClip", logicalNear);
                 if (occluder)
                 {
@@ -143,6 +155,7 @@ namespace Omni.Editor.Manager.Tests
                 ShaderUtil.allowAsyncCompilation = previousAsync;
                 Shader.SetGlobalVector("unity_OrthoParams", previousOrtho);
                 Shader.SetGlobalVector("_ScaledScreenParams", previousScreen);
+                Shader.SetGlobalFloat("_RadialGlobal_LogicalFarClip", previousLogicalFar);
                 Shader.SetGlobalFloat("_RadialGlobal_LogicalNearClip", previousLogicalNear);
                 RenderTexture.active = previous;
                 command.Dispose();

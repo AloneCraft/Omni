@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: b5c12c429724de8b
+translationOf: 2fb277738d107ae5
 ---
 # View Scale, near and far
 
@@ -132,6 +132,8 @@ $$
 - The hardware far is a plane. Unless it is shrunk by the limits ($10^{6}$ and the ratio limit), $f_{hw}$ is at least 5% beyond $F(L)$, so the far never clips a point inside the logical far sphere. Conversely, a point slightly outside the logical far can remain as a pixel (when the per-object test does not remove it).
 
 The default logical far is the largest representable value (about $3.96\times10^{28}$ m), which is effectively unlimited.
+
+When Omni Manager automatically adds a `RadialCamera` to an ordinary game camera, it initializes the logical far plane from the original Far value. For example, a 10 m limit stays at 10 m after conversion. Increase the logical far distance to see farther. Later changes to the original Far do not propagate. Manual attachment and cameras with an `Omni.Logical.Transform` on the camera or an ancestor keep the default. Existing `RadialCamera` settings are preserved.
 
 ## The forms the implementation evaluates
 

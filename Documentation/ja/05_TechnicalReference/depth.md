@@ -19,6 +19,8 @@ Omni の対数描画は、画素ごとに面上の点を写像し、描画空間
 
 透視投影の交点方式では、同じ画素を覆う面に共通の視線を使い、面ごとに交点までの距離を写像します。交点の位置から向きを求め直すときの丸めによる逆転を減らせます。それでも写像後の距離や深度が同じ値に丸められることがあります。薄い板を配置するときは、描く順番を入れ替えても手前の面が見えるか確かめてください。
 
+交点方式では、写像前の交点の奥行きをカメラの前方軸に沿って測り、論理 Near より手前と論理 Far より奥を切り取ります。遠面をまたぐ広い床でも、画素ごとに表示範囲を判定します。
+
 <iframe class="omni-interactive" src="../../Shared/Interactive/largeworld-plate-gap/index.html" title="RadialCamera の論理 Near・Far と薄板の深度分解能" loading="lazy" height="940"></iframe>
 
 [チャートを別のタブで開く](../../Shared/Interactive/largeworld-plate-gap/index.html)

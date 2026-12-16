@@ -43,6 +43,33 @@ namespace Omni.Editor.Manager.Tests
             return camera;
         }
 
+        [Test]
+        public void AutomaticAttachmentInheritsFarOnlyOnce()
+        {
+            Camera camera = CreateCamera("Automatic");
+            camera.farClipPlane = 10f;
+            OmniCameraScanner.AddRadialCameraComponents(new[] { camera });
+            var radial = camera.GetComponent<RadialCamera>();
+            Assert.That(radial.EffectiveFarClip, Is.EqualTo((Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString("10")));
+            Assert.That(camera.farClipPlane, Is.EqualTo(10f));
+            radial.farClip = Omni.Logical.ScalarField.FromString("250");
+            camera.farClipPlane = 20f;
+            OmniCameraScanner.AddRadialCameraComponents(new[] { camera });
+            Assert.That(radial.EffectiveFarClip, Is.EqualTo((Omni.Logical.Scalar)Omni.Logical.ScalarField.FromString("250")));
+        }
+
+        [Test]
+        public void ManualAndLogicalCamerasKeepUnlimitedFar()
+        {
+            Camera manual = CreateCamera("Manual");
+            Camera logical = CreateCamera("Logical");
+            Omni.Logical.Transform.AddTo(logical.gameObject);
+            var existing = manual.gameObject.AddComponent<RadialCamera>();
+            OmniCameraScanner.AddRadialCameraComponents(new[] { manual, logical });
+            Assert.That(existing.EffectiveFarClip, Is.EqualTo(RadialCamera.DefaultFarClip));
+            Assert.That(logical.GetComponent<RadialCamera>().EffectiveFarClip, Is.EqualTo(RadialCamera.DefaultFarClip));
+        }
+
         private Camera CreateObserverSlotCamera()
         {
             var rigObject = new GameObject("RadialObserverTests Rig");

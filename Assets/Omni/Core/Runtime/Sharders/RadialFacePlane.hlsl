@@ -210,11 +210,15 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
 // 交点の奥行き(SV_Depth に書く値)。近い面より手前・遠い面より奥は描きません。
 float OmniFacePlaneDepth(OmniFacePlaneHit hit, float4 linearDepthRange)
 {
-    // Logical の近接面(奥行き対数補間の OmniRadialResolveFragmentDepth と同じく、写像の前の視線方向の深さで切る)。
-    if (_RadialGlobal_LogicalNearClip > 0.0f)
+    // 写像した頂点の Z では、巨大な面のうち論理 Far を越えた部分を判定できない。
+    // 交点は自己中心の透視投影でだけ有効。近面と遠面を同じ視線方向の距離で切る。
+    if (_RadialGlobal_LogicalNearClip > 0.0f || _RadialGlobal_LogicalFarClip > 0.0f)
     {
         precise float logicalViewDepth = -OmniRadialCameraRelativeToView(hit.relative).z;
-        clip(logicalViewDepth - _RadialGlobal_LogicalNearClip);
+        if (_RadialGlobal_LogicalNearClip > 0.0f)
+            clip(logicalViewDepth - _RadialGlobal_LogicalNearClip);
+        if (_RadialGlobal_LogicalFarClip > 0.0f)
+            clip(_RadialGlobal_LogicalFarClip - logicalViewDepth);
     }
     float4 curve = OmniRadialCurveValue();
     RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.x, curve.y, curve.z, curve.w);

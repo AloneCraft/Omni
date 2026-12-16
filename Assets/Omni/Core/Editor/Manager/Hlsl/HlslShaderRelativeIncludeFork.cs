@@ -123,6 +123,11 @@ namespace Omni.Editor.Manager.Hlsl
                     "o.pos = TransformObjectToHClip(v.vertex.xyz);\n" +
                     "    o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);\n" +
                     "    float authoredW = UnityObjectToClipPos(v.vertex).w;\n" +
+                    // 同次座標をまとめて拡縮し、UV に加えて法線や接線の補間にも元の透視重みを使う。
+                    "    if (OmniRadialUsesSharedUnityTransform() && unity_OrthoParams.w < 0.5 &&\n" +
+                    "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 &&\n" +
+                    "        authoredW > 1e-6 && o.pos.w > 1e-6)\n" +
+                    "        o.pos *= authoredW / o.pos.w;\n" +
                     "    o.omniUvWeight = abs(authoredW) > 1e-6 ? o.pos.w / authoredW : 1.0;\n" +
                     "    o.uv0 *= o.omniUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    o.uv1 *= o.omniUvWeight;\n#endif\n"))
             {
@@ -152,6 +157,7 @@ namespace Omni.Editor.Manager.Hlsl
                     !TryReplaceOnce(ref text, "_Rotate_MatCapUV = -1 * _Rotate_MatCapUV;",
                         "omniMatCapRotation = -1 * omniMatCapRotation;") ||
                     !TryReplaceOnce(ref text, "(_Rotate_MatCapUV * 3.141592654)", "(omniMatCapRotation * 3.141592654)") ||
+                    !PreserveToonForwardSteps(ref text, variant == "UniversalToonBodyShadingGradeMap.hlsl") ||
                     !TryReplaceOnce(ref text, emissive, "    float3 emissive = 0;\n" + emissive))
                 {
                     FailUnityToonDxc(result, path);
@@ -168,6 +174,35 @@ namespace Omni.Editor.Manager.Hlsl
             result.Text = ApplyEdits(result.Text, edits);
             annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Select the Unity Toon include that compiles with DXC.");
         }
+
+        // Unity Toon 0.15.1-preview の標準 Forward では、2灯目以降の境界値にも
+        // 直前の灯の StepOffset が残る。DXC でも画素内の列挙順で同じ値を渡す。
+        private static bool PreserveToonForwardSteps(ref string text, bool grade)
+        {
+            string function = grade ? "ProcessAdditionalLightSG(" : "ProcessAdditionalLight(";
+            string first = grade ? "_1st_ShadeColor_Step" : "_BaseColor_Step";
+            string second = grade ? "_2nd_ShadeColor_Step" : "_ShadeColor_Step";
+            string firstLocal = grade ? "firstShadeColorStep" : "baseColorStep";
+            string secondLocal = grade ? "secondShadeColorStep" : "shadeColorStep";
+            const string start = "float3 pointLightColor = 0;";
+            string call = "float3 perLightContribution = " + function;
+            string a = $"float {firstLocal} = saturate({first} + _StepOffset);";
+            string b = $"float {secondLocal} = saturate({second} + _StepOffset);";
+            if (!text.Contains(function) && !text.Contains("_StepOffset")) return true;
+            if (text.Contains("omniShadeSteps") || text.Split(new[] { call }, StringSplitOptions.None).Length != 3 ||
+                !TryReplaceOnce(ref text, "float3 " + function, "float3 " + function + "inout float2 omniShadeSteps,") ||
+                !TryReplaceOnce(ref text, start, start + $"\n    float2 omniShadeSteps = float2({first}, {second});") ||
+                !TryReplaceOnce(ref text, a,
+                    "#if defined(SHADER_API_D3D11) && !USE_CLUSTER_LIGHT_LOOP && !USE_FORWARD_PLUS\n" +
+                    "    omniShadeSteps = saturate(omniShadeSteps + _StepOffset);\n" +
+                    $"    float {firstLocal} = omniShadeSteps.x;\n    float {secondLocal} = omniShadeSteps.y;\n#else\n    " + a) ||
+                !TryReplaceOnce(ref text, b, b + "\n#endif"))
+                return false;
+
+            text = text.Replace(call, call + "omniShadeSteps,");
+            return true;
+        }
+
 
         private static void ApplyUnityToonOutline(Result result, IShaderFileSystem fs, ShaderConversionAnnotations annotations)
         {
@@ -192,13 +227,24 @@ namespace Omni.Editor.Manager.Hlsl
             const string assign = "o.pos = UnityObjectToClipPos(";
             if (string.IsNullOrEmpty(text) || text.Split(new[] { assign }, StringSplitOptions.None).Length != 3 ||
                 !TryReplaceOnce(ref text, "#include \"../../Shaders/UTSLighting.hlsl\"", "#include \"" + UnityToonRoot + "UTSLighting.hlsl\"") ||
-                !TryReplaceOnce(ref text, "VertexOutput vert(VertexInput v)", "float4 OmniToonOutlineProjection(float4 positionOS)\n" +
-                    "{\n    return TransformObjectToHClip(positionOS.xyz);\n}\n\nVertexOutput vert(VertexInput v)"))
+                !TryReplaceOnce(ref text, "o.pos.z = o.pos.z + _Offset_Z * _ClipCameraPos.z;", "") ||
+                !TryReplaceOnce(ref text, "VertexOutput vert(VertexInput v)",
+                    // 透視投影の深度 A+B/z に対し、元の輪郭は B に (1+bias) を掛ける。
+                    // 同じ画素の z/(1+bias) に相当する点を求めてから非線形写像を行う。
+                    "float4 OmniToonOutlineProjection(float bias, float cameraClipZ, float4 positionOS)\n" +
+                    "{\n#if defined(UNITY_REVERSED_Z)\n" +
+                    "    if (unity_OrthoParams.w < 0.5 && OmniRadialUsesSharedUnityTransform() &&\n" +
+                    "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 && bias > -1.0 && bias != 0.0)\n" +
+                    "    {\n        float3 eyeOS = TransformWorldToObject(_WorldSpaceCameraPos);\n" +
+                    "        float3 shiftedOS = eyeOS + (positionOS.xyz - eyeOS) / (1.0 + bias);\n" +
+                    "        return TransformObjectToHClip(shiftedOS);\n    }\n#endif\n" +
+                    "    float4 clipPosition = TransformObjectToHClip(positionOS.xyz);\n" +
+                    "    clipPosition.z += bias * cameraClipZ;\n    return clipPosition;\n}\n\nVertexOutput vert(VertexInput v)"))
             {
                 FailUnityToonDxc(result, path);
                 return;
             }
-            text = text.Replace(assign, "o.pos = OmniToonOutlineProjection(");
+            text = text.Replace(assign, "o.pos = OmniToonOutlineProjection(_Offset_Z, _ClipCameraPos.z, ");
             const string reason = "Project the expanded Toon outline vertices in the same space as the mesh.";
             result.Sidecars.Add(new KeyValuePair<string, string>(output, annotations == null ? text : AnnotateFork(original, text, reason)));
             result.Text = ApplyEdits(result.Text, edits);
