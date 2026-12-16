@@ -325,6 +325,51 @@ namespace Omni.Editor.Manager.Tests
                 string guid = AssetDatabase.AssetPathToGUID(dst);
                 string before = File.ReadAllText(dst);
                 var modified = File.GetLastWriteTimeUtc(dst);
+                var created = new List<Object>();
+                try
+                {
+                    var material = new Material(source);
+                    created.Add(material);
+                    var data = CreateRendererData(created, material, "Primary", "Secondary");
+                    var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                    Assert.NotNull(pipeline);
+                    var plan = new StandardBrgOverridePlan(pipeline);
+                    Assert.False(OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
+                        data, false, out _), "A read-only check must still reject the unconverted source.");
+                    Assert.True(OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
+                        data, false, out reason, plan), reason);
+                    Assert.AreEqual(2, plan.Count);
+                    Assert.False(OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
+                        data, true, out _, plan), "Standard overrides cannot satisfy Radial validation.");
+                    Assert.AreEqual(2, plan.Count);
+                    var feature = (RenderObjects)data.rendererFeatures[0];
+                    var other = (RenderObjects)data.rendererFeatures[1];
+                    var field = typeof(RenderObjects).GetField("renderObjectsPass",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    Assert.NotNull(field);
+                    RenderObjectsPass Current() => (RenderObjectsPass)field.GetValue(feature);
+                    feature.Create();
+                    other.Create();
+                    using (var scope = new StandardBrgOverrideScope())
+                    {
+                        Assert.True(plan.TryApply(scope, true, out reason), reason);
+                        var copy = Current().overrideMaterial;
+                        Assert.AreSame(first, copy.shader);
+                        Assert.AreSame(material, feature.settings.overrideMaterial);
+                        feature.Create();
+                        Assert.True(plan.TryApply(scope, false, out reason), reason);
+                        Assert.AreSame(copy, Current().overrideMaterial);
+                    }
+                    Assert.AreSame(material, Current().overrideMaterial);
+                    other.settings.overrideMaterialPassIndex = 1;
+                    using (var failing = new StandardBrgOverrideScope())
+                        Assert.False(plan.TryApply(failing, true, out _));
+                    Assert.AreSame(material, Current().overrideMaterial);
+                }
+                finally
+                {
+                    for (int i = created.Count - 1; i >= 0; i--) Object.DestroyImmediate(created[i]);
+                }
                 Assert.IsTrue(RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
                     source, 0, out var again, out reason), reason);
                 Assert.AreSame(first, again);

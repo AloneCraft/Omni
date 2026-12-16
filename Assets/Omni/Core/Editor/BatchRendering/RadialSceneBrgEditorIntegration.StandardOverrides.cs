@@ -22,6 +22,30 @@ namespace Omni.Editor.BatchRendering
         // 対数用の元 Shader 逆引きと混在させない。同じ元資産では変更後もパスと meta を保つ。
         private const string StandardRoot = GeneratedRoot + "/StandardOverrides";
 
+        private static bool TryPrepareEditorOverrides(Omni.BatchRendering.RadialBrgMaterialManifest manifest,
+            bool requireRadial, out string reason)
+        {
+            var plan = requireRadial ? null : new StandardBrgOverridePlan(
+                UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset);
+            if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateActiveRendererData(requireRadial, plan, out reason))
+                return false;
+
+            if (plan?.Count == 0) plan = null;
+            if (manifest == null && plan != null)
+            {
+                reason = "The standard BRG override plan requires a prepared material manifest.";
+                return false;
+            }
+            if (manifest != null && (plan != null || manifest.StandardOverrides != null) &&
+                plan?.Matches(manifest.StandardOverrides) != true)
+            {
+                manifest.StandardOverrides = plan;
+                Omni.BatchRendering.RadialSceneBatchRendererService.RequestRebuild();
+            }
+            RenderObjectsValidatedWithoutRadial = !requireRadial;
+            return true;
+        }
+
         internal static bool TryPrepareStandardOverride(Shader source, int passIndex,
             out Shader generated, out string reason)
         {
@@ -64,6 +88,11 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 bool changed = previous?.Replace("\r\n", "\n") != text;
+                if (changed && EditorApplication.isPlaying)
+                {
+                    reason = "Standard BRG override needs regeneration in Edit Mode: " + destination;
+                    return false;
+                }
                 if (changed)
                 {
                     EnsureFolder(GeneratedRoot, "StandardOverrides");

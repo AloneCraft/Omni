@@ -111,6 +111,9 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 ## 注意
 
+- Editor の標準描画で Scene BRG を準備するとき、Render Objects の Override Material が変換可能な固定機能 Shader（全 Pass が `ColorMask 0`）なら、Omni は `Assets/Radial/BRG/StandardOverrides` に DOTS 対応 Shader を生成します。使用中だけ一時 Material を描画 Pass に割り当て、Scene BRG を切ると元に戻します。元の Material と Renderer Feature の設定は変更しません。
+- 生成ファイルに手作業の変更がある場合は上書きせずに準備を止めます。Override Shader、対数描画、Player の互換性要件は従来どおりです。
+
 - URP の Render Objects(Renderer Feature)が、別の Material や Shader で物を描き直す場合、その Pass は、Scene BRG の物も描きます。DOTS instancing に対応していて、対数レンダリングでは、Omni の Radial の投影も持っている必要があります。満たさない Render Objects があると、Scene BRG は止まり、直す対象と直し方が、理由に出ます。
 - Scene BRG は、引き受けた Renderer の `sharedMaterial` を、スクリプトが差し替えたことに気づきません。実行中に Material を変えるときは、差し替えずに、Material のプロパティを書き換えてください。
 - 画面に何も映らない、光や影が当たらない、などの症状から原因を探すときは、[サポート](../Support/index.md)を見てください。

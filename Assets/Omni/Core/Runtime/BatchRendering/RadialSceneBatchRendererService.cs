@@ -1052,6 +1052,13 @@ namespace Omni.BatchRendering
         /// </summary>
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            if (s_Backend != null && camera != null && !s_Backend.TryRefreshStandardOverrides(out string reason))
+            {
+                ReleaseBackend();
+                s_LastFailureReason = reason;
+                Debug.LogError(FormatTimestampedLog(OmniL10n.Tr("[Omni][Scene BRG] Activation blocked: {0}", reason)));
+                return;
+            }
             if (s_Backend == null || camera == null ||
                 (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) ||
                 !OmniCameraRenderingPath.UsesForwardPerObjectLights(camera))
@@ -1164,6 +1171,7 @@ namespace Omni.BatchRendering
             }
 
             s_MissingManifestLogged = false;
+            var overrides = manifest.StandardOverrides;
             var candidate = new RadialSceneBatchBackend(s_ResidentStateIndex);
             RadialSceneBatchInitializationResult initializationResult;
             string reason;
@@ -1214,9 +1222,20 @@ namespace Omni.BatchRendering
             }
 
             RadialSceneBatchBackend previous = s_Backend;
+            // 旧 backend の複製を外してから候補を束縛する。失敗時は通常描画へ所有権を返す。
+            bool releasedOverrides = previous?.ReleaseStandardOverrides() == true;
+            if (!candidate.TryApplyStandardOverrides(overrides, out reason))
+            {
+                candidate.Dispose();
+                ReleaseBackend();
+                s_LastFailureReason = reason;
+                Debug.LogError(FormatTimestampedLog(OmniL10n.Tr("[Omni][Scene BRG] Activation blocked: {0}", reason)));
+                return;
+            }
             if (!candidate.ActivateOwnership(previous, out reason))
             {
                 candidate.Dispose();
+                if (releasedOverrides) ReleaseBackend();
                 s_LastFailureReason = reason;
                 Debug.LogError(FormatTimestampedLog(
                     OmniL10n.Tr(

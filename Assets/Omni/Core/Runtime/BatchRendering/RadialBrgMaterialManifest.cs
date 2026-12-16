@@ -50,6 +50,8 @@ namespace Omni.BatchRendering
         /// <summary>旧Resources資産の移行に使う名前です。PlayerへはScene manifestで渡します。</summary>
         public const string ResourceName = "RadialBrgMaterialManifest";
 
+        internal StandardBrgOverridePlan StandardOverrides { get; set; }
+
         [SerializeField] private List<RadialBrgMaterialManifestEntry> m_Entries = new();
 
         private Dictionary<Material, RadialBrgMaterialManifestEntry> m_Lookup;

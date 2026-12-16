@@ -51,6 +51,12 @@ namespace Omni.Editor.BatchRendering
                         AbortPlayPreparation(preparation.Failure.ToString());
                         return;
                     }
+                    if (!TryPrepareEditorOverrides(preparation.Manifest, requireRadial, out string failure))
+                    {
+                        RadialSceneBatchRendererService.BlockEditorActivation(failure);
+                        AbortPlayPreparation(failure);
+                        return;
+                    }
                     RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
                     RadialSceneBatchRendererService.PrepareForEditorSceneTransition();
                     break;
@@ -76,6 +82,8 @@ namespace Omni.Editor.BatchRendering
                 var manifest = AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(ManifestPath);
                 if (!TryValidateLoadedPlayManifest(
                         manifest, out reason, LoadedScenesContainEnabledRadialCamera())) return false;
+                if (!TryPrepareEditorOverrides(manifest, LoadedScenesContainEnabledRadialCamera(), out reason))
+                    return false;
                 RadialSceneBatchRendererService.SetEditorManifest(manifest);
                 return true;
             }

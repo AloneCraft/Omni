@@ -6,6 +6,83 @@ using UnityEngine.Rendering.Universal;
 
 namespace Omni
 {
+    /// <summary>有効な URP の検査結果。実行用の複製は backend 側だけで所有します。</summary>
+    internal sealed class StandardBrgOverridePlan
+    {
+        private readonly UniversalRenderPipelineAsset pipeline;
+        private readonly List<(RenderObjects Feature, Material Source, Shader Original, Shader Generated,
+            int Index, int MaterialCrc, Hash128 Dependency)> entries = new();
+
+        internal StandardBrgOverridePlan(UniversalRenderPipelineAsset pipeline) => this.pipeline = pipeline;
+
+        internal int Count => entries.Count;
+
+        internal void Add(RenderObjects feature, Material source, Shader generated, int index, Hash128 dependency) =>
+            entries.Add((feature, source, source.shader, generated, index, source.ComputeCRC(), dependency));
+
+        internal bool Matches(StandardBrgOverridePlan other)
+        {
+            if (other == null || pipeline != other.pipeline || Count != other.Count) return false;
+            for (int i = 0; i < Count; i++)
+                if (!entries[i].Equals(other.entries[i])) return false;
+            return true;
+        }
+
+        internal bool TryApply(StandardBrgOverrideScope scope, bool initial, out string reason)
+        {
+            reason = string.Empty;
+            if (pipeline == null || UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != pipeline)
+            {
+                reason = "The active URP asset changed after standard BRG validation.";
+                return false;
+            }
+
+            try
+            {
+                if (initial) WarmGeneratedVariants();
+                foreach (var entry in entries)
+                {
+                    if (!initial && scope.IsCurrent(entry.Feature, entry.Source, entry.Original, entry.Generated, entry.Index))
+                        continue;
+                    if (!scope.TryBind(entry.Feature, entry.Source, entry.Original, entry.Generated, entry.Index, out _))
+                    {
+                        reason = $"The verified Render Objects override changed or is unavailable (pass {entry.Index}).";
+                        return false;
+                    }
+                }
+                return true;
+            }
+            catch (Exception error)
+            {
+                reason = "Standard BRG override preparation failed: " + error.Message;
+                return false;
+            }
+        }
+
+        private void WarmGeneratedVariants()
+        {
+            var variants = new ShaderVariantCollection();
+            try
+            {
+                foreach (var entry in entries)
+                {
+                    var variant = new ShaderVariantCollection.ShaderVariant(
+                        entry.Generated, UnityEngine.Rendering.PassType.Normal, "DOTS_INSTANCING_ON");
+                    if (!variants.Contains(variant) && !variants.Add(variant))
+                        throw new InvalidOperationException("Missing DOTS variant: " + entry.Generated.name);
+                }
+                variants.WarmUp();
+                if (!variants.isWarmedUp)
+                    throw new InvalidOperationException("Standard BRG variant warmup did not complete.");
+            }
+            finally
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(variants);
+                else UnityEngine.Object.DestroyImmediate(variants);
+            }
+        }
+    }
+
     /// <summary>
     /// 検査済みの標準 BRG 用 Shader を Render Objects の実行用 Pass だけに適用します。
     /// 同じ準備単位で使う Renderer Data を一緒に扱い、解除時は複製を破棄する前に参照を戻します。
@@ -55,8 +132,15 @@ namespace Omni
 
             var settings = feature.settings;
             if (settings == null || settings.overrideMode != RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material ||
-                settings.overrideMaterial != source || settings.overrideMaterialPassIndex != index ||
-                passField.GetValue(feature) is not RenderObjectsPass pass ||
+                settings.overrideMaterial != source || settings.overrideMaterialPassIndex != index)
+                return false;
+
+            // 未使用の Renderer Data では URP がまだ Create を呼んでいない場合がある。
+            // Create が Event を補正する入力や独自派生型には触れない。
+            if (passField.GetValue(feature) == null && feature.GetType() == typeof(RenderObjects) &&
+                settings.Event >= RenderPassEvent.BeforeRenderingPrePasses)
+                feature.Create();
+            if (passField.GetValue(feature) is not RenderObjectsPass pass ||
                 pass.overrideMaterialPassIndex != index || pass.overrideShader != null)
                 return false;
 
@@ -96,6 +180,20 @@ namespace Omni
             pass.overrideMaterial = copy;
             effective = copy;
             return true;
+        }
+
+        internal bool IsCurrent(RenderObjects feature, Material source, Shader original, Shader generated, int index)
+        {
+            if (disposed || feature == null || !feature.isActive || source == null || original == null ||
+                source.shader != original || generated == null || !bindings.TryGetValue(feature, out var binding))
+                return false;
+            var settings = feature.settings;
+            return settings != null && settings.overrideMode == RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material &&
+                settings.overrideMaterial == source && settings.overrideMaterialPassIndex == index &&
+                binding.Source == source && binding.Copy != null && binding.Copy.shader == generated &&
+                ReferenceEquals(passField.GetValue(feature), binding.Pass) &&
+                binding.Pass.overrideMaterial == binding.Copy && binding.Pass.overrideMaterialPassIndex == index &&
+                binding.Pass.overrideShader == null;
         }
 
         public void Dispose()

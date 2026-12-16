@@ -114,6 +114,10 @@ Run ID に候補 SHA、Editor 完全版、解決された URP の実体、試験
 
 製品Coreの4条件の直近の証跡は [2026-11-05の撮影・比較](VerificationArtifacts/SceneBrgColor/20261105-product-split-01/README.md) です。標準とOmniの誤差は同じ距離の画像で測り、木の表示は全表示対影のみ、影は影のみ対木なしで確認します。対象の有無による大きな画素差を、標準とOmniの描画誤差へ読み替えません。描画PlayMode1件、同じCoreのモーション履歴PlayMode1件、5件のカメラ状態試験、Shader147コンパイル段階は、それぞれ別の観測として扱います。
 
+### 標準描画の Scene BRG と Render Objects
+
+Editor の `OmniRenderObjectsBrgCompatibilityValidatorTests` で、生成資産の保護、描画 Pass 再作成後の再束縛、複数 Feature の途中失敗時の復元を確認する。標準描画では BRG 無効時の原本と有効時の一時 Material を区別し、初回フレームからステンシル領域と深度の対照を撮影する。再入場、BRG 解除後の復元、対数描画、Player は個別に確認する。ウォームアップ済みの再撮影だけでは初回描画を合格にしない。
+
 ## 通常のGate
 
 変更経路に最も近い短時間Gateを先に実行します。利用可能なコマンドは `Tools/Invoke-OmniOpenEditorCommand.ps1` のValidateScriptを正本とします。代表例は次のとおりです。

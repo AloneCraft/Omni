@@ -307,6 +307,33 @@ namespace Omni.BatchRendering
         /// <summary>Renderer抑止まで完了したかを返します。</summary>
         public bool IsActive => State == RadialBatchBackendState.Active;
 
+        private StandardBrgOverridePlan m_StandardPlan;
+        private StandardBrgOverrideScope m_StandardOverrides;
+
+        internal bool TryApplyStandardOverrides(StandardBrgOverridePlan plan, out string reason)
+        {
+            reason = string.Empty;
+            if (plan == null || plan.Count == 0) return true;
+            m_StandardPlan = plan;
+            m_StandardOverrides = new StandardBrgOverrideScope();
+            return plan.TryApply(m_StandardOverrides, true, out reason);
+        }
+
+        internal bool TryRefreshStandardOverrides(out string reason)
+        {
+            reason = string.Empty;
+            return m_StandardPlan == null || m_StandardPlan.TryApply(m_StandardOverrides, false, out reason);
+        }
+
+        internal bool ReleaseStandardOverrides()
+        {
+            bool hadOverrides = m_StandardOverrides != null;
+            m_StandardOverrides?.Dispose();
+            m_StandardOverrides = null;
+            m_StandardPlan = null;
+            return hadOverrides;
+        }
+
         internal bool IsCullingIdleForEditorTransition =>
             Volatile.Read(ref m_ActiveCullingCallbacks) == 0;
 
@@ -1702,6 +1729,7 @@ namespace Omni.BatchRendering
         {
             if (m_Disposed) return;
             m_Disposed = true;
+            ReleaseStandardOverrides();
             RollbackResidentRegistration();
             DisposeResources(restoreRenderers: true);
             m_State = (int)RadialBatchBackendState.Disabled;

@@ -309,6 +309,11 @@ namespace Omni.Editor.BatchRendering
                     throw new BuildFailedException(result.Failure.ToString());
                 }
 
+                if (!TryPrepareEditorOverrides(result.Manifest, LoadedScenesContainEnabledRadialCamera(), out string overrideFailure))
+                {
+                    RadialSceneBatchRendererService.BlockEditorActivation(overrideFailure);
+                    throw new BuildFailedException(overrideFailure);
+                }
                 RadialSceneBatchRendererService.SetEditorManifest(result.Manifest);
                 Debug.Log(
                     $"[Omni][Scene BRG] Generated {result.UpdatedSidecars} material sidecars.");
@@ -343,6 +348,11 @@ namespace Omni.Editor.BatchRendering
                     RadialSceneBrgPreparationTrigger.Automation,
                     RadialSceneBrgPreparationScope.LoadedScenes,
                     preparation);
+                if (!TryPrepareEditorOverrides(preparation.Manifest, LoadedScenesContainEnabledRadialCamera(), out string overrideFailure))
+                {
+                    RadialSceneBatchRendererService.BlockEditorActivation(overrideFailure);
+                    throw new InvalidOperationException(overrideFailure);
+                }
                 RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);
                 RadialSceneBatchRendererService.RequestRebuild();
                 RadialSceneBatchRendererService.ProcessPendingChanges();
@@ -566,6 +576,11 @@ namespace Omni.Editor.BatchRendering
                         retryFailedRadialBases: true, result))
                     throw new BuildFailedException(result.Failure.ToString());
 
+                if (!TryPrepareEditorOverrides(result.Manifest, LoadedScenesContainEnabledRadialCamera(), out string overrideFailure))
+                {
+                    RadialSceneBatchRendererService.BlockEditorActivation(overrideFailure);
+                    throw new BuildFailedException(overrideFailure);
+                }
                 RadialSceneBatchRendererService.SetEditorManifest(result.Manifest);
                 Debug.Log($"[Omni][Scene BRG] Prepared sidecars for {committed.Count} saved build materials.");
             }
@@ -810,10 +825,7 @@ namespace Omni.Editor.BatchRendering
                 // 後から有効になったときはOnRadialCameraEnabledで、描画前に検査し直します。
                 bool requireRadialProjection = LoadedScenesContainEnabledRadialCamera();
                 RenderObjectsValidatedWithoutRadial = false;
-                if (!OmniRenderObjectsBrgCompatibilityValidator
-                        .TryValidateActiveRendererData(
-                            requireRadialProjection,
-                            out string compatibilityReason))
+                if (!TryPrepareEditorOverrides(preparation.Manifest, requireRadialProjection, out string compatibilityReason))
                 {
                     string failure =
                         "Render Objects override is not Scene BRG compatible. " +
@@ -835,7 +847,6 @@ namespace Omni.Editor.BatchRendering
                     return;
                 }
 
-                RenderObjectsValidatedWithoutRadial = !requireRadialProjection;
                 BlockedUntilRadialRevalidation = false;
                 s_LastAutomaticFailure = string.Empty;
                 RadialSceneBatchRendererService.SetEditorManifest(preparation.Manifest);

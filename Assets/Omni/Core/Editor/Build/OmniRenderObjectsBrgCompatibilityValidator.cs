@@ -79,7 +79,11 @@ namespace Omni.Editor.Build
         /// <paramref name="requireRadialProjection"/> が false なら、上書き Pass には BRG の instance を読めること
         /// （DOTS instancing）だけを要求します。RadialCamera が無い Scene では Radial 投影を使わないためです。
         /// </summary>
-        internal static bool TryValidateActiveRendererData(bool requireRadialProjection, out string reason)
+        internal static bool TryValidateActiveRendererData(bool requireRadialProjection, out string reason) =>
+            TryValidateActiveRendererData(requireRadialProjection, null, out reason);
+
+        internal static bool TryValidateActiveRendererData(
+            bool requireRadialProjection, StandardBrgOverridePlan plan, out string reason)
         {
             reason = string.Empty;
             UniversalRenderPipelineAsset pipeline =
@@ -94,7 +98,7 @@ namespace Omni.Editor.Build
             for (int index = 0; index < rendererDataList.Length; index++)
             {
                 if (rendererDataList[index] is UniversalRendererData rendererData &&
-                    !TryValidateRendererData(rendererData, requireRadialProjection, out reason))
+                    !TryValidateRendererData(rendererData, requireRadialProjection, out reason, plan))
                 {
                     return false;
                 }
@@ -205,7 +209,8 @@ namespace Omni.Editor.Build
         internal static bool TryValidateRendererData(
             UniversalRendererData rendererData,
             bool requireRadialProjection,
-            out string reason)
+            out string reason,
+            StandardBrgOverridePlan plan = null)
         {
             reason = string.Empty;
             if (rendererData == null)
@@ -215,7 +220,7 @@ namespace Omni.Editor.Build
             }
 
             var found = new List<Incompatibility>(1);
-            CollectIncompatibilities(rendererData, requireRadialProjection, found, stopAtFirst: true);
+            CollectIncompatibilities(rendererData, requireRadialProjection, found, stopAtFirst: true, plan);
             if (found.Count == 0)
             {
                 return true;
@@ -230,7 +235,8 @@ namespace Omni.Editor.Build
             UniversalRendererData rendererData,
             bool requireRadialProjection,
             List<Incompatibility> found,
-            bool stopAtFirst)
+            bool stopAtFirst,
+            StandardBrgOverridePlan plan = null)
         {
             IReadOnlyList<ScriptableRendererFeature> features = rendererData.rendererFeatures;
             for (int index = 0; index < features.Count; index++)
@@ -288,6 +294,20 @@ namespace Omni.Editor.Build
                 if (compatibility == OmniBrgOverrideCompatibility.Compatible)
                 {
                     continue;
+                }
+
+                // 検査のみの呼び出しと Radial は原本の合否をそのまま返す。
+                if (plan != null && !requireRadialProjection &&
+                    settings.overrideMode == RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material)
+                {
+                    if (BatchRendering.RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
+                            shader, passIndex, out Shader generated, out string failure))
+                    {
+                        plan.Add(renderObjects, settings.overrideMaterial, generated, passIndex,
+                            AssetDatabase.GetAssetDependencyHash(AssetDatabase.GetAssetPath(generated)));
+                        continue;
+                    }
+                    detail += " " + failure;
                 }
 
                 found.Add(new Incompatibility(
