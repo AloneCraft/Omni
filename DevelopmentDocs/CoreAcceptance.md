@@ -6,6 +6,14 @@
 
 本体単独の導入プロジェクトは Developer CLI の `release prepare-validation core` で用意する。`--urp-template` に対象 Editor 同梱の空 URP テンプレート、`--out` に新しいフォルダーを指定する。配布された Core の Quick Start を取り込み、Timeline・Cinemachine・Entities の不在、コンパイル、Missing Script、標準 Camera、対象物の描画を確認する。任意連携の追加、従来資産の更新、Player 描画は別々に記録する。
 
+### 標準 Windows Player の Scene BRG 比較
+
+隔離した標準描画のプロジェクトを条件ごとに複製し、異なる結果ディレクトリで `Execution.build_player(..., step="build-standard", standard_brg="off")` と `standard_brg="on"` を実行する。省略時はプロジェクトの設定を維持する。比較を指定した場合は `-acceptanceStandardBrg` で設定をビルド中だけ切り替え、対数準備が必要な入力は拒否する。Player には `OMNI_ACCEPT_SCENE_BRG` で期待する状態を渡す。
+
+ビルド記録の `standardBrgRequested` と、撮影した各カメラの `scene-<index>.brg.json` を照合する。撮影の前後でフレーム、Camera Component の Entity ID、backend generation の一致を確認する。ON は所有数が正で、同じカメラのカリング連番が進み、可視数と描画命令数がともに正であることを求める。OFF は両時点とも backend が非稼働で所有と描画記録がないことを求める。撮影カメラが一つもない比較は判定不能とする。
+
+この記録だけで対象物ごとの Renderer 抑止やステンシル、画質、性能の合否は確定しない。比較には同じシーン・品質・視点の画像と個別の描画証跡を併用する。先行診断は正式 Player 受入に算入しない。
+
 ## 反復の台帳と実行前の計画
 
 新Runは `runtime/Tools/SampleProjectAcceptance` と `runtime/corpus/_maintenance` に実行コードを複製し、`runtime-manifest.json` で照合した保存版workerを起動する。再開も保存版を使う。候補tgzと外部入力は従来の指紋で照合する。Python・Unity等の実行環境は外部前提として保持する。画像判定用 Pillow は、実際に読み込んだ版とパッケージの内容ハッシュを入力指紋に記録する。隔離先へ導入した Pillow を使う場合は、正式入口のプロセスにその親ディレクトリを `PYTHONPATH` として指定する。未導入は `Unavailable` として記録し、画像判定を合格としない。依存関係が変わった場合は同じ Run を再開せず、新しい Run ID を使う。

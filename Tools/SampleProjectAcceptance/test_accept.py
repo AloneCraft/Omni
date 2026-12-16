@@ -1397,6 +1397,43 @@ class PlayerInspectionTests(unittest.TestCase):
             save_clock(output / "scene-0-vfx-hidden.clock.json", "hidden", "scene-0-vfx-hidden.png", seconds=2)
             self.assertEqual(inspect()[0], "Unavailable")
 
+    def test_standard_brg_requires_fresh_visible_packets_from_the_captured_view(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(self.player(folder, ["Assets/Main.unity"], ["Main"])[0], "Passed")
+            for suffix in (".process.json", ".json", "-player"):
+                (root / ("build" + suffix)).rename(root / ("build-standard" + suffix))
+            build = root / "build-standard.json"
+            packet = root / "build-standard-player/scene-0.brg.json"
+            record = dict(accept.read(build), radialPreparation=False, standardBrgRequested="on")
+            run.write(build, record)
+
+            def inspect(mode="on"):
+                return accept.inspect_player(root, "build-standard", set(), expected_unity=PLAYER_ENVIRONMENT["unity"],
+                                             standard_brg=mode)[0]
+
+            self.assertEqual(inspect(), "Unavailable")
+            before = dict(camera="Main", view="10001", frame=150, generation=7, active=True, owned=6,
+                          packet=True, sequence=20, visible=4, commands=2)
+            after = dict(before, sequence=21)
+            run.write(packet, dict(expected="on", before=before, after=after))
+            self.assertEqual(inspect(), "Passed")
+            for change in (dict(sequence=20), dict(generation=8), dict(view="10002"), dict(camera="Overlay"),
+                           dict(frame=151), dict(owned=0), dict(visible=0), dict(commands=0), dict(packet=False)):
+                with self.subTest(change=change):
+                    run.write(packet, dict(expected="on", before=before, after={**after, **change}))
+                    self.assertNotEqual(inspect(), "Passed")
+            off = dict(before, active=False, owned=0, packet=False, sequence=0, visible=0, commands=0)
+            run.write(packet, dict(expected="off", before=off, after=off))
+            self.assertEqual(inspect("off"), "Failed")
+            run.write(build, dict(record, standardBrgRequested="off"))
+            self.assertEqual(inspect("off"), "Passed")
+            run.write(packet, dict(expected="off", before=before, after=off))
+            self.assertEqual(inspect("off"), "Failed")
+            run.write(build, dict(record, radialPreparation=True))
+            run.write(packet, dict(expected="on", before=before, after=after))
+            self.assertEqual(inspect(), "Failed")
+
     def test_player_environment_is_observed_in_the_running_player(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

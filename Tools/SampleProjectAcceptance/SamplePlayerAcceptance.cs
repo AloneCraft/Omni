@@ -52,6 +52,41 @@ public static class SampleCameraCapture
 /// <summary>今回のサンプル複製でのみ使用するWindows PlayerのScene巡回と画像証跡。</summary>
 public sealed class SamplePlayerAcceptance : MonoBehaviour
 {
+    [Serializable]
+    sealed class BrgObservation
+    {
+        public string camera, view;
+        public bool active, packet;
+        public int frame, generation, owned, sequence, visible, commands;
+
+        public static BrgObservation Read(Camera camera)
+        {
+            const string ns = "Omni.BatchRendering.";
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            var service = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies()
+                .Select(a => a.GetType(ns + "RadialSceneBatchRendererService")).Single(t => t != null);
+            var keyType = service.Assembly.GetType(ns + "RadialBatchViewKey", true);
+            var key = keyType.GetMethod("FromCamera", flags).Invoke(null, new object[] { camera });
+            object[] args = { key, 0, 0, 0 };
+            bool packet = (bool)service.GetMethod("TryGetCameraCullingDiagnosticsForView", flags).Invoke(null, args);
+            return new BrgObservation
+            {
+                camera = camera.name, view = keyType.GetProperty("Value").GetValue(key).ToString(),
+                frame = Time.frameCount, active = (bool)service.GetProperty("IsActive", flags).GetValue(null),
+                generation = (int)service.GetProperty("BackendGeneration", flags).GetValue(null),
+                owned = (int)service.GetProperty("OwnedRendererCountForDiagnostics", flags).GetValue(null),
+                packet = packet, sequence = (int)args[1], visible = (int)args[2], commands = (int)args[3]
+            };
+        }
+    }
+
+    [Serializable]
+    sealed class BrgCapture
+    {
+        public BrgObservation before, after;
+        public string expected;
+    }
+
     public const string FantasyLoaderScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity";
     public const string FantasyOriginalLoaderScene = "Assets/Scenes/Loader.unity";
     const string FantasyVfxTestScene = "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity";
@@ -1231,6 +1266,8 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                 try
                 {
                     using var clock = SampleCaptureClock.Begin(camera);
+                    string brgMode = Environment.GetEnvironmentVariable("OMNI_ACCEPT_SCENE_BRG");
+                    var beforeBrg = string.IsNullOrEmpty(brgMode) ? null : BrgObservation.Read(camera);
                     bool radialCameraObserved = false, radialCameraEnabled = false;
                     if (path is FantasyVfxTestScene or FantasyOriginalVfxTestScene)
                     {
@@ -1269,6 +1306,19 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                         clock.Submit(camera, request);
                     }
                     var capture = clock.Receipt("player", "scene-" + i + ".png", 1);
+                    if (beforeBrg != null)
+                    {
+                        var after = BrgObservation.Read(camera);
+                        File.WriteAllText(Path.Combine(output, "scene-" + i + ".brg.json"),
+                            JsonUtility.ToJson(new BrgCapture { before = beforeBrg, after = after, expected = brgMode }, true));
+                        bool sameView = beforeBrg.view == after.view && after.view != "0" &&
+                            beforeBrg.frame == after.frame && beforeBrg.generation == after.generation;
+                        bool drew = after.active && after.owned > 0 && after.packet && after.visible > 0 &&
+                            after.commands > 0 && (!beforeBrg.packet || after.sequence > beforeBrg.sequence);
+                        bool off = !after.active && after.owned == 0 && !after.packet;
+                        if (!sameView || !(brgMode == "on" && drew || brgMode == "off" && off))
+                            errors.Add("Scene BRG capture disagrees with the requested mode. See scene-" + i + ".brg.json");
+                    }
                     capture.radialCameraObserved = radialCameraObserved;
                     capture.radialCameraEnabled = radialCameraEnabled;
                     File.WriteAllText(Path.Combine(output, "scene-" + i + ".clock.json"), JsonUtility.ToJson(capture, true));

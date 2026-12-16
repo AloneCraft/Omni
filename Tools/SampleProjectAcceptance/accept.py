@@ -450,7 +450,30 @@ def fantasy_loaders_in_build(scenes):
     }
 
 
-def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None,
+def inspect_brg_packet(receipt, mode, camera):
+    if not isinstance(receipt, dict) or receipt.get("expected") != mode:
+        return "Unavailable", "Missing Scene BRG observation for the requested mode"
+    before, after = receipt.get("before"), receipt.get("after")
+    for sample in (before, after):
+        if (not isinstance(sample, dict) or not camera or sample.get("camera") != camera
+                or not isinstance(sample.get("view"), str) or not sample["view"].isdigit()
+                or int(sample["view"]) == 0
+                or any(type(sample.get(key)) is not int or sample[key] < 0
+                       for key in ("frame", "generation", "owned", "visible", "commands", "sequence"))
+                or any(type(sample.get(key)) is not bool for key in ("active", "packet"))):
+            return "Unavailable", "Incomplete Scene BRG camera observation"
+    if any(before[key] != after[key] for key in ("frame", "generation", "view")):
+        return "Failed", "Scene BRG frame, generation or camera changed during capture"
+    if mode == "on" and after["active"] and after["packet"] and min(
+            after["owned"], after["visible"], after["commands"], after["sequence"] - before["sequence"]) > 0:
+        return "Passed", "New visible Scene BRG packet for the captured camera"
+    if mode == "off" and all(not s["active"] and not s["packet"] and not any(
+            s[k] for k in ("owned", "visible", "commands", "sequence")) for s in (before, after)):
+        return "Passed", "Scene BRG inactive during capture"
+    return "Failed", "Scene BRG ownership or visible packet disagrees with the requested mode"
+
+
+def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None, standard_brg=None,
                    require_clock=False, require_fantasy_floor=False, fantasy_floor_source=None, scene_evidence=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
     result = Path(result)
@@ -465,6 +488,9 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return "Unavailable", "Build report or Player process receipt is missing"
     record = read(build_report)
     scenes = record["scenes"]
+    if standard_brg is not None and (standard_brg not in ("on", "off") or step != "build-standard"
+            or record.get("standardBrgRequested") != standard_brg or record.get("radialPreparation") is not False):
+        return "Failed", "Standard Scene BRG build mode was not confirmed"
     if record["result"] != "Succeeded" or record["errors"] or not scenes:
         return "Failed", "Build result is not a clean success"
     fantasy_loaders = fantasy_loaders_in_build(scenes)
@@ -499,10 +525,21 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return "Failed", "Expected camera-less scenes are not in the build: " + ", ".join(sorted(unknown))
     first_problem = None
     known_floor_unavailable = False
+    brg_captures = 0
     for index, scene in enumerate(scenes):
         outcome, reason = inspect_player_scene(output, index, scenes, without_camera, require_clock,
                                               radial_preparation=record.get("radialPreparation"))
         scene_result = {"index": index, "outcome": outcome, "reason": reason}
+        if standard_brg is not None and outcome == "Passed":
+            camera = read(output / f"scene-{index}.camera.json")["camera"]
+            if camera:
+                brg_captures += 1
+                path = output / f"scene-{index}.brg.json"
+                packet, detail = inspect_brg_packet(read(path) if path.is_file() else None, standard_brg, camera)
+                scene_result["sceneBrg"] = {"mode": standard_brg, "outcome": packet, "reason": detail}
+                if packet != "Passed":
+                    outcome, reason = packet, detail
+                    scene_result.update(outcome=outcome, reason=reason)
         if require_fantasy_floor and scene in sample_visual.FANTASY_VFX_TEST_SCENES and outcome == "Passed":
             floor_outcome, floor_reason = inspect_fantasy_player_floor(output, index)
             known_source = (
@@ -529,6 +566,8 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
         return "Failed", "Player reported one or more scene failures"
     if first_problem is not None:
         return first_problem
+    if standard_brg is not None and not brg_captures:
+        return "Unavailable", "No camera captured for the Scene BRG comparison"
     if require_grass:
         return inspect_grass_player(output, scenes, grass_mode, require_capture_proof=require_clock)
     reason = f"{len(scenes)} scene(s) loaded; {len(set(without_camera) - fantasy_loaders.keys())} without a camera by design"
@@ -2438,7 +2477,13 @@ class Execution:
         return visual
 
     def build_player(self, run, name, project, without_camera=(), step="build", *, build_method="Build", build_args=(),
-                     require_fantasy_floor=False):
+                     require_fantasy_floor=False, standard_brg=None):
+        if "-acceptanceStandardBrg" in build_args:
+            raise ValueError("Use standard_brg so the Player must also verify the selected mode")
+        if standard_brg is not None:
+            if step != "build-standard" or standard_brg not in ("on", "off"):
+                raise ValueError("Scene BRG comparison requires build-standard and on or off")
+            build_args = (*build_args, "-acceptanceStandardBrg", standard_brg)
         self.unity(run, name, project, step, build_method, ("-acceptanceBuildOrder", "authored", *build_args))
         if self.lease is not None:
             self.lease.check()
@@ -2447,6 +2492,7 @@ class Execution:
         grass_near_view = grass_mode is not None and self.inputs.get("grassNearView", False)
         # The Player inherits this environment; only scenes the Editor saw without a Game camera are listed.
         overrides = {NO_CAMERA_VARIABLE: ";".join(sorted(without_camera)),
+                     "OMNI_ACCEPT_SCENE_BRG": standard_brg or "",
                      GRASS_PLAYER_VARIABLE: "standard" if grass_mode == "standard" else "1" if grass_mode else "0",
                      GRASS_NEAR_VIEW_VARIABLE: "1" if grass_near_view else "0"}
         if require_fantasy_floor:
@@ -2468,6 +2514,7 @@ class Execution:
                                 process, process["exitCode"] != 0)
         scene_evidence = {}
         outcome, reason = inspect_player(directory, step, set(without_camera), expected_unity=self.profile["unity"],
+                                         standard_brg=standard_brg,
                                          require_grass=name == "grass", grass_mode=grass_mode, require_clock=True,
                                          require_fantasy_floor=require_fantasy_floor,
                                          fantasy_floor_source=(self.inputs.get("knownFantasyFloorSources", {}).get(name)

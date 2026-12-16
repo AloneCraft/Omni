@@ -5191,11 +5191,49 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
         Find("BuildSamples")?.GetMethod("BakeWaterResources", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, null);
     }
 
+    // 隔離した試験プロジェクトのビルドだけに適用する。通常の受入では設定に触れない。
+    static string StandardBrgMode()
+    {
+        const string option = "-acceptanceStandardBrg";
+        int count = Environment.GetCommandLineArgs().Count(arg => arg == option);
+        if (count == 0) return null;
+        string mode = Arg(option);
+        if (count != 1 || Step != "build-standard" || mode is not ("on" or "off"))
+            throw new ArgumentException("Use -acceptanceStandardBrg on|off once with build-standard.");
+        return mode;
+    }
+
+    static UnityEditor.Build.Reporting.BuildReport BuildWithStandardBrg(BuildPlayerOptions options, string mode)
+    {
+        if (mode == null) return BuildPipeline.BuildPlayer(options);
+        var type = Find("Omni.Editor.State.OmniEditorSettings") ??
+            throw new InvalidOperationException("Omni Editor settings unavailable.");
+        object settings = type.GetProperty("instance", BindingFlags.Public | BindingFlags.Static |
+            BindingFlags.FlattenHierarchy)?.GetValue(null) ?? throw new InvalidOperationException("Missing settings instance.");
+        var property = type.GetProperty("StandardWindowsPlayerBrg", BindingFlags.Instance | BindingFlags.NonPublic) ??
+            throw new MissingMemberException(type.FullName, "StandardWindowsPlayerBrg");
+        bool original = (bool)property.GetValue(settings);
+        try
+        {
+            property.SetValue(settings, mode == "on");
+            if ((bool)property.GetValue(settings) != (mode == "on"))
+                throw new InvalidOperationException("Standard BRG setting was not applied.");
+            return BuildPipeline.BuildPlayer(options);
+        }
+        finally
+        {
+            property.SetValue(settings, original);
+            if ((bool)property.GetValue(settings) != original)
+                throw new InvalidOperationException("Standard BRG setting was not restored.");
+        }
+    }
+
     /// <summary>明示した全Sceneでビルドを試し、失敗Sceneを黙って除外しない。</summary>
     public static void Build()
     {
         Directory.CreateDirectory(Output);
         AssertAcceptanceIsolation();
+        string standardBrgMode = StandardBrgMode();
         EnsurePipeline();
         // サンプル既存の公開ビルド準備を維持する（Water の Editor 専用参照を Player へ保存）。
         BakeWaterResources();
@@ -5241,6 +5279,8 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
             preparation.GetMethod("Prepare", BindingFlags.Public | BindingFlags.Static).Invoke(null, new object[] { paths });
             object[] radialScope = { paths, null };
             radial = (bool)preparation.GetMethod("RequiresRadial", BindingFlags.Public | BindingFlags.Static).Invoke(null, radialScope);
+            if (radial && standardBrgMode != null)
+                throw new InvalidOperationException("The requested standard BRG comparison requires a standard build.");
             if (radial)
             {
                 // Managerの全体生成と同じ公開入口。batchmodeでは遅延準備を待たず、全Build Sceneを明示準備する。
@@ -5284,9 +5324,9 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
         }
         using var terrainBuild = Environment.GetCommandLineArgs().Contains("-acceptanceTerrainFixedBuild")
             ? BeginFixedTerrainBuild(paths.Single()) : null;
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var report = BuildWithStandardBrg(new BuildPlayerOptions
         { scenes = paths, locationPathName = executable, target = BuildTarget.StandaloneWindows64,
-            options = Environment.GetCommandLineArgs().Contains("-acceptanceTerrainBenchmark") ? BuildOptions.Development : BuildOptions.None });
+            options = Environment.GetCommandLineArgs().Contains("-acceptanceTerrainBenchmark") ? BuildOptions.Development : BuildOptions.None }, standardBrgMode);
         var summary = report.summary;
         string terrainRuntimeSha256 = null;
         if (Environment.GetCommandLineArgs().Contains("-acceptanceTerrainBenchmark"))
@@ -5301,9 +5341,9 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
         { result = summary.result.ToString(), errors = summary.totalErrors, warnings = summary.totalWarnings,
           target = summary.platform.ToString(), unity = Application.unityVersion,
           executable = executable, scenes = paths, radialPreparation = radial, terrainRuntimeSha256 = terrainRuntimeSha256,
-          buildPipelineSeconds = summary.totalTime.TotalSeconds }, true));
+          standardBrgRequested = standardBrgMode, buildPipelineSeconds = summary.totalTime.TotalSeconds }, true));
         EditorApplication.Exit(summary.result == BuildResult.Succeeded && summary.totalErrors == 0 ? 0 : 1);
     }
     [Serializable] public class BuildRecord
-    { public string result, target, unity, terrainRuntimeSha256; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; public double buildPipelineSeconds; }
+    { public string result, target, unity, terrainRuntimeSha256, standardBrgRequested; public int errors; public int warnings; public string executable; public string[] scenes; public bool radialPreparation; public double buildPipelineSeconds; }
 }
