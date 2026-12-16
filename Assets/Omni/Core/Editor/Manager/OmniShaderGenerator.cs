@@ -13,6 +13,12 @@ using UnityEngine;
 
 namespace Omni.Editor.Manager
 {
+    internal sealed class StandardBrgShaderGenerator : Omni.Editor.BatchRendering.IStandardBrgShaderGenerator
+    {
+        public bool TryGenerate(string source, string name, out string text, out string reason) =>
+            OmniShaderGenerator.TryGenerateStandardBrgShader(source, name, out text, out reason);
+    }
+
     /// <summary>
     /// 元シェーダーを<b>そのまま複製し、テキストで最小限だけパッチ</b>して Radial 対応版を生成します。
     /// <para>

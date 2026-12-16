@@ -267,6 +267,94 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/RendererFeatures/OcclusionEffect/OcclusionEffect_Renderer.asset";
 
         [Test]
+        public void StandardOverride_SourceIdentityProtectsEditedAndUnrelatedFiles()
+        {
+            const string id = "abc_4800000";
+            const string profile = "6000.6.12f1/17.6.0";
+            var text = StandardOverrideSource.Build(id, profile, "old\nbody");
+            Assert.IsTrue(StandardOverrideSource.Owns(id, text));
+            Assert.IsTrue(StandardOverrideSource.Owns(id, text.Replace("\n", "\r\n")));
+            Assert.IsFalse(StandardOverrideSource.Owns("other", text));
+            Assert.IsFalse(StandardOverrideSource.Owns(id, text + "edit"));
+            Assert.IsFalse(StandardOverrideSource.Owns(id, "unrelated"));
+            Assert.AreNotEqual(text, StandardOverrideSource.Build(id, "6000.7.0f1/17.7.0", "old\nbody"));
+
+            string path = Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N") + ".shader");
+            try
+            {
+                StandardOverrideSource.Publish(path, null, text);
+                Assert.Throws<IOException>(() => StandardOverrideSource.Publish(path, null, "unrelated"));
+                Assert.Throws<IOException>(() => StandardOverrideSource.Publish(path, "different", "stale"));
+                Assert.AreEqual(text, File.ReadAllText(path));
+                var updated = StandardOverrideSource.Build(id, profile, "new");
+                StandardOverrideSource.Publish(path, text, updated);
+                Assert.AreEqual(updated, File.ReadAllText(path));
+                StandardOverrideSource.Publish(path, updated, text);
+                Assert.AreEqual(text, File.ReadAllText(path));
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
+        [Test]
+        public void StandardOverride_GenerationPreservesIdentityAndRefusesModifiedOutput()
+        {
+            string id = System.Guid.NewGuid().ToString("N");
+            string folder = "Assets/OmniMaskTest_" + id;
+            string src = folder + "/Input.shader";
+            string dst = null;
+            Assert.IsFalse(AssetDatabase.IsValidFolder(folder));
+            Assert.IsNotEmpty(AssetDatabase.CreateFolder("Assets", "OmniMaskTest_" + id));
+            try
+            {
+                string input = FixedFunctionStencilSource.Replace("FixedFunctionStencilOnly", id);
+                Shader Import(string text)
+                {
+                    File.WriteAllText(src, text);
+                    AssetDatabase.ImportAsset(src, ImportAssetOptions.ForceSynchronousImport);
+                    return AssetDatabase.LoadAssetAtPath<Shader>(src);
+                }
+                Shader source = Import(input);
+                Assert.NotNull(source);
+                Assert.IsTrue(RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
+                    source, 0, out var first, out var reason), reason);
+                dst = AssetDatabase.GetAssetPath(first);
+                Assert.AreNotEqual(src, dst);
+                string guid = AssetDatabase.AssetPathToGUID(dst);
+                string before = File.ReadAllText(dst);
+                var modified = File.GetLastWriteTimeUtc(dst);
+                Assert.IsTrue(RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
+                    source, 0, out var again, out reason), reason);
+                Assert.AreSame(first, again);
+                Assert.AreEqual(modified, File.GetLastWriteTimeUtc(dst));
+                source = Import(input.Replace("Ref 1", "Ref 3"));
+                Assert.IsTrue(RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
+                    source, 0, out var updated, out reason), reason);
+                Assert.AreEqual(dst, AssetDatabase.GetAssetPath(updated));
+                Assert.AreEqual(guid, AssetDatabase.AssetPathToGUID(dst));
+                Assert.AreNotEqual(before, File.ReadAllText(dst));
+                StringAssert.Contains("Ref 3", File.ReadAllText(dst));
+                string manual = File.ReadAllText(dst) + "\n// manual edit";
+                File.WriteAllText(dst, manual);
+                Assert.IsFalse(RadialSceneBrgEditorIntegration.TryPrepareStandardOverride(
+                    source, 0, out var rejected, out reason));
+                Assert.IsNull(rejected);
+                Assert.IsNotEmpty(reason);
+                Assert.AreEqual(manual, File.ReadAllText(dst));
+                Assert.AreEqual(input.Replace("Ref 1", "Ref 3"), File.ReadAllText(src));
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(dst) && dst.StartsWith("Assets/Radial/BRG/StandardOverrides/",
+                        System.StringComparison.Ordinal))
+                    AssetDatabase.DeleteAsset(dst);
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void StandardOverride_SharedMaterialRebindsAndRestoresOnlyOwnedPasses()
         {
             var owned = new List<Object>();

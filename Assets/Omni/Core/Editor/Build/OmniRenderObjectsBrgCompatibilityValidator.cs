@@ -309,7 +309,7 @@ namespace Omni.Editor.Build
             bool requireRadialProjection,
             out string reason) => ValidateSource(source, requireRadialProjection, out reason);
 
-        private static OmniBrgOverrideCompatibility ValidateShader(
+        internal static OmniBrgOverrideCompatibility ValidateShader(
             Shader shader,
             int passIndex,
             bool requireRadialProjection,
