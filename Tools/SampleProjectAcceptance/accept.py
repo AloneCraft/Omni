@@ -473,6 +473,36 @@ def inspect_brg_packet(receipt, mode, camera):
     return "Failed", "Scene BRG ownership or visible packet disagrees with the requested mode"
 
 
+def inspect_brg_renderers(path, owned):
+    entities, slots = set(), set()
+    enabled = 0
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            for line, text in enumerate(stream, 1):
+                row = json.loads(text)
+                if not isinstance(row, dict):
+                    return "Unavailable", f"Invalid BRG renderer record at line {line}"
+                entity, slot = row.get("entity"), row.get("slot")
+                if (not isinstance(entity, str) or not entity.isdecimal() or int(entity) <= 0
+                        or not isinstance(row.get("path"), str) or not row["path"]
+                        or type(row.get("residentEnabled")) is not bool):
+                    return "Unavailable", f"Incomplete BRG renderer identity at line {line}"
+                if (row.get("registered") is not True or row.get("forceRenderingOff") is not True
+                        or type(slot) is not int or slot <= 0
+                        or type(row.get("generation")) is not int or row["generation"] <= 0):
+                    return "Failed", f"Renderer {entity} lacks resident ownership or suppression at line {line}"
+                if entity in entities or slot in slots:
+                    return "Failed", f"Duplicate BRG renderer or resident slot at line {line}"
+                entities.add(entity)
+                slots.add(slot)
+                enabled += row["residentEnabled"]
+    except (OSError, ValueError) as error:
+        return "Unavailable", f"Cannot read BRG renderer evidence: {error}"
+    if len(entities) != owned or (owned and not enabled):
+        return "Failed", f"BRG owned={owned}, suppressed={len(entities)}, enabled={enabled}"
+    return "Passed", f"{owned} suppressed renderers with unique resident slots, {enabled} enabled"
+
+
 def inspect_player(result, step, without_camera, *, expected_unity, require_grass=False, grass_mode=None, standard_brg=None,
                    require_clock=False, require_fantasy_floor=False, fantasy_floor_source=None, scene_evidence=None):
     """Corpus Player rules, except that a scene the Editor saw without a camera must load with no errors."""
@@ -535,7 +565,12 @@ def inspect_player(result, step, without_camera, *, expected_unity, require_gras
             if camera:
                 brg_captures += 1
                 path = output / f"scene-{index}.brg.json"
-                packet, detail = inspect_brg_packet(read(path) if path.is_file() else None, standard_brg, camera)
+                receipt = read(path) if path.is_file() else None
+                packet, detail = inspect_brg_packet(receipt, standard_brg, camera)
+                if packet == "Passed":
+                    packet, ownership = inspect_brg_renderers(
+                        output / f"scene-{index}.brg-renderers.jsonl", receipt["after"]["owned"])
+                    detail += ". " + ownership
                 scene_result["sceneBrg"] = {"mode": standard_brg, "outcome": packet, "reason": detail}
                 if packet != "Passed":
                     outcome, reason = packet, detail

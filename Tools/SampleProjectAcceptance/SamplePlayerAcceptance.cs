@@ -87,6 +87,51 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
         public string expected;
     }
 
+    [Serializable]
+    sealed class BrgRenderer
+    {
+        public string entity, scene, path;
+        public int slot;
+        public uint generation;
+        public bool forceRenderingOff, registered, residentEnabled;
+    }
+
+    // 撮影後に常時抑止の一覧を照会する。一時的なカメラ別の抑止は BRG 所有に数えない。
+    static void WriteBrgRenderers(string path)
+    {
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+        var registry = assemblies.Select(a => a.GetType("Omni.RadialRendererSuppressionRegistry")).Single(t => t != null);
+        var service = assemblies.Select(a => a.GetType("Omni.BatchRendering.RadialSceneBatchRendererService")).Single(t => t != null);
+        var renderers = new List<Renderer>();
+        registry.GetMethod("AppendPersistentlySuppressed", flags).Invoke(null, new object[] { renderers });
+        var lookup = service.GetMethod("TryGetResidentHandleForEntityDiagnostics", flags);
+        var check = service.GetMethod("TryGetResidentEnabledForDiagnostics", flags);
+        var handleType = check.GetParameters()[0].ParameterType;
+        var slot = handleType.GetProperty("Slot", BindingFlags.Instance | BindingFlags.NonPublic);
+        var generation = handleType.GetProperty("Generation", BindingFlags.Instance | BindingFlags.NonPublic);
+        using var writer = new StreamWriter(path, false, new UTF8Encoding(false));
+        foreach (Renderer renderer in renderers)
+        {
+            ulong id = EntityId.ToULong(renderer.GetEntityId());
+            object[] args = { id, null };
+            bool found = (bool)lookup.Invoke(null, args);
+            object[] state = { args[1], false };
+            bool registered = found && (bool)check.Invoke(null, state);
+            var hierarchy = new Stack<string>();
+            for (Transform t = renderer.transform; t != null; t = t.parent)
+                hierarchy.Push(t.name + "[" + t.GetSiblingIndex() + "]");
+            writer.WriteLine(JsonUtility.ToJson(new BrgRenderer
+            {
+                entity = id.ToString(), scene = renderer.gameObject.scene.path, path = string.Join("/", hierarchy),
+                forceRenderingOff = renderer.forceRenderingOff, registered = registered,
+                slot = found ? (int)slot.GetValue(args[1]) : 0,
+                generation = found ? (uint)generation.GetValue(args[1]) : 0,
+                residentEnabled = registered && (bool)state[1]
+            }));
+        }
+    }
+
     public const string FantasyLoaderScene = "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity";
     public const string FantasyOriginalLoaderScene = "Assets/Scenes/Loader.unity";
     const string FantasyVfxTestScene = "Assets/ThirdParty/FantasyKingdom/Art/FX/VFX_Files/VFXTestScene.unity";
@@ -1366,6 +1411,11 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
                 RenderTexture.active = previous;
                 Destroy(pixels);
                 camera.targetTexture = originalTarget;
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OMNI_ACCEPT_SCENE_BRG")))
+                {
+                    try { WriteBrgRenderers(Path.Combine(output, "scene-" + i + ".brg-renderers.jsonl")); }
+                    catch (Exception error) { errors.Add(error.ToString()); }
+                }
                 if (path == TransparentFogScene)
                 {
                     try { CaptureFogOverlayControl(camera, request, target, Path.Combine(output, "scene-" + i)); }

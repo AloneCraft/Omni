@@ -1417,6 +1417,22 @@ class PlayerInspectionTests(unittest.TestCase):
                           packet=True, sequence=20, visible=4, commands=2)
             after = dict(before, sequence=21)
             run.write(packet, dict(expected="on", before=before, after=after))
+            renderers = packet.with_name("scene-0.brg-renderers.jsonl")
+            self.assertEqual(inspect(), "Unavailable")
+            rows = [dict(entity=str(i), slot=i, generation=1, registered=True, forceRenderingOff=True,
+                         path=f"Mesh[{i}]", residentEnabled=i != 1) for i in range(1, 7)]
+
+            def write_rows(items):
+                renderers.write_text("".join(json.dumps(row) + "\n" for row in items), encoding="utf-8")
+
+            for change in (dict(forceRenderingOff=False), dict(registered=False), dict(generation=0),
+                           dict(entity="2"), dict(slot=2)):
+                with self.subTest(change=change):
+                    write_rows([{**rows[0], **change}, *rows[1:]])
+                    self.assertEqual(inspect(), "Failed")
+            write_rows(rows[:-1])
+            self.assertEqual(inspect(), "Failed")
+            write_rows(rows)
             self.assertEqual(inspect(), "Passed")
             for change in (dict(sequence=20), dict(generation=8), dict(view="10002"), dict(camera="Overlay"),
                            dict(frame=151), dict(owned=0), dict(visible=0), dict(commands=0), dict(packet=False)):
@@ -1427,6 +1443,8 @@ class PlayerInspectionTests(unittest.TestCase):
             run.write(packet, dict(expected="off", before=off, after=off))
             self.assertEqual(inspect("off"), "Failed")
             run.write(build, dict(record, standardBrgRequested="off"))
+            self.assertEqual(inspect("off"), "Failed")
+            write_rows([])
             self.assertEqual(inspect("off"), "Passed")
             run.write(packet, dict(expected="off", before=before, after=off))
             self.assertEqual(inspect("off"), "Failed")
