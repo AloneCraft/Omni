@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: b7e03d8a6f8f41a2
+translationOf: 7f02a318981905c3
 ---
 # The fail-closed policy
 
@@ -34,7 +34,7 @@ Start with an object selected. Compare confirmed background with insufficient pi
 
 ### What stops a Player Build
 
-The following checks are made **only for builds that use logarithmic**. For a build that does not use logarithmic, Omni is not involved. When it cannot be determined whether logarithmic is used (for example, Scenes are not saved as text), the build is treated as using logarithmic and checked.
+The following checks are made for logarithmic builds. Standard Windows x64 builds with Scene BRG enabled also check BRG compatibility and shader variants. When it cannot be determined whether logarithmic is used (for example, Scenes are not saved as text), the build is treated as using logarithmic and checked.
 
 #### Build target and Graphics API
 
@@ -62,7 +62,7 @@ The support status is in [Requirements](../00_Overview/requirements.md).
 | The shared Camera MotionVectors shader is not Omni's | In the Camera MotionVectors field of the same tab, install Omni's shader |
 | A Render Objects override Material or shader is incompatible with Scene BRG | Fix the override according to the reason in the error |
 | Strip Unused Variants in URP Global Settings is disabled | Enable it |
-| BatchRendererGroup Variants cannot be set to Keep All (Omni sets it to Keep All only during a logarithmic build and restores it afterward) | Set BatchRendererGroup Variants in Project Settings > Graphics to Keep All |
+| BatchRendererGroup Variants cannot be set to Keep All (Omni sets it to Keep All during a build with Scene BRG and restores it afterward) | Set BatchRendererGroup Variants in Project Settings > Graphics to Keep All |
 | The variants of one shader's Pass or stage exceed 8,192, or the total for the whole build exceeds 100,000 | Make the settings that affect variants the same across quality levels ([Performance characteristics and benchmarks](performance.md)) |
 
 Camera MotionVectors and SSAO are connected automatically by the switch to logarithmic. If a non-standard URP value was set, Omni does not overwrite it, so connect them by hand.

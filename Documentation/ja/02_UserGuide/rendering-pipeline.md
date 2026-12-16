@@ -26,7 +26,7 @@ Omni は、プロジェクトの URP(Universal Render Pipeline)の上で動き�
 | Shader Model | 4.5 以上(OpenGL ES 3.1 相当)。対応する Graphics API は[プラットフォームの互換性](platforms.md)を見てください |
 | 2D Renderer | 未対応。対数のカメラが 2D Renderer を使うときは止まります |
 | URP Global Settings の Strip Unused Variants | 有効にします。無効だと、`RadialCamera` を含む Scene の Player のビルドが止まります |
-| BatchRendererGroup Variants(Project Settings > Graphics) | 対数の Player のビルドの間だけ、Omni が自動で Keep All にして、終わると元へ戻します。Keep All にならないと、ビルドが止まります |
+| BatchRendererGroup Variants(Project Settings > Graphics) | Scene BRG を含む Player のビルド中に、Omni が自動で Keep All にして、終わると元へ戻します。Keep All にならないと、ビルドが止まります |
 
 URP と Unity の版の対応は[対応表](../Support/Compatibility/index.md)を見てください。
 
@@ -39,7 +39,7 @@ URP と Unity の版の対応は[対応表](../Support/Compatibility/index.md)�
 
 ## Player のビルドが止まる条件
 
-対数レンダリングを使う Player のビルドだけが対象です。対数を使わないビルドには、Omni は関与しません。
+対数描画のビルドには以下の検査が適用されます。標準描画で [Scene BRG](omni-manager-scene-brg.md) を組み込む場合は、標準投影での上書き Pass と BRG 用の Shader variant を検査します。
 
 | 条件 | 対処 |
 | --- | --- |
@@ -47,14 +47,14 @@ URP と Unity の版の対応は[対応表](../Support/Compatibility/index.md)�
 | ビルド対象の URP 資産の Renderer 一覧に、Omni の開発用・実験用の Renderer が入っている | Renderer List から外す |
 | Strip Unused Variants が無効 | 有効にする |
 | 1 つの Pass と stage の variant が 8,192 を超える、または累計が 100,000 を超える | 下の「品質レベルの間でそろえる設定」を見直す |
-| Render Objects の上書き Pass が、DOTS instancing と Omni の Radial 投影に対応していない | その Render Objects の feature を無効にするか、Filters > Layer Mask を Nothing にする |
+| Render Objects の上書き Pass が、DOTS instancing と 選択した投影方式に対応していない | 対象の Pass と上書き Material の互換性を確認する |
 | 変換できない Material や VFX が残っている | Omni Manager で原因を直すか、標準レンダリングへ戻す |
 
 止まったときの Console のメッセージの読み方は、[ビルド](build.md)にあります。
 
 ## Render Objects
 
-Player では、標準レンダリングでも、Omni の Scene BRG がビルドする Scene の Mesh Renderer を描きます。Render Objects は、Layer Mask の物体を自分の Pass で描き直します。Player のビルドでは、その Pass が DOTS instancing に対応し、Omni の Radial 投影を適用していることが要ります。満たさないと、上の表のとおり止まります。
+Render Objects は Layer Mask の対象を指定の Pass で描き直します。Scene BRG を使う場合、この Pass には DOTS instancing への対応が必要です。対数描画では Radial 投影、標準描画では標準投影を使います。
 
 ## 品質レベルの間でそろえる設定
 
@@ -75,7 +75,7 @@ Omni 専用の設定項目は、ここにはありません。上の表の URP �
 | --- | --- | --- | --- |
 | Rendering Path | 追加ライトの渡し方 | URP 資産の設定 | Forward、Forward+ |
 | Strip Unused Variants | 使わない variant を除く | URP の既定 | 有効にする |
-| BatchRendererGroup Variants | Scene BRG の variant を残すか | Entities Graphics があるときだけ残す | 対数のビルドの間は Keep All(自動) |
+| BatchRendererGroup Variants | Scene BRG の variant を残すか | Entities Graphics があるときだけ残す | Scene BRG を含むビルドの間は Keep All(自動) |
 
 ## 設定を変えたときの結果
 

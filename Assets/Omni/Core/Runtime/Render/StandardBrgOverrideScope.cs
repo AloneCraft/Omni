@@ -7,18 +7,82 @@ using UnityEngine.Rendering.Universal;
 namespace Omni
 {
     /// <summary>有効な URP の検査結果。実行用の複製は backend 側だけで所有します。</summary>
+    [Serializable]
     internal sealed class StandardBrgOverridePlan
     {
-        private readonly UniversalRenderPipelineAsset pipeline;
-        private readonly List<(RenderObjects Feature, Material Source, Shader Original, Shader Generated,
-            int Index, int MaterialCrc, Hash128 Dependency)> entries = new();
+        // Player の Scene に検査した参照をそのまま渡す。実行用 Material は保存しない。
+        [Serializable]
+        private struct Entry : IEquatable<Entry>
+        {
+            public RenderObjects Feature;
+            public Material Source;
+            public Shader Original;
+            public Shader Generated;
+            public int Index;
+            public int MaterialCrc;
+            public Hash128 Dependency;
+
+            public bool Equals(Entry other) =>
+                Feature == other.Feature && Source == other.Source && Original == other.Original &&
+                Generated == other.Generated && Index == other.Index && MaterialCrc == other.MaterialCrc &&
+                Dependency.Equals(other.Dependency);
+        }
+
+        [SerializeField] private UniversalRenderPipelineAsset pipeline;
+        [SerializeField] private List<Entry> entries = new();
 
         internal StandardBrgOverridePlan(UniversalRenderPipelineAsset pipeline) => this.pipeline = pipeline;
 
         internal int Count => entries.Count;
 
+        internal bool IsCurrentPipeline =>
+            pipeline != null && UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == pipeline;
+
         internal void Add(RenderObjects feature, Material source, Shader generated, int index, Hash128 dependency) =>
-            entries.Add((feature, source, source.shader, generated, index, source.ComputeCRC(), dependency));
+            entries.Add(new Entry
+            {
+                Feature = feature, Source = source, Original = source.shader, Generated = generated,
+                Index = index, MaterialCrc = source.ComputeCRC(), Dependency = dependency
+            });
+
+        internal static bool TrySelect(IReadOnlyList<StandardBrgOverridePlan> plans,
+            out StandardBrgOverridePlan selected, out string reason)
+        {
+            selected = null;
+            reason = string.Empty;
+            if (plans == null)
+            {
+                reason = "Missing standard BRG pipeline manifest.";
+                return false;
+            }
+            foreach (var candidate in plans)
+            {
+                if (candidate == null || candidate.pipeline == null || candidate.entries == null)
+                {
+                    reason = "Incomplete standard BRG pipeline manifest.";
+                    return false;
+                }
+                if (!candidate.IsCurrentPipeline) continue;
+                foreach (var entry in candidate.entries)
+                {
+                    if (entry.Feature == null || entry.Source == null || entry.Original == null ||
+                        entry.Generated == null || entry.Index < 0)
+                    {
+                        reason = "Incomplete standard BRG override in the active URP asset.";
+                        return false;
+                    }
+                }
+                if (selected != null)
+                {
+                    reason = "Duplicate standard BRG plans for the active URP asset.";
+                    return false;
+                }
+                selected = candidate;
+            }
+            if (selected != null) return true;
+            reason = "No standard BRG plan for the active URP asset.";
+            return false;
+        }
 
         internal bool Matches(StandardBrgOverridePlan other)
         {
@@ -31,7 +95,7 @@ namespace Omni
         internal bool TryApply(StandardBrgOverrideScope scope, bool initial, out string reason)
         {
             reason = string.Empty;
-            if (pipeline == null || UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != pipeline)
+            if (!IsCurrentPipeline)
             {
                 reason = "The active URP asset changed after standard BRG validation.";
                 return false;

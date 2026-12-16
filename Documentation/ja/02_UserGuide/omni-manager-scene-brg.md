@@ -92,7 +92,7 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 - BRG 用の Material は、元の Material の GUID ごとに `Assets/Radial/BRG` へ作られ、同じ Material を使う、すべての Scene で共有されます。標準レンダリングでも対数レンダリングでも、BRG で描く間は要ります。
 - 対数版の Shader は、[シェーダーの変換](shader-conversion.md)で作ります。BRG 用の Material の Shader は、元の Material の Shader の対数版から作るので、標準レンダリングでも対数版の Shader を用意します。
-- 対数を使うビルドだけが、Player で BRG 用の Material を使います。対数を使わないビルドは、Scene BRG を使わず、Unity の MeshRenderer で描きます。
+- 標準描画の Windows x64 Player は、既定では Unity の MeshRenderer で描きます。Omni Manager の Scene BRG タブで「標準描画の Windows x64 Player に Scene BRG を組み込む」をオンにすると、ビルド対象の品質設定ごとに URP 資産を検査し、対象の Renderer に Scene BRG を使います。対数描画のビルドにはこの設定は影響しません。
 
 ### Scene BRG から Renderer を外す
 
@@ -111,8 +111,8 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 ## 注意
 
-- Editor の標準描画で Scene BRG を準備するとき、Render Objects の Override Material が変換可能な固定機能 Shader（全 Pass が `ColorMask 0`）なら、Omni は `Assets/Radial/BRG/StandardOverrides` に DOTS 対応 Shader を生成します。使用中だけ一時 Material を描画 Pass に割り当て、Scene BRG を切ると元に戻します。元の Material と Renderer Feature の設定は変更しません。
-- 生成ファイルに手作業の変更がある場合は上書きせずに準備を止めます。Override Shader、対数描画、Player の互換性要件は従来どおりです。
+- Editor または上記の Windows x64 Player の標準描画で Scene BRG を準備するとき、Render Objects の Override Material が変換可能な固定機能 Shader（全 Pass が `ColorMask 0`）なら、Omni は `Assets/Radial/BRG/StandardOverrides` に DOTS 対応 Shader を生成します。使用中だけ一時 Material を描画 Pass に割り当て、Scene BRG を切ると元に戻します。元の Material と Renderer Feature の設定は変更しません。
+- 生成ファイルに手作業の変更がある場合は上書きせずに準備を止めます。Override Shader、対数描画 の互換性要件は従来どおりです。
 
 - URP の Render Objects(Renderer Feature)が、別の Material や Shader で物を描き直す場合、その Pass は、Scene BRG の物も描きます。DOTS instancing に対応していて、対数レンダリングでは、Omni の Radial の投影も持っている必要があります。満たさない Render Objects があると、Scene BRG は止まり、直す対象と直し方が、理由に出ます。
 - Scene BRG は、引き受けた Renderer の `sharedMaterial` を、スクリプトが差し替えたことに気づきません。実行中に Material を変えるときは、差し替えずに、Material のプロパティを書き換えてください。

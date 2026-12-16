@@ -3638,6 +3638,9 @@ msgstr "開発環境でDOTSのSubSceneと対数レンダリングを併せてビ
 msgid "Scene BRG"
 msgstr "Scene BRG"
 
+msgid "Include Scene BRG in standard Windows x64 Player builds"
+msgstr "標準描画の Windows x64 Player に Scene BRG を組み込む"
+
 msgid "BRG sidecars are generated per source material GUID and shared by every Scene that uses the material. They are required whenever the BRG backend draws, in both Standard and Logarithmic rendering."
 msgstr "BRG用Materialは元MaterialのGUIDごとに生成され、そのMaterialを使う全Sceneで共有されます。BRG backendで描画する場合は、標準レンダリングでも対数レンダリングでも必要です。"
 
@@ -4509,8 +4512,8 @@ msgstr "{0} は、RadialCamera を含む {1} を参照しています"
 msgid "Omni judged this Player build not to use logarithmic rendering ({0}), but a scene being built uses it: {1}. The logarithmic preparation and checks did not run, so the build was stopped. Put the scenes in BuildPlayerOptions.scenes (or Build Settings) so that Omni can judge them before the build."
 msgstr "Omni は、この Player ビルドは対数描画を使わないと判定しました（{0}）が、ビルドする Scene が使っています: {1}。対数描画の準備と検査が行われていないので、ビルドを止めました。Omni がビルドの前に判定できるよう、Scene を BuildPlayerOptions.scenes（または Build Settings）に入れてください。"
 
-msgid "This Player build does not use logarithmic rendering ({0}). Omni does not prepare or check it (no Scene BRG, no BRG sidecars or manifests, no logarithmic Shader preparation)."
-msgstr "この Player ビルドは対数描画を使いません（{0}）。Omni は準備も検査もしません（Scene BRG、BRG用Material・manifest、対数の Shader の準備を行いません）。"
+msgid "This Player build uses standard projection ({0}). Scene BRG is a separate build option."
+msgstr "この Player ビルドは標準投影を使います（{0}）。Scene BRG の使用は別のビルド設定で決まります。"
 
 msgid "Omni could not judge whether this Player build uses logarithmic rendering, so it prepares and checks the build as logarithmic: {0}"
 msgstr "この Player ビルドが対数描画を使うかを Omni は判定できませんでした。対数描画として準備と検査を行います: {0}"

@@ -342,6 +342,13 @@ namespace Omni.Editor.Manager.Tests
                     Assert.False(OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(
                         data, true, out _, plan), "Standard overrides cannot satisfy Radial validation.");
                     Assert.AreEqual(2, plan.Count);
+                    var serialized = JsonUtility.ToJson(plan);
+                    var restored = JsonUtility.FromJson<StandardBrgOverridePlan>(serialized);
+                    Assert.True(plan.Matches(restored), "The scene must retain the verified pass and asset references.");
+                    Assert.True(StandardBrgOverridePlan.TrySelect(new[] { restored }, out plan, out reason), reason);
+                    Assert.False(StandardBrgOverridePlan.TrySelect(new[] { restored, restored }, out _, out _));
+                    Assert.False(StandardBrgOverridePlan.TrySelect(null, out _, out _));
+                    Assert.False(StandardBrgOverridePlan.TrySelect(System.Array.Empty<StandardBrgOverridePlan>(), out _, out _));
                     var feature = (RenderObjects)data.rendererFeatures[0];
                     var other = (RenderObjects)data.rendererFeatures[1];
                     var field = typeof(RenderObjects).GetField("renderObjectsPass",
@@ -484,8 +491,16 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [TestCase(BuildTarget.StandaloneWindows64, false, false)]
+        [TestCase(BuildTarget.StandaloneWindows64, true, true)]
+        [TestCase(BuildTarget.Android, true, false)]
+        public void StandardPlayerBuild_OnlyIncludesBrgWhenSelectedForWindows(BuildTarget target, bool enabled, bool expected)
+        {
+            Assert.AreEqual(expected, Omni.Editor.State.OmniEditorSettings.IncludeStandardBrg(target, enabled));
+        }
+
         [Test]
-        public void PlayerBuild_AlwaysRequiresRadialProjection()
+        public void LogarithmicPlayerBuild_AlwaysRequiresRadialProjection()
         {
             //OcclusionEffect の Render Objects は、Radial 化していない Shader Graph（Dither_Graph。importer が DOTS instancing の variant を作る）で上書きする。
             //Editor の自動準備は RadialCamera の無い Scene で Radial 投影を求めないが、対数を使う Player Build は常に求める（ユーザー判断 2026-10-01 の案A）。

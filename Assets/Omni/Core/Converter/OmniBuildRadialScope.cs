@@ -77,9 +77,9 @@ namespace Omni.Converter
     }
 
     /// <summary>
-    /// Player Build が対数（Radial）レンダリングを使うかの判定を 1 か所にまとめます。対数を使わないビルドでは、Omni の
-    /// ビルドの準備・検査（Scene BRG、Render Objects の検査、BRG sidecar と manifest、対数版の Shader の準備、variant の予算など）は
-    /// 何もせず、ビルドに関与しません（2026-10-09 のユーザー判断）。各入口は <see cref="IsStandardPlayerBuild"/> が true なら何もせずに戻ります。
+    /// Player Build が対数（Radial）レンダリングを使うかの判定を 1 か所にまとめます。
+    /// 標準 Player は既定で準備・検査を行いません。Windows x64 で Scene BRG を明示的に選んだ場合も
+    /// この判定は標準のままです。BRG の準備と variant の保持は各ビルド処理で判定します。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -532,8 +532,7 @@ namespace Omni.Converter
             if (!decision.UsesRadial)
             {
                 Debug.Log(LogPrefix + OmniL10n.Tr(
-                    "This Player build does not use logarithmic rendering ({0}). Omni does not prepare or check it " +
-                    "(no Scene BRG, no BRG sidecars or manifests, no logarithmic Shader preparation).",
+                    "This Player build uses standard projection ({0}). Scene BRG is a separate build option.",
                     decision.Reason));
             }
             else if (!decision.Determined)

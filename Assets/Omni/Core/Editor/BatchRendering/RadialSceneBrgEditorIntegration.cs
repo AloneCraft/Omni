@@ -1669,6 +1669,36 @@ namespace Omni.Editor.BatchRendering
             return result;
         }
 
+        internal static void PrepareStandardBuildSidecars(IReadOnlyList<string> scenes)
+        {
+            if (scenes == null || scenes.Count == 0 || s_IsGeneratingSidecars)
+                throw new BuildFailedException("Standard Scene BRG requires a resolved build scene list and an idle generator.");
+            using (RadialMaterialPreparationState.Begin())
+            {
+                s_IsGeneratingSidecars = true;
+                try
+                {
+                    var materials = new HashSet<Material>();
+                    foreach (string path in scenes)
+                    {
+                        var preview = EditorSceneManager.OpenPreviewScene(path);
+                        try { CollectSceneMaterials(preview, materials, allowPreviewScene: true); }
+                        finally { EditorSceneManager.ClosePreviewScene(preview); }
+                    }
+                    // 通常の MeshRenderer 用 Material は差し替えず、BRG の描画用だけを準備する。
+                    var result = new SidecarPreparationResult();
+                    if (!TryPrepareSidecars(materials, forceRewrite: false, replaceEntries: false,
+                            retryFailedRadialBases: true, result: result))
+                        throw new BuildFailedException(result.Failure.ToString());
+                }
+                finally
+                {
+                    s_IsGeneratingSidecars = false;
+                    s_HasReconciledSourceSet = false;
+                }
+            }
+        }
+
         private static HashSet<Material> CollectRequiredMaterials()
         {
             var result = new HashSet<Material>();
@@ -3504,7 +3534,7 @@ namespace Omni.Editor.BatchRendering
 
     /// <summary>
     /// Scene BRGを含むPlayer Buildを、開始前にRender Objectsの互換とsidecar manifestの順で検査します。
-    /// 対数を使わないPlayer Build（<see cref="OmniBuildRadialScope"/>）はScene BRGを使わないので、何もしません。
+    /// 標準 Player では明示的に Scene BRG を選んだ Windows x64 ビルドだけを処理します。
     /// </summary>
     /// <remarks>
     /// Unityは1つのIPreprocessBuildWithReportが失敗しても残りを呼ぶため、2つの検査を別の型に分けると、
@@ -3513,14 +3543,27 @@ namespace Omni.Editor.BatchRendering
     /// </remarks>
     internal sealed class RadialSceneBrgBuildValidator : IPreprocessBuildWithReport
     {
+        internal static List<StandardBrgOverridePlan> GetStandardPlans() =>
+            OmniBrgShaderStrippingBuildCallback.Active.StandardPlans ??
+            throw new BuildFailedException("No verified standard Scene BRG plans for this build.");
+
         public int callbackOrder => -1000;
         public void OnPreprocessBuild(BuildReport report)
         {
-            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            if (Omni.Editor.State.OmniEditorSettings.SkipSceneBrgBuild(report))
                 return;
             BuildTarget target = report != null
                 ? report.summary.platform
                 : EditorUserBuildSettings.activeBuildTarget;
+            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            {
+                if (!OmniRenderObjectsBrgCompatibilityValidator.TryPrepareStandardPlayer(
+                        target, out var plans, out string standardReason))
+                    throw new BuildFailedException(standardReason);
+                RadialSceneBrgEditorIntegration.PrepareStandardBuildSidecars(OmniBuildRadialScope.ForBuild(report).Scenes);
+                OmniBrgShaderStrippingBuildCallback.Active.StandardPlans = plans;
+                return;
+            }
             if (!OmniRenderObjectsBrgCompatibilityValidator.TryValidateForPlayerBuild(
                     target,
                     out string compatibilityReason))

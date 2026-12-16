@@ -2,7 +2,7 @@
 id: guide.rendering-pipeline
 status: draft
 description: The URP asset and Renderer settings Omni assumes, the conditions under which a Player build stops, and the settings to keep the same across quality levels so that shader variants do not multiply.
-translationOf: fb5972a958871c70
+translationOf: d17ba076e0a9fadc
 ---
 # Render pipeline settings
 
@@ -27,7 +27,7 @@ To know what the URP asset and the Renderer must satisfy when you use Logarithmi
 | Shader Model | 4.5 or higher (equivalent to OpenGL ES 3.1). For the supported Graphics APIs, see [Platform compatibility](platforms.md) |
 | 2D Renderer | Not supported. It stops when a logarithmic camera uses a 2D Renderer |
 | Strip Unused Variants in URP Global Settings | Enable it. If it is disabled, a Player build of a Scene that contains `RadialCamera` stops |
-| BatchRendererGroup Variants (Project Settings > Graphics) | Omni sets it to Keep All automatically only during a logarithmic Player build, and puts it back afterwards. If it does not become Keep All, the build stops |
+| BatchRendererGroup Variants (Project Settings > Graphics) | Omni sets it to Keep All automatically during a Player build with Scene BRG, and puts it back afterwards. If it does not become Keep All, the build stops |
 
 For the correspondence between URP and Unity versions, see the [compatibility table](../Support/Compatibility/index.md).
 
@@ -40,7 +40,7 @@ For the correspondence between URP and Unity versions, see the [compatibility ta
 
 ## Conditions under which a Player build stops
 
-This applies only to Player builds that use Logarithmic Rendering. Omni does not take part in builds that do not use logarithmic rendering.
+The following checks apply to logarithmic builds. Standard builds with [Scene BRG](omni-manager-scene-brg.md) enabled check override passes for standard projection and verify BRG shader variants.
 
 | Condition | What to do |
 | --- | --- |
@@ -48,14 +48,14 @@ This applies only to Player builds that use Logarithmic Rendering. Omni does not
 | The Renderer list of a URP asset in the build contains an Omni development or experimental Renderer | Remove it from the Renderer List |
 | Strip Unused Variants is disabled | Enable it |
 | The variants of one Pass and stage exceed 8,192, or the total exceeds 100,000 | Review "Settings to keep the same across quality levels" below |
-| The override Pass of Render Objects does not support DOTS instancing and Omni's Radial projection | Disable that Render Objects feature, or set Filters > Layer Mask to Nothing |
+| A Render Objects override pass lacks DOTS instancing or the required projection | Check the override material and the selected pass |
 | Materials or VFX that cannot be converted remain | Fix the cause in the Omni Manager, or return to Standard Rendering |
 
 How to read the Console messages when it stops is in [Build](build.md).
 
 ## Render Objects
 
-In a Player, even with Standard Rendering, Omni's Scene BRG draws the Mesh Renderers of the Scene being built. Render Objects redraws the objects in its Layer Mask with its own Pass. In a Player build, that Pass must support DOTS instancing and apply Omni's Radial projection. If it does not, the build stops as in the table above.
+Render Objects redraws objects in its Layer Mask with the selected pass. Scene BRG requires DOTS instancing on that pass. Logarithmic rendering requires Radial projection. Standard rendering uses standard projection.
 
 ## Settings to keep the same across quality levels
 
@@ -76,7 +76,7 @@ There are no Omni-specific settings here. The URP settings in the table above ar
 | --- | --- | --- | --- |
 | Rendering Path | How additional lights are passed | As set in the URP asset | Forward, Forward+ |
 | Strip Unused Variants | Removes unused variants | URP's default | Enable it |
-| BatchRendererGroup Variants | Whether to keep the Scene BRG variants | Kept only when Entities Graphics is present | Keep All during a logarithmic build (automatic) |
+| BatchRendererGroup Variants | Whether to keep the Scene BRG variants | Kept only when Entities Graphics is present | Keep All during a build with Scene BRG (automatic) |
 
 ## Result of changing the settings
 

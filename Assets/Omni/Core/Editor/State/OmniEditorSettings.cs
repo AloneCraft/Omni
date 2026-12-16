@@ -34,6 +34,26 @@ namespace Omni.Editor.State
     internal sealed class OmniEditorSettings :
         ScriptableSingleton<OmniEditorSettings>
     {
+        [SerializeField] private bool m_StandardWindowsPlayerBrg;
+
+        internal bool StandardWindowsPlayerBrg
+        {
+            get => m_StandardWindowsPlayerBrg;
+            set
+            {
+                if (m_StandardWindowsPlayerBrg == value) return;
+                m_StandardWindowsPlayerBrg = value;
+                Save(true);
+            }
+        }
+
+        internal static bool IncludeStandardBrg(BuildTarget target, bool enabled) =>
+            enabled && target == BuildTarget.StandaloneWindows64;
+
+        internal static bool SkipSceneBrgBuild(UnityEditor.Build.Reporting.BuildReport report) =>
+            Omni.Converter.OmniBuildRadialScope.IsStandardPlayerBuild(report) &&
+            !IncludeStandardBrg(report.summary.platform, instance.StandardWindowsPlayerBrg);
+
         private static readonly Omni.Logical.Scalar DefaultApproachMinimumSurfaceDistance =
             Omni.Logical.ScalarField.FromString("0.000001");
 

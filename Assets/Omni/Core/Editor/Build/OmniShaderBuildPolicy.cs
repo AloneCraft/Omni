@@ -195,8 +195,8 @@ namespace Omni.Editor.Build
     }
 
     /// <summary>
-    /// 対数を使うPlayer BuildでStrip設定とvariant予算をfail-closed検証します。対数を使わないPlayer Build
-    /// （<see cref="OmniBuildRadialScope"/>）では検証も集計もしません（Omniはそのビルドに関与しない）。
+    /// 対数描画または標準描画で Scene BRG を選んだビルドの Strip 設定と variant 予算を検証します。
+    /// Scene BRG を含まない標準 Player では検証も集計もしません。
     /// </summary>
     internal sealed class OmniShaderBuildGuard :
         IPreprocessBuildWithReport,
@@ -222,7 +222,7 @@ namespace Omni.Editor.Build
             s_BuildActive = false;
             s_BuildInScope = false;
             s_BuildTarget = report.summary.platform;
-            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            if (Omni.Editor.State.OmniEditorSettings.SkipSceneBrgBuild(report))
             {
                 return;
             }

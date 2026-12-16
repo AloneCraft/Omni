@@ -31,6 +31,8 @@ namespace Omni.BatchRendering
             noEntries = false;
             var entries = new List<RadialBrgMaterialManifestEntry>();
             var bySource = new Dictionary<Material, RadialBrgMaterialManifestEntry>();
+            bool? standard = null;
+            StandardBrgOverridePlan selected = null;
             if (sceneManifests != null)
             {
                 foreach (RadialBrgSceneManifest sceneManifest in sceneManifests)
@@ -38,6 +40,24 @@ namespace Omni.BatchRendering
                     if (sceneManifest == null || !sceneManifest.isActiveAndEnabled)
                     {
                         continue;
+                    }
+
+                    if (standard.HasValue && standard.Value != sceneManifest.StandardBrg)
+                    {
+                        reason = "Scene BRG cannot mix standard and radial build manifests.";
+                        return false;
+                    }
+                    standard = sceneManifest.StandardBrg;
+                    if (sceneManifest.StandardBrg)
+                    {
+                        if (!StandardBrgOverridePlan.TrySelect(sceneManifest.StandardPlans, out var plan, out reason))
+                            return false;
+                        if (selected != null && !selected.Matches(plan))
+                        {
+                            reason = "Conflicting standard BRG overrides across loaded scenes.";
+                            return false;
+                        }
+                        selected = plan;
                     }
 
                     foreach (RadialBrgMaterialManifestEntry entry in sceneManifest.Entries)
@@ -85,6 +105,7 @@ namespace Omni.BatchRendering
 
             merged = CreateInstance<RadialBrgMaterialManifest>();
             merged.m_Entries = entries;
+            merged.StandardOverrides = selected;
             return true;
         }
     }

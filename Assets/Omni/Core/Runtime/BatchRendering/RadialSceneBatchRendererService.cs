@@ -853,6 +853,10 @@ namespace Omni.BatchRendering
 
             if (RadialBatchRendererRegistry.Mode != RadialSceneBatchBackendMode.Legacy)
             {
+#if !UNITY_EDITOR
+                if (s_Backend != null && s_Backend.StandardPipelineChanged)
+                    RequestRebuild(RadialSceneBatchRebuildReason.CameraRenderingPathChanged);
+#endif
                 // 描画より前に、Forward の Camera があれば Legacy へ戻し、無くなったら作り直します。
                 Camera forwardCamera = FindForwardPerObjectLightCamera();
                 if (forwardCamera != null)

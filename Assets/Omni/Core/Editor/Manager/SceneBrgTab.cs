@@ -72,6 +72,13 @@ namespace Omni.Editor.Manager
                 MessageType.Info);
             EditorGUILayout.LabelField(
                 OmniL10n.Tr("Backend: {0}", SceneBrgStatusText.Backend(backend)));
+            using (new EditorGUI.DisabledScope(BuildPipeline.isBuildingPlayer || EditorApplication.isPlayingOrWillChangePlaymode))
+            {
+                var settings = Omni.Editor.State.OmniEditorSettings.instance;
+                settings.StandardWindowsPlayerBrg = EditorGUILayout.ToggleLeft(
+                    OmniL10n.Tr("Include Scene BRG in standard Windows x64 Player builds"),
+                    settings.StandardWindowsPlayerBrg);
+            }
             // Legacyのときだけ出る説明は、出入りさせず固定の枠に入れます。行が出入りすると、
             // 下のStatusとボタンの位置がbackendの切替で動くためです。
             string legacyNote = backend == RadialSceneBatchBackendMode.Legacy

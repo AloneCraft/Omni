@@ -36,11 +36,11 @@ namespace Omni.Editor.BatchRendering
 
         /// <summary>
         /// 元Sceneを保存せず、Build Pipeline内のSceneコピーだけへManifestを追加します。
-        /// 標準PlayerはLegacy描画を使い、標準Editor Playでは既に準備されたEditor用Manifestを使います。
+        /// 標準 Player の既定は Legacy。標準 Editor Play では準備済みの Editor 用 Manifest を使います。
         /// </summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            if (OmniBuildRadialScope.IsStandardPlayerBuild(report) || UsesStandardEditorPlayManifest(scene, report))
+            if (Omni.Editor.State.OmniEditorSettings.SkipSceneBrgBuild(report) || UsesStandardEditorPlayManifest(scene, report))
             {
                 return;
             }
@@ -60,7 +60,9 @@ namespace Omni.Editor.BatchRendering
             };
             SceneManager.MoveGameObjectToScene(owner, scene);
             RadialBrgSceneManifest manifest = owner.AddComponent<RadialBrgSceneManifest>();
-            manifest.InitializeForBuild(entries, entries.Count == 0 ? null : CollectStaticBatchRanges(scene));
+            var plans = OmniBuildRadialScope.IsStandardPlayerBuild(report)
+                ? RadialSceneBrgBuildValidator.GetStandardPlans() : null;
+            manifest.InitializeForBuild(entries, entries.Count == 0 ? null : CollectStaticBatchRanges(scene), plans);
         }
 
         internal static bool IsEditorPlaySceneProcessing(bool hasBuildReport, bool playRequested, bool buildInProgress)

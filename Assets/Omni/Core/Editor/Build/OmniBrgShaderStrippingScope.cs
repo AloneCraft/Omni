@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Omni.Converter;
 using UnityEditor;
 using UnityEditor.Build;
@@ -8,7 +9,7 @@ using UnityEngine;
 namespace Omni.Editor.Build
 {
     /// <summary>
-    /// 対数の Player ビルドの間だけ、Project Settings &gt; Graphics の BatchRendererGroup Variants（<c>m_BrgStripping</c>）を
+    /// Scene BRG を使う Player ビルドの間だけ、Project Settings &gt; Graphics の BatchRendererGroup Variants（<c>m_BrgStripping</c>）を
     /// 「Keep All」にして、Dispose で元の値へ戻します。
     /// Scene BRG の sidecar Shader は、全 Pass で <c>DOTS_INSTANCING_ON</c> の variant を使います。この設定が既定
     /// （Entities Graphics があるときだけ残す）のままで Entities Graphics が無いと、その variant が Player から全て除かれ、
@@ -18,6 +19,7 @@ namespace Omni.Editor.Build
     /// </summary>
     internal sealed class OmniBrgShaderStrippingScope : IDisposable
     {
+        internal List<StandardBrgOverridePlan> StandardPlans { get; set; }
         /// <summary>GraphicsSettings の BatchRendererGroup Variants の保存名です。</summary>
         internal const string PropertyName = "m_BrgStripping";
 
@@ -97,14 +99,16 @@ namespace Omni.Editor.Build
     }
 
     /// <summary>
-    /// 対数の Player ビルドの前後で <see cref="OmniBrgShaderStrippingScope"/> を開閉します。対数を使わない Player Build
-    /// （<see cref="OmniBuildRadialScope"/>）には関与しません。ビルドが失敗すると後処理が呼ばれないので、元の値を
+    /// Scene BRG を使う Player ビルドの前後で <see cref="OmniBrgShaderStrippingScope"/> を開閉します。
+    /// ビルドが失敗すると後処理が呼ばれないので、元の値を
     /// EditorPrefs に残し、次に Editor が読み込まれたときに戻します（Keep All のまま残さないため）。
     /// </summary>
     internal sealed class OmniBrgShaderStrippingBuildCallback : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
         private const string GraphicsSettingsPath = "ProjectSettings/GraphicsSettings.asset";
         private static OmniBrgShaderStrippingScope s_Active;
+        internal static OmniBrgShaderStrippingScope Active =>
+            s_Active ?? throw new BuildFailedException("Scene BRG variant retention is not active for this build.");
 
         // Sidecar の生成と Shader の列挙より前に設定を書きます。
         public int callbackOrder => -20000;
@@ -115,7 +119,7 @@ namespace Omni.Editor.Build
         public void OnPreprocessBuild(BuildReport report)
         {
             Close();
-            if (OmniBuildRadialScope.IsStandardPlayerBuild(report))
+            if (Omni.Editor.State.OmniEditorSettings.SkipSceneBrgBuild(report))
             {
                 return;
             }

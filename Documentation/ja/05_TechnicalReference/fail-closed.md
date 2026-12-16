@@ -33,7 +33,7 @@ Omni は、**正しく描けると確かめられない経路では、もっと�
 
 ### Player Build で止まるもの
 
-次の検査は、**対数を使うビルドだけ**で行います。対数を使わないビルドには、Omni は関与しません。対数を使うかどうかを判定できないとき(Scene がテキストで保存されていない、など)は、対数を使うものとみなして検査します。
+次の検査は、対数描画のビルドで行います。標準描画の Windows x64 Player に Scene BRG を組み込むときも、BRG の互換性と Shader variant を検査します。対数を使うかどうかを判定できないとき(Scene がテキストで保存されていない、など)は、対数を使うものとみなして検査します。
 
 #### ビルド対象と Graphics API
 
@@ -61,7 +61,7 @@ Radial のシェーダーは Shader Model 4.5(OpenGL ES 3.1 相当)を必要と�
 | Camera MotionVectors の共有シェーダーが Omni 版でない | 同じタブの Camera MotionVectors の欄で Omni のシェーダーを導入する |
 | Render Objects の上書きの Material やシェーダーが Scene BRG と両立しない | エラーの理由に従って上書きを直す |
 | URP Global Settings の Strip Unused Variants が無効 | 有効にする |
-| BatchRendererGroup Variants を Keep All にできない(Omni は対数のビルドの間だけ Keep All にして、後で戻す) | Project Settings > Graphics の BatchRendererGroup Variants を Keep All にする |
+| BatchRendererGroup Variants を Keep All にできない(Omni はScene BRG を含むビルドの間だけ Keep All にして、後で戻す) | Project Settings > Graphics の BatchRendererGroup Variants を Keep All にする |
 | 1 つのシェーダーの Pass・stage の variant が 8,192 を超える、またはビルド全体の合計が 100,000 を超える | 品質レベルの間で、variant に効く設定をそろえる([性能の特性とベンチマーク](performance.md)) |
 
 Camera MotionVectors と SSAO は、対数への切替が自動でつなぎます。URP の標準でない値が設定されていた場合は上書きしないので、手でつなぎます。

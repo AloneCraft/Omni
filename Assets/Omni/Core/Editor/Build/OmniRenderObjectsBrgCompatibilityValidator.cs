@@ -107,8 +107,39 @@ namespace Omni.Editor.Build
             return true;
         }
 
+        internal static bool TryPrepareStandardPlayer(BuildTarget target,
+            out List<StandardBrgOverridePlan> plans, out string reason)
+        {
+            plans = null;
+            var prepared = new List<StandardBrgOverridePlan>();
+            var assets = OmniForwardRenderingPathValidator.CollectBuildTargetPipelineAssets(target);
+            if (assets.Count == 0)
+            {
+                reason = "No URP asset for standard Scene BRG on " + target;
+                return false;
+            }
+            foreach (var asset in assets)
+            {
+                var plan = new StandardBrgOverridePlan(asset);
+                foreach (var data in asset.rendererDataList)
+                {
+                    if (data is UniversalRendererData renderer &&
+                        !TryValidateRendererData(renderer, false, out reason, plan))
+                    {
+                        reason = asset.name + ": " + reason;
+                        return false;
+                    }
+                }
+                // 上書きが不要な品質にも空の検査結果を保持し、未検査の品質と区別する。
+                prepared.Add(plan);
+            }
+            plans = prepared;
+            reason = string.Empty;
+            return true;
+        }
+
         /// <summary>
-        /// Player Build の検査です。ビルドに入る URP 資産（対象プラットフォームの品質レベルが参照する資産と、
+        /// 対数 Player Build の検査です。ビルドに入る URP 資産（対象プラットフォームの品質レベルが参照する資産と、
         /// 品質レベルが上書きしないときの既定の資産。<see cref="OmniForwardRenderingPathValidator.CollectBuildTargetPipelineAssets"/>）の
         /// 全 Renderer の Render Objects を調べ、非互換を全件、直し方と一緒に返します。
         /// </summary>
@@ -117,7 +148,7 @@ namespace Omni.Editor.Build
         /// Build Scene の MeshRenderer を描きます（<c>RadialBrgSceneManifestBuildProcessor</c> が Scene ごとに manifest を埋め込みます）。
         /// 上書き Pass には DOTS instancing と Radial 投影の両方を要求します。Radial 投影を RadialCamera の有無で緩めるのは Editor の
         /// 自動準備だけで、対数を使う Player Build は常に要求します（ユーザー判断 2026-10-01 の案A。<c>DevelopmentDocs/CurrentWork.md</c> の SAMPLES-BRG-001）。
-        /// 対数を使わない Player Build は Scene BRG を使わないので、この検査をしません（2026-10-09 のユーザー判断、IMPORT-BUILD-001）。
+        /// 標準 Windows Player の Scene BRG は TryPrepareStandardPlayer で標準投影と DOTS の互換性を調べます。
         /// Player はどの品質レベルでも描けるので、Editor で今選んでいる品質レベルの資産だけでは足りません。
         /// </remarks>
         internal static bool TryValidateForPlayerBuild(BuildTarget target, out string reason)

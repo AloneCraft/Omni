@@ -2,7 +2,7 @@
 id: guide.omni-manager-scene-brg
 status: draft
 description: "The Batched rendering (BRG) tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: 6357f31d0b1c7e47
+translationOf: 5c94ceef6bcbdb8b
 ---
 # Batched rendering (BRG) tab
 
@@ -93,7 +93,7 @@ Both run at the next safe Editor update. You cannot press them during Play or du
 
 - BRG Materials are created in `Assets/Radial/BRG` for each GUID of the original Material, and are shared by all Scenes that use the same Material. They are needed while drawing with BRG, in both Standard and Logarithmic Rendering.
 - The logarithmic Shaders are created by [Shader conversion](shader-conversion.md). The Shader of a BRG Material is made from the logarithmic version of the original Material's Shader, so the logarithmic Shader is prepared even in Standard Rendering.
-- Only builds that use logarithmic rendering use BRG Materials in the Player. Builds that do not use logarithmic rendering do not use Scene BRG and draw with Unity's MeshRenderer.
+- Standard Windows x64 Players use Unity MeshRenderer by default. Enable **Include Scene BRG in standard Windows x64 Player builds** in the Scene BRG tab of Omni Manager to check the URP assets for the target quality levels and use Scene BRG for eligible renderers. This setting does not affect logarithmic builds.
 
 ### Taking a Renderer out of Scene BRG
 
@@ -112,8 +112,8 @@ To take one out, attach `RadialSceneBatchRendererExclusion` (Add Component) to t
 
 ## Notes
 
-- When preparing Scene BRG for standard rendering in the Editor, Omni can generate a DOTS-compatible Shader in `Assets/Radial/BRG/StandardOverrides` for a Render Objects Override Material that uses an eligible fixed-function Shader with `ColorMask 0` in every Pass. Omni assigns a temporary Material to the rendering Pass and restores the original binding when you turn off Scene BRG. The source Material and Renderer Feature settings stay unchanged.
-- Preparation stops before overwriting a manually edited output file. The existing compatibility requirements still apply to Override Shader, logarithmic rendering and Player builds.
+- When preparing Scene BRG for standard rendering in the Editor or a standard Windows x64 Player with Scene BRG enabled, Omni can generate a DOTS-compatible Shader in `Assets/Radial/BRG/StandardOverrides` for a Render Objects Override Material that uses an eligible fixed-function Shader with `ColorMask 0` in every Pass. Omni assigns a temporary Material to the rendering Pass and restores the original binding when you turn off Scene BRG. The source Material and Renderer Feature settings stay unchanged.
+- Preparation stops before overwriting a manually edited output file. The existing compatibility requirements still apply to Override Shader and logarithmic rendering.
 
 - When a URP Render Objects (Renderer Feature) draws objects again with a different Material or Shader, that Pass also draws the Scene BRG objects. It must support DOTS instancing, and in logarithmic rendering it must also have Omni's Radial projection. If a Render Objects does not meet this, Scene BRG stops, and the reason shows what to fix and how.
 - Scene BRG does not notice when a script replaces the `sharedMaterial` of a Renderer it has taken over. When you change a Material at run time, do not replace it. Rewrite the Material's properties instead.

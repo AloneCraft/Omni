@@ -313,11 +313,14 @@ namespace Omni.BatchRendering
         internal bool TryApplyStandardOverrides(StandardBrgOverridePlan plan, out string reason)
         {
             reason = string.Empty;
-            if (plan == null || plan.Count == 0) return true;
+            if (plan == null) return true;
             m_StandardPlan = plan;
+            if (plan.Count == 0) return true;
             m_StandardOverrides = new StandardBrgOverrideScope();
             return plan.TryApply(m_StandardOverrides, true, out reason);
         }
+
+        internal bool StandardPipelineChanged => m_StandardPlan != null && !m_StandardPlan.IsCurrentPipeline;
 
         internal bool TryRefreshStandardOverrides(out string reason)
         {

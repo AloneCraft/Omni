@@ -27,6 +27,10 @@ namespace Omni.BatchRendering
 
         [SerializeField] private List<RadialBrgMaterialManifestEntry> m_Entries = new();
         [SerializeField] private bool m_PreparedForBuild;
+        [SerializeField] private bool m_StandardBrg;
+        [SerializeField] private List<StandardBrgOverridePlan> m_StandardPlans = new();
+        internal bool StandardBrg => m_StandardBrg;
+        internal IReadOnlyList<StandardBrgOverridePlan> StandardPlans => m_StandardPlans;
         // PlayerではMeshRendererの静的バッチ範囲長を公開APIから取得できません。
         [SerializeField] private List<StaticBatchRange> m_StaticBatchRanges = new();
         private Dictionary<MeshRenderer, StaticBatchRange> m_StaticBatchRangeIndex;
@@ -38,8 +42,10 @@ namespace Omni.BatchRendering
 #if UNITY_EDITOR
         /// <summary>Build対象Sceneの一時コピーへ検証済みentryを設定します。</summary>
         internal void InitializeForBuild(List<RadialBrgMaterialManifestEntry> entries,
-            List<StaticBatchRange> staticBatchRanges = null)
+            List<StaticBatchRange> staticBatchRanges = null, List<StandardBrgOverridePlan> standardPlans = null)
         {
+            m_StandardBrg = standardPlans != null;
+            m_StandardPlans = standardPlans ?? new List<StandardBrgOverridePlan>();
             m_Entries = entries ?? new List<RadialBrgMaterialManifestEntry>();
             m_StaticBatchRanges = staticBatchRanges ?? new List<StaticBatchRange>();
             m_StaticBatchRangeIndex = null;
