@@ -618,6 +618,23 @@ namespace Omni.Editor.Manager
             (UrpProfileActivation.ReadActiveConverter() ?? new VersionedShaderConverter())
                 .Patch(sourceText, srcPath, GetUniqueShaderName(srcPath), new UnityShaderFileSystem());
 
+        /// <summary>選択済みの変換器が標準 BRG に未対応なら、別の版で代行せずに理由を返します。</summary>
+        internal static bool TryGenerateStandardBrgShader(
+            string source, string generatedName, out string text, out string reason) =>
+            TryGenerateStandardBrgShader(UrpProfileActivation.ReadActiveConverter() ?? new VersionedShaderConverter(),
+                source, generatedName, out text, out reason);
+
+        internal static bool TryGenerateStandardBrgShader(IVersionedShaderConverter converter,
+            string source, string generatedName, out string text, out string reason)
+        {
+            if (converter is IStandardBrgShaderConverter standard)
+                return standard.TryBuildStandardBrgShader(source, generatedName, out text, out reason);
+
+            text = null;
+            reason = OmniL10n.Tr("The active URP converter does not support standard BRG shader generation.");
+            return false;
+        }
+
         private static bool TryUseProfileShader(string sourcePath, out string installed)
         {
             string output = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath.Replace('\\', '/'));

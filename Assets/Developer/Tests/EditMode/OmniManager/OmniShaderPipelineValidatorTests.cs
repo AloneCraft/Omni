@@ -164,6 +164,28 @@ namespace Omni.Editor.Manager.Tests
             AssertUnityPerMaterialMatchesRadialProperties(output);
         }
 
+        private sealed class RadialOnlyConverter : Omni.VersionedConversion.IVersionedShaderConverter
+        {
+            public Omni.VersionedConversion.ShaderConversionResult Patch(string source, string sourcePath,
+                string uniqueShaderName, Omni.VersionedConversion.IShaderSourceAccess sources) =>
+                throw new AssertionException("Standard BRG must not call the Radial converter.");
+        }
+
+        [Test]
+        public void StandardBrgMask_UsesOnlyTheSelectedConverter()
+        {
+            const string name = "Hidden/Tests/VersionedMask";
+            Assert.IsFalse(OmniShaderGenerator.TryGenerateStandardBrgShader(new RadialOnlyConverter(),
+                FixedFunctionStencilSource, name, out var unavailable, out var reason));
+            Assert.IsNull(unavailable);
+            Assert.IsNotEmpty(reason);
+            Assert.IsTrue(OmniShaderGenerator.TryGenerateStandardBrgShader(new VersionedShaderConverter(),
+                FixedFunctionStencilSource, name, out var generated, out reason), reason);
+            StringAssert.Contains("Shader \"" + name + "\"", generated);
+            StringAssert.Contains("DOTS_INSTANCING_ON", generated);
+            StringAssert.DoesNotContain("RadialInject", generated);
+        }
+
         [Test]
         public void StandardBrgMask_KeepsPassStateAndUsesStandardProjection()
         {

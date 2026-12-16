@@ -5,8 +5,11 @@ using Omni.VersionedConversion;
 namespace Omni.Editor.Manager.Radial
 {
     /// <summary>現行 patcher の入出力を版別変換の共通契約へ写します。</summary>
-    internal sealed class VersionedShaderConverter : IVersionedShaderConverter
+    internal sealed class VersionedShaderConverter : IVersionedShaderConverter, IStandardBrgShaderConverter
     {
+        public bool TryBuildStandardBrgShader(string source, string generatedName, out string text, out string reason) =>
+            OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(source, generatedName, out text, out reason);
+
         private sealed class SourceAdapter : IShaderFileSystem
         {
             private readonly IShaderSourceAccess source;

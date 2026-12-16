@@ -3,9 +3,16 @@ using System.Collections.Generic;
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Manager")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Converter")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.ShaderManufacturing")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.ActiveShaderConverter")]
 
 namespace Omni.VersionedConversion
 {
+    /// <summary>標準投影用の固定機能変換に対応した版だけが提供する契約です。</summary>
+    internal interface IStandardBrgShaderConverter
+    {
+        bool TryBuildStandardBrgShader(string source, string generatedName, out string text, out string reason);
+    }
+
     /// <summary>Shader Graphの本体と、Graphが参照する関数を同じ版で変換します。</summary>
     public interface IVersionedShaderGraphConverter
     {
