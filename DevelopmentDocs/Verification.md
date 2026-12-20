@@ -22,6 +22,8 @@ Radial深度統合の非入力Gateは `Tools/Invoke-OmniOpenEditorCommand.ps1 -C
 
 手書き inline Pass の深度書換えと未検証診断の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthTests`（変換と診断の単体確認）と `run-editmode-tests:Omni.Editor.Manager.Tests.RadialInlineDepthGpuTests`（変換した普通の URP の形と最小の形を Radial で描き、深度バッファが一致し対象物が写ることと、書き換えない対照の深度が違うことを確かめる）。どちらも `run-radial-depth-unification-tests` に含まれます。影や Player の受入とは別です。
 
+D24S8 のステンシルと Radial 直線深度の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.RadialD24StencilWindowTests` で実行します。`run-radial-depth-unification-tests` と `run-log-depth-tests` にも含まれます。Unity の `Omni > Verification > Capture D24S8 Stencil Window` から、同じデモを撮影できます。Windows の Direct3D 12 と URP RenderGraph を使い、左右に窓を移した2フレームの画像と JSON を `TestResults/D24StencilWindow` に保存します。RenderGraph でステンシル読み書きが同じ D24S8 アタッチメントを使うことを確認します。D32 の深度事前描画に既知の直線深度を入れ、R32 に変換された `_CameraDepthTexture` の値を画像の紫色の帯で読み戻し、投影行列から求めた透視深度と照合します。窓の周囲では、窓外への漏れ、手前の遮蔽物の欠落、前フレームの窓に残るマスクを全画素で検出します。
+
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
 
 ## 起動と通常処理を先に確認する
