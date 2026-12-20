@@ -13,6 +13,7 @@ internal static class Program
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
         acceptance summarize <run-folder>
+        acceptance catalog <sync|verify|self-test|record manifest.json|compact-1216>
         acceptance manual-matrix [<run-id>] [--plan-only]
         acceptance register-issue <report> --issue <id> --fixed-converter <build> --fixed-rule <rule> [--catalog <dir>]
         recording validate <standard/recording.json> <radial/recording.json>
@@ -96,6 +97,7 @@ internal static class Program
                         ["tools", "inventory", ..] => VerificationToolInventory.Run(project, arguments.Skip(2).ToArray(), receipt),
                         ["acceptance", "apply-outline-sample-fix", var sample] => OutlineSampleFix.Run(sample, receipt),
                         ["acceptance", "summarize", var folder] => AcceptanceSummary.Run(folder, receipt),
+                        ["acceptance", "catalog", ..] => VisualCatalog.Run(project, arguments.Skip(2).ToArray()),
                         ["acceptance", "manual-matrix", ..] => ManualAcceptance.Run(project, arguments.Skip(2).ToArray()),
                         ["acceptance", "register-issue", ..] => IssueCaseRegistration.Run(project, arguments.Skip(2).ToArray(), receipt),
                         _ => null

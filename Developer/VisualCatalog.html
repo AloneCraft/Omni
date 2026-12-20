@@ -1,0 +1,100 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Omni ｜ 描画誤差の比較</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e6edf5;background:#0e151e;font:15px/1.65 "Yu Gothic UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}header,main,nav,footer{padding:20px 4%;max-width:1900px;margin:auto}h1{font-size:clamp(24px,3vw,40px);letter-spacing:.02em;margin:.25em 0}header p{margin:.3em 0}small,header,footer,.muted{color:#a6bad0}small{font-size:13px}h1,h2,strong{color:#f3f8ff}nav{padding-block:12px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0e151ef5;border-block:1px solid #283a4c}select,input,button{background:#172535;color:#e1efff;font:inherit;border:1px solid #40566d;padding:6px 11px;border-radius:6px;max-width:100%}button,select,summary,label{cursor:pointer}button:hover,button:focus,select:focus{border-color:#5ce2cd}b,summary,#count{color:#81e2d0}#count{margin-left:auto}main{padding-top:4px}article{background:#172332;border:1px solid #2a3a4c;margin:18px 0;padding:18px;border-radius:12px;break-inside:avoid}h2{margin:0;font-size:20px;overflow-wrap:anywhere}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}figure{margin:10px 0 0;font-size:14px}canvas{display:block;width:100%;cursor:crosshair;background:#0d151e;image-rendering:pixelated;margin-top:5px}article>div:first-child,.bar{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}.tag{padding:3px 10px;border-radius:6px;color:#8fe6d4;background:#123e3d}.tag2{color:#c6bcff;background:#383157}.tag3,.tag5{color:#ffd19a;background:#4d3425}.tag4{color:#b8cfed;background:#283c53}.metric{font-size:20px;color:#ffcd94}.bar{margin:10px auto}.bar button{margin:0 4px}details{margin-top:11px;overflow-wrap:anywhere}details p{font-size:13px;margin:5px 0;color:#a9bfd3}details button{font-size:13px}.error{color:#ff9483}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #2e4357;text-align:right;padding:7px}th:nth-child(2),td:nth-child(2){text-align:left;overflow-wrap:anywhere}td button{border:0;padding:0;text-align:left;background:none;color:#91e6dd}td{max-width:32vw}#tablebox{overflow:auto}input[type=checkbox]{accent-color:#62d4c5}label{white-space:nowrap}#intro{color:#7ccfca;letter-spacing:.1em;font-size:12px} @media(max-width:820px){section{grid-template-columns:1fr}nav{position:static}article{padding:10px}td,th{font-size:12px}#count{margin:0}}
+</style>
+<header><div id=intro>OMNI　 /　 検証台帳　 /　 640 × 360</div><h1>標準描画と対数描画の誤差</h1>
+<p id=stats></p>
+@@DEPTH_REVIEW@@
+<p>「画像承認」は 12 月 15 日の目視記録、「画素許容」は規定の座標・RGB などが一致したものです。「承認未確認」には自動判定だけの画像も含み、却下を意味しません。旧版や試作の誤差は現行製品の不具合数に含めないでください。</p>
+<details><summary>集計の範囲と見方</summary><p>既存の比較一覧、旧版の保存資料、f670formalcorpus1 と c8e0a3b51 の保存済み Editor 比較、Fantasy、Lit、TerminalScene などの個別記録を使用。承認は実行と対象画像の範囲に限定しています。新しい正式合否は付けていません。同一実行・同一カメラで RGB が同一の初回・再変換・再適用は一つにまとめ、異なる条件や別試験は分けています。画像ファイルのハッシュが同じでも、別試験に承認を移していません。</p><p>上限超過は CIEDE2000 が 12.787601472744386 より大きい画素。差分画像はチャンネルごとの絶対差を倍率で強調します。赤は上限超過、水色の枠は選択中の画素。クリックで同じ場所の原寸値と拡大図を表示できます。初期位置は最大差です。</p></details></header>
+<p id="view-note"></p>
+<details><summary>実行状況・承認原本・原因・保存容量</summary><p id="links"></p></details>
+<nav><select id=view aria-label="試験目的"><option value=residual selected>現行の残存誤差</option><option value=saved-residual>保存済み修正後の残存誤差</option><option value=accuracy>現行・条件一致の全撮影</option><option value=history>旧資料・履歴</option><option value=visibility>可視性・論理Far</option><option value=diagnostic>診断・条件不足</option><option value=intervention>診断・介入</option><option value=after>修正後</option><option value=before>修正前</option><option value=regression>回帰・その他</option><option value=time>時間</option><option value=restore>復元</option><option value=performance>性能</option><option value=all>全記録・参考</option></select><label><input type=checkbox id=unique checked>同一画像をまとめる</label><select id=status aria-label="承認状況"></select><select id=sort aria-label="並び順"><option>最大 ΔE00 順</option><option>上限超過数順</option><option>RGB 不一致数順</option><option>シーン名順</option><option>改善可能性順</option><option>共通原因の影響順</option><option>RMSE 順</option><option>最大 RGB 差順</option><option>最新撮影順</option></select>
+<input id=search type=search placeholder="シーン名・版・実行名"><select id=scale aria-label="差分倍率"><option value=8>差分 × 8</option><option value=1>差分 × 1</option><option value=32>差分 × 32</option></select>
+<label><input id=marks type=checkbox checked>超過を赤で表示</label><label><input id=excess type=checkbox>超過のみ</label><button id=mode>表で一覧</button><span id=count></span></nav>
+<main><div class=bar></div><div id=cards></div><div class=bar></div></main><footer>元の画像、目視記録、合否判定、許容条件は変更していません。画像は Objects から読み込みます。</footer>
+<script id=rows type=application/json>@@JSON@@</script>
+
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('rows').textContent),labels=['画像承認','旧承認・保存済み合格','画素許容','承認未確認','診断・試作'],fmt=n=>n.toLocaleString('ja-JP'),per=8;
+for(let [key,title] of Object.entries({Jobs:'実行結果',Steps:'元画像と工程',Decisions:'画像承認・画素許容',Runs:'実行別索引',Cases:'条件別索引',Approvals:'旧承認',Evidence:'承認・証跡の保存先',Issues:'原因と適用条件',Archive:'訂正履歴',Storage:'重複容量'})){
+ let a=document.createElement('a');a.textContent=title+'　';a.style.color='#91e6dd';a.href='Catalog/'+key+'.json';$('links').append(a)
+}
+const images=new Map()
+function png(h){
+ if(!/^[0-9a-f]{64}$/.test(h)) throw Error('ハッシュ不正')
+ if(!images.has(h))images.set(h,new Promise((ok,no)=>{
+ const e=document.createElement('script');e.src='Objects/SHA256/'+h+'.js';e.onload=()=>{ok(e.dataset.png);e.remove()};e.onerror=()=>no(Error(h));document.head.append(e)
+ }))
+ return images.get(h)
+}
+let page=0,table=false,active=[];
+const text=(p,tag,s,cls='')=>{const e=document.createElement(tag);e.textContent=s;e.className=cls;p.append(e);return e}
+const btn=(p,s,fn)=>{const e=text(p,'button',s);e.onclick=fn;return e}
+const status=$('status');status.add(new Option('全判定','all'));status.add(new Option('画像承認＋旧承認','approved'));labels.forEach((s,i)=>status.add(new Option(s+' （'+data.filter(x=>x.status===i).length+'）',i)))
+$('stats').textContent='全 '+data.length+' 組　 /　上限超過あり '+data.filter(d=>d.e).length+' 組　 /　上限内で RGB 差あり '+data.filter(d=>!d.e&&d.c).length+' 組　 /　完全一致 '+data.filter(d=>!d.c).length+' 組'
+function section(d){
+ if(d.view==='diagnostic' && d.input?.beforeRun)return 'intervention'
+ if(d.view!=='regression')return d.view
+ if(['before','after'].includes(d.input?.phase))return d.input.phase
+ if(data.some(r=>r.transition && r.a===d.a && r.n===d.n && (r.input?.beforeRun===d.run || r.beforeRun===d.run)))return 'before'
+ return 'regression'
+}
+const supersededRuns=new Set(data.filter(d=>d.transition && section(d)==='after').map(d=>d.beforeRun ?? d.input?.beforeRun))
+function belongsToView(d,view){
+ if(view==='residual')return d.view==='accuracy'&&(d.rgb?.different??d.c)>0
+ if(view==='saved-residual')return section(d)==='after'&&!!d.transition&&!supersededRuns.has(d.run)&&(d.rgb?.different??d.c)>0
+ return view==='all'||section(d)===view
+}
+function chosen(){
+ const view=$('view').value
+ const q=$('search').value.trim().toLowerCase()
+ $('view-note').textContent=view==='residual'
+  ? '標準と対数の撮影条件が一致し、対象の描画を確認できた現行候補の残差です。Unity・URP の版ごとに最新の撮影を表示します。'
+  : view==='saved-residual'?'修正前後を同じ標準画像で比較できる、保存済み回帰の残差です。数値は各記録の撮影時点のものです。':'選択した区分の比較記録です。'
+ active=data.filter(d=>belongsToView(d,view)&&(status.value==='all'||(status.value==='approved'?d.status<2:d.status==status.value))&&(!$('excess').checked||d.e)&&[d.n,d.t,d.scope,d.r,d.note,d.run,d.cause,d.fix].join(' ').toLowerCase().includes(q))
+ active.sort((x,y)=>[y.m-x.m,y.e-x.e,y.c-x.c,x.n.localeCompare(y.n,'ja'),(y.input?.potential??-1)-(x.input?.potential??-1),(y.input?.reach??-1)-(x.input?.reach??-1),(y.rgb?.rmse??-1)-(x.rgb?.rmse??-1),(y.rgb?.peak??-1)-(x.rgb?.peak??-1),(Date.parse(y.input?.capturedAt)||0)-(Date.parse(x.input?.capturedAt)||0)][$('sort').selectedIndex]||(Date.parse(y.input?.capturedAt)||0)-(Date.parse(x.input?.capturedAt)||0)||x.id-y.id)
+ const groups=new Map()
+ const pairKey=d=>view==='residual'||view==='accuracy'
+  ? JSON.stringify([d.pair,d.input?.left?.unity,d.input?.left?.urp])
+  : d.pair
+ for(const d of active){
+  const key=pairKey(d)
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(d)
+ }
+ active=active.map(d=>({...d,members:groups.get(pairKey(d))}))
+if($('unique').checked)active=active.filter(d=>d.id===d.members[0].id)
+page=0;render()}
+function go(n){page=n;render();scrollTo(0,document.querySelector('nav').offsetTop)}
+function render(){let cards=$('cards');cards.replaceChildren();$('count').textContent=active.length+' 組';$('mode').textContent=table?'画像で一覧':'表で一覧';
+for(let p of document.querySelectorAll('.bar')){p.replaceChildren();if(!table&&active.length){btn(p,'← 前へ',()=>go(page-1)).disabled=!page;text(p,'span',(page*per+1)+' – '+Math.min((page+1)*per,active.length)+' / '+active.length);btn(p,'次へ →',()=>go(page+1)).disabled=(page+1)*per>=active.length}}
+if(!active.length){
+ const hasCurrent=data.some(d=>d.view==='accuracy');
+ const residual=$('view').value==='residual';
+ const message=residual&&!hasCurrent?'現行候補で条件と描画を確認した撮影は未登録です。':'表示条件に合う比較画像がありません。';
+ text(cards,'p',message);
+ if(residual&&!hasCurrent)btn(cards,'保存済み修正後の残存誤差を開く',()=>{$('view').value='saved-residual';chosen()});
+ return
+}
+if(table){const p=text(cards,'div','');p.id='tablebox';const t=text(p,'table','');let tr=text(t,'tr','');for(let l of ['順位','対象・条件','代表行の状態','最大 ΔE00','超過','RGB 差'])text(tr,'th',l);
+active.forEach((d,i)=>{let r=t.insertRow();text(r,'td',i+1);btn(r.insertCell(),d.n+' · '+d.t+($('unique').checked&&d.members.length>1?'（'+d.members.length+'件）':''),()=>{table=false;go(Math.floor(i/per));document.getElementById('r'+d.id).scrollIntoView({block:'center'})});for(let a of [labels[d.status],d.m.toFixed(4),fmt(d.e),fmt(d.c)])text(r,'td',a)});return}
+active.slice(page*per,page*per+per).forEach((d,j)=>card(d,j+page*per+1,cards))}
+async function card(d,i,root){const a=text(root,'article','');a.id='r'+d.id;let heading=text(a,'div','');text(heading,'h2',i+'　'+d.n);text(heading,'span',labels[d.status]+($('unique').checked&&d.members.length>1?' ほか同一画像 '+(d.members.length-1)+'件':''),'tag tag'+d.status);text(a,'small',d.scope+'　 /　'+d.t+'　'+d.steps.join(' · '));let l=text(a,'div','');text(l,'strong','最大 ΔE00  '+d.m.toFixed(4),'metric');text(l,'span','　　上限超過 '+fmt(d.e)+' 画素　　RGB 不一致 '+fmt(d.c)+' 画素');
+if(d.rgb){
+ const r=d.rgb;
+ text(a,'p','最大 RGB 差 '+r.peak+'　平均絶対差 '+r.mae.toFixed(6)+'　RMSE '+r.rmse.toFixed(6)+'　連結領域 '+fmt(r.regions)+'　改善見込み '+(d.input?.potential??'未評価')+'　影響対象 '+(d.input?.reach??'未測定'));
+ const link=(caption,key,ext)=>{if(!/^[0-9a-f]{64}$/.test(key))return;let el=text(a,'a',caption);el.style.color='#499fea';el.href='Objects/Rgb/'+key+ext;el.target='_blank';el.rel='noopener'};
+ link('標準 → 対数 → 全不一致 → 最大差　',d.pair,'.webp');
+ link('領域一覧　',d.pair,'.json');
+ if(d.transition){link('標準 → 変更前 → 変更後 → 全不一致',d.transition,'.webp');text(a,'p',['解消','新規','縮小','拡大','同じ大きさ','両方一致'].map((n,i)=>n+' '+fmt(d.changeCounts[i])).join('　'))}
+}
+let grid=text(a,'section',''),det=text(a,'details',''),cap=text(det,'summary',''),zooms=text(det,'section','');btn(det,'最大 ΔE00',()=>point(d.p));if(d.rgb?.point!=null)btn(det,'最大 RGB 差',()=>point(d.rgb.point));for(const m of d.members)text(det,'p',[m.n,m.t,m.run,labels[m.status],m.note,'条件 '+m.conditions,'対象 '+m.subject,'自動 '+m.auto,'目視 '+m.visual,'原因 '+m.cause,'修正 '+m.fix,'回帰 '+m.regression,'正式 '+m.formal].join(' ／ '));text(det,'p',d.r);text(det,'p','RGB SHA-256　'+d.a+' / '+d.b)
+function panel(g,n,w,h){let f=text(g,'figure','');text(f,'span',n);let c=text(f,'canvas','');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})}
+const ctx=['標準','対数','絶対差 × '+$('scale').value].map(n=>panel(grid,n,640,360)),zs=ctx.map(()=>panel(zooms,'',410,250));let px;
+function point(k){if(!px)return;const x=k%640,y=Math.floor(k/640);cap.textContent='拡大と根拠　('+x+', '+y+')　標準 '+px[0].data.slice(4*k,4*k+3).join(' ')+'　対数 '+px[1].data.slice(4*k,4*k+3).join(' ');
+ctx.forEach((c,j)=>{c.putImageData(px[j],0,0);const z=zs[j];z.imageSmoothingEnabled=false;z.clearRect(0,0,410,250);z.drawImage(c.canvas,x-20,y-12,41,25,0,0,410,250);z.strokeStyle='#00ffff';z.strokeRect(199.5,119.5,11,11);if(j===2){if($('marks').checked){c.fillStyle='#ff374f';for(let k=0;k<d.xyRuns.length;k+=2)for(let q=d.xyRuns[k];q<d.xyRuns[k]+d.xyRuns[k+1];q++)c.fillRect(q%640,Math.floor(q/640),1,1)}c.lineWidth=2;c.strokeStyle='#00ffff';c.strokeRect(x-9,y-9,19,19)}})}
+try{await Promise.all([d.a,d.b].map(async(h,j)=>{let m=new Image;m.src='data:image/png;base64,'+await png(h);await m.decode();ctx[j].drawImage(m,0,0)}));if(!a.isConnected)return;px=ctx.map(c=>c.getImageData(0,0,640,360));let mult=+$('scale').value;for(let k=0;k<px[2].data.length;k++)px[2].data[k]=(k%4===3?255:Math.abs(px[0].data[k]-px[1].data[k])*mult);point(d.p);ctx.forEach(c=>c.canvas.onclick=ev=>{point(Math.floor(ev.offsetX*640/c.canvas.clientWidth)+640*Math.floor(ev.offsetY*360/c.canvas.clientHeight));det.open=true})}catch(e){text(a,'p','画像の読み込み失敗 '+e.message,'error')}}
+$('mode').onclick=()=>{table=!table;go(page)};for(let id of ['view','unique','status','sort','search','excess'])$(id).oninput=chosen;for(let id of ['scale','marks'])$(id).oninput=render;chosen()
+</script></html>

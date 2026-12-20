@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="VisualCatalog.cs" />
+    <Compile Include="VisualCatalog.Rgb.cs" />
     <Compile Include="RecordingValidation.cs" />
     <Compile Include="UrpDistribution.cs" />
     <Compile Include="UrpLayers.cs" />
