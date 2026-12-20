@@ -129,6 +129,30 @@
       },
       "converterProfile": "6000.6.12f1-URP17.6.0@54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
     },
+    "6.7.1": {
+      "environment": "6.7.1",
+      "unity": "6000.7.1f1",
+      "revision": "d6f3d73be958",
+      "urp": "17.7.0",
+      "urpContentSha256": "a92fce2c04c957a213f63e6320759db4b955edcac5d52d31d04d9c5771317943",
+      "representative": "grass",
+      "compatibility": true,
+      "renderDependencies": {
+        "com.unity.render-pipelines.core": {
+          "version": "17.7.0",
+          "sha256": "05b85b08b4d5e77fe409ef571433fc7d35f3a2b6cde4357b7688720e116d5c6c"
+        },
+        "com.unity.render-pipelines.universal-config": {
+          "version": "17.7.0",
+          "sha256": "244493c9f083b8ec9268bdf70711e082ffaefffcbf23d043369d40d9a1aab8a2"
+        },
+        "com.unity.shadergraph": {
+          "version": "17.7.0",
+          "sha256": "46a8be896023146c3e0dee37b586374859e8ad998c0b3cb799fb25a83ced9877"
+        }
+      },
+      "converterProfile": "6000.7.1f1-URP17.7.0"
+    },
     "6.7.0": {
       "environment": "6.7.0",
       "unity": "6000.7.0f1",

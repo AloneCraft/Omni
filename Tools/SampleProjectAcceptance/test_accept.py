@@ -388,6 +388,16 @@ class ProfileSelectionTests(unittest.TestCase):
         self.assertNotEqual(corpus["standardUrpConfig"], accept.STANDARD_URP_CONFIG)
         self.assertEqual(standard["representative"], accept.PROJECT_REPRESENTATIVE)
 
+    def test_671_uses_native_config_and_rejects_670_contents_with_same_urp_version(self):
+        profiles = accept.read(accept.HERE / "profiles.json")
+        current = accept.select_profile(profiles, "UnityUpgrade", "6.7.1")
+        previous = accept.select_profile(profiles, "UnityUpgrade", "6.7.0")
+        self.assertEqual(current["urp"], previous["urp"])
+        self.assertEqual(current["renderDependencies"][accept.URP_CONFIG_PACKAGE], previous["standardUrpConfig"])
+        self.assertEqual(accept.original_project_profile(current)["converterProfile"], "6000.7.1f1-URP17.7.0")
+        with self.assertRaisesRegex(ValueError, "URP contents differ"):
+            accept.require_profile_urp_contents(current, previous["urpContentSha256"])
+
     def test_upgrade_selects_the_named_environment_without_changing_defaults(self):
         release = {"environment": "6.6.8"}
         default_upgrade = {"environment": "6.7.0b7"}
