@@ -118,5 +118,32 @@ try {
     $request = Get-ChildItem 'TestResults/UrpDistribution/*/request.json' | Get-Content -Raw | ConvertFrom-Json
     if (!$request.packageRoots.Contains($sampleRoot)) { throw 'The selected sample corpus was not searched for exact packages' }
     'PASS the selected sample corpus supplies package search roots without manual entry'
+
+    $target = '6000.7.1f1-URP17.7.0'
+    $targetEditor = New-Item -ItemType Directory -Path (Join-Path $hub '6000.7.1f1/Editor') -Force
+    New-Item -ItemType File -Path (Join-Path $targetEditor.FullName 'Unity.exe') | Out-Null
+    $targetPlan = Invoke-Omni @('generate','--unity','6000.7.1f1','--editor-root',$hub,'--plan-only') 0 | ConvertFrom-Json
+    if ($targetPlan.manufacture.Count -ne 1 -or $targetPlan.manufacture[0] -ne '6000.6.12f1' -or
+        $targetPlan.targets.Count -ne 1 -or $targetPlan.targets[0] -ne '6000.7.1f1') {
+        throw '6.7.1 must use the 6.6.12 manufacturing Editor'
+    }
+
+    Move-Item -LiteralPath (Join-Path $detached 'converter') -Destination (Join-Path $live "Converter/$older")
+    Move-Item -LiteralPath (Join-Path $detached 'shaders') -Destination (Join-Path $live "Shaders/URP/$older")
+    $targetCandidate = Join-Path $work 'target-candidate'
+    New-FullProfile $targetCandidate $target @{'shared.hlsl'='changed'; 'shared.hlsl.meta'='stable-guid'}
+    $targetPreview = Invoke-Omni @('plan','--candidate',$targetCandidate) 0 | ConvertFrom-Json
+    Invoke-Omni @('apply','--candidate',$targetCandidate,'--require-plan',$targetPreview.planToken) 0 | Out-Null
+    foreach ($layer in @('Converter', 'Shaders/URP')) {
+        $baseManifest = Get-Content -Raw (Join-Path $live "$layer/$recent/manifest.json") | ConvertFrom-Json
+        $targetManifest = Get-Content -Raw (Join-Path $live "$layer/$target/manifest.json") | ConvertFrom-Json
+        $generated = Get-Content -Raw (Join-Path $targetCandidate "$layer/$target/manifest.json") | ConvertFrom-Json
+        if ($baseManifest.mode -ne 'full' -or $targetManifest.mode -ne 'delta' -or $targetManifest.parent -ne $recent -or
+            $targetManifest.parentResolvedHash -ne $baseManifest.resolvedHash -or $targetManifest.resolvedHash -ne $generated.resolvedHash -or
+            (Test-Path -LiteralPath (Join-Path $live "$layer/$target/shared.hlsl.meta"))) {
+            throw "The $layer distribution did not retain the original 6.7.1 output as a direct 6.6.12 delta"
+        }
+    }
+    'PASS manufacturing Editor selection and conversion of a standalone 6.7.1 candidate to a 6.6.12 delta'
 }
 finally { Pop-Location }

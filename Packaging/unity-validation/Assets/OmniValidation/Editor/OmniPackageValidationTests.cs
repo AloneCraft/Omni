@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Compilation;
@@ -30,6 +31,9 @@ namespace OmniPackageValidation
         private sealed class Expected
         {
             public string version = null;
+            public string unity = null;
+            public string urp = null;
+            public string coreSha256 = null;
             public bool core = false;
             public bool coreOnly = false;
             public bool samples = false;
@@ -68,6 +72,21 @@ namespace OmniPackageValidation
             CollectionAssert.IsSubsetOf(
                 new[] { "com.unity.render-pipelines.universal", "com.unity.inputsystem" },
                 info.dependencies.Select(dependency => dependency.name).ToArray());
+
+            if (!string.IsNullOrEmpty(expected.unity))
+            {
+                Assert.That(Application.unityVersion, Is.EqualTo(expected.unity));
+                foreach (string name in new[] { "com.unity.render-pipelines.universal", "com.unity.visualeffectgraph" })
+                {
+                    PackageInfo dependency = PackageInfo.FindForPackageName(name);
+                    Assert.That(dependency, Is.Not.Null, name);
+                    Assert.That(dependency.version, Is.EqualTo(expected.urp), name);
+                }
+                using var archive = File.OpenRead(Path.Combine("Packages", $"Omni-{expected.version}.tgz"));
+                using var sha256 = SHA256.Create();
+                string observed = BitConverter.ToString(sha256.ComputeHash(archive)).Replace("-", "").ToLowerInvariant();
+                Assert.That(observed, Is.EqualTo(expected.coreSha256), "Core archive used by this validation project");
+            }
         }
 
         [Test]

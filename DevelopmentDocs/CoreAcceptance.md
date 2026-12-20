@@ -6,6 +6,8 @@
 
 本体単独の導入プロジェクトは Developer CLI の `release prepare-validation core` で用意する。`--urp-template` に対象 Editor 同梱の空 URP テンプレート、`--out` に新しいフォルダーを指定する。配布された Core の Quick Start を取り込み、Timeline・Cinemachine・Entities の不在、コンパイル、Missing Script、標準 Camera、対象物の描画を確認する。任意連携の追加、従来資産の更新、Player 描画は別々に記録する。
 
+同じ Core を複数の Editor で検証する場合は、各適用先の `--unity` と `--urp` を完全な版で指定してプロジェクトを用意する。例えば `--unity 6000.7.1f1 --urp 17.7.0` は Editor 6000.7.1f1、URP と Visual Effect Graph 17.7.0 を要求する。実行時には実際に解決された版とパッケージ内容を照合する。
+
 ### 標準 Windows Player の Scene BRG 比較
 
 隔離した標準描画のプロジェクトを条件ごとに複製し、異なる結果ディレクトリで `Execution.build_player(..., step="build-standard", standard_brg="off")` と `standard_brg="on"` を実行する。省略時はプロジェクトの設定を維持する。比較を指定した場合は `-acceptanceStandardBrg` で設定をビルド中だけ切り替え、対数準備が必要な入力は拒否する。Player には `OMNI_ACCEPT_SCENE_BRG` で期待する状態を渡す。
@@ -118,6 +120,10 @@ JSON の最上位には `schemaVersion: 2`、同じ署名済み Core の `packag
 ハーネスは候補・Editor・入力の指紋を照合し、環境工程へ証拠ファイルを保存する。入力記録と画面の内容は実機試験の担当者が照合する。証拠の欠落、指紋の変更、資産の差があれば、環境工程の合格として扱わない。
 
 ### 署名前の変換器の描画確認
+
+6000.6.12f1 と 6000.7.1f1 を対象とする候補は、6000.6.12f1 の Editor で生成・書き出しを行う。`urp generate --unity 6000.7.1f1` は 6000.7.1f1 に同梱された URP 17.7.0 のシェーダーソースを入力とする。[版別格納と適用先](Plans/0.2.0/UrpDistributionFolderUpdates.md)を参照。同じ Core アーカイブの SHA-256 を両方の適用試験に指定する。
+
+隔離した製造用プロジェクトから署名前の Core だけを書き出す場合は、Editor の `-batchmode -executeMethod Omni.Editor.Manager.OmniDistributionPackageBuilder.ExportCoreCandidateBatch -omniCoreCandidateOutput <未作成の絶対パス>` を使う。配布検査を通過したアーカイブと、その SHA-256 および書き出し元 Editor を記録した manifest を保存する。
 
 6000.7.0f1 の候補変換器を生成するとき、開発元が Addressables 2.11.2 を指定していれば、生成用の隔離コピーで Unity 6.7 向けの Addressables 4.2.0 を解決する。6.6.12f1 の製造元のマニフェストと、正式受入に使うサンプルの依存は維持する。
 

@@ -984,6 +984,19 @@ namespace Omni.Editor.Manager
             return Export(includeDemos:true);
         }
 
+        public static void ExportCoreCandidateBatch()
+        {
+            string[] arguments=Environment.GetCommandLineArgs();
+            int option=Array.IndexOf(arguments,"-omniCoreCandidateOutput");
+            if(!Application.isBatchMode||option<0||option+1>=arguments.Length||
+               !Path.IsPathFullyQualified(arguments[option+1]))
+                throw new ArgumentException("Supply -omniCoreCandidateOutput with a new absolute directory in batch mode.");
+            string output=Path.GetFullPath(arguments[option+1]);
+            if(Directory.Exists(output)||File.Exists(output))
+                throw new IOException("The Core candidate output already exists: "+output);
+            Debug.Log(Export(includeDemos:false,outputDirectory:output));
+        }
+
         private static string DependencyReportName(bool includeDemos) =>
             "Omni-"+ProductVersion+(includeDemos?"":"-Core")+".dependency-violations.txt";
 
@@ -1146,6 +1159,8 @@ namespace Omni.Editor.Manager
             foreach(var candidate in candidates)
                 if(candidate.IntegrityError!=null)
                     throw new InvalidDataException(candidate.IntegrityError);
+            if(Application.unityVersion!="6000.6.12f1"&&candidates.Any(candidate=>candidate.Profile.unityVersion=="6000.7.1f1"))
+                throw new InvalidOperationException("Write the package for 6000.7.1f1 using the 6000.6.12f1 Editor.");
             store.ValidateDistributionInventory(candidates.Select(candidate=>candidate.Profile.profileId));
             string injection=PackageContentDigest.Compute(Path.Combine(projectRoot,DevelopmentSourceRoot,"Runtime/Sharders"));
             foreach(var candidate in candidates)

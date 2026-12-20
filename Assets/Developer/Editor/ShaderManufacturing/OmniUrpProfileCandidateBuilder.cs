@@ -30,13 +30,20 @@ namespace Omni.Development.ShaderManufacturing
             if (option < 0 || option == args.Length - 1) throw new ArgumentException("Supply -omniUrpCandidateOutput.");
             int metadata = Array.IndexOf(args, "-omniUrpPublishedShaderMetadata");
             if (metadata == args.Length - 1) throw new ArgumentException("Supply -omniUrpPublishedShaderMetadata.");
+            int target = Array.IndexOf(args, "-omniUrpTargetUnity");
+            if (target == args.Length - 1) throw new ArgumentException("Supply -omniUrpTargetUnity.");
+            int dependencies = Array.IndexOf(args, "-omniUrpTargetDependencies");
+            if (dependencies == args.Length - 1 || (target < 0) != (dependencies < 0))
+                throw new ArgumentException("Supply -omniUrpTargetUnity and -omniUrpTargetDependencies together.");
             Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0,
-                metadata < 0 ? null : args[metadata + 1]);
+                metadata < 0 ? null : args[metadata + 1], target < 0 ? null : args[target + 1],
+                dependencies < 0 ? null : args[dependencies + 1]);
         }
 
         public static void Build(string outputPath) => Build(outputPath, forDistribution: false);
 
-        private static void Build(string outputPath, bool forDistribution, string metadataRoot = null)
+        private static void Build(string outputPath, bool forDistribution, string metadataRoot = null, string targetUnity = null,
+            string targetDependenciesPath = null)
         {
             string output = Path.GetFullPath(outputPath);
             if (Directory.Exists(output) || File.Exists(output))
@@ -46,9 +53,28 @@ namespace Omni.Development.ShaderManufacturing
                 throw new InvalidOperationException("Manufacture the first local profile using the bundled Legacy converter.");
 
             var names = new[] { UrpProfileCompatibility.Urp, UrpProfileCompatibility.CoreRp, UrpConfigPackage, GraphPackage };
-            if (!UnityPackageObservation.TryObserve(names, out string unity, out _, out var packages, out string error))
+            if (!UnityPackageObservation.TryObserve(names, out string editorUnity, out _, out var packages, out string error))
                 throw new InvalidOperationException(error);
-            string urp = packages.Single(p => p.Identity.Name == UrpProfileCompatibility.Urp).Identity.Version;
+            if (forDistribution && editorUnity == "6000.7.1f1")
+                throw new InvalidOperationException("Use 6000.6.12f1 to manufacture the 6000.7.1f1 distribution candidate.");
+            var dependencies = packages.Select(p => new UrpProfileCompatibility.Dependency
+            {
+                name = p.Identity.Name, version = p.Identity.Version, contentSha256 = p.Identity.ContentSha256
+            }).ToArray();
+            if (targetUnity != null)
+            {
+                if (!forDistribution || editorUnity != "6000.6.12f1" || targetUnity != "6000.7.1f1" ||
+                    packages.Any(p => p.Identity.Version != "17.6.0" || p.Source != "Embedded"))
+                    throw new InvalidOperationException("The 6000.7.1f1 candidate requires shader inputs staged in embedded 17.6.0 host render packages.");
+                dependencies = JsonUtility.FromJson<UrpProfileCompatibility>(File.ReadAllText(targetDependenciesPath))?.dependencies;
+                if (dependencies == null || dependencies.Any(d => d == null || d.version != "17.7.0" ||
+                    !Regex.IsMatch(d.contentSha256 ?? string.Empty, @"\A[0-9a-f]{64}\z")) ||
+                    !dependencies.Select(d => d.name).OrderBy(n => n, StringComparer.Ordinal)
+                        .SequenceEqual(names.OrderBy(n => n, StringComparer.Ordinal)))
+                    throw new InvalidDataException("Invalid target render package identities.");
+            }
+            string unity = targetUnity ?? editorUnity;
+            string urp = dependencies.Single(p => p.name == UrpProfileCompatibility.Urp).version;
             string id = unity + "-URP" + urp;
             if (!UrpProfileVersion.TryParseId(id, out _, out _)) throw new InvalidDataException("Unsupported profile ID: " + id);
 
@@ -70,10 +96,7 @@ namespace Omni.Development.ShaderManufacturing
                 controllerInterfaceVersion = OmniUrpProfiles.InterfaceVersion,
                 injectionSha256 = PackageContentDigest.Compute(OmniUrpProfiles.InjectionDirectory),
                 dependencyHashSpecification = UrpProfileCompatibility.DigestSpecification,
-                dependencies = packages.Select(p => new UrpProfileCompatibility.Dependency
-                {
-                    name = p.Identity.Name, version = p.Identity.Version, contentSha256 = p.Identity.ContentSha256
-                }).ToArray(),
+                dependencies = dependencies,
                 converterSettings = forDistribution
                     ? "Generated with the development converter. Shader paths target the Omni UPM package. No rendering qualification."
                     : "Local Legacy generation using the snapshotted Omni working tree. No rendering qualification.",
@@ -85,7 +108,7 @@ namespace Omni.Development.ShaderManufacturing
                 "Local validation candidate. The generated URP Shader and HLSL sources derive from Unity Technologies.\n" +
                 "Unity Companion License: https://unity.com/legal/licenses/unity-companion-license\n" +
                 "Retain the associated package license and third-party notices when preparing a distribution.\n"));
-            Debug.Log($"OMNI_URP_LOCAL_CANDIDATE {id} converterFiles={converter.Count} shaderFiles={shaders.Count} output={output}");
+            Debug.Log($"OMNI_URP_LOCAL_CANDIDATE {id} manufacturingEditor={editorUnity} converterFiles={converter.Count} shaderFiles={shaders.Count} output={output}");
         }
 
         private static Dictionary<string, byte[]> CaptureConverter(string unity, string urp, bool forDistribution)

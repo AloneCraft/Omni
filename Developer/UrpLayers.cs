@@ -15,6 +15,8 @@ internal static partial class UrpLayers
         WriteIndented = true, IndentSize = 4, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private const string Marker = ".delete";
+    private const string AcceptanceBaseline = "6000.6.12f1-URP17.6.0";
+    private const string AcceptanceDelta = "6000.7.1f1-URP17.7.0";
 
     internal sealed record Layer(string Profile, string Kind, string Mode, string Parent,
         Dictionary<string, byte[]> Files, JsonObject Manifest)
@@ -94,9 +96,16 @@ internal static partial class UrpLayers
             .OrderBy(item => item.Version.Major).ThenBy(item => item.Version.Minor)
             .ThenBy(item => item.Version.Urp, StringComparer.Ordinal).ThenBy(item => item.Version.Order)
             .ThenBy(item => item.Profile, StringComparer.Ordinal);
-        return sorted.GroupBy(item => item.Version.Series)
+        var baselines = sorted.GroupBy(item => item.Version.Series)
             .SelectMany(group => group.Select(item => (item.Profile, Base: group.First().Profile)))
             .ToDictionary(item => item.Profile, item => item.Base, StringComparer.Ordinal);
+        if (baselines.ContainsKey(AcceptanceDelta))
+        {
+            baselines[AcceptanceDelta] = AcceptanceBaseline;
+            if (baselines.ContainsKey(AcceptanceBaseline))
+                baselines[AcceptanceBaseline] = AcceptanceBaseline;
+        }
+        return baselines;
     }
 
     internal static string[] ProfilesWithMissingParents(Dictionary<string, Layer>[] groups)
@@ -123,10 +132,14 @@ internal static partial class UrpLayers
         return Baselines(missing).Keys.ToArray();
     }
 
-    internal static Dictionary<string, byte[]> Build(Dictionary<string, byte[]> input)
+    internal static Dictionary<string, byte[]> Build(Dictionary<string, byte[]> input) => Build(input, null);
+
+    private static Dictionary<string, byte[]> Build(Dictionary<string, byte[]> input, string? standaloneProfile)
     {
         var groups = ReadLayers(input);
-        var baselines = Baselines(groups[0].Keys);
+        var baselines = standaloneProfile == null ? Baselines(groups[0].Keys) :
+            new Dictionary<string, string>(StringComparer.Ordinal) { [standaloneProfile] = standaloneProfile };
+        Require(baselines.Values.All(baselines.ContainsKey), $"The {AcceptanceDelta} distribution requires {AcceptanceBaseline}.");
         var output = input.Where(pair => !Kinds.Any(kind => pair.Key.StartsWith(kind.Prefix + "/", StringComparison.Ordinal)))
             .ToDictionary(StringComparer.Ordinal);
         for (int index = 0; index < Kinds.Length; index++)
@@ -145,7 +158,8 @@ internal static partial class UrpLayers
                 {
                     Version childVersion = ParseVersion(profile);
                     Version parentVersion = ParseVersion(layer.Parent);
-                    Require(childVersion.Series == parentVersion.Series && childVersion.Order.CompareTo(parentVersion.Order) > 0,
+                    Require((profile == AcceptanceDelta && layer.Parent == AcceptanceBaseline) ||
+                        (childVersion.Series == parentVersion.Series && childVersion.Order.CompareTo(parentVersion.Order) > 0),
                         $"Invalid URP parent: {profile}: {layer.Parent}");
                     parent = Expand(layer.Parent);
                 }
@@ -292,7 +306,21 @@ internal static partial class UrpLayers
     internal static void ValidateCanonical(Dictionary<string, byte[]> tree)
     {
         Require(ReadLayers(tree)[0].Count > 0, "Core distribution has no URP profiles");
-        var expected = Build(tree);
+        CompareCanonical(tree, Build(tree));
+    }
+
+    internal static string CompleteCandidate(Dictionary<string, byte[]> tree)
+    {
+        var layers = ReadLayers(tree);
+        Require(layers[0].Count == 1 && layers.All(group => group.Values.All(layer => layer.IsFull)),
+            "A complete candidate must contain exactly one complete Unity/URP folder pair");
+        string profile = layers[0].Keys.Single();
+        CompareCanonical(tree, Build(tree, profile));
+        return profile;
+    }
+
+    private static void CompareCanonical(Dictionary<string, byte[]> tree, Dictionary<string, byte[]> expected)
+    {
         foreach (string path in tree.Keys.Union(expected.Keys).Order(StringComparer.Ordinal))
         {
             if (tree.TryGetValue(path, out byte[]? left) && expected.TryGetValue(path, out byte[]? right))

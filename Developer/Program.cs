@@ -8,7 +8,7 @@ internal static class Program
 {
     private const string Usage = """
         Omni Developer
-        urp generate [--unity <完全版>] [--editor-root <dir>] [--package-root <dir>] [--low-memory] [--reuse-variant <dir> --reuse-sha256 <SHA-256>]
+        urp generate [--unity <適用先の完全版>] [--editor-root <dir>] [--package-root <dir>] [--low-memory] [--reuse-variant <dir> --reuse-sha256 <SHA-256>]
         urp plan [--candidate <dir>] [--replace] [--editor-root <dir>]
         urp apply [--candidate <dir>] [--replace] [--editor-root <dir>]
         acceptance <OmniRelease|UnityUpgrade> --config <json> --run-id <id> --sha256 <hash> [--preflight|--full|--qualify-converter]
@@ -27,7 +27,7 @@ internal static class Program
         materials gaia [ping|count|fetch] [星雲名...] [--out <folder>]
         materials nebula-stars <guides-folder> [--gaia <folder>] [--report <json>]
         release notes [--tag vX.Y.Z] [--root <dir>] [--dist <dir>] [--repo owner/name] [--out <file>] [--unity-validation <result>]
-        release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>]
+        release prepare-validation <core|packages|demo> --out <新規フォルダー> [--dist <dir>] [--version <version>|--tag <tag>] [--urp-template <tgz>] [--unity <完全版> --urp <完全版>]
         manager-evidence snapshot <isolated-project> <snapshot.json>
         manager-evidence assemble <observations.json> <manager-ui.json>
         manager-evidence select-logarithmic <fixtures.json> <case> <editor-pid> <native-input.json>

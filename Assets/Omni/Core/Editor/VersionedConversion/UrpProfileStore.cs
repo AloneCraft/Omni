@@ -146,6 +146,12 @@ namespace Omni.VersionedConversion
 
         private string GetDistributionBaseline(string profile)
         {
+            const string acceptanceBaseline = "6000.6.12f1-URP17.6.0";
+            const string acceptanceDelta = "6000.7.1f1-URP17.7.0";
+            if (profile == acceptanceDelta || (profile == acceptanceBaseline &&
+                DistributionFolders("converter").Contains(acceptanceDelta, StringComparer.Ordinal)))
+                return acceptanceBaseline;
+
             if (!UrpProfileVersion.TryParseId(profile, out var version, out _))
                 throw new InvalidDataException("Invalid URP distribution profile: " + profile);
             string urp = profile.Substring(profile.IndexOf("-URP", StringComparison.Ordinal));

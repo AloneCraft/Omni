@@ -36,7 +36,7 @@ internal static class UrpDistribution
         {
             editors = UrpManufacture.Editors(Path.GetFullPath(options.EditorRoot));
             requested = UrpManufacture.ForProfiles(combined, missingProfiles, editors);
-            manufacture = requested.Keys.ToArray();
+            manufacture = UrpManufacture.ManufacturingEditors(requested.Keys, editors);
         }
         Require(options.RequiredPlan == null || options.RequiredPlan == difference?.planToken,
             "URP distribution or candidate changed after preview. Preview the changes again.");
@@ -150,11 +150,7 @@ internal static class UrpDistribution
     private static Dictionary<string, byte[]> WithCandidate(Dictionary<string, byte[]> original,
         Dictionary<string, byte[]> candidate, bool replace)
     {
-        ValidateCanonical(candidate);
-        var groups = ReadLayers(candidate);
-        Require(groups[0].Count == 1 && groups.All(group => group.Values.All(layer => layer.IsFull)),
-            "A complete candidate must contain exactly one complete Unity/URP folder pair");
-        string profile = groups[0].Keys.Single();
+        string profile = CompleteCandidate(candidate);
         if (!replace)
             Require(!ReadLayers(original)[0].ContainsKey(profile), $"Candidate already exists in the distribution: {profile}");
         var oldDescriptors = Compatibility(original).Where(item => BaseId(Text(item.Data, "profileId")) == profile).ToArray();

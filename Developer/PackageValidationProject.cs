@@ -1,7 +1,9 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Omni.Developer;
 
@@ -21,7 +23,7 @@ internal static class PackageValidationProject
         {
             string[] fields = arguments[index].Split('=', 2);
             string option = fields[0];
-            if (option is not ("--dist" or "--urp-template" or "--tag" or "--version" or "--out"))
+            if (option is not ("--dist" or "--urp-template" or "--tag" or "--version" or "--out" or "--unity" or "--urp"))
                 throw new ArgumentException($"Unknown option: {option}");
             string value = fields.Length == 2 ? fields[1] : index + 1 < arguments.Length && !arguments[index + 1].StartsWith("--", StringComparison.Ordinal)
                 ? arguments[++index] : "";
@@ -36,7 +38,13 @@ internal static class PackageValidationProject
             string dist = Path.GetFullPath(options.GetValueOrDefault("--dist") ?? "dist");
             string template = options.GetValueOrDefault("--urp-template") ?? Environment.GetEnvironmentVariable("OMNI_URP_TEMPLATE") ?? "";
             string output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
-            string project = Build(repo, arguments[0], dist, version, template, output);
+            string? unity = options.GetValueOrDefault("--unity");
+            string? urp = options.GetValueOrDefault("--urp");
+            if ((unity != null || urp != null) && (arguments[0] != "core" || unity == null || urp == null ||
+                !Regex.IsMatch(unity, @"\A[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+\z") ||
+                !Regex.IsMatch(urp, @"\A[0-9]+\.[0-9]+\.[0-9]+\z")))
+                throw new InvalidDataException("Core の別版検証には --unity と --urp に完全な版を指定してください。");
+            string project = Build(repo, arguments[0], dist, version, template, output, unity, urp);
             Console.WriteLine(project);
             receipt?.WriteLine(project);
             return 0;
@@ -50,7 +58,8 @@ internal static class PackageValidationProject
         }
     }
 
-    private static string Build(string repo, string kind, string dist, string version, string template, string output)
+    private static string Build(string repo, string kind, string dist, string version, string template, string output,
+        string? targetUnity, string? targetUrp)
     {
         if (kind == "core" && !File.Exists(template))
             throw new InvalidDataException("Core rendering validation requires --urp-template or OMNI_URP_TEMPLATE.");
@@ -59,12 +68,17 @@ internal static class PackageValidationProject
         var sourceManifest = Read(Path.Combine(repo, ManifestPath));
         string framework = (string?)sourceManifest["dependencies"]?[TestFramework] ?? "1.5.1";
         var config = Read(Path.Combine(repo, "Packaging/packages.json"));
-        string unity = ReleaseCheck.ReadUnityVersion(repo);
+        string unity = targetUnity ?? ReleaseCheck.ReadUnityVersion(repo);
         string staging = Directory.CreateDirectory(Path.Combine(parent, ".omni-validation-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             string project = staging;
             var dependencies = new Dictionary<string, string>(StringComparer.Ordinal) { [TestFramework] = framework };
+            if (targetUrp != null)
+            {
+                dependencies.Add("com.unity.render-pipelines.universal", targetUrp);
+                dependencies.Add("com.unity.visualeffectgraph", targetUrp);
+            }
             if (kind == "demo")
             {
                 string archive = Existing(Path.Combine(dist, $"Omni.Demo-{version}.zip"));
@@ -94,6 +108,13 @@ internal static class PackageValidationProject
             var expected = new JsonObject { ["version"] = version, ["core"] = true, ["samples"] = kind == "packages" };
             if (kind != "demo") expected["coreOnly"] = kind == "core";
             expected["demo"] = kind == "demo";
+            if (targetUrp != null)
+            {
+                using var coreArchive = File.OpenRead(Path.Combine(project, "Packages", $"Omni-{version}.tgz"));
+                expected["unity"] = unity;
+                expected["urp"] = targetUrp;
+                expected["coreSha256"] = Convert.ToHexString(SHA256.HashData(coreArchive)).ToLowerInvariant();
+            }
             WriteJson(Path.Combine(project, ExpectedPath), expected, newline: false);
             string relativeProject = Path.GetRelativePath(staging, project);
             Directory.Move(staging, output);
