@@ -14,13 +14,8 @@ internal static class UrpManufacture
     internal const string DefaultEditorRoot = @"C:\Program Files\Unity\Hub\Editor";
     private const string Source = "Assets/Omni/Core/VersionedUrp~";
     private const string GeneratedShaderFixture = "Assets/Developer/Verification/Core/Shaders/FacePlaneNearestVertex";
-    private const string DistributionEditor = "6000.6.12f1";
-    private const string DeltaTarget = "6000.7.1f1";
     private static readonly string[] Dependencies = ["com.unity.render-pipelines.universal",
         "com.unity.render-pipelines.core", "com.unity.render-pipelines.universal-config", "com.unity.shadergraph"];
-    // Unity's native package bridges cannot be compiled against a different Editor release.
-    private static readonly HashSet<string> ShaderSourceExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".shader", ".hlsl", ".cginc", ".compute", ".raytrace", ".urtshader", ".shadergraph", ".shadersubgraph" };
     private static readonly Regex EditorVersion = new(@"\A[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+\z", RegexOptions.CultureInvariant);
     private static readonly Regex ShaderGuid = new(@"^guid:\s*([0-9a-fA-F]{32})\s*$", RegexOptions.Multiline);
     private sealed record ReusedVariant(string identity, string sha256);
@@ -95,7 +90,7 @@ internal static class UrpManufacture
                 "The reused dependencies must match one environment and leave another environment of the same profile to generate.");
             reuse = new ReusedVariant(Text(variants[0], "profileId"), reuseSha256!.ToLowerInvariant());
         }
-        string[] manufacture = ManufacturingEditors(requested.Keys, editors);
+        string[] manufacture = requested.Keys.ToArray();
         WriteLine(JsonSerializer.Serialize(new { baselines = new JsonObject(), manufacture, targets = requested.Keys.ToArray(), reuse, lowMemory }), receipt);
         if (planOnly) return 0;
 
@@ -216,12 +211,8 @@ internal static class UrpManufacture
         {
             try
             {
-                string targetEditor = request.editors[unity];
-                string revision = ReadEditorRevision(unity, targetEditor);
-                string hostUnity = ManufacturingEditor(unity);
-                string hostEditor = request.editors[hostUnity];
-                if (hostUnity != unity)
-                    revision = ReadEditorRevision(hostUnity, hostEditor);
+                string editor = request.editors[unity];
+                string revision = ReadEditorRevision(unity, editor);
                 JsonObject?[] environments = requested.Length == 0 ? new JsonObject?[] { null } :
                     requested.OrderBy(record => Text(record, "profileId"), StringComparer.Ordinal).ToArray();
                 var variants = new Dictionary<string, List<(string Identity, Dictionary<string, byte[]> Files)>>(StringComparer.Ordinal);
@@ -246,19 +237,10 @@ internal static class UrpManufacture
                         continue;
                     }
                     var expected = record == null ? null : Identities(record);
-                    var packages = PackageSources(project, targetEditor, expected, request.packageRoots);
-                    if (hostUnity != unity)
-                    {
-                        var targetPackages = PackageSources(project, targetEditor, null, []);
-                        Require(packages.All(entry => RecordingValidation.PathComparer.Equals(entry.Value, targetPackages[entry.Key]) &&
-                            Text(UrpManufactureHost.Read(Path.Combine(entry.Value, "package.json")), "version") == "17.7.0"),
-                            "Cross-version manufacturing requires the installed target's exact URP 17.7.0 dependencies.");
-                        expected ??= packages.ToDictionary(entry => entry.Key,
-                            entry => ("17.7.0", PackageContentDigest.Compute(entry.Value)), StringComparer.Ordinal);
-                    }
+                    var packages = PackageSources(project, editor, expected, request.packageRoots);
                     string label = $"{unity}-{++number}";
                     var generated = Manufacture(host, activity, job, project, run, label,
-                        (++workspaceIndex).ToString(System.Globalization.CultureInfo.InvariantCulture), hostEditor, hostUnity, unity, revision,
+                        (++workspaceIndex).ToString(System.Globalization.CultureInfo.InvariantCulture), editor, unity, revision,
                         packages, metadata, expected, request.lowMemory);
                     activity.Check();
                     string profile = CompleteCandidate(generated);
@@ -297,16 +279,6 @@ internal static class UrpManufacture
         Require(product.Success, $"Unity Editor executable does not report the expected version and revision: {editor}");
         return product.Groups["revision"].Value;
     }
-
-    internal static string[] ManufacturingEditors(IEnumerable<string> targets, Dictionary<string, string> editors)
-    {
-        string[] manufacture = targets.Select(ManufacturingEditor).Distinct(StringComparer.Ordinal).ToArray();
-        foreach (string editor in manufacture)
-            Require(editors.ContainsKey(editor), $"Install manufacturing Editor {editor}.");
-        return manufacture;
-    }
-
-    private static string ManufacturingEditor(string targetUnity) => targetUnity == DeltaTarget ? DistributionEditor : targetUnity;
 
     private static Dictionary<string, (string Version, string Digest)> Identities(JsonObject record)
     {
@@ -397,7 +369,7 @@ internal static class UrpManufacture
     }
 
     private static Dictionary<string, byte[]> Manufacture(UrpManufactureHost host, UrpManufactureHost.MemoryLease activity, string job,
-        string source, string run, string label, string workspace, string editor, string hostUnity, string unity, string revision, Dictionary<string, string> packagePaths,
+        string source, string run, string label, string workspace, string editor, string unity, string revision, Dictionary<string, string> packagePaths,
         string metadata, Dictionary<string, (string Version, string Digest)>? expected, bool lowMemory)
     {
         string work = Directory.CreateDirectory(Path.Combine(host.WorkRoot, workspace)).FullName;
@@ -405,20 +377,19 @@ internal static class UrpManufacture
         string result = Directory.CreateDirectory(Path.Combine(run, "results", label)).FullName;
         Clone(host, source, result, project);
         File.Delete(Path.Combine(project, GeneratedShaderFixture) + ".meta");
-        File.WriteAllText(Path.Combine(project, "ProjectSettings/ProjectVersion.txt"), $"m_EditorVersion: {hostUnity}\n");
+        File.WriteAllText(Path.Combine(project, "ProjectSettings/ProjectVersion.txt"), $"m_EditorVersion: {unity}\n");
         string manifestPath = Path.Combine(project, "Packages/manifest.json");
         JsonObject manifest = UrpManufactureHost.Read(manifestPath);
-        bool separateTarget = hostUnity != unity;
-        var buildPackages = separateTarget ? PackageSources(source, editor, null, []) : packagePaths;
-        // 6.7.0f1 は開発元の Addressables 2.11.2 をコンパイルできないため、
+        // Unity 6.7 は開発元の Addressables 2.11.2 をコンパイルできないため、
         // 開発元を保持し、この版の生成用コピーには Unity 6.7 向け公式版を解決します。
         const string addressablesPackage = "com.unity.addressables";
-        if (unity == "6000.7.0f1" && (string?)manifest["dependencies"]?[addressablesPackage] == "2.11.2")
+        if (unity.StartsWith("6000.7.", StringComparison.Ordinal) &&
+            (string?)manifest["dependencies"]?[addressablesPackage] == "2.11.2")
         {
             manifest["dependencies"]![addressablesPackage] = "4.2.0";
         }
 
-        foreach ((string name, string package) in buildPackages)
+        foreach ((string name, string package) in packagePaths)
         {
             string embedded = Path.Combine(project, "Packages", name);
             if (Directory.Exists(embedded)) Directory.Move(embedded, Path.Combine(work, name + ".previous"));
@@ -428,36 +399,25 @@ internal static class UrpManufacture
             // The Editor registers its own built-in packages. Embedding a cached copy would make it editable,
             // while repacking it as a local tarball would cause Package Manager to assign a different fingerprint.
             string sourceParent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(package))!;
-            if (!separateTarget && RecordingValidation.PathComparer.Equals(sourceParent, BuiltInPackages(editor))) continue;
-            string destination = !separateTarget && IsResolvedCache(package, info, name)
+            if (RecordingValidation.PathComparer.Equals(sourceParent, BuiltInPackages(editor))) continue;
+            string destination = IsResolvedCache(package, info, name)
                 ? Path.Combine(project, "Library", "PackageCache", Path.GetFileName(Path.TrimEndingDirectorySeparator(package))) : embedded;
             Copy(host, result, package, destination, []);
-            if (separateTarget)
-                OverlayTargetShaderSources(destination, packagePaths[name], expected![name].Digest);
-            else if (expected != null)
+            if (expected != null)
                 Require(PackageContentDigest.Compute(destination) == expected[name].Digest, $"Package contents changed while staging: {package}");
-        }
-        string? targetDependencies = null;
-        if (separateTarget)
-        {
-            targetDependencies = Path.Combine(result, "target-dependencies.json");
-            File.WriteAllBytes(targetDependencies, JsonBytes(new { dependencies = expected!.Select(entry => new
-            {
-                name = entry.Key, version = entry.Value.Version, contentSha256 = entry.Value.Digest
-            }).ToArray() }));
         }
         File.WriteAllBytes(manifestPath, JsonBytes(manifest));
         File.Delete(Path.Combine(project, "Packages/packages-lock.json"));
         string candidate = Path.Combine(work, "candidate");
         string temp = Directory.CreateDirectory(Path.Combine(work, "temp")).FullName;
         activity.Check();
-        var (process, log) = RunUnity(editor, project, result, temp, candidate, metadata, job, lowMemory, targetDependencies);
+        var (process, log) = RunUnity(editor, project, result, temp, candidate, metadata, job, lowMemory);
         bool failed = process.exitCode != 0 || process.lastTundraSuccess <= process.lastCompileError ||
             Regex.IsMatch(log, @"^\s*Shader error\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
         VerifyIsolation(result, job, process, failed);
         Require(!failed && UrpManufactureHost.Read(Path.Combine(result, "manufacture.json"))["passed"]?.GetValue<bool>() == true,
             $"Unity candidate generation failed: {process.log}");
-        string editorIdentity = Regex.Escape($"Initialize engine version: {hostUnity} ({revision})");
+        string editorIdentity = Regex.Escape($"Initialize engine version: {unity} ({revision})");
         Require(Regex.IsMatch(log, "^" + editorIdentity + "\\r?$", RegexOptions.Multiline),
             $"Candidate ran with a different Unity Editor: {process.log}");
         var files = UrpDistribution.ObserveTree(candidate);
@@ -472,23 +432,6 @@ internal static class UrpManufacture
                     $"Expected {expected[name].Version} {expected[name].Digest}. Resolved {resolved[name].Version} {resolved[name].Digest}.");
         }
         return files;
-    }
-
-    private static void OverlayTargetShaderSources(string destination, string target, string expectedDigest)
-    {
-        static bool IsShaderSource(string path) => ShaderSourceExtensions.Contains(Path.GetExtension(
-            path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(path) : path));
-
-        foreach (string file in Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories).Where(IsShaderSource).ToArray())
-            if (!File.Exists(Path.Combine(target, Path.GetRelativePath(destination, file))))
-                File.Delete(file);
-        foreach (string file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Where(IsShaderSource))
-        {
-            string staged = Path.Combine(destination, Path.GetRelativePath(target, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
-            File.Copy(file, staged, overwrite: true);
-        }
-        Require(PackageContentDigest.Compute(target) == expectedDigest, $"Target package changed while staging Shader sources: {target}");
     }
 
     private static bool IsResolvedCache(string path, JsonObject info, string name)
@@ -537,15 +480,13 @@ internal static class UrpManufacture
     }
 
     private static (UnityProcess Process, string Log) RunUnity(string editor, string project, string result, string temp, string candidate,
-        string metadata, string job, bool lowMemory, string? targetDependencies)
+        string metadata, string job, bool lowMemory)
     {
         string log = Path.Combine(result, "manufacture.log");
         string[] args = ["-batchmode", "-projectPath", project, "-logFile", log,
             "-job-worker-count", lowMemory ? "1" : "4", "-background-job-worker-count", lowMemory ? "1" : "2",
             "-acceptanceOutput", result, "-acceptanceStep", "manufacture", "-force-d3d12", "-executeMethod", "RepresentativeAcceptance.ManufactureLocalProfile",
             "-acceptanceLocalProfile", "-omniUrpCandidateOutput", candidate, "-omniUrpCandidateForDistribution", "-omniUrpPublishedShaderMetadata", metadata];
-        if (targetDependencies != null)
-            args = [.. args, "-omniUrpTargetUnity", DeltaTarget, "-omniUrpTargetDependencies", targetDependencies];
         ProcessStartInfo start = UrpManufactureHost.StartInfo(editor, args, project, temp);
         string buildWorkers = lowMemory ? "1" : "2";
         start.Environment["BEE_BUILD_THREADS"] = buildWorkers;

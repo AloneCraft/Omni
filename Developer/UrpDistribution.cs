@@ -36,7 +36,7 @@ internal static class UrpDistribution
         {
             editors = UrpManufacture.Editors(Path.GetFullPath(options.EditorRoot));
             requested = UrpManufacture.ForProfiles(combined, missingProfiles, editors);
-            manufacture = UrpManufacture.ManufacturingEditors(requested.Keys, editors);
+            manufacture = requested.Keys.ToArray();
         }
         Require(options.RequiredPlan == null || options.RequiredPlan == difference?.planToken,
             "URP distribution or candidate changed after preview. Preview the changes again.");

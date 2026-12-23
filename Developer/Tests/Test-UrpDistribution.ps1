@@ -123,9 +123,9 @@ try {
     $targetEditor = New-Item -ItemType Directory -Path (Join-Path $hub '6000.7.1f1/Editor') -Force
     New-Item -ItemType File -Path (Join-Path $targetEditor.FullName 'Unity.exe') | Out-Null
     $targetPlan = Invoke-Omni @('generate','--unity','6000.7.1f1','--editor-root',$hub,'--plan-only') 0 | ConvertFrom-Json
-    if ($targetPlan.manufacture.Count -ne 1 -or $targetPlan.manufacture[0] -ne '6000.6.12f1' -or
+    if ($targetPlan.manufacture.Count -ne 1 -or $targetPlan.manufacture[0] -ne '6000.7.1f1' -or
         $targetPlan.targets.Count -ne 1 -or $targetPlan.targets[0] -ne '6000.7.1f1') {
-        throw '6.7.1 must use the 6.6.12 manufacturing Editor'
+        throw '6.7.1 must be manufactured by the 6.7.1 Editor'
     }
 
     Move-Item -LiteralPath (Join-Path $detached 'converter') -Destination (Join-Path $live "Converter/$older")
@@ -135,15 +135,14 @@ try {
     $targetPreview = Invoke-Omni @('plan','--candidate',$targetCandidate) 0 | ConvertFrom-Json
     Invoke-Omni @('apply','--candidate',$targetCandidate,'--require-plan',$targetPreview.planToken) 0 | Out-Null
     foreach ($layer in @('Converter', 'Shaders/URP')) {
-        $baseManifest = Get-Content -Raw (Join-Path $live "$layer/$recent/manifest.json") | ConvertFrom-Json
         $targetManifest = Get-Content -Raw (Join-Path $live "$layer/$target/manifest.json") | ConvertFrom-Json
         $generated = Get-Content -Raw (Join-Path $targetCandidate "$layer/$target/manifest.json") | ConvertFrom-Json
-        if ($baseManifest.mode -ne 'full' -or $targetManifest.mode -ne 'delta' -or $targetManifest.parent -ne $recent -or
-            $targetManifest.parentResolvedHash -ne $baseManifest.resolvedHash -or $targetManifest.resolvedHash -ne $generated.resolvedHash -or
-            (Test-Path -LiteralPath (Join-Path $live "$layer/$target/shared.hlsl.meta"))) {
-            throw "The $layer distribution did not retain the original 6.7.1 output as a direct 6.6.12 delta"
+        if ($targetManifest.mode -ne 'full' -or $targetManifest.parent -ne '' -or
+            $targetManifest.resolvedHash -ne $generated.resolvedHash -or
+            !(Test-Path -LiteralPath (Join-Path $live "$layer/$target/shared.hlsl.meta"))) {
+            throw "The $layer distribution must keep 6.7.1 as its own complete set without crossing the series"
         }
     }
-    'PASS manufacturing Editor selection and conversion of a standalone 6.7.1 candidate to a 6.6.12 delta'
+    'PASS native 6.7.1 manufacturing Editor and an independent complete set for the new series'
 }
 finally { Pop-Location }

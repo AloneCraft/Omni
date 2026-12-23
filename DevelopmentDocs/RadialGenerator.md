@@ -201,7 +201,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 
 ### 版の運用（Unity の版が増えたとき）
 
-- 対応する Unity は、Unity 公式のサポート期間に合わせます。公式のページ（unity.com/releases/unity-6/support、2026-10-09 に確認）: LTS は2年（Unity Enterprise と Industry はさらに1年。6.0 LTS は 2026年10月まで、6.3 LTS は 2027年12月まで）、Update release は「次の版が公開されるまで」。6000.6.x は Update release なので、公式のページに終了日は無く、次の版が公開されるまでが期間です。配布物の最低版は `Packaging/packages.json` の `minimumUnity`（6000.6.0f1）。
+- 対応する Unity は、現在の LTS と最新の非 LTS の2系列までです。切り替えの条件は [サポートする系列](CoreAcceptance.md#サポートする系列) を正本とします。Unity 公式のサポート期間とは一致しません（次の LTS が出たら、公式の期間が残っていても前の LTS を終えます）。配布物の最低版は `Packaging/packages.json` の `minimumUnity`（6000.6.0f1）。
 - 判定は Unity の版の文字列では決まりません。規約（`OmniConversionRuleRegistry`）は URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**（`Urp.17_6` は URP 17.6.0 以上 17.7.0 未満）で選び、保証表の行は、元と出力と約束の**ファイルの中身の指紋**で照合します。行の `unity` は、検証した版の記録です。同じ中身なら別のパッチ版でも「保証済み」になり、1ファイルでも違えば、その行は「検査のみ合格」（違うファイルを表示）になります。
 - 表の入力の指紋（6000.6.4f1 で作った 644 件）を、インストール済みの各 Editor の組み込みパッケージと照合した結果（2026-10-09、Editor の `Data/Resources/PackageManager/BuiltInPackages`。改行と BOM を正規化した SHA-256）:
   - 6000.6.4f1: 全て一致（Graph 190、ShaderLab 167、VFX 287）。
@@ -216,7 +216,7 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
   2. 「検査のみ合格」なら、違うファイルを見る（`changed:` が違う中身、`new:` が表に無い鍵）。変換に関わらない Editor 側のファイルだけなら、描画を確かめて表を足す。
   3. 変換不能（アンカーが合わない）なら、新しい規約（例: `Urp.17_7`）を足し、古い規約は凍結して残す。版で有無が変わる internal API（VFX、Shader Graph）は、asmdef の Version Defines か反射の境界に閉じ込め、サポート中の全ての Editor でコンパイルの Gate を通す。
   4. 比較 Scene を最新にして（`build-standard-urp-verification`、`build-shader-graph-module-verification`、VFX の Module）、`update-conversion-guarantees`（`urp,graph`）と `update-conversion-guarantees:vfx` を、組み込み版の `universal-config`（開発 Project の埋め込み版は削除済み）で流し、Gate を通す。Editor は同時に1つなので、版ごとに直列で行う。
-- 引退: Unity 公式のサポートが終わった版の URP と VFX の規約は `retired` にし、引退した規約しか合わない元は変換不能になります。サポート中のどのエディタにも入っていない ugui の TMP の規約も引退させます。
+- 引退: [サポートする系列](CoreAcceptance.md#サポートする系列) から外れた版の URP と VFX の規約は `retired` にし、引退した規約しか合わない元は変換不能になります。サポート中のどのエディタにも入っていない ugui の TMP の規約も引退させます。
 - Omni の約束（`Assets/Omni/Core/Runtime/Sharders`）を変えたとき: 保証表の全ての行が「検査のみ合格」に下がるので、サポート中の全ての版で表を作り直します。
 
 ## 自作 Shader の機械判定と AI 変換依頼

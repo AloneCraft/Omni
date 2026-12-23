@@ -1159,8 +1159,6 @@ namespace Omni.Editor.Manager
             foreach(var candidate in candidates)
                 if(candidate.IntegrityError!=null)
                     throw new InvalidDataException(candidate.IntegrityError);
-            if(Application.unityVersion!="6000.6.12f1"&&candidates.Any(candidate=>candidate.Profile.unityVersion=="6000.7.1f1"))
-                throw new InvalidOperationException("Write the package for 6000.7.1f1 using the 6000.6.12f1 Editor.");
             store.ValidateDistributionInventory(candidates.Select(candidate=>candidate.Profile.profileId));
             string injection=PackageContentDigest.Compute(Path.Combine(projectRoot,DevelopmentSourceRoot,"Runtime/Sharders"));
             foreach(var candidate in candidates)

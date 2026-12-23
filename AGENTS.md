@@ -51,6 +51,7 @@ Omni で扱う Direct3D は D3D12 のみ。D3D11 は不具合の原因特定に�
 
 - 「Omni の新しいバージョンを作ったので受入テストして」は `Tools/Invoke-OmniAcceptance.ps1 -Profile OmniRelease` を使う。候補 Core の SHA-256 を固定し、前回合格した Unity／URP で変更に近い回帰から始める。
 - 「Unity の新しいバージョンに対応するため受入テストして」は同じコマンドの `-Profile UnityUpgrade` を使う。Editor の完全版、解決済み URP の版と実体、変換器の自動選択とコンパイル境界を確認する。適合がゼロまたは複数の場合の停止と、共通 Editor の未対応案内の実証も必要。
+- 受入テストは、Unity 6 系の最新版と 7 系の最新版の 2 つで行う。どちらも完全な版（例 `6000.7.1f1`）を指定する。7 系がベータの間は練習として実施し、結果は記録するが合否と正式対応表には含めない。詳細は [受入テストを行う版](DevelopmentDocs/CoreAcceptance.md#受入テストを行う版)。
 - [配布 Core の受入手順](DevelopmentDocs/CoreAcceptance.md)に従い、環境 → 代表シェーダーと復元 → 小規模描画 → 全サンプル・Player の順で進める。前の工程が失敗したら後続は未実行として残す。
 
 - 現在の前提環境は Unity `6000.6.8f1`、URP `17.6.0`、Input System `1.20.1`、Unity Test Framework／NUnit である。バージョンや検証導線を変更する前には `ProjectSettings/ProjectVersion.txt`、`Packages/manifest.json`、対象スクリプトを確認する。
