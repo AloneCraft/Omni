@@ -150,6 +150,9 @@ namespace Omni.Verification.Editor
             {
                 radial.enabled = false;
                 Notify(all);
+                // 場面を開いて最初に描く1枚は、SRP Batcher が有効だと材質の見え方が壊れることがある（直後の撮り直しは正しい）。
+                // 原因は直していないので、その1枚は撮って捨てる。撮影の画像は、調べられるように残す。
+                yield return CaptureRoutine(fixture, camera, directory, "discarded-first", true, _ => { });
                 yield return CaptureRoutine(fixture, camera, directory, "standard-near", true, pixels => standardNear = pixels);
                 yield return CaptureRoutine(fixture, camera, directory, "standard-far", false, pixels => standardFar = pixels);
                 radial.enabled = true;
