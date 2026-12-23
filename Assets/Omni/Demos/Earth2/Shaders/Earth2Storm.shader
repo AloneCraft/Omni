@@ -20,7 +20,7 @@ Shader "Hidden/Omni/Earth2/Storm"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl"
+            #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAttachmentDepth.hlsl"
 
             TEXTURE2D_X_FLOAT(_Earth2StormDepth);
             // x: 暗さ(0〜1)、y: 閃光の強さ(0〜1)、z: 閃光が地表へ届く距離(m)、w: 空の閃光の強さの倍率
@@ -32,22 +32,6 @@ Shader "Hidden/Omni/Earth2/Storm"
             // 目の位置(局所の東・上・北、m。周期 16384 m で巻いた値)と、風(局所の東・上・北、m/s)。
             float4 _Earth2RainEye, _Earth2RainWind;
 
-            float3 Earth2PhysicalCameraRelative(float2 uv, float rawDepth)
-            {
-                if (!OmniRadialScreenEnabled())
-                {
-                    return ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP) - _WorldSpaceCameraPos;
-                }
-                bool split = OmniRadialSplitProjectionEnabled();
-                float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
-                    ComputeClipSpacePosition(uv, split ? OmniRadialNdcFromRawDepth(rawDepth) : rawDepth),
-                    rawDepth, OmniRadialMappedProjectionDepthRow(), split);
-                float3 mappedCameraRelative =
-                    _OmniRadialCamera_ViewRow0.xyz * mappedView.x +
-                    _OmniRadialCamera_ViewRow1.xyz * mappedView.y +
-                    _OmniRadialCamera_ViewRow2.xyz * mappedView.z;
-                return OmniRadialScreenToPhysicalCameraRelative(mappedCameraRelative);
-            }
 
             // 視線の向き(物理。写像の前後で同じ)。近い面の点から目へ。
             float3 Earth2ViewDirection(float2 uv)
@@ -56,14 +40,6 @@ Shader "Hidden/Omni/Earth2/Storm"
                 return normalize(nearWS - _WorldSpaceCameraPos);
             }
 
-            bool Earth2IsSkyDepth(float rawDepth)
-            {
-                #if UNITY_REVERSED_Z
-                return rawDepth <= 1e-7;
-                #else
-                return rawDepth >= 1 - 1e-7;
-                #endif
-            }
 
             float Earth2Hash(float3 p)
             {
@@ -99,8 +75,8 @@ Shader "Hidden/Omni/Earth2/Storm"
                 float2 uv = input.texcoord;
                 float3 color = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
                 float rawDepth = SAMPLE_TEXTURE2D_X(_Earth2StormDepth, sampler_PointClamp, uv).r;
-                bool sky = Earth2IsSkyDepth(rawDepth);
-                float distanceMeters = sky ? 1e9 : length(Earth2PhysicalCameraRelative(uv, rawDepth));
+                bool sky = EarthIsSkyDepth(rawDepth);
+                float distanceMeters = sky ? 1e9 : length(EarthPhysicalCameraRelative(uv, rawDepth));
 
                 // 1. 暗さ: 空は強く、地表は弱く(雲の厚い空の下の明るさ)。
                 float darkness = _Earth2StormParams.x;

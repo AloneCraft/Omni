@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 061b33b0ba0a6f0d
+translationOf: 1be7bc0a110bd3b9
 ---
 # Scene BRG (batched rendering)
 
@@ -29,13 +29,13 @@ To draw a large number of Mesh Renderers quickly while keeping the rules of Loga
 
 Unity's BatchRendererGroup gathers many objects into one GPU buffer and draws them with few commands. As it is, it cannot be used for logarithmic rendering. It holds object positions as `float` matrices, so far objects lose precision. Also, the test that skips objects outside the screen (culling) does not work correctly on positions after compression. Scene BRG solves this as follows.
 
-### Positions are sent as differences from the camera, made on the CPU
+### Keeping nearby objects in shape far from the origin
 
-The GPU never subtracts huge coordinates. The CPU computes "the difference from the camera to the object" with the 192-bit Logical position. It splits that difference into a `float` mantissa and exponent and sends it to the GPU. The GPU only applies the logarithmic mapping to this difference.
+Imagine a house about 12 m in front of the camera. Move both one light year from the origin and the house is still about 12 m ahead. Rounding both world positions to `float` before subtraction can erase the entire 12 m gap.
 
-So an object one light year away and an object next to the camera are drawn at the correct position by the same rule. In Unity's standard BRG, the position is a `float` from the world origin, so objects jitter more the farther they are from the origin.
+For camera-relative rendering, Scene BRG subtracts the 192-bit Logical positions on the CPU, then sends the difference to the GPU as a mantissa and an exponent. It also sends the high and low parts of the camera position in object space for ray–plane intersections. Moving the house a light year away from the camera itself increases the relative distance and reduces the precision available for small details.
 
-The next diagram compares the two methods. As "Distance from the world origin" grows, the house on the left (subtracting world coordinates) breaks and jitters, while the right (making the difference from the camera first) does not change.
+Choose “1 light year” and select “Move the camera”. The dashed outline shows the house before rounding. The colored lines show it after rounding. The maximum error measures vertex displacement. To see how often the farther of two overlapping surfaces wins the depth test, open [the two-plate error rate and E25 diagram](../../Shared/Interactive/largeworld-plate-gap/index.html).
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/camera-relative/index.html" title="Drawing a nearby object far from the origin" loading="lazy" height="760"></iframe>
 
@@ -44,6 +44,8 @@ If the diagram does not appear, [open the interactive diagram on its own](../../
 ### Differences are kept per camera
 
 "The difference from the camera" depends on the camera. The Scene View and the Game View have different values. Scene BRG keeps each camera's differences in a separate area of the same buffer (up to 64 cameras). It tells cameras apart by the Camera component, not by the Camera's GameObject. Replacing the camera on the same GameObject does not mix in old values.
+
+When only the camera moves, even stationary Logical objects change position relative to it. Scene BRG updates the relative positions and the high and low parts of the viewpoint for that camera. This takes CPU time and transfers data to the GPU. When there are many objects, the Unity Job System and Burst split the calculation across CPU cores. Rotating the camera in place lets Scene BRG reuse the same relative positions if the objects stay still.
 
 ### Data is laid out per item
 

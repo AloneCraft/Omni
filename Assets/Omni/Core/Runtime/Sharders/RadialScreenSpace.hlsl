@@ -24,19 +24,16 @@ RadialMapSample OmniRadialScreenEyeSample()
 {
     float eyeMode = _OmniRadialCamera_State.z;
     if (eyeMode > 0.5f)
-        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 1, 2, 10, 0);
+        return RadialSampleRelativeExponent(float3(0, 0, 0), 0, 2, 0);
     if (eyeMode < -0.5f)
         return RadialSampleRelativeExponent(
             _OmniRadialCamera_EyeRelative.xyz,
-            _OmniRadialCamera_EyeRelative.w,
-            1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+            _OmniRadialCamera_EyeRelative.w, OMNI_RADIAL_MODE_IDENTITY, 0);
 
     return RadialSampleRelativeExponent(
         _OmniRadialCamera_EyeRelative.xyz,
         _OmniRadialCamera_EyeRelative.w,
-        _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w);
 }
 
@@ -50,9 +47,7 @@ float3 OmniRadialScreenToPhysicalCameraRelative(float3 mappedCameraRelative)
     float objectExponent;
     RadialUnmapRelativeExponent(
         mappedCameraRelative + eye.mappedRelative,
-        _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w,
         objectMantissa,
         objectExponent);
@@ -101,9 +96,7 @@ float3 OmniRadialScreenToMappedCameraRelative(float3 physicalCameraRelative)
     float3 mappedObject = RadialMapRelativeExponent(
         objectMantissa,
         objectExponent,
-        _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w);
     return mappedObject - OmniRadialScreenEyeSample().mappedRelative;
 }

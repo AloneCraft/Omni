@@ -2,7 +2,7 @@
 id: quickstart.check-environment
 status: draft
 description: Where to check the Unity version, the URP version and the Render Pipeline Asset in the Editor before you install Omni.
-translationOf: 8eb691ea0da9bc24
+translationOf: 1f161012d5ce2162
 ---
 # Check your environment
 
@@ -12,8 +12,8 @@ Before you install Omni, check the Unity, URP and Input System versions and the 
 
 | Item | Required version | Version used for development and testing |
 | --- | --- | --- |
-| Unity | `6000.6.0f1` or later | `6000.6.8f1` |
-| Universal Render Pipeline (URP) | `17.6.x` | `17.6.0` |
+| Unity | `6000.6.0f1` or later | `6000.6.12f1` |
+| Universal Render Pipeline (URP) | `17.6.0` | `17.6.0` |
 | Input System | `1.20.1` or later | `1.20.1` |
 | Main verification environment | Windows Editor and Windows Player | |
 
@@ -34,7 +34,7 @@ You can also check the Unity version of a project in the Installs list in Unity 
 
 1. Open `Window > Package Manager`.
 2. Set the list in the upper left to `In Project`.
-3. Select `Universal RP` in the list, and check that the version on the right is `17.6.x`.
+3. Select `Universal RP` in the list, and check that the version on the right is `17.6.0`.
 
 If `Universal RP` is not in the list, the project does not use URP. Create a new project from the URP template, or install `Universal RP` in the Package Manager.
 

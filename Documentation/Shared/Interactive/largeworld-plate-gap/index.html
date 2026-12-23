@@ -7,12 +7,109 @@
 </head>
 <body>
 <section id="omni-depth-preview">
-  <h2><span data-label="title"></span></h2>
+  <header><h2 data-label="title"></h2><a id="language"></a></header>
+  <section class="measurements">
+    <h3 data-label="observed"></h3>
+    <p data-label="criterion"></p>
+    <div class="viz-row settings">
+      <label><span data-label="location"></span>
+        <select class="form-select" id="location"><option>50 km</option><option>1 au</option><option data-label="ly"></option><option data-label="cap"></option></select>
+      </label>
+      <label><span data-label="samples"></span>
+        <select class="form-select" id="samples"><option value="phase" data-label="phase"></option><option value="fixed" data-label="fixed"></option></select>
+      </label>
+    </div>
+    <div class="scroll"><table class="tabular-nums">
+      <thead><tr><th data-label="format"></th><th data-label="model"></th><th>Renderer</th><th>BRG</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table></div>
+    <p id="gain" aria-live="polite"></p>
+    <p id="limits" class="text-small"></p>
+    <div class="error-panel">
+      <div class="viz-row">
+        <label><span data-label="errorTitle"></span> <select class="form-select" id="error-method"><option>H2 D16</option><option selected>H2 D24</option><option>H2 D32</option></select></label>
+        <label><input type="checkbox" id="zoom" checked> <span data-label="zoom"></span></label>
+      </div>
+      <svg id="errors" role="img" data-aria="errorPlot"></svg>
+      <div class="viz-row text-small">
+        <span class="r-key">● Renderer</span><span class="b-key">◇ BRG</span><span data-label="theoryKey"></span>
+      </div>
+      <p class="text-small" data-label="endpointHint"></p>
+      <div id="endpoints" class="tabular-nums"></div>
+      <label class="text-small" for="sample" data-label="inspect"></label>
+      <input type="range" id="sample" min="0" max="0" step="1" value="0">
+      <output id="readout" for="sample" class="tabular-nums" aria-live="polite"></output>
+      <div id="sample-detail" class="tabular-nums text-small">
+        <div>
+          <strong data-label="drawError"></strong>
+          <div class="sample-row"><span data-label="firstFront"></span><i></i><span id="first-front"></span></div>
+          <div class="sample-row"><span data-label="firstBack"></span><i></i><span id="first-back"></span></div>
+        </div>
+        <div>
+          <strong data-label="depthCompare"></strong>
+          <div class="sample-row"><span data-label="depthOrdered"></span><i></i><span id="sample-ordered"></span></div>
+          <div class="sample-row"><span data-label="depthTied"></span><i></i><span id="sample-tied"></span></div>
+          <div class="sample-row"><span data-label="depthReversed"></span><i></i><span id="sample-reversed"></span></div>
+        </div>
+      </div>
+      <p class="text-small" data-label="sampleMeaning"></p>
+    </div>
+    <details><summary data-label="provenance"></summary>
+      <p data-label="conditions" class="text-small"></p>
+      <p id="runs" class="text-small tabular-nums"></p>
+      <p data-label="bounds" class="text-small"></p>
+    </details>
+    <button type="button" class="form-select" id="copy-point" data-label="usePoint"></button>
+    <details id="threshold-panel">
+      <summary data-label="compareThresholds"></summary>
+      <p class="text-small" data-label="thresholdRule"></p>
+      <div class="settings">
+        <label><span data-label="thresholdCase"></span>
+          <select class="form-select" id="threshold-case">
+            <option data-label="auPhase"></option><option data-label="kmRenderer"></option><option data-label="kmBrg"></option>
+          </select>
+        </label>
+        <label><span data-label="format"></span>
+          <select class="form-select" id="threshold-format"><option>H2 D16</option><option>H2 D24</option><option selected>H2 D32</option></select>
+        </label>
+      </div>
+      <div class="scroll"><table class="tabular-nums">
+        <thead><tr><th data-label="threshold"></th><th data-label="thresholdModel"></th><th data-label="thresholdGap"></th><th data-label="thresholdRate"></th></tr></thead>
+        <tbody id="threshold-rows" aria-live="polite"></tbody>
+      </table></div>
+      <p id="threshold-note" class="text-small"></p>
+      <p id="threshold-runs" class="text-small tabular-nums"></p>
+    </details>
+    <details id="reach-panel">
+      <summary data-label="reachTitle"></summary>
+      <label><span data-label="reachGap"></span> <select id="reach-gap" class="form-select"></select></label>
+      <p class="text-small" data-label="reachRule"></p>
+      <div class="scroll"><table class="tabular-nums">
+        <thead><tr><th data-label="format"></th><th>Renderer</th><th>BRG</th></tr></thead>
+        <tbody id="reaches"></tbody>
+      </table></div>
+      <p class="text-small" data-label="reachLimits"></p>
+      <p class="text-small" id="reach-ids"></p>
+    </details>
+  </section>
+  <h3 data-label="simulate"></h3>
   <p class="text-small text-muted"><span data-label="authored"></span></p>
-  <output class="camera-projection tabular-nums" for="omni-gap-logical-near omni-gap-logical-far" aria-live="polite"></output>
-  <div class="viz-controls clip-inputs">
-    <label class="form-label"><span data-label="format"></span><select class="form-select" id="omni-demo-format"><option>D24</option><option>D32</option></select></label>
+  <div class="viz-controls settings">
+    <label><span data-label="format"></span><select class="form-select" id="omni-demo-format"><option>H2 D16</option><option selected>H2 D24</option><option>H2 D32</option><option data-label="d24"></option><option data-label="d32"></option></select></label>
+    <label><span data-label="distance"></span><input class="form-control" type="number" id="distance" value="50000" min="0" step="any" required></label>
+    <label><span data-label="spacing"></span><input class="form-control" type="number" id="spacing" value="5" min="0" step="any" required></label>
+    <label><span data-label="draw"></span><select class="form-select" id="draw"><option data-label="redFirst"></option><option data-label="blueFirst"></option></select></label>
   </div>
+  <p id="point-error" class="text-small text-destructive" role="alert"></p>
+  <div class="theory">
+    <div>
+      <p class="text-small" data-label="average"></p>
+      <strong id="risk" class="tabular-nums"></strong>
+      <div class="bar"><div id="fill"></div></div>
+      <div class="labels text-small"><span>0%</span><span>E25 · 25%</span><span>50%</span></div>
+      <p id="ties" class="text-small"></p>
+      <div id="presets" class="viz-row"></div>
+    </div>
   <svg class="depth-scene" role="img" data-aria="scene" viewBox="0 0 320 148">
     <text x="10" y="19"><tspan data-label="layout"></tspan></text>
     <text x="210" y="19"><tspan data-label="cameraView"></tspan></text>
@@ -30,18 +127,24 @@
     <path class="camera-noise" clip-path="url(#omni-preview-camera-clip)" pointer-events="none" />
     <text class="camera-label" x="255" y="137" text-anchor="middle" />
   </svg>
+  </div>
   <output class="demo-result tabular-nums" aria-live="polite">
     <span class="demo-step"><span data-label="noStep"></span></span>
     <span class="demo-status"><span class="demo-status-text"></span></span>
   </output>
-  <div class="viz-row depth-legend" aria-hidden="true">
-    <span><i class="depth-d24"></i><span data-label="d24"></span></span><span><i class="depth-d32"></i><span data-label="d32"></span></span>
-  </div>
+  <p class="text-small" data-label="estimate"></p>
+  <div class="scroll"><table class="tabular-nums">
+    <thead><tr><th data-label="format"></th><th data-label="step"></th><th data-label="model"></th><th data-label="reach"></th><th data-label="avg"></th></tr></thead>
+    <tbody id="estimates"></tbody>
+  </table></div>
+  <p class="text-small text-muted" data-label="reachHint"></p>
+  <div class="viz-row depth-legend"></div>
   <p class="text-small"><strong><span data-label="drag"></span></strong><span data-label="dragAxes"></span></p>
   <svg class="depth-plot" role="group" data-aria="plot">
     <g class="plot-axes"></g>
     <path class="series24 depth-line" fill="none" />
     <path class="series32 depth-line" fill="none" />
+    <path class="series16 depth-line" fill="none" />
     <g class="demo-handle">
       <circle r="10.5" class="demo-handle-ring" aria-hidden="true" />
       <text class="demo-handle-arrows" text-anchor="middle" dominant-baseline="central" aria-hidden="true">↔</text>
@@ -54,7 +157,7 @@
   <div class="axis-editors" role="group" data-aria="range">
     <div class="axis-editor">
       <label class="form-label" for="omni-gap-logical-near"><span data-label="near"></span></label>
-      <input class="form-control tabular-nums" id="omni-gap-logical-near" type="text" value="0.3" spellcheck="false" autocomplete="off" aria-describedby="omni-gap-scrub-hint omni-gap-near-error">
+      <input class="form-control tabular-nums" id="omni-gap-logical-near" type="text" value="0.1" spellcheck="false" autocomplete="off" aria-describedby="omni-gap-scrub-hint omni-gap-near-error">
       <p class="text-small text-destructive axis-error" id="omni-gap-near-error" role="alert"></p>
     </div>
     <div class="axis-editor">
@@ -66,6 +169,7 @@
   <p class="axis-title text-small"><span data-label="axis"></span></p>
   <p class="axis-title text-small text-muted" id="omni-gap-scrub-hint"><span data-label="scrub"></span></p>
   <p class="demo-selection tabular-nums"></p>
+  <output class="camera-projection text-small text-muted tabular-nums" for="omni-gap-logical-near omni-gap-logical-far"></output>
 </section>
 <style>
 :root {
@@ -81,12 +185,71 @@
   --blue: light-dark(#1764c4, #62a9ff);
   --viz-series-1: light-dark(#145ab4, #79baff);
   --viz-series-2: light-dark(#a44e0b, #ffaf69);
+  --viz-series-3: light-dark(#087369, #5bdfc6);
 }
 * {box-sizing:border-box}
 body {margin:0; padding:12px; background:var(--background); color:var(--foreground); font:16px/1.42 system-ui,sans-serif}
 #omni-depth-preview {max-width:55rem; margin:auto}
 h2,p {margin:0}
 h2 {font-size:1.16em}
+h3 {font-size:1em; margin:0}
+header,.labels {display:flex; justify-content:space-between; align-items:center; gap:8px}
+header a {color:var(--viz-series-1); white-space:nowrap}
+#omni-depth-preview {grid-template-columns:minmax(0,1fr)}
+.measurements {background:color-mix(in srgb,var(--muted) 60%,var(--background)); padding:14px; border-radius:10px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr)}
+.settings {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:10px}
+.settings label {font-size:.88em; display:grid; gap:4px; min-width:0}
+.settings select,.settings input {width:100%; min-width:0}
+.scroll {overflow-x:auto}
+table {border-collapse:collapse; width:100%; font-size:.88rem; white-space:nowrap}
+th,td {border-bottom:1px solid var(--border); padding:6px; text-align:right}
+th:first-child {text-align:left}
+tr.chosen {background:var(--muted)}
+summary,button,.form-select {cursor:pointer}
+details[open] > * + * {margin-top:8px; display:block}
+details[open] .scroll {display:block}
+#threshold-panel[open] .settings {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+#threshold-runs {overflow-wrap:anywhere}
+summary {font-weight:600; color:var(--viz-series-1)}
+button.form-select {color:var(--viz-series-1); font-size:.9rem; font-weight:600; justify-self:start}
+button:hover {border-color:var(--viz-series-1)}
+.theory {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1rem; align-items:center}
+#risk {font-size:1.8rem; color:var(--viz-series-1)}
+#presets {margin-top:8px; gap:5px}
+.bar {background:var(--muted); height:10px; border-radius:6px; position:relative}
+.bar:after {content:""; position:absolute; left:50%; top:-2px; bottom:-2px; border-left:2px solid var(--foreground)}
+#fill {background:var(--viz-series-1); height:100%; border-radius:6px}
+#point-error:empty {display:none}
+#gain {font-weight:600; color:var(--viz-series-3)}
+.labels {margin-bottom:4px}
+.error-panel {display:grid; gap:6px; grid-template-columns:minmax(0,1fr); background:var(--background); border:1px solid var(--border); padding:10px; border-radius:8px}
+.error-panel .viz-row {align-items:center; justify-content:space-between; font-size:.875rem}
+#errors {width:100%; height:208px; color:var(--foreground); cursor:crosshair; font-size:12px}
+#sample {width:100%; margin:0; accent-color:var(--viz-series-1)}
+#readout {font-weight:600; font-size:.9em}
+#sample-detail {display:grid; gap:.6rem 1.5rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+.sample-row {display:grid; grid-template-columns:7em minmax(0,1fr) 6.2em; align-items:center; gap:.5em; margin-top:.25rem}
+.sample-row span:last-child {text-align:right}
+.sample-row i {height:.6em; border-radius:3px; background:var(--muted); overflow:hidden}
+.sample-row i::before {content:""; display:block; height:100%; width:var(--share); background:var(--viz-series-1)}
+#sample-detail > div + div i::before {background:var(--viz-series-3)}
+#endpoints {display:grid; grid-template-columns:max-content repeat(2,minmax(0,1fr)); gap:6px; align-items:center; font-size:.85rem}
+#endpoints button {white-space:normal; min-width:0; height:auto; width:100%; line-height:1.4; padding:5px; font-size:inherit}
+#endpoints button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
+@media(max-width:480px) {
+  #endpoints {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #endpoints span {grid-column:1/-1}
+}
+.r-key {color:var(--viz-series-1)}
+.b-key {color:var(--viz-series-2)}
+@media(max-width:620px) {
+  .measurements {padding:10px}
+  .scroll table,.scroll tbody {display:block}
+  .scroll thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .scroll tbody tr {display:block; padding:5px 3px; border-bottom:1px solid var(--border)}
+  .scroll tbody :is(th,td) {display:flex; justify-content:space-between; flex-wrap:wrap; gap:2px 4px; border:0; padding:1px 4px}
+  .scroll td:before {content:attr(data-name); color:var(--muted-foreground)}
+}
 .text-small {font-size:.8125rem}
 .text-muted {color:var(--muted-foreground)}
 .text-destructive {color:var(--destructive)}
@@ -100,12 +263,9 @@ h2 {font-size:1.16em}
 @media (pointer:coarse) {.form-control,.form-select {min-height:44px}}
 
   #omni-depth-preview {display:grid; gap:calc(var(--font-size-base) * .55)}
-  #omni-depth-preview .clip-inputs {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:calc(var(--font-size-base) * .75); max-width:32rem}
-  #omni-depth-preview .clip-inputs label {min-width:0}
   #omni-depth-preview .depth-scene {width:100%; max-width:400px; display:block; color:var(--foreground)}
   #omni-depth-preview .depth-scene text {fill:currentColor; font-size:12px}
   #omni-depth-preview .demo-result:not([hidden]) {display:grid; min-width:0}
-  #omni-depth-preview .demo-step {white-space:nowrap}
   #omni-depth-preview .demo-status {display:grid; grid-template-columns:minmax(0,1fr)}
   #omni-depth-preview .demo-status > span {grid-area:1 / 1}
   #omni-depth-preview .demo-status-measure {visibility:hidden; pointer-events:none}
@@ -113,6 +273,7 @@ h2 {font-size:1.16em}
   #omni-depth-preview .depth-legend span {display:inline-flex; align-items:center; gap:.35em}
   #omni-depth-preview .depth-legend i {display:inline-block; width:1.35em; border-top:2px solid var(--viz-series-1)}
   #omni-depth-preview .depth-legend .depth-d32 {border-top:2px dashed var(--viz-series-2)}
+  #omni-depth-preview .depth-legend .depth-d16 {border-top:2px dotted var(--viz-series-3)}
   #omni-depth-preview .depth-plot {display:block; width:100%; height:252px; overflow:visible; color:var(--foreground)}
   #omni-depth-preview .axis-editors {display:grid; grid-template-columns:repeat(2,minmax(0,12rem)); justify-content:space-between; gap:8px; margin-inline:59px 27px}
   #omni-depth-preview .axis-editor {min-width:0}
@@ -128,6 +289,7 @@ h2 {font-size:1.16em}
   #omni-depth-preview .depth-plot .gridline {stroke:var(--border); pointer-events:none}
   #omni-depth-preview .depth-plot .series24 {stroke:var(--viz-series-1)}
   #omni-depth-preview .depth-plot .series32 {stroke:var(--viz-series-2); stroke-dasharray:5 4}
+  #omni-depth-preview .depth-plot .series16 {stroke:var(--viz-series-3); stroke-dasharray:2 3}
   #omni-depth-preview .depth-plot .depth-line {stroke-width:2; opacity:.63; pointer-events:none}
   #omni-depth-preview .depth-plot .depth-line.is-selected {stroke-width:3.2; opacity:1; animation:omni-depth-preview-pulse 1.15s ease-in-out 3}
   @keyframes omni-depth-preview-pulse {50% {opacity:.38}}
@@ -145,6 +307,44 @@ h2 {font-size:1.16em}
 (() => {
   const root = document.getElementById('omni-depth-preview');
   const labels = {
+    observed: ["実測　両描画順の平均誤表示率が 25% をまたぐすき間", "Measured gaps bracketing 25% mean error across both draw orders"],
+    criterion: ["手前の板で隠れるはずの場所に、奥の板が見えた割合を測ります。E25 のすき間が小さいほど、近い二面を見分けられます。", "We count how often the back plate shows through the front plate. A smaller E25 gap means finer separation."],
+    errorTitle: ["誤表示率の実測点","Measured error"], zoom: ["E25 付近を拡大","Zoom to E25"],
+    errorPlot: ["横軸は二枚板のすき間、縦軸は両描画順の平均誤表示率。丸は Renderer、ひし形は BRG。","Plate gap versus mean error across draw orders. Circles mark Renderer samples and diamonds mark BRG."],
+    theoryKey: ["┄ 位相が均等な場合の理論値","┄ Uniform-phase model"],
+    endpointHint: ["左右のボタンで、誤表示率が 25% を超えた点と 25% 以下になった点を選べます。固定位置では 50% から 0% へ飛ぶこともあります。","Select either end of the interval to inspect a sample above 25% or at most 25%. At a fixed position, error can jump from 50% to 0%."],
+    inspect: ["点を選ぶか、スライダーですき間の小さい順に実測点を確認できます。","Select a point or move the slider through samples in order of increasing gap."],
+    drawError: ["描画順ごとの誤表示率","Error by draw order"],
+    firstFront: ["手前を先に描画","Front first"], firstBack: ["奥を先に描画","Back first"],
+    depthCompare: ["2 枚の深度の比較","Depth comparison"],
+    depthOrdered: ["正順","Ordered"], depthTied: ["同値","Tied"], depthReversed: ["逆転","Reversed"],
+    sampleMeaning: ["2 枚が重なる画素だけを数えます。深度が同じときは後から描いた板が見えるため、描画順で結果が変わります。128 地点の測定では、各地点の割合を同じ重みで平均します。","Only overlapping pixels count. When depths tie, the plate drawn last wins, so changing draw order can change what you see. In the 128-position study, each position contributes equally to the mean."],
+    location: ["測定距離", "Measured distance"], ly: ["1 光年", "1 light-year"], cap: ["論理上限の 80%", "80% of the logical limit"],
+    samples: ["カメラ位置", "Camera positions"], phase: ["128 地点の平均", "Mean of 128 positions"], fixed: ["固定位置", "One fixed position"],
+    model: ["理論 E25", "Theoretical E25"], step: ["理論 1 刻み", "Theoretical step"],
+    provenance: ["測定条件と区間の読み方", "Test conditions and how to read the intervals"],
+    conditions: ["LargeWorld · Unity 6000.6.12f1 · D3D12 · RTX 4060 Ti · Lit · View Scale 1。Near は約 0.1 m、Far は H2 で 2⁹⁵ m、標準で 100 km。標準は通常 Renderer のみ。", "LargeWorld · Unity 6000.6.12f1 · D3D12 · RTX 4060 Ti · Lit · View Scale 1. Near ≈ 0.1 m. Far is 2⁹⁵ m for H2 and 100 km for standard perspective. Standard uses Renderer only."],
+    bounds: ["左端は誤表示率 25% 超、右端は 25% 以下の試行です。区間幅は探索の細かさで決まります。形式ごとに 1 刻みが違うので、128 地点の位置も異なります。下の計算条件を変えても実測記録は変わりません。", "The lower gap exceeded 25% error and the upper gap passed. The width reflects search resolution. Sample positions vary with the step size of each format. The calculator below leaves these records unchanged."],
+    usePoint: ["選んだ距離と形式で理論 E25 を試す", "Try theoretical E25 at this distance and format"],
+    compareThresholds: ["誤表示率を 25%・5%・1% に抑えるためのすき間を比べる","Compare measured gaps for 25%, 5% and 1% error"],
+    thresholdRule: ["下の表は独立した測定例です。主基準は E25。各行で、すき間を左端から右端に広げると両描画順の平均誤表示率が基準以下になります。","This table has its own measurement selection. E25 is the primary criterion. In each row, error averaged over both draw orders falls to or below the threshold at the larger gap."],
+    thresholdCase: ["測定例","Measurement"], auPhase: ["1 au · BRG · 128 地点平均","1 au · BRG · 128 positions"],
+    kmRenderer: ["50 km · Renderer · 固定位置","50 km · Renderer · fixed position"],
+    kmBrg: ["50 km · BRG · 固定位置","50 km · BRG · fixed position"],
+    threshold: ["基準","Criterion"], thresholdModel: ["理論の目安","Model gap"],
+    thresholdGap: ["実測すき間","Measured gap"], thresholdRate: ["誤表示率（左端 → 右端）","Error (lower → upper)"],
+    reachTitle: ["すき間を固定したときの実測 E25 到達距離を見る","Explore measured E25 reach at a fixed gap"],
+    reachGap: ["指定すき間","Requested gap"],
+    reachRule: ["ここは固定位置での距離探索です。両順の平均誤表示率が 25% 以下から 25% 超に変わる局所区間を示します。括弧内は、その先で再び 25% 以下になった測定地点数です。","This separate scan uses fixed positions. Each local interval goes from ≤25% to >25% mean error. Parentheses count farther samples that met the threshold again."],
+    reachLimits: ["Far 制限では、測定を打ち切った最後の距離を示します。入力精度の限界で板の位置が重なる場合や、基準を満たす測定点がない場合は、境界を求められません。標準は通常 Renderer のみ。","At the Far limit, the table shows the last tested distance. If position rounding collapses the gap or no sample passes, the boundary is unknown. Standard uses Renderer only."],
+    simulate: ["理論　距離とすき間を変えて試す", "Model · Vary distance and gap"],
+    distance: ["手前の板まで（m）", "Front distance (m)"], spacing: ["板のすき間（cm）", "Plate gap (cm)"],
+    draw: ["描画順", "Draw order"], redFirst: ["赤 → 青", "Red → blue"], blueFirst: ["青 → 赤", "Blue → red"],
+    average: ["位置を均等にずらしたときの平均誤表示率（推定）", "Estimated mean error over evenly spaced positions"],
+    avg: ["推定誤表示率", "Est. error"], reach: ["理論 E25 到達距離", "Est. E25 reach"],
+    estimate: ["推定値は 1 刻みの中で位置が均等に分布し、逆転がない場合の目安です。同じ深度番号に丸まると、後に描いた板が残り、両順平均で半分が誤表示になります。図は固定位置での中心の色を示します。", "The estimate assumes uniform positions within a step and no inversions. The last plate wins a tie, so half of ties count as errors across both orders. The diagram shows the center color at one fixed position."],
+    reachHint: ["H2 の局所近似です。すき間を固定して、誤表示率が 25% 以下のまま届く距離を求めます。奥の板が先に Far に達する場合は「Far 上限」、Near から基準を満たさない場合は「範囲外」です。座標や交点の計算誤差を含みません。", "This local H2 estimate finds the farthest distance at or below 25% error for the given gap. “Far limit” means the back plate reaches Far first. “Out of range” means the threshold cannot be met from Near. Coordinate and intersection errors are excluded."],
+    invalidPoint: ["距離は正の数、すき間は 0 以上で、論理上限以内の値を入力してください。", "Enter a positive distance and a nonnegative gap within the logical limit."],
     "title": [
       "LargeWorld の薄板間隔と深度精度",
       "Thin-plate spacing and depth precision in LargeWorld"
@@ -182,12 +382,12 @@ h2 {font-size:1.16em}
       "One depth step · —"
     ],
     "d24": [
-      "D24 直線",
-      "D24 linear"
+      "従来 D24 直線",
+      "Legacy D24 linear"
     ],
     "d32": [
-      "D32 透視",
-      "D32 perspective"
+      "従来 D32 透視",
+      "Legacy D32 perspective"
     ],
     "drag": [
       "矢印付きの丸をドラッグ",
@@ -299,14 +499,17 @@ h2 {font-size:1.16em}
   for (const label of root.querySelectorAll('[data-aria]')) label.setAttribute('aria-label', copy(label.dataset.aria));
   const plot = root.querySelector('.depth-plot');
   const axes = root.querySelector('.plot-axes');
-  const lines = [root.querySelector('.series24'), root.querySelector('.series32')];
+  const $ = id => document.getElementById(id);
+  const lines = ['16','24','32'].map(bits => root.querySelector('.series' + bits));
+  $('language').textContent = ja ? 'English' : '日本語';
+  $('language').href = '?lang=' + (ja ? 'en' : 'ja');
   const handle = root.querySelector('.demo-handle');
   const ring = root.querySelector('.demo-handle-ring');
   const marker = root.querySelector('.demo-marker');
   const selectionText = root.querySelector('.demo-selection');
   const nearInput = root.querySelector('#omni-gap-logical-near');
   const farInput = root.querySelector('#omni-gap-logical-far');
-  const projection = root.querySelector('output');
+  const projection = root.querySelector('.camera-projection');
   const formatInput = root.querySelector('#omni-demo-format');
   const backPlate = root.querySelector('.back-plate');
   const face = root.querySelector('.camera-face');
@@ -352,7 +555,366 @@ h2 {font-size:1.16em}
   let markerPoint;
   let drag;
   let rangeDrag;
-  let selection = {distance:4000, spacing:1};
+  let selection = {distance:50000, spacing:5};
+  const intervals = [65534, 16777214, 1056964608];
+  const formats = ['H2 D16', 'H2 D24', 'H2 D32'];
+  const standard = ja ? '標準' : 'Standard';
+  const h2Steps = (d, n, f) => intervals.map(k => d * Math.expm1(Math.log1p((f - n) / n) / k));
+  const number = value => value >= 1e9 || (value>0 && value<1e-5)
+    ? Number(value.toPrecision(5)).toExponential() : String(Number(value.toPrecision(5)));
+  const pct = ratio => number(100 * ratio) + '%';
+  function lengthText(a,b) {
+    const [scale,unit] = a >= 1e9 || a < 1e-6 ? [1,'m'] : a >= 1000 ? [1e-3,'km'] : a >= 1 ? [1,'m'] : a >= .01 ? [100,'cm'] : [1000,'mm'];
+    return number(a * scale) + (b == null ? '' : ' – ' + number(b * scale)) + ' ' + unit;
+  }
+  function addRow(body, title, items, chosen = false) {
+    const row = body.insertRow();
+    row.classList.toggle('chosen', chosen);
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = title;
+    row.append(heading);
+    items.forEach((item,i) => {
+      const cell = row.insertCell();
+      cell.dataset.name = body.closest('table').tHead.rows[0].cells[i+1].textContent;
+      cell.textContent = item;
+    });
+  }
+  // LargeWorld measured.csv, E25, View Scale 1. Each run holds [id, D16, D24, D32].
+  // Each pair is [lowerFailM, upperPassM]. Keep phase and fixed runs separate.
+  const observations = [
+    {"d":50000,
+      "phaseRenderer":["20261221-055655-462",[25.80885696582996,25.85966180237687],[0.10076057687530238,0.1009589244675766],[0.0016056675504927398,0.0016119642859848682]],
+      "phaseBrg":["20261221-060002-724",[25.80885696582996,25.85966180237687],[0.10234735761349611,0.10274405279804455],[0.0015993708150006114,0.0016025191827466756]],
+      "fixedRenderer":["20261221-055138-085",[7.32704262721742,7.3523954543157375],[0.07616760747701878,0.07636593839480799],[0.001275088935804268,0.0012782373035469946]],
+      "fixedBrg":["20261221-055230-864",[7.301689800119101,7.32704262721742],[0.07636593839480799,0.0765642693125972],[0.0001578119331041702,0.00015820547907201103]],
+    },
+    {"d":149597870700,
+      "phaseRenderer":["20261221-075039-441",[77066995.03858504,77219000.94595897],[305032.0403776765,306218.9354764223],[4766.409984946251,4775.829767525196]],
+      "phaseBrg":["20261221-083956-702",[77066995.03858504,77219000.94595897],[299691.0124333203,300284.4599826932],[4785.249550104141,4794.669332683086]],
+      "fixedRenderer":["20261221-071752-580",[65538582.437734894,65690291.595740244],[377432.63281318196,378619.5278849215],[4220.062430012468,4229.482212222318]],
+      "fixedBrg":["20261221-073215-106",[65538582.437734894,65690291.595740244],[377432.63281318196,378619.5278849215],[7642.343555322754,7660.301613054473]],
+    },
+    {"d":9460730472580800,
+      "phaseRenderer":["20261221-091326-598",[4844960721971.016,4854573739276.514],[19065373204.148438,19102903466.36133],[306198637.38671875,307390071.7734375]],
+      "phaseBrg":["20261221-085817-438",[4844960721971.016,4854573739276.514],[18840191630.871094,18877721893.083984],[305007203,306198637.38671875]],
+      "fixedRenderer":["20261221-071752-580",[2964637725574.2715,2974231976130.0767],[9270753646.074509,9289520353.860085],[575300677.8635366,576436364.7768319]],
+      "fixedBrg":["20261221-073215-106",[2964637725574.2715,2974231976130.0767],[8764052535.863956,8782819243.649532],[240669737.83143118,241265455.00428128]],
+    },
+    {"d":3.1691265005705737e+28,
+      "phaseRenderer":["20261221-101033-936",[1.6422709293488826e+25,1.648711207503192e+25],[6.386460282845534e+22,6.39903205505586e+22],[1.0217037220652222e+21,1.0256947522295394e+21]],
+      "phaseBrg":["20261221-102010-606",[1.6422709293488826e+25,1.648711207503192e+25],[6.386460282845534e+22,6.39903205505586e+22],[1.0177126919009049e+21,1.0217037220652222e+21]],
+      "fixedRenderer":["20261221-071752-580",[2.4104374011827046e+24,2.4184720328048716e+24],[1.196832688352776e+23,1.1993470427400718e+23],[668497568350097900000,670493083479501200000]],
+      "fixedBrg":["20261221-073215-106",[2.4104374011827046e+24,2.4184720328048716e+24],[1.196832688352776e+23,1.1993470427400718e+23],[1.6494114672508516e+21,1.6532157564690115e+21]],
+    },
+  ];
+  // Source order: actual gap (m), measured mean error, front-first and back-first errors,
+  // ordered, tied and reversed depth fractions. Phase runs give each position equal weight.
+  const errorSamples = [
+    { // 50 km
+      "phaseRenderer":[
+        [[0,0.5,1,0,0,1,0],[13.006038156008799,0.375,0.75,0,0.25,0.75,0],[19.5090572340132,0.3125,0.625,0,0.375,0.625,0],[22.760566773015398,0.28125,0.5625,0,0.4375,0.5625,0],[24.386321542516498,0.265625,0.53125,0,0.46875,0.53125,0],[25.199198927267048,0.2578125,0.515625,0,0.484375,0.515625,0],[25.605637619642323,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[25.80885696582996,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[25.85966180237687,0.25,0.5,0,0.5,0.5,0],[25.91046663892378,0.25,0.5,0,0.5,0.5,0],[26.012076312017598,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[0.05077698362219962,0.375,0.75,0,0.25,0.75,0],[0.07616547543329943,0.3125,0.625,0,0.375,0.625,0],[0.08885972133884934,0.28125,0.5625,0,0.4375,0.5625,0],[0.09520684429162429,0.265625,0.53125,0,0.46874999999999994,0.53125,0],[0.09838040576801177,0.2578125,0.515625,0,0.484375,0.515625,0],[0.09996718650620551,0.25390625,0.5078125,0,0.49218749999999994,0.5078125,0],[0.10076057687530238,0.253125,0.50625,0,0.49374999999999997,0.50625,0],[0.1009589244675766,0.25,0.5,0,0.5,0.5,0],[0.10115727205985081,0.25,0.5,0,0.5,0.5,0],[0.10155396724439925,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[0.0008059821429924341,0.375,0.75,0,0.25,0.75,0],[0.0012089732144886511,0.3125,0.625,0,0.375,0.625,0],[0.0014104687502367597,0.28125,0.5625,0,0.4375,0.5625,0],[0.001511216518110814,0.26640625,0.5328125,0,0.4671875,0.5328125,0],[0.001561590402047841,0.2578125,0.515625,0,0.484375,0.515625,0],[0.0015867773440163546,0.25390625,0.5078125000000001,0,0.4921875,0.5078125000000001,0],[0.0015993708150006114,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[0.0016056675504927398,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[0.0016119642859848682,0.25,0.5,0,0.49999999999999994,0.5,0]]
+      ],
+      "phaseBrg":[
+        [[0,0.5,1,0,0,1,0],[13.006038156008799,0.375,0.75,0,0.25,0.75,0],[19.5090572340132,0.3125,0.625,0,0.375,0.625,0],[22.760566773015398,0.28125,0.5625,0,0.4375,0.5625,0],[24.386321542516498,0.265625,0.53125,0,0.46875,0.53125,0],[25.199198927267048,0.2578125,0.515625,0,0.484375,0.515625,0],[25.605637619642323,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[25.80885696582996,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[25.85966180237687,0.25,0.5,0,0.5,0.5,0],[25.91046663892378,0.25,0.5,0,0.5,0.5,0],[26.012076312017598,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[0.10155396724439925,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[0.10234735761349611,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[0.10274405279804455,0.24375,0.4875,0,0.5125,0.4875,0],[0.10314074798259298,0.2421875,0.484375,0,0.515625,0.484375,0],[0.10472752872078672,0.2421875,0.484375,0,0.515625,0.484375,0],[0.1079010901971742,0.23046875,0.4609375,0,0.5390625,0.4609375,0],[0.11424821314994915,0.21875,0.4375,0,0.5625,0.4375,0],[0.12694245905549906,0.18359375,0.3671875,0,0.6328125,0.3671875,0],[0.15233095086659887,0.125,0.25,0,0.75,0.25,0],[0.2031079344887985,0.00078125,0.0015625,0,0.9984375,0.0015625,0]],
+        [[0,0.5,1,0,0,1,0],[0.0008059821429924341,0.375,0.75,0,0.25,0.75,0],[0.0012089732144886511,0.309375,0.61875,0,0.38125000000000003,0.61875,0],[0.0014104687502367597,0.278125,0.5562499999999999,0,0.44375000000000003,0.5562499999999999,0],[0.001511216518110814,0.2625,0.525,0,0.47500000000000003,0.525,0],[0.001561590402047841,0.2546875,0.509375,0,0.490625,0.509375,0],[0.0015867773440163546,0.25078125,0.5015625,0,0.49843750000000003,0.5015625,0],[0.0015993708150006114,0.25078125,0.5015625,0,0.49843750000000003,0.5015625,0],[0.0016025191827466756,0.25,0.49999999999999994,0,0.5,0.49999999999999994,0],[0.0016056675504927398,0.25,0.49999999999999994,0,0.5,0.49999999999999994,0],[0.0016119642859848682,0.246875,0.49374999999999997,0,0.5062500000000001,0.49374999999999997,0]]
+      ],
+      "fixedRenderer":[
+        [[0,0.5,1,0,0,1,0],[0.05078125,0.5,1,0,0,1,0],[6.541104987169545,0.5,1,0,0,1,0],[6.946750220742642,0.5,1,0,0,1,0],[7.14957283752919,0.5,1,0,0,1,0],[7.250984145922464,0.5,1,0,0,1,0],[7.301689800119101,0.5,1,0,0,1,0],[7.32704262721742,0.5,1,0,0,1,0],[7.3523954543157375,0,0,0,1,0,0],[8.16368592146193,0,0,0,1,0,0],[9.786266855754317,0,0,0,1,0,0],[13.03142872433909,0,0,0,1,0,0],[26.01207619867818,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[0.05078125,0.5,1,0,0,1,0],[0.07616760747701878,0.5,1,0,0,1,0],[0.07636593839480799,0.1,0.2,0,0.8,0.2,0],[0.0765642693125972,0.1,0.2,0,0.8,0.2,0],[0.07696093114817562,0.1,0.2,0,0.8,0.2,0],[0.07775425481933246,0.1,0.2,0,0.8,0.2,0],[0.07934090216164613,0.1,0.2,0,0.8,0.2,0],[0.08251419684627348,0.1,0.2,0,0.8,0.2,0],[0.08886078621552818,0,0,0,1,0,0],[0.10155396495403757,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[0.0008059821421380065,0.4,0.8,0,0.2,0.8,0],[0.0012089732132070097,0.4,0.8,0,0.2,0.8,0],[0.001259347097090635,0.4,0.8,0,0.2,0.8,0],[0.0012719405680615414,0.4,0.8,0,0.2,0.8,0],[0.001275088935804268,0.4,0.8,0,0.2,0.8,0],[0.0012782373035469946,0,0,0,1,0,0],[0.0012845340390324478,0,0,0,1,0,0],[0.0013097209809742605,0,0,0,1,0,0],[0.0014104687487415113,0,0,0,1,0,0],[0.001611964284276013,0,0,0,1,0,0],[0.05078125,0,0,0,1,0,0]]
+      ],
+      "fixedBrg":[
+        [[0,0.5,1,0,0,1,0],[0.05078125,0.5,1,0,0,1,0],[6.541104987169545,0.5,1,0,0,1,0],[6.946750220742642,0.5,1,0,0,1,0],[7.14957283752919,0.5,1,0,0,1,0],[7.250984145922464,0.5,1,0,0,1,0],[7.301689800119101,0.5,1,0,0,1,0],[7.32704262721742,0.1,0.2,0,0.8,0.2,0],[7.3523954543157375,0,0,0,1,0,0],[8.16368592146193,0,0,0,1,0,0],[9.786266855754317,0,0,0,1,0,0],[13.03142872433909,0,0,0,1,0,0],[26.01207619867818,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[0.05078125,0.5,1,0,0,1,0],[0.07616760747701878,0.5,1,0,0,1,0],[0.07636593839480799,0.5,1,0,0,1,0],[0.0765642693125972,0.1,0.2,0,0.8,0.2,0],[0.07696093114817562,0.1,0.2,0,0.8,0.2,0],[0.07775425481933246,0.1,0.2,0,0.8,0.2,0],[0.07934090216164613,0.1,0.2,0,0.8,0.2,0],[0.08251419684627348,0,0,0,1,0,0],[0.08886078621552818,0,0,0,1,0,0],[0.10155396495403757,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[0.0001007477677672508,0.5,1,0,0,1,0],[0.0001511216516508762,0.5,1,0,0,1,0],[0.00015741838713632939,0.5,1,0,0,1,0],[0.0001578119331041702,0.5,1,0,0,1,0],[0.00015820547907201103,0.1,0.2,0,0.8,0.2,0],[0.00015899257100769268,0.1,0.2,0,0.8,0.2,0],[0.00016056675487905597,0.1,0.2,0,0.8,0.2,0],[0.00016371512262178256,0.1,0.2,0,0.8,0.2,0],[0.0001763085935926889,0.1,0.2,0,0.8,0.2,0],[0.0002014955355345016,0.1,0.2,0,0.8,0.2,0],[0.0004029910710690032,0.1,0.2,0,0.8,0.2,0],[0.0008059821421380065,0.1,0.2,0,0.8,0.2,0],[0.001611964284276013,0,0,0,1,0,0],[0.05078125,0,0,0,1,0,0]]
+      ]
+    },
+    { // 1 au
+      "phaseRenderer":[
+        [[0,0.5,1,0,0,1,0],[38913512.287727356,0.375,0.75,0,0.25,0.75,0],[58370268.431591034,0.3125,0.625,0,0.375,0.625,0],[68098646.50352287,0.28125,0.5625,0,0.4375,0.5625,0],[72962835.53948879,0.265625,0.53125,0,0.46875,0.53125,0],[75394930.05747175,0.2578125,0.515625,0,0.484375,0.515625,0],[76610977.31646323,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[76914989.1312111,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[77066995.03858504,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[77219000.94595897,0.25,0.5,0,0.5,0.5,0],[77827024.57545471,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[303845.14527893066,0.253125,0.50625,0,0.49375,0.50625,0],[305032.0403776765,0.253125,0.50625,0,0.49375,0.50625,0],[306218.9354764223,0.25,0.5,0,0.5,0.5,0],[308592.72567391396,0.246875,0.49375,0,0.50625,0.49375,0],[313340.30606889725,0.2453125,0.490625,0,0.509375,0.490625,0],[322835.46685886383,0.2375,0.475,0,0.525,0.475,0],[341825.788438797,0.225,0.44999999999999996,0,0.55,0.44999999999999996,0],[379806.43159866333,0.18828125,0.3765625,0,0.6234375,0.3765625,0],[455767.717918396,0.128125,0.25625,0,0.74375,0.25625,0],[607690.2905578613,0.00390625,0.0078125,0,0.9921875,0.0078125,0]],
+        [[0,0.5,1,0,0,1,0],[2411.464340209961,0.375,0.75,0,0.25,0.75,0],[3617.1965103149414,0.3125,0.625,0,0.375,0.625,0],[4220.062595367432,0.28125,0.5625,0,0.4375,0.5625,0],[4521.495637893677,0.265625,0.53125,0,0.46875,0.53125,0],[4672.212159156799,0.2578125,0.515625,0,0.484375,0.515625,0],[4747.570419788361,0.25390625,0.5078125000000001,0,0.49218749999999994,0.5078125000000001,0],[4766.409984946251,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[4775.829767525196,0.25,0.5,0,0.5,0.5,0],[4785.249550104141,0.25,0.5,0,0.5,0.5,0],[4822.928680419922,0.25,0.5,0,0.5,0.5,0]]
+      ],
+      "phaseBrg":[
+        [[0,0.5,1,0,0,1,0],[38913512.287727356,0.375,0.75,0,0.25,0.75,0],[58370268.431591034,0.3125,0.625,0,0.375,0.625,0],[68098646.50352287,0.28125,0.5625,0,0.4375,0.5625,0],[72962835.53948879,0.265625,0.53125,0,0.46875,0.53125,0],[75394930.05747175,0.2578125,0.515625,0,0.484375,0.515625,0],[76610977.31646323,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[76914989.1312111,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[77066995.03858504,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[77219000.94595897,0.25,0.5,0,0.5,0.5,0],[77827024.57545471,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[151922.57263946533,0.37890625,0.7578124999999999,0,0.24218749999999997,0.7578124999999999,0],[227883.858959198,0.3109375,0.621875,0,0.37812500000000004,0.621875,0],[265864.50211906433,0.28359375,0.5671875,0,0.4328125,0.5671875,0],[284854.8236989975,0.265625,0.53125,0,0.46875,0.53125,0],[294349.9844889641,0.26171875,0.5234374999999999,0,0.47656250000000006,0.5234374999999999,0],[299097.5648839474,0.25234375,0.5046875,0,0.49531250000000004,0.5046875,0],[299691.0124333203,0.25234375,0.5046875,0,0.49531250000000004,0.5046875,0],[300284.4599826932,0.24921875,0.4984375,0,0.5015625,0.4984375,0],[301471.355081439,0.24921875,0.4984375,0,0.5015625,0.4984375,0],[303845.14527893066,0.24609375,0.4921875,0,0.5078125,0.4921875,0]],
+        [[0,0.5,1,0,0,1,0],[2411.464340209961,0.371875,0.74375,0,0.25625000000000003,0.74375,0],[3617.1965103149414,0.31328125,0.6265625,0,0.3734375,0.6265625,0],[4220.062595367432,0.27890625,0.5578125,0,0.44218749999999996,0.5578125,0],[4521.495637893677,0.26328125,0.5265625,0,0.47343749999999996,0.5265625,0],[4672.212159156799,0.2546875,0.509375,0,0.490625,0.509375,0],[4747.570419788361,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[4785.249550104141,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[4794.669332683086,0.24765625,0.49531250000000004,0,0.5046875,0.49531250000000004,0],[4804.089115262032,0.24765625,0.49531250000000004,0,0.5046875,0.49531250000000004,0],[4822.928680419922,0.246875,0.49375,0,0.50625,0.49375,0]]
+      ],
+      "fixedRenderer":[
+        [[0,0.5,1,0,0,1,0],[151935.3374296875,0.5,1,0,0,1,0],[38989479.7867989,0.5,1,0,0,1,0],[58408252.011483505,0.5,1,0,0,1,0],[63262945.06765466,0.5,1,0,0,1,0],[64476618.33169745,0.5,1,0,0,1,0],[65083454.96371885,0.5,1,0,0,1,0],[65386873.279729545,0.5,1,0,0,1,0],[65538582.437734894,0.5,1,0,0,1,0],[65690291.595740244,0,0,0,1,0,0],[68117638.12382582,0,0,0,1,0,0],[77827024.23616812,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[151935.3374296875,0.5,1,0,0,1,0],[303845.1383653289,0.5,1,0,0,1,0],[341825.780660995,0.5,1,0,0,1,0],[360816.10180882807,0.5,1,0,0,1,0],[370311.2623827446,0.5,1,0,0,1,0],[375058.84266970283,0.5,1,0,0,1,0],[377432.63281318196,0.5,1,0,0,1,0],[378619.5278849215,0.1,0.2,0,0.8,0.2,0],[379806.4229566611,0.1,0.2,0,0.8,0.2,0],[455767.70754799334,0,0,0,1,0,0],[607690.2767306578,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[2411.4642457214104,0.5,1,0,0,1,0],[3617.1963685821156,0.4,0.8,0,0.2,0.8,0],[4220.062430012468,0.4,0.8,0,0.2,0.8,0],[4229.482212222318,0,0,0,1,0,0],[4238.901994432166,0,0,0,1,0,0],[4257.741558851865,0,0,0,1,0,0],[4295.420687691263,0,0,0,1,0,0],[4370.778945370057,0,0,0,1,0,0],[4521.495460727645,0,0,0,1,0,0],[4822.928491442821,0,0,0,1,0,0],[151935.3374296875,0,0,0,1,0,0]]
+      ],
+      "fixedBrg":[
+        [[0,0.5,1,0,0,1,0],[151935.3374296875,0.5,1,0,0,1,0],[38989479.7867989,0.5,1,0,0,1,0],[58408252.011483505,0.5,1,0,0,1,0],[63262945.06765466,0.5,1,0,0,1,0],[64476618.33169745,0.5,1,0,0,1,0],[65083454.96371885,0.5,1,0,0,1,0],[65386873.279729545,0.5,1,0,0,1,0],[65538582.437734894,0.5,1,0,0,1,0],[65690291.595740244,0,0,0,1,0,0],[68117638.12382582,0,0,0,1,0,0],[77827024.23616812,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[151935.3374296875,0.5,1,0,0,1,0],[303845.1383653289,0.5,1,0,0,1,0],[341825.780660995,0.5,1,0,0,1,0],[360816.10180882807,0.5,1,0,0,1,0],[370311.2623827446,0.5,1,0,0,1,0],[375058.84266970283,0.5,1,0,0,1,0],[377432.63281318196,0.5,1,0,0,1,0],[378619.5278849215,0.1,0.2,0,0.8,0.2,0],[379806.4229566611,0.1,0.2,0,0.8,0.2,0],[455767.70754799334,0,0,0,1,0,0],[607690.2767306578,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[4822.928491442821,0.4,0.8,0,0.2,0.8,0],[7121.559881102894,0.4,0.8,0,0.2,0.8,0],[7408.888804810404,0.4,0.8,0,0.2,0.8,0],[7552.5532666641575,0.4,0.8,0,0.2,0.8,0],[7624.385497591034,0.4,0.8,0,0.2,0.8,0],[7642.343555322754,0.4,0.8,0,0.2,0.8,0],[7660.301613054473,0,0,0,1,0,0],[7696.217728517912,0,0,0,1,0,0],[8270.87557593293,0,0,0,1,0,0],[9420.191270762967,0,0,0,1,0,0],[14017.454050083112,0,0,0,1,0,0],[23211.979608723403,0,0,0,1,0,0],[41601.030726003984,0,0,0,1,0,0],[78379.13296056516,0,0,0,1,0,0],[151935.3374296875,0,0,0,1,0,0]]
+      ]
+    },
+    { // 1 ly
+      "phaseRenderer":[
+        [[0,0.5,1,0,0,1,0],[2460932430207.5,0.375,0.75,0,0.25,0.75,0],[3691398645311.25,0.3125,0.625,0,0.375,0.625,0],[4306631752863.125,0.28125,0.5625,0,0.4375,0.5625,0],[4614248306639.0625,0.265625,0.53125,0,0.46875,0.53125,0],[4768056583527.031,0.2578125,0.515625,0,0.484375,0.515625,0],[4844960721971.016,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[4854573739276.514,0.25,0.5,0,0.5,0.5,0],[4864186756582.012,0.25,0.5,0,0.5,0.5,0],[4883412791193.008,0.25,0.5,0,0.5,0.5,0],[4921864860415,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[9607747126.5,0.37734375,0.7546875000000001,0,0.24531250000000002,0.7546875000000001,0],[14411620689.75,0.315625,0.63125,0,0.3687499999999999,0.63125,0],[16813557471.375,0.28046875,0.5609375,0,0.4390624999999999,0.5609375,0],[18014525862.1875,0.265625,0.53125,0,0.46875,0.53125,0],[18615010057.59375,0.26015625,0.5203125,0,0.47968749999999993,0.5203125,0],[18915252155.296875,0.25703125,0.5140625000000001,0,0.48593749999999997,0.5140625000000001,0],[19065373204.148438,0.253125,0.5062500000000001,0,0.49374999999999997,0.5062500000000001,0],[19102903466.36133,0.25,0.5,0,0.5,0.5,0],[19140433728.57422,0.25,0.5,0,0.5,0.5,0],[19215494253,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[305007203,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[306198637.38671875,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[307390071.7734375,0.25,0.5,0,0.5,0.5,0],[309772940.546875,0.246875,0.49375,0,0.50625,0.49375,0],[314538678.09375,0.24296875,0.4859375,0,0.5140625,0.4859375,0],[324070153.1875,0.23515625,0.4703125,0,0.5296875,0.4703125,0],[343133103.375,0.21875,0.4375,0,0.5625,0.4375,0],[381259003.75,0.18828125,0.3765625,0,0.6234375,0.3765625,0],[457510804.5,0.12578125,0.25156249999999997,0,0.7484375,0.25156249999999997,0],[610014406,0.00078125,0.0015625,0,0.9984375,0.0015625,0]]
+      ],
+      "phaseBrg":[
+        [[0,0.5,1,0,0,1,0],[2460932430207.5,0.375,0.75,0,0.25,0.75,0],[3691398645311.25,0.3125,0.625,0,0.375,0.625,0],[4306631752863.125,0.28125,0.5625,0,0.4375,0.5625,0],[4614248306639.0625,0.265625,0.53125,0,0.46875,0.53125,0],[4768056583527.031,0.2578125,0.515625,0,0.484375,0.515625,0],[4844960721971.016,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[4854573739276.514,0.25,0.5,0,0.5,0.5,0],[4864186756582.012,0.25,0.5,0,0.5,0.5,0],[4883412791193.008,0.25,0.5,0,0.5,0.5,0],[4921864860415,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[9607747126.5,0.3734375,0.746875,0,0.253125,0.746875,0],[14411620689.75,0.30859375,0.6171875,0,0.3828125,0.6171875,0],[16813557471.375,0.2828125,0.565625,0,0.434375,0.565625,0],[18014525862.1875,0.265625,0.53125,0,0.46875,0.53125,0],[18615010057.59375,0.25625,0.5125,0,0.48750000000000004,0.5125,0],[18765131106.445312,0.25625,0.5125,0,0.48750000000000004,0.5125,0],[18840191630.871094,0.253125,0.50625,0,0.49375,0.50625,0],[18877721893.083984,0.25,0.5,0,0.5,0.5,0],[18915252155.296875,0.25,0.5,0,0.5,0.5,0],[19215494253,0.246875,0.49375,0,0.50625,0.49375,0]],
+        [[0,0.5,1,0,0,1,0],[305007203,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[306198637.38671875,0.25,0.5,0,0.49999999999999994,0.5,0],[307390071.7734375,0.24609375,0.49218750000000006,0,0.5078125,0.49218750000000006,0],[309772940.546875,0.24609375,0.49218750000000006,0,0.5078125,0.49218750000000006,0],[314538678.09375,0.2421875,0.484375,0,0.515625,0.484375,0],[324070153.1875,0.23125,0.4625,0,0.5375,0.4625,0],[343133103.375,0.215625,0.43125,0,0.56875,0.43125,0],[381259003.75,0.1875,0.37500000000000006,0,0.6249999999999999,0.37500000000000006,0],[457510804.5,0.125,0.24999999999999997,0,0.75,0.24999999999999997,0],[610014406,0,0,0,1,0,0]]
+      ],
+      "fixedRenderer":[
+        [[0,0.5,1,0,0,1,0],[9608554386.214874,0.5,1,0,0,1,0],[2465736696672.3916,0.5,1,0,0,1,0],[2772752714458.1636,0.5,1,0,0,1,0],[2926260723351.05,0.5,1,0,0,1,0],[2964637725574.2715,0.5,1,0,0,1,0],[2974231976130.0767,0,0,0,1,0,0],[2983826226685.882,0,0,0,1,0,0],[3003014727797.4927,0,0,0,1,0,0],[3079768732243.9355,0,0,0,1,0,0],[3693800767815.48,0,0,0,1,0,0],[4921864838958.568,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[4804277193.107437,0.5,1,0,0,1,0],[7206415789.661156,0.5,1,0,0,1,0],[8407485087.938015,0.5,1,0,0,1,0],[9008019737.076445,0.5,1,0,0,1,0],[9158153399.361053,0.5,1,0,0,1,0],[9233220230.503357,0.5,1,0,0,1,0],[9270753646.074509,0.5,1,0,0,1,0],[9289520353.860085,0.1,0.2,0,0.8,0.2,0],[9308287061.64566,0.1,0.2,0,0.8,0.2,0],[9608554386.214874,0.1,0.2,0,0.8,0.2,0]],
+        [[0,0.5,1,0,0,1,0],[305007192.4992395,0.5,1,0,0,1,0],[450375117.4010463,0.5,1,0,0,1,0],[523059079.8519497,0.4,0.8,0,0.2,0.8,0],[559401061.0774014,0.4,0.8,0,0.2,0.8,0],[568486556.3837643,0.4,0.8,0,0.2,0.8,0],[573029304.0369458,0.4,0.8,0,0.2,0.8,0],[575300677.8635366,0.4,0.8,0,0.2,0.8,0],[576436364.7768319,0,0,0,1,0,0],[577572051.6901273,0,0,0,1,0,0],[595743042.3028531,0,0,0,1,0,0],[886478892.1064667,0,0,0,1,0,0],[1467950591.7136939,0,0,0,1,0,0],[2630893990.9281483,0,0,0,1,0,0],[4956780789.357057,0,0,0,1,0,0],[9608554386.214874,0,0,0,1,0,0]]
+      ],
+      "fixedBrg":[
+        [[0,0.5,1,0,0,1,0],[9608554386.214874,0.5,1,0,0,1,0],[2465736696672.3916,0.5,1,0,0,1,0],[2772752714458.1636,0.5,1,0,0,1,0],[2926260723351.05,0.5,1,0,0,1,0],[2964637725574.2715,0.5,1,0,0,1,0],[2974231976130.0767,0,0,0,1,0,0],[2983826226685.882,0,0,0,1,0,0],[3003014727797.4927,0,0,0,1,0,0],[3079768732243.9355,0,0,0,1,0,0],[3693800767815.48,0,0,0,1,0,0],[4921864838958.568,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[4804277193.107437,0.5,1,0,0,1,0],[7206415789.661156,0.5,1,0,0,1,0],[8407485087.938015,0.5,1,0,0,1,0],[8707752412.507229,0.5,1,0,0,1,0],[8745285828.07838,0.5,1,0,0,1,0],[8764052535.863956,0.5,1,0,0,1,0],[8782819243.649532,0.1,0.2,0,0.8,0.2,0],[8857886074.791836,0.1,0.2,0,0.8,0.2,0],[9008019737.076445,0.1,0.2,0,0.8,0.2,0],[9608554386.214874,0.1,0.2,0,0.8,0.2,0]],
+        [[0,0.5,1,0,0,1,0],[152503596.24961975,0.4,0.8,0,0.2,0.8,0],[228755394.37442964,0.4,0.8,0,0.2,0.8,0],[238286869.14003086,0.4,0.8,0,0.2,0.8,0],[240669737.83143118,0.4,0.8,0,0.2,0.8,0],[241265455.00428128,0,0,0,1,0,0],[241861172.17713135,0,0,0,1,0,0],[243052606.5228315,0,0,0,1,0,0],[247818343.9056321,0,0,0,1,0,0],[266881293.43683457,0,0,0,1,0,0],[305007192.4992395,0,0,0,1,0,0],[9608554386.214874,0,0,0,1,0,0]]
+      ]
+    },
+    { // 80% of the logical limit
+      "phaseRenderer":[
+        [[0,0.5,1,0,0,1,0],[8.24355603751596e+24,0.375,0.75,0,0.25,0.75,0],[1.236533405627394e+25,0.3125,0.625,0,0.375,0.625,0],[1.442622306565293e+25,0.28125,0.5625,0,0.4375,0.5625,0],[1.5456667570342425e+25,0.265625,0.53125,0,0.46875,0.53125,0],[1.5971889822687172e+25,0.2578125,0.515625,0,0.484375,0.515625,0],[1.6229500948859546e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.6358306511945733e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.6422709293488826e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.648711207503192e+25,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[3.2183736858434188e+22,0.37578125,0.7515625,0,0.2484375,0.7515625,0],[4.827560528765128e+22,0.3125,0.625,0,0.375,0.625,0],[5.632153950225983e+22,0.27890625,0.5578124999999999,0,0.44218749999999996,0.5578124999999999,0],[6.03445066095641e+22,0.265625,0.53125,0,0.46875,0.53125,0],[6.235599016321624e+22,0.25625,0.5125,0,0.4875,0.5125,0],[6.336173194004231e+22,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[6.386460282845534e+22,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[6.39903205505586e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0],[6.411603827266186e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0],[6.4367473716868376e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0]],
+        [[0,0.5,1,0,0,1,0],[1.0217037220652222e+21,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[1.0256947522295394e+21,0.25,0.5,0,0.5,0.5,0],[1.0296857823938567e+21,0.246875,0.49375,0,0.50625,0.49375,0],[1.0376678427224913e+21,0.246875,0.49375,0,0.50625,0.49375,0],[1.0536319633797604e+21,0.24296875,0.4859375,0,0.5140625,0.4859375,0],[1.0855602046942986e+21,0.23515625,0.4703125,0,0.5296875,0.4703125,0],[1.149416687323375e+21,0.21875,0.4375,0,0.5625,0.4375,0],[1.2771296525815277e+21,0.18828125,0.3765625,0,0.6234375,0.3765625,0],[1.5325555830978333e+21,0.125,0.25,0,0.75,0.25,0],[2.0434074441304443e+21,0.00078125,0.0015625,0,0.9984375,0.0015625,0]]
+      ],
+      "phaseBrg":[
+        [[0,0.5,1,0,0,1,0],[8.24355603751596e+24,0.375,0.75,0,0.25,0.75,0],[1.236533405627394e+25,0.3125,0.625,0,0.375,0.625,0],[1.442622306565293e+25,0.28125,0.5625,0,0.4375,0.5625,0],[1.5456667570342425e+25,0.265625,0.53125,0,0.46875,0.53125,0],[1.5971889822687172e+25,0.2578125,0.515625,0,0.484375,0.515625,0],[1.6229500948859546e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.6358306511945733e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.6422709293488826e+25,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.648711207503192e+25,0.25,0.5,0,0.5,0.5,0]],
+        [[0,0.5,1,0,0,1,0],[3.2183736858434188e+22,0.37578125,0.7515625,0,0.2484375,0.7515625,0],[4.827560528765128e+22,0.3125,0.625,0,0.375,0.625,0],[5.632153950225983e+22,0.27890625,0.5578124999999999,0,0.44218749999999996,0.5578124999999999,0],[6.03445066095641e+22,0.265625,0.53125,0,0.46875,0.53125,0],[6.235599016321624e+22,0.25625,0.5125,0,0.4875,0.5125,0],[6.336173194004231e+22,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[6.386460282845534e+22,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[6.39903205505586e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0],[6.411603827266186e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0],[6.4367473716868376e+22,0.24765625,0.4953125,0,0.5046875,0.4953125,0]],
+        [[0,0.5,1,0,0,1,0],[510851861032611100000,0.371875,0.74375,0,0.25625,0.74375,0],[766277791548916600000,0.3125,0.625,0,0.37500000000000006,0.625,0],[893990756807069400000,0.27890625,0.5578125,0,0.4421875,0.5578125,0],[957847239436145800000,0.265625,0.53125,0,0.46875,0.53125,0],[989775480750684000000,0.25859375,0.5171875,0,0.48281250000000003,0.5171875,0],[1.0057396014079531e+21,0.25390625,0.5078125,0,0.4921875,0.5078125,0],[1.0137216617365876e+21,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[1.0177126919009049e+21,0.25078125,0.5015625,0,0.4984375,0.5015625,0],[1.0217037220652222e+21,0.246875,0.49374999999999997,0,0.50625,0.49374999999999997,0]]
+      ],
+      "fixedRenderer":[
+        [[0,0.5,1,0,0,1,0],[3.2186441021419885e+22,0.5,1,0,0,1,0],[2.0890521362960446e+24,0.5,1,0,0,1,0],[2.3461603482053724e+24,0.5,1,0,0,1,0],[2.4104374011827046e+24,0.5,1,0,0,1,0],[2.4184720328048716e+24,0.1,0.2,0,0.8,0.2,0],[2.426506664427038e+24,0,0,0,1,0,0],[2.442575927671371e+24,0,0,0,1,0,0],[2.474714454160037e+24,0,0,0,1,0,0],[2.6032685601147005e+24,0,0,0,1,0,0],[3.117484983933357e+24,0,0,0,1,0,0],[4.145917831570669e+24,0,0,0,1,0,0],[8.259649222119919e+24,0,0,0,1,0,0],[1.6487112003218417e+25,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[3.2186441021419885e+22,0.5,1,0,0,1,0],[6.436747231477115e+22,0.5,1,0,0,1,0],[9.655120847215674e+22,0.5,1,0,0,1,0],[1.1264307655084952e+23,0.5,1,0,0,1,0],[1.1666604357052272e+23,0.5,1,0,0,1,0],[1.1867752708035931e+23,0.5,1,0,0,1,0],[1.196832688352776e+23,0.5,1,0,0,1,0],[1.1993470427400718e+23,0.1,0.2,0,0.8,0.2,0],[1.2018613971273675e+23,0.1,0.2,0,0.8,0.2,0],[1.206890105901959e+23,0.1,0.2,0,0.8,0.2,0],[1.287349446295423e+23,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[510851873127239000000,0.4,0.8,0,0.2,0.8,0],[638564841409048700000,0.4,0.8,0,0.2,0.8,0],[654528962444275000000,0.4,0.8,0,0.2,0.8,0],[662511022961888100000,0.4,0.8,0,0.2,0.8,0],[666502053220694600000,0.4,0.8,0,0.2,0.8,0],[668497568350097900000,0.4,0.8,0,0.2,0.8,0],[670493083479501200000,0,0,0,1,0,0],[702421325549953600000,0,0,0,1,0,0],[766277809690858500000,0,0,0,1,0,0],[1.021703746254478e+21,0,0,0,1,0,0],[3.2186441021419885e+22,0,0,0,1,0,0]]
+      ],
+      "fixedBrg":[
+        [[0,0.5,1,0,0,1,0],[3.2186441021419885e+22,0.5,1,0,0,1,0],[2.0890521362960446e+24,0.5,1,0,0,1,0],[2.3461603482053724e+24,0.5,1,0,0,1,0],[2.4104374011827046e+24,0.5,1,0,0,1,0],[2.4184720328048716e+24,0.1,0.2,0,0.8,0.2,0],[2.426506664427038e+24,0,0,0,1,0,0],[2.442575927671371e+24,0,0,0,1,0,0],[2.474714454160037e+24,0,0,0,1,0,0],[2.6032685601147005e+24,0,0,0,1,0,0],[3.117484983933357e+24,0,0,0,1,0,0],[4.145917831570669e+24,0,0,0,1,0,0],[8.259649222119919e+24,0,0,0,1,0,0],[1.6487112003218417e+25,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[3.2186441021419885e+22,0.5,1,0,0,1,0],[6.436747231477115e+22,0.5,1,0,0,1,0],[9.655120847215674e+22,0.5,1,0,0,1,0],[1.1264307655084952e+23,0.5,1,0,0,1,0],[1.1666604357052272e+23,0.5,1,0,0,1,0],[1.1867752708035931e+23,0.5,1,0,0,1,0],[1.196832688352776e+23,0.5,1,0,0,1,0],[1.1993470427400718e+23,0.1,0.2,0,0.8,0.2,0],[1.2018613971273675e+23,0.1,0.2,0,0.8,0.2,0],[1.206890105901959e+23,0.1,0.2,0,0.8,0.2,0],[1.287349446295423e+23,0,0,0,1,0,0]],
+        [[0,0.5,1,0,0,1,0],[1.021703746254478e+21,0.5,1,0,0,1,0],[1.5086527661789374e+21,0.5,1,0,0,1,0],[1.6303900211600525e+21,0.5,1,0,0,1,0],[1.6456071780326918e+21,0.5,1,0,0,1,0],[1.6494114672508516e+21,0.5,1,0,0,1,0],[1.6532157564690115e+21,0,0,0,1,0,0],[1.6608243349053312e+21,0,0,0,1,0,0],[1.6912586486506099e+21,0,0,0,1,0,0],[1.7521272761411672e+21,0,0,0,1,0,0],[1.9956017861033968e+21,0,0,0,1,0,0],[2.9694998259523157e+21,0,0,0,1,0,0],[4.917295905650153e+21,0,0,0,1,0,0],[8.81288806504583e+21,0,0,0,1,0,0],[1.6604072383837182e+22,0,0,0,1,0,0],[3.2186441021419885e+22,0,0,0,1,0,0]]
+      ]
+    }
+  ];
+  let plotted = [];
+  function inspectSample() {
+    const entry = plotted[Number($('sample').value)];
+    if (!entry) return;
+    const focus = $('focus-point');
+    focus.setAttribute('cx',entry.x);
+    focus.setAttribute('cy',entry.y);
+    for (const button of $('endpoints').querySelectorAll('button'))
+      button.setAttribute('aria-pressed',String(button.dataset.index===$('sample').value));
+    const a=pct(entry.front), b=pct(entry.back), mean=pct(entry.error);
+    const equality=(parseFloat(a)+parseFloat(b))/2===parseFloat(mean) ? ' = ' : ' ≈ ';
+    const side=entry.error===.25 ? (ja?'基準と一致':'at target') :
+      entry.error>.25 ? (ja?'25% 超':'above 25%') : (ja?'25% 未満':'below 25%');
+    $('readout').textContent = (entry.brg ? 'BRG' : 'Renderer') + '  ·  ' + lengthText(entry.g) +
+      (ja ? '  ·  平均 ' : '  ·  Mean ') + '('+a+' + '+b+') ÷ 2'+equality+mean+'  ·  '+side;
+    for (const [key,value] of [['first-front',entry.front],['first-back',entry.back],
+      ['sample-ordered',entry.ordered],['sample-tied',entry.tied],['sample-reversed',entry.reversed]]) {
+      const cell=$(key);
+      cell.textContent=pct(value);
+      cell.previousElementSibling.style.setProperty('--share',100*value+'%');
+    }
+  }
+  function drawErrors(reset) {
+    const plot = $('errors'), w = Math.round(plot.getBoundingClientRect().width);
+    if (!w) return;
+    const index = $('location').selectedIndex, phase = $('samples').value, bit = $('error-method').selectedIndex;
+    const run = observations[index], data = errorSamples[index];
+    const step = h2Steps(run.d,f32(.1),scalarMax)[bit];
+    const [r0,r1] = run[phase+'Renderer'][bit+1];
+    const [b0,b1] = run[phase+'Brg'][bit+1];
+    const mid = step/2, zoom = $('zoom').checked;
+    const pad = Math.max(4*(r1-r0),4*(b1-b0),.012*step);
+    const all = ['Renderer','Brg'].flatMap((key,j)=>data[phase+key][bit].map(
+      ([g,error,front,back,ordered,tied,reversed])=>({g,error,front,back,ordered,tied,reversed,brg:j})));
+    const lo = zoom ? Math.max(0,Math.min(r0,b0)-pad) : 0;
+    const hi = zoom ? Math.max(r1,b1)+pad : Math.max(step,...all.map(p=>p.g));
+    const left = 44, right = w-18;
+    const x = gap => left+(right-left)*(gap-lo)/(hi-lo);
+    plotted = all.filter(p=>p.g>=lo&&p.g<=hi).sort((a,b)=>a.g-b.g);
+    const span = zoom ? Math.min(.25,Math.max(.015,...plotted.map(p=>Math.abs(p.error-.25)))*1.15) : .25;
+    const y = rate => 91-(rate-.25)*78/span;
+    plot.replaceChildren();
+    plot.setAttribute('viewBox','0 0 '+w+' 208');
+    function add(tag,attrs,text) {
+      const node = document.createElementNS(ns,tag);
+      for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+      if (text!=null) node.textContent = text;
+      plot.append(node);
+    }
+    const ink = 'currentColor';
+    for (const rate of [.25+span,.25,.25-span]) {
+      add('line',{x1:left,x2:right,y1:y(rate),y2:y(rate),stroke:rate===.25?'var(--viz-series-3)':'var(--border)'});
+      add('text',{x:left-4,y:y(rate)+4,'text-anchor':'end',fill:ink},Number((100*rate).toFixed(2))+'%');
+    }
+    for (const [g,anchor] of [[lo,'start'],[(lo+hi)/2,'middle'],[hi,'end']]) {
+      if (anchor==='middle' && w<390) continue;
+      add('text',{x:x(g),y:191,'text-anchor':anchor,fill:ink},g===0?'0':lengthText(g));
+    }
+    // Clip the reference line to the visible domain. Observed points stay discrete.
+    const a = Math.max(lo,mid-2*span*step), b = Math.min(hi,mid+2*span*step);
+    if (b>=a) add('line',{x1:x(a),x2:x(b),y1:y(.5*(1-a/step)),y2:y(.5*(1-b/step)),stroke:ink,'stroke-dasharray':'5 4'});
+    if (hi>step && span===.25) add('line',{x1:x(Math.max(lo,step)),x2:right,y1:y(0),y2:y(0),stroke:ink,'stroke-dasharray':'5 4'});
+    for (const p of plotted) {
+      p.x=x(p.g); p.y=y(p.error);
+      if (p.brg) add('rect',{x:p.x-4,y:p.y-4,width:8,height:8,transform:'rotate(45 '+p.x+' '+p.y+')',fill:'none',stroke:'var(--viz-series-2)','stroke-width':1.7});
+      else add('circle',{cx:p.x,cy:p.y,r:3.5,fill:'var(--viz-series-1)'});
+    }
+    add('circle',{id:'focus-point',r:8.5,fill:'none',stroke:ink,'stroke-width':1.5});
+    $('sample').max=String(plotted.length-1);
+    const endpoints = $('endpoints');
+    endpoints.replaceChildren();
+    for (const [brg,name,lower,upper] of [[0,'Renderer',r0,r1],[1,'BRG',b0,b1]]) {
+      const label = document.createElement('span');
+      label.textContent = name;
+      label.className = brg ? 'b-key' : 'r-key';
+      endpoints.append(label);
+      for (const gap of [lower,upper]) {
+        const i = plotted.findIndex(p=>p.brg===brg && p.g===gap);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'form-select';
+        button.dataset.index = String(i);
+        button.textContent = lengthText(gap)+' · '+pct(plotted[i].error);
+        button.setAttribute('aria-label',name+' '+button.textContent);
+        button.addEventListener('click',()=>{
+          $('sample').value = String(i);
+          inspectSample();
+        });
+        endpoints.append(button);
+      }
+    }
+    if (reset) $('sample').value=String(plotted.findIndex(p=>!p.brg&&p.g===r1));
+    inspectSample();
+  }
+  $('sample').addEventListener('input',inspectSample);
+  $('errors').addEventListener('click',event=>{
+    const rect=$('errors').getBoundingClientRect();
+    const distances=plotted.map(p=>Math.hypot(event.clientX-rect.left-p.x,event.clientY-rect.top-p.y));
+    $('sample').value=String(distances.indexOf(Math.min(...distances)));
+    inspectSample();
+  });
+  for (const id of ['error-method','zoom']) $(id).addEventListener('change',()=>drawErrors(true));
+  new ResizeObserver(()=>drawErrors(false)).observe($('errors'));
+  const standardAt50km = [
+    ["ClearCodeLimit",[730.4453125,731.9453125],"FloatInputLimit"],
+    ["ClearCodeLimit",[81.25,81.453125],"FloatInputLimit"]
+  ];
+  function showObservations() {
+    const point = observations[$('location').selectedIndex], sampling = $('samples').value;
+    const r = point[sampling + 'Renderer'], b = point[sampling + 'Brg'];
+    const steps = h2Steps(point.d, f32(.1), scalarMax);
+    const body = $('records');
+    body.replaceChildren();
+    formats.forEach((format,i) => addRow(body, format, [lengthText(steps[i]/2), lengthText(...r[i+1]), lengthText(...b[i+1])]));
+    if (point.d === 50000) {
+      const limits = {ClearCodeLimit:ja?'背景と同値':'Clear code',FloatInputLimit:ja?'入力精度の限界':'Float input limit'};
+      standardAt50km[sampling==='phase' ? 0 : 1].forEach((value,i)=>{
+        const measurement = Array.isArray(value) ? lengthText(...value) : limits[value];
+        addRow(body,standard+' D'+[16,24,32][i],['—',measurement,'—']);
+      });
+    } else {
+      addRow(body, standard+' D16 / D24 / D32', ['—',ja?'Far の外':'Beyond Far','—']);
+    }
+    const gain = (run,i) => Math.log2(run[2][i]/run[3][1-i]);
+    const bits = run => [0,1].map(i=>gain(run,i).toFixed(4)).join(' – ');
+    const meanBits = key => [0,1].map(i=>(observations.reduce((sum,s)=>sum+gain(s[key],i),0)/observations.length).toFixed(4)).join(' – ');
+    $('gain').textContent = sampling==='phase'
+      ? 'H2 D24 → D32　Renderer ' + bits(r) + ' bit　/　BRG ' + bits(b) + ' bit'
+      : ja?'固定位置では、丸め境界までの距離が結果を左右します。':'At one position, the result depends on how close each plate is to a rounding boundary.';
+    $('limits').textContent = sampling==='phase'
+      ? (ja?'理論差は約 5.9773 bit。4 距離の平均は Renderer '+meanBits('phaseRenderer')+' bit、BRG '+meanBits('phaseBrg')+' bit です。':
+        'The theoretical gain is about 5.9773 bits. The four-distance mean is '+meanBits('phaseRenderer')+' bits for Renderer and '+meanBits('phaseBrg')+' bits for BRG.')
+      : (ja?'統計との比較は「128 地点の平均」に切り替えてください。':'Switch to the mean of 128 positions for a statistical comparison.');
+    if (point===observations[3]) $('limits').textContent += sampling==='phase'
+      ? (ja?' この距離の BRG は D32 の視線判定を修正した後の記録です。通常 Renderer は修正の影響を受けない配置で、両者の探索区間は端点で接します。':
+        ' BRG uses the corrected D32 ray test at this distance. The Renderer setup was unaffected. The two measured D32 intervals meet at one endpoint.')
+      : (ja?' この距離の固定位置は D32 の視線判定を修正する前の記録です。修正後の BRG は 128 地点の平均で確認できます。':
+        ' This fixed-position run predates the D32 ray correction. Select the 128-position mean for the corrected BRG result.');
+    $('runs').textContent = 'Run ID · Renderer ' + r[0] + ' / BRG ' + b[0];
+    drawErrors(true);
+  }
+  for (const id of ['location','samples']) $(id).addEventListener('change',showObservations);
+  showObservations();
+  // Independent searches. Each block holds D16, D24 and D32, then E25, E05 and E01.
+  // Each entry contains the two observed (actual gap in metres, mean error) pairs.
+  const thresholdStudies = [
+    { "d":149597870700, "runs":["20261221-083956-702","20261221-084442-543","20261221-084853-921"], "points":[
+      [[77066995.03858504,0.25390625,77219000.94595897,0.25],[140088644.23581848,0.05078125,140635865.50236464,0.046875],[152540968.16789123,0.01171875,153136831.32479703,0.0078125]],
+      [[299691.0124333203,0.25234375,300284.4599826932,0.24921875],[546921.2615020752,0.05078125,549057.6726798178,0.04921875],[597862.7991402459,0.01015625,600189.1135337877,0.009375000000000001]],
+      [[4785.249550104141,0.25078125,4794.669332683086,0.24765625],[8647.360407471657,0.051562500000000004,8664.316016113758,0.0484375],[9452.940213623047,0.01171875,9489.865761332512,0.0054687500000000005]],
+    ] },
+    { "d":50000, "runs":["20261221-055138-085"], "points":[
+      [[7.32704262721742,0.5,7.3523954543157375,0],[7.313068348937202,0.5,7.33590572975147,0],[7.312696936048582,0.5,7.337566510315871,0]],
+      [[0.07616760747701878,0.5,0.07636593839480799,0.1],[0.0837852217293169,0.1,0.08404306525845219,0],[0.08379327232291045,0.1,0.08408285146609387,0]],
+      [[0.001275088935804268,0.4,0.0012782373035469946,0],[0.001275088935804268,0.4,0.001277922466772722,0],[0.001274270360191159,0.4,0.0012773557605790312,0]],
+    ] },
+    { "d":50000, "runs":["20261221-055230-864"], "points":[
+      [[7.301689800119101,0.5,7.32704262721742,0.1],[7.33590572975147,0.1,7.358743110565738,0],[7.312696936048582,0.5,7.337566510315871,0]],
+      [[0.07636593839480799,0.5,0.0765642693125972,0.1],[0.08120678643796403,0.1,0.08146462996709931,0],[0.08118706003425963,0.1,0.08147663917744305,0]],
+      [[0.0001578119331041702,0.5,0.00015820547907201103,0.1],[0.0013402601480787084,0.1,0.0013430936790471623,0],[0.0013390637683364723,0.1,0.0013421491687243443,0]],
+    ] },
+  ];
+  function showThresholds() {
+    const study = thresholdStudies[$('threshold-case').selectedIndex];
+    const bit = $('threshold-format').selectedIndex;
+    const step = h2Steps(study.d, f32(.1), scalarMax)[bit];
+    const body = $('threshold-rows');
+    body.replaceChildren();
+    for (const [i,limit] of [25,5,1].entries()) {
+      const [lo,fail,hi,pass] = study.points[bit][i];
+      addRow(body,'E'+String(limit).padStart(2,'0')+' · '+limit+'%',[
+        lengthText(step*(1-2*limit/100)),lengthText(lo,hi),pct(fail)+' → '+pct(pass)
+      ],i===0);
+    }
+    $('threshold-note').textContent = study.d===50000
+      ? (ja?'固定位置では誤表示率が段階的に変わります。別々に探索した区間は重なることがあり、理論の目安は位相を均等にした場合の値です。':'At a fixed position, error changes in discrete jumps. Independently measured intervals can overlap. The model assumes uniform phase.')
+      : (ja?'128 地点の平均です。位相が均等で逆転がなければ、理論の目安は上から順に 1 刻みの 50%、90%、98% です。':'Mean of 128 positions. With uniform phase and no inversions the model gives 50%, 90% and 98% of a step, respectively.');
+    $('threshold-runs').textContent = 'Run ID · E25 / E05 / E01 · '+study.runs.join(' / ');
+  }
+  for (const id of ['threshold-case','threshold-format']) $(id).addEventListener('change',showThresholds);
+  showThresholds();
+
+  // depth-reach: requested gap (m), then Renderer and BRG pairs per H2 format,
+  // then the three standard Renderer formats. Entries are [passM,failM,laterPasses],
+  // [lastM] for FarClipMargin, or the reason no bracket was observed.
+  const reachIds = ["20261221-061823-539","20261221-062101-348"];
+  $('reach-ids').textContent = 'Run ID · Renderer '+reachIds[0]+' / BRG '+reachIds[1];
+  const reachRuns = [
+    [0.000001,"NoMeasuredPass","NoMeasuredPass",[0.3971232459451268,0.39818238920879195,6],[0.32675885755290945,0.3276303362345374,9],[23.027243343850646,23.092060969651648,11],[20.856940605226345,20.912566883386205,11],"NoMeasuredPass",[1.5422675609588623,1.546380877494812,6],"FloatInputLimit"],
+    [0.00001,"NoMeasuredPass","NoMeasuredPass",[3.5542902948337813,3.563769726373792,6],[3.5542902948337813,3.563769726373792,6],[230.012714492089,230.66015968710417,11],[239.4235843188581,240.06213640333849,6],[0.29427751898765564,0.295062392950058,9],[4.487369060516357,4.5,7],"FloatInputLimit"],
+    [0.0001,"NoMeasuredPass","NoMeasuredPass",[36.08316847953464,36.184736230276535,6],[36.08316847953464,36.184736230276535,6],[2070.114430428801,2075.9414371839375,11],[2266.6656866648923,2272.710972901659,6],[0.8934502601623535,0.8959651589393616,9],[16.17276954650879,16.218292236328125,4],"FloatInputLimit"],
+    [0.001,[1.2792912968805914,1.2828922760917583,8],[1.2792912968805914,1.2828922760917583,8],[323.88470311672836,324.7485163158118,7],[310.3720609747788,311.19983542759115,10],[18631.02987385921,18683.472934655438,11],[27539.292312358903,27612.740684461427,6],[3.2465627193450928,3.255221366882324,6],[45.434608459472656,45.5625,7],"FloatInputLimit"],
+    [0.01,[13.099942684852895,13.136816711425778,7],[13.099942684852895,13.136816711425778,7],[2980.9647353976366,2989.3556249999992,7],[2980.9647353976366,2989.3556249999992,7],[287840.53750897484,288650.75781941414,5],[311000.7108274274,311830.16191403905,6],[9.853071212768555,9.879349708557129,8],[150.6700897216797,151.0719451904297,7],[94999.9921875]],
+    [0.05,[66.21103253194309,66.38761995109459,8],[66.21103253194309,66.38761995109459,8],[17131.574535589625,17177.26511641212,8],[17877.430445752783,17925.11025352429,8],[1151362.1500358994,1154603.0312776566,9],[1253982.8260916544,1257327.2474433833,7],[20.58297348022461,20.637868881225586,8],[368.525146484375,369.5080261230469,7],[94999.953125]],
+    [0.1,[116.4439349764702,116.77170410156249,7],[116.4439349764702,116.77170410156249,7],[29642.535478134334,29725.97398372201,7],[29642.535478134334,29725.97398372201,8],[2583293.3228174862,2590564.8375807735,11],[2091256.657176468,2096834.1206557765,10],[31.335649490356445,31.41922378540039,6],[498.6332092285156,500.0367736816406,6],[94999.8984375]],
+    [1,[1739.641425956646,1744.2811178314182,7],[1739.641425956646,1744.2811178314182,7],[383175.3782097219,384197.3219633979,6],[383175.3782097219,384197.3219633979,6],[25803796.860869803,25876429.994771156,11],[24134435.064839106,24198802.549196392,8],[87.65037536621094,87.8970947265625,8],[1515.2462158203125,1519.287353515625,8],[94999]],
+    [10,[10350.571997908462,10379.70703125,9],[10350.571997908462,10379.70703125,9],[4048558.7286308776,4059356.3934585233,6],[4048558.7286308776,4059356.3934585233,6],[232234171.74782822,232887869.9529404,11],[266258713.34326,266968835.76875162,2],[447.7563171386719,448.95050048828125,3],[5690.75830078125,5705.935546875,3],[94990]],
+    [100,[143920.26875448742,144325.37890970707,7],[143920.26875448742,144325.37890970707,7],[33460106.51482349,33549345.930492423,9],[33460106.51482349,33549345.930492423,9],[2090107545.730454,2095990829.5764637,11],[1692007361.539716,1696520011.4974933,12],[858.4133911132812,860.8296508789062,6],[14767.4130859375,14806.7978515625,12],[94900]],
+  ];
+  const reachGap = $('reach-gap');
+  for (const [g] of reachRuns) reachGap.add(new Option(lengthText(g),String(g),false,g===.05));
+  function reachResult(item) {
+    if (item==='NoMeasuredPass') return ja?'基準内の地点なし':'No passing sample';
+    if (item==='FloatInputLimit') return ja?'入力精度の限界':'Float input limit';
+    if (item.length===1) return lengthText(item[0]) + (ja?'（Far 制限）':' (Far limit)');
+    return lengthText(item[0],item[1]) + (ja?'（'+item[2]+' 地点）':' ('+item[2]+')');
+  }
+  function showReach() {
+    const row = reachRuns[reachGap.selectedIndex], body = $('reaches');
+    body.replaceChildren();
+    formats.forEach((format,j) => addRow(body,format,[reachResult(row[1+j*2]),reachResult(row[2+j*2])]));
+    [16,24,32].forEach((bits,j) => addRow(body,standard+' D'+bits,[reachResult(row[7+j]),'—']));
+  }
+  reachGap.addEventListener('change',showReach);
+  showReach();
 
   function distanceAt(fraction, {logicalNear, logicalFar, logSpan}) {
     if (fraction === 0) return logicalNear;
@@ -385,7 +947,7 @@ h2 {font-size:1.16em}
     const depth32 = rowW / z - rowZ;
     const step32 = 2 ** Math.max(-149, Math.floor(Math.log2(depth32)) - 23);
     const cmPerMappedMetre = 100 * Math.LN2 * (distance + 1 / scale);
-    return [range / (2 ** 24 - 1) * cmPerMappedMetre,
+    return [null, range / (2 ** 24 - 1) * cmPerMappedMetre,
       step32 * z * z / rowW * cmPerMappedMetre];
   }
 
@@ -398,21 +960,102 @@ h2 {font-size:1.16em}
 
   function evaluateDemo(camera) {
     const {distance, spacing} = selection;
-    const series = formatInput.value === 'D24' ? 0 : 1;
-    const gaps = gap(distance, camera);
+    const series = formatInput.selectedIndex;
+    const h2 = series < 3;
+    const gaps = h2 ? theoryAt(distance, camera) : gap(distance, camera);
     const backDistance = distance + spacing / 100;
     const frontVisible = gaps !== null;
-    const backVisible = gap(backDistance, camera) !== null;
+    const backVisible = spacing/100 <= camera.logicalFar - distance &&
+      (h2 ? theoryAt(backDistance, camera) : gap(backDistance, camera)) !== null;
     const stored = d => {
+      if (h2) return Math.round(intervals[series] * Math.log1p((d - camera.logicalNear) / camera.logicalNear) /
+        Math.log1p((camera.logicalFar - camera.logicalNear) / camera.logicalNear));
       const z = mapDistance(d, camera.scale);
-      return series === 0
+      return series === 3
         ? Math.round((camera.far - z) / (camera.far - camera.near) * (2 ** 24 - 1))
         : f32(camera.rowW / z - camera.rowZ);
     };
     const tie = frontVisible && backVisible && stored(distance) === stored(backDistance);
-    const color = frontVisible && !tie ? 'red' : backVisible ? 'blue' : null;
-    return {distance, spacing, localStep: gaps?.[series], frontVisible, backVisible, tie, color};
+    const color = frontVisible && (!tie || $('draw').selectedIndex===1) ? 'red' : backVisible ? 'blue' : null;
+    return {distance, spacing, localStep: gaps?.[h2 ? series : series-2], frontVisible, backVisible, tie, color};
   }
+
+  function theoryAt(d, {logicalNear:n, logicalFar:f}) {
+    return d<n || d>f ? null : h2Steps(d,n,f).map(step=>step*100);
+  }
+  function showTheory(camera, demo) {
+    const {distance:d,spacing:g} = demo;
+    const n = camera.logicalNear, f = camera.logicalFar;
+    const steps = h2Steps(d,n,f);
+    const valid = d>=n && d<=f && g/100<=f-d;
+    const i = formatInput.selectedIndex;
+    // Both the input and presets use cm. Keep that unit through the comparison
+    // so a gap of one step cannot gain a residual tie during a round trip to m.
+    const tieFraction = step => Math.max(0,1-g/(step*100));
+    const body = $('estimates');
+    body.replaceChildren();
+    steps.forEach((step,j) => {
+      const reach = 2*(g/100)/(step/d), limit = f-g/100;
+      const reachText = Math.min(reach,limit)<n ? (ja?'範囲外':'Out of range')
+        : reach > limit ? lengthText(limit) + (ja?'（Far 上限）':' (Far limit)') : lengthText(reach);
+      const inside = d>=n && d<=f;
+      addRow(body,formats[j],[inside?lengthText(step):'—',inside&&step/2<=f-d?lengthText(step/2):'—',
+        reachText,valid?pct(tieFraction(step)/2):'—'], i===j);
+    });
+    // Only H2 uses uniform relative spacing. The legacy curves show the storage step alone.
+    const known = valid && i<3;
+    const ties = known ? tieFraction(steps[i]) : 0;
+    $('risk').textContent = known ? pct(ties/2) : '—';
+    $('fill').style.width = (ties*100)+'%';
+    $('ties').textContent = known ? (ja?'推定同値率 ':'Estimated ties ') + pct(ties)
+      : i>=3 ? (ja?'従来方式は保存の刻みのみを比較します。':'Legacy curves show storage steps only.') : copy('clipped');
+    for (const btn of $('presets').children) {
+      btn.disabled = i>=3 || d<n || steps[i]*Number(btn.value)>f-d;
+    }
+  }
+
+  function setPoint(distance,spacing) {
+    $('distance').value = String(distance);
+    $('spacing').value = String(spacing);
+    $('point-error').textContent = '';
+    selection = {distance,spacing};
+    render();
+  }
+  for (const [label,fraction] of [['E25',.5],['E05',.9],['E01',.98],[ja?'1 刻み':'1 step',1]]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'form-select';
+    button.textContent = label;
+    button.value = String(fraction);
+    button.addEventListener('click',() => {
+      const d = selection.distance;
+      setPoint(d,h2Steps(d,near.value,far.value)[formatInput.selectedIndex]*fraction*100);
+    });
+    $('presets').append(button);
+  }
+  $('copy-point').addEventListener('click', () => {
+    for (const [field,value] of [[near,f32(.1)],[far,scalarMax]]) {
+      field.input.value = field.text = String(value);
+      field.value = value;
+      reportRangeError(field,'');
+    }
+    formatInput.selectedIndex = $('error-method').selectedIndex;
+    const d = observations[$('location').selectedIndex].d;
+    setPoint(d,h2Steps(d,near.value,far.value)[formatInput.selectedIndex]*50);
+    $('distance').focus();
+  });
+  function updatePoint() {
+    const d = $('distance').valueAsNumber, g = $('spacing').valueAsNumber;
+    if (!(d>=scalarQuantum && d<=scalarMax && g>=0 && g<=100*scalarMax)) {
+      $('point-error').textContent = copy('invalidPoint') + (ja?' 計算は直前の有効値です。':' Showing the last valid values.');
+      return;
+    }
+    $('point-error').textContent = '';
+    selection = {distance:d,spacing:g};
+    render();
+  }
+  for (const id of ['distance','spacing']) $(id).addEventListener('input', updatePoint);
+  $('draw').addEventListener('change',render);
 
   function renderDemo(demo) {
     const offset = 18 + Math.min(62, 17 * Math.log1p(demo.spacing));
@@ -420,7 +1063,7 @@ h2 {font-size:1.16em}
       .map(([x,y]) => `${x + offset},${y - .45 * offset}`).join(' '));
     const color = demo.color;
     face.setAttribute('fill', color ? `var(--${color})` : 'var(--muted)');
-    const showNoise = demo.frontVisible && demo.backVisible && demo.spacing < demo.localStep;
+    const showNoise = formatInput.selectedIndex>=3 && demo.frontVisible && demo.backVisible && demo.spacing < demo.localStep;
     noise.setAttribute('d', showNoise ? noisePattern(demo.spacing / demo.localStep) : '');
     noise.setAttribute('fill', color === 'blue' ? 'var(--red)' : 'var(--blue)');
     faceLabel.textContent = showNoise ? copy('noisyView')
@@ -458,13 +1101,28 @@ h2 {font-size:1.16em}
     const camera = drawRange(logicalNear, logicalFar);
     const demo = evaluateDemo(camera);
     renderDemo(demo);
+    showTheory(camera,demo);
+    const i = formatInput.selectedIndex;
+    const h2 = i<3;
+    const legend = root.querySelector('.depth-legend');
+    const mode = h2?'H2':'legacy';
+    if (legend.dataset.mode!==mode) {
+      legend.dataset.mode=mode;
+      legend.replaceChildren();
+      (h2?formats:[copy('d24'),copy('d32')]).forEach((name,j) => {
+        const item = document.createElement('span'), key = document.createElement('i');
+        key.className='depth-d'+[16,24,32][h2?j:j+1];
+        item.append(key,name);
+        legend.append(item);
+      });
+    }
     const projectionText = `${ja ? "Camera 描画時" : "Render Camera"} · Near ${clipPrecision.format(camera.near)} m / Far ${clipPrecision.format(camera.far)} m / View Scale ${clipPrecision.format(camera.scale)}`;
     if (projection.textContent !== projectionText) projection.textContent = projectionText;
     const logSpan = Math.log1p((logicalFar - logicalNear) / logicalNear);
     const horizontalRange = {logicalNear, logicalFar, logSpan};
     const samples = Array.from({length: 801}, (_, i) => {
       const d = distanceAt(i / 800, horizontalRange);
-      return [d, gap(d, camera)];
+      return [d, h2 ? theoryAt(d, camera) : gap(d, camera)];
     });
     const width = Math.round(plot.getBoundingClientRect().width);
     if (!width) return;
@@ -506,7 +1164,7 @@ h2 {font-size:1.16em}
       lastTick = tick;
     }
 
-    for (const series of [0, 1]) {
+    for (const series of [0, 1, 2]) {
       let path = '', move = true;
       for (const [distance, pair] of samples) {
         const value = pair?.[series];
@@ -518,7 +1176,7 @@ h2 {font-size:1.16em}
         move = false;
       }
       lines[series].setAttribute('d', path);
-      lines[series].classList.toggle('is-selected', formatInput.value === (series === 0 ? 'D24' : 'D32'));
+      lines[series].classList.toggle('is-selected', series === (h2 ? i : i-2));
     }
     const outside = demo.distance < logicalNear || demo.distance > logicalFar;
     const spacing = demo.spacing < .0001 || demo.spacing >= 100000 ? demo.spacing.toExponential(2) : precision.format(demo.spacing);
@@ -557,11 +1215,8 @@ h2 {font-size:1.16em}
     const vertical = clampUnit((bottom - point.y) / (bottom - top));
     const distance = distanceAt(horizontal, scale);
     const rounded = Number(distance.toPrecision(5));
-    selection = {
-      distance:horizontal > 0 && horizontal < 1 && rounded > logicalNear && rounded < logicalFar ? rounded : distance,
-      spacing:Math.min(scalarMax * 100, Number((10 ** (low + (high - low) * vertical)).toPrecision(5)))
-    };
-    render();
+    setPoint(horizontal > 0 && horizontal < 1 && rounded > logicalNear && rounded < logicalFar ? rounded : distance,
+      Math.min(scalarMax * 100, Number((10 ** (low + (high - low) * vertical)).toPrecision(5))));
   }
   plot.addEventListener('pointermove', event => {
     if (event.pointerId !== drag?.pointer) return;
@@ -683,7 +1338,14 @@ h2 {font-size:1.16em}
   }
   formatInput.addEventListener('input', render);
   new ResizeObserver(render).observe(plot);
+  function fitFrame() {
+    try {
+      if (window.frameElement) window.frameElement.style.height = Math.ceil(document.body.getBoundingClientRect().height+2)+'px';
+    } catch { /* Cross-origin embedding keeps the specified height. */ }
+  }
+  new ResizeObserver(fitFrame).observe(root);
   render();
+  fitFrame();
 })();
 </script>
 </body>

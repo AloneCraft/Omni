@@ -115,7 +115,7 @@
   - `OmniNearPatchSystem`: `RadialGlobalRenderSystem` の Camera ごとの準備（光の置き直しの後、culling の前）で、物ごとに長い三角形を視点の箱で切り出し、隠れた物（`HideAndDontSave`、ルートの Logical Transform を視点に置く）の Mesh に詰める。材質は元の URP の材質を写して、変換済みの対数描画用のシェーダー（`Omni/Radial/.../Lit` など）へ差し替える（Scene BRG の写しは BRG 専用なので使えない）。Patch は Scene BRG に載せない（`RadialSceneBatchRendererExclusion.IsExcluded` が `OmniNearPatch.IsPatchRenderer` を見る）。隠れた物は `FindObjectsByType` で集まらないことがあるので、描く物を集める所へ足す（`AppendNearPatchRenderers`）。元の `MeshRenderer` が無効な物は、Patch の Renderer も無効にする（視点を求められない Camera の準備でも隠す。元を隠したのに切り出した部分だけが残らない）。
   - `NearPatchClipper`: 頂点を「Mesh の座標 − 視点の物体座標（`FacePlaneEyeObject` の Logical の精度）」で持って double で切る。丸めは長さの方向にだけ入り、面の上を滑るだけ。世界の座標のまま切った最初の形では、10¹⁵ m で横へ約 0.1 m ずれて覆えなかった。double の丸め（列の長さ × 2⁻⁵²）が 1 m を超える物（約 4.5×10¹⁵ m 超）は作らない。
   - Inspector（`TransformEditor.DrawNearPatch`）: 「カメラの近くの長い三角形を作り直す」。倍率を変えた時、この物と子で長い三角形を持つ物に自動で付けて Console に知らせる。判定は `OmniNearPatchSystem.NeedsPatch`（Mesh の境界 × 基底の列の長さ。頂点は読まない）。
-  - 警告: Editor と開発用ビルドで 2 秒に 1 回、部品の無い長い物を 1 回ずつ警告する。
+  - 警告: Editor と開発用ビルドで、部品の無い長い物を探し、起動してから 1 回だけまとめて警告する。1 回の描画準備で調べるのは約 0.5 ms 分だけで、一巡したら 2 秒空ける（2026-12-22。以前は 2 秒ごとに全部を 1 フレームで調べ、10 万個で 400 ms 以上止まった）。
 - 結果（D06、正解の見本との差。覆いだけ → 覆い + Patch）: 4 m 先の 10⁹ m 9.5% → 8.8%、4 m 先の 10¹² m 17.0% → 9.2%、16 m 先 10¹² m 6.5% → 6.5%、16 m 先 10⁹ m 10.2% → 10.3%、既定の視点 6.3% → 6.3%。D05 5.04%・B02 0.02%・L03 8.3%・L01 14.8% は変わらない。試験 `NearPatchClipperTests` 5 件・`OmniNearPatchDetectionTests` 2 件・`OmniL10nTests` 12 件・face plane の試験・奥行きの Gate 310 件が合格。
 - Geometry Shader の覆い（その時点）: 覆いを止めて Patch だけにすると、近くの視点は同じか良いが、既定の視点が 6.3% → 12.1% に悪化した。悪化は 10¹⁸ m 以上の柱で、double では切れない長さだった。
 - 未確認・残り（その時点）: Scene View の Camera では Patch を作らない、選択は未対応、WebGPU は未確認。→ Scene View と選択は下の「Scene View と選択」で対応した。

@@ -65,11 +65,11 @@ internal sealed partial class VisualCatalog
         };
     }
 
-    static byte[] LosslessFrame(byte[] rgb)
+    static byte[] LosslessFrame(byte[] rgb,int width,int height)
     {
-        using var bitmap=new SKBitmap(Width,Height,SKColorType.Rgba8888,SKAlphaType.Opaque);
+        using var bitmap=new SKBitmap(width,height,SKColorType.Rgba8888,SKAlphaType.Opaque);
         var pixels=bitmap.GetPixelSpan();
-        for(int i=0;i<Count;i++){
+        for(int i=0;i<width*height;i++){
             rgb.AsSpan(3*i,3).CopyTo(pixels.Slice(4*i,3));
             pixels[4*i+3]=255;
         }
@@ -79,36 +79,40 @@ internal sealed partial class VisualCatalog
         return file[12..];
     }
 
-    static byte[] Animation(params byte[][] frames)
+    static byte[] Animation(params byte[][] frames) => Animation(Width,Height,frames);
+
+    internal static byte[] Animation(int width,int height,byte[][] frames)
     {
         Check(frames.Length==4,"four frames");
+        Check(frames.All(f => f.Length == checked(width*height*3)), "frame dimensions");
         using var stream=new MemoryStream();
         using var w=new BinaryWriter(stream);
         void U24(int x){ w.Write((ushort)x);w.Write((byte)(x>>16)); }
-        void Size(){U24(Width-1);U24(Height-1);}
+        void Size(){U24(width-1);U24(height-1);}
         w.Write("RIFF"u8);w.Write(0);w.Write("WEBPVP8X"u8);w.Write(10);w.Write(2);Size();
         w.Write("ANIM"u8);w.Write(6);w.Write(0);w.Write((ushort)0);
         foreach(byte[] frame in frames){
-            var data=LosslessFrame(frame);
+            var data=LosslessFrame(frame,width,height);
             w.Write("ANMF"u8);w.Write(16+data.Length);U24(0);U24(0);Size();U24(1000);w.Write((byte)2);w.Write(data);
         }
         stream.Position=4;
         w.Write(checked((int)stream.Length-8));
         var bytes=stream.ToArray();
-        VerifyAnimation(bytes,frames);
+        VerifyAnimation(bytes,frames,width,height);
         return bytes;
     }
 
-    static void VerifyAnimation(byte[] bytes,byte[][] frames)
+    static void VerifyAnimation(byte[] bytes,byte[][] frames,int width=Width,int height=Height)
     {
         using var input=new SKMemoryStream(bytes);
         using var codec=SKCodec.Create(input);
         Check(codec.FrameCount==4,"WebP frame count");
-        using var decoded=new SKBitmap(Width,Height,SKColorType.Rgba8888,SKAlphaType.Unpremul);
+        Check(codec.Info.Width==width && codec.Info.Height==height,"WebP dimensions");
+        using var decoded=new SKBitmap(width,height,SKColorType.Rgba8888,SKAlphaType.Unpremul);
         for(int j=0;j<4;j++){
             Check(codec.GetPixels(decoded.Info,decoded.GetPixels(),new SKCodecOptions(j))==SKCodecResult.Success,"WebP decode");
             var data=decoded.GetPixelSpan();
-            for(int i=0;i<Count;i++)
+            for(int i=0;i<width*height;i++)
                 if(data[i*4+3]!=255 || !data.Slice(i*4,3).SequenceEqual(frames[j].AsSpan(i*3,3)))
                     throw new InvalidDataException($"WebP RGB {j} {i}");
         }

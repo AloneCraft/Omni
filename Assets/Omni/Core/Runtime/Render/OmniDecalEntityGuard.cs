@@ -97,6 +97,53 @@ namespace Omni
             return RepairMissingRegistrations(shared, manager);
         }
 
+        /// <summary>
+        /// URP が描く対象として登録した <see cref="DecalProjector"/> を集めます。<c>FindObjectsByType</c> は、投影体が無くても
+        /// Scene の全 <see cref="MonoBehaviour"/> を調べるため、毎フレームは使いません。
+        /// 削除直後の古い要素や無効な投影体も混ざるので、使う側で有効かどうかを確かめます。
+        /// </summary>
+        internal static void CollectProjectors(List<DecalProjector> projectors)
+        {
+            projectors.Clear();
+            object shared = s_IsSupported ? s_SharedManagerField.GetValue(null) : null;
+            object manager = shared != null ? s_ManagerField.GetValue(shared) : null;
+            if (manager == null || s_ChunksField.GetValue(manager) is not IList chunks)
+            {
+                // URP はデカールを描く最初のカメラの描画中に登録先を作る。最初のフレームから範囲を合わせるため、その時だけ検索する。
+                projectors.AddRange(UnityEngine.Object.FindObjectsByType<DecalProjector>());
+                return;
+            }
+
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                object chunk = chunks[i];
+                if (chunk == null || s_ProjectorsField.GetValue(chunk) is not DecalProjector[] registered)
+                    continue;
+
+                for (int j = 0; j < registered.Length; j++)
+                {
+                    if (registered[j] != null)
+                        projectors.Add(registered[j]);
+                }
+            }
+        }
+
+        /// <summary>カメラの Renderer に有効な Decal の機能があり、URP がこのカメラへデカールを描くかを返します。</summary>
+        internal static bool DrawsDecals(Camera camera)
+        {
+            if (!OmniCameraRenderingPath.TryGetUniversalRendererData(camera, out _, out UniversalRendererData data))
+                return false;
+
+            List<ScriptableRendererFeature> features = data.rendererFeatures;
+            for (int i = 0; i < features.Count; i++)
+            {
+                if (features[i] is DecalRendererFeature feature && feature != null && feature.isActive)
+                    return true;
+            }
+
+            return false;
+        }
+
         private static int ResetStaleProjectorEntities()
         {
             DecalProjector[] projectors = UnityEngine.Object.FindObjectsByType<DecalProjector>(

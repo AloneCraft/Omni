@@ -21,7 +21,7 @@ Source: `Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl`
 ## RadialMapLog2ScaledDistance
 
 ```hlsl
-float RadialMapLog2ScaledDistance(float log2ScaledDistance, float S, float mode, float reserved)
+float RadialMapLog2ScaledDistance(float log2ScaledDistance)
 ```
 
 Maps **the log2 of a pre-mapping distance to a post-mapping distance**. The input `log2ScaledDistance` is log2(*d*·*M*), the value after the View Scale has been multiplied in. The return value is the post-mapping distance *F* = log2(1 + 2^`log2ScaledDistance`), a plain `float` (not a log2). `S`, `mode` and `reserved` are not read. It is computed in a form that does not overflow for large values.
@@ -29,7 +29,7 @@ Maps **the log2 of a pre-mapping distance to a post-mapping distance**. The inpu
 ## RadialUnmapLog2Distance
 
 ```hlsl
-float RadialUnmapLog2Distance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)
+float RadialUnmapLog2Distance(float mappedDistance, float mode, float log2ViewScale)
 ```
 
 Converts **a post-mapping distance back to the log2 of a pre-mapping distance**. The input `mappedDistance` is the post-mapping distance *F*, and the return value is log2 of the Logical distance *d* (with *M* removed; it is returned as a log2, not as a plain distance).
@@ -39,7 +39,7 @@ If `mappedDistance` is 0 or less it returns -126. If `mode` is -1 (no mapping) i
 ## RadialUnmapDistance
 
 ```hlsl
-float RadialUnmapDistance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)
+float RadialUnmapDistance(float mappedDistance, float mode, float log2ViewScale)
 ```
 
 Converts **a post-mapping distance back to the pre-mapping distance itself**. The input is the post-mapping distance *F* and the return value is the Logical distance *d* (in meters), a plain `float`. It raises 2 to the result of `RadialUnmapLog2Distance` after clamping the exponent to between -126 and 126, so extremely large or small distances stay within the range of a finite `float`.
@@ -47,7 +47,11 @@ Converts **a post-mapping distance back to the pre-mapping distance itself**. Th
 ## RadialMapRelativeExponent
 
 ```hlsl
-float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)
+float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)
+```
+
+```hlsl
+float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float unusedScale, float mode, float unusedRadius, float log2ViewScale)
 ```
 
 Maps **a pre-mapping relative vector to a post-mapping relative vector**. The input is a relative vector from the mapping center in Logical space (before mapping), split into the mantissa `relativeMantissa` and the exponent `relativeExponent`. The return value is the relative vector in render space (after mapping), a plain `float3`. The direction is unchanged, and only the length becomes the post-mapping distance.
@@ -57,7 +61,7 @@ If the vector has length 0, it returns a zero vector. If `mode` is -1, it return
 ## RadialUnmapRelativeExponent
 
 ```hlsl
-void RadialUnmapRelativeExponent(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)
+void RadialUnmapRelativeExponent(float3 mappedRelative, float mode, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)
 ```
 
 Converts **a post-mapping relative vector back to a pre-mapping relative vector**, returned as mantissa and exponent. The input `mappedRelative` is a relative vector from the center in render space (after mapping). The output is a relative vector in Logical space (before mapping), split into `relativeMantissa` (a mantissa that carries the direction) and `relativeExponent` (the power-of-two exponent, the floor of the distance's log2). Unless it is zero, the mantissa has a length of at least 1 and less than 2.
@@ -67,7 +71,7 @@ If the input has length 0, the mantissa is a zero vector and the exponent is 0. 
 ## RadialUnmapRelative
 
 ```hlsl
-float3 RadialUnmapRelative(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale)
+float3 RadialUnmapRelative(float3 mappedRelative, float mode, float log2ViewScale)
 ```
 
 Converts **a post-mapping relative vector back to the pre-mapping relative vector itself**. The input is a relative vector in render space (after mapping), and the return value is a relative vector in Logical space (before mapping), a plain `float3` (the mantissa multiplied by the exponent). It multiplies in the exponent from `RadialUnmapRelativeExponent` after clamping it to between -126 and 126, so magnitudes above 2^126 or below 2^-126 are rounded into that range. If you can keep working with mantissa and exponent, use `RadialUnmapRelativeExponent` instead.
@@ -75,7 +79,7 @@ Converts **a post-mapping relative vector back to the pre-mapping relative vecto
 ## RadialSampleRelativeExponent
 
 ```hlsl
-RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)
+RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)
 ```
 
 **Maps a pre-mapping relative vector and also returns the local scales.** As with `RadialMapRelativeExponent`, the input is the mantissa and exponent of a pre-mapping relative vector. The returned `RadialMapSample` holds:

@@ -2,7 +2,7 @@
 id: guide.verification-hub
 status: draft
 description: "How to use the Verification Hub (Hub.unity) to check rendering in your environment: switching Case, Preset and Execution Path, A/B comparison, where Captures are saved, and how to read the per-feature Scenes."
-translationOf: ade6cc1fd1794f97
+translationOf: 5688785d2d67358d
 ---
 # Verify rendering with the Verification Hub
 

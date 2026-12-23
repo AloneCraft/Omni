@@ -27,14 +27,11 @@ namespace Omni.Rendering.Radial{
     /// SaturnシーンのMesoリングBRG描画で使用します。
     /// </summary>
     public readonly struct GpuFrame{
-        /// <summary>放射スケールSです（写像は Smooth Log だけで、常に <see cref="RadialSettings.RadialScale"/> = 1）。</summary>
-        public readonly float RadialScale;
+        private readonly bool m_Initialized;
 
         /// <summary>写像の有無です（0 = Smooth Log、−1 = 写像しない）。</summary>
         public readonly float Mode;
 
-        /// <summary>予約（常に 0。旧線形半径の位置で、写像には使いません）。</summary>
-        public readonly float LinearRadius;
 
         /// <summary>View Scaleの2進対数です。</summary>
         public readonly float Log2ViewScale;
@@ -58,24 +55,20 @@ namespace Omni.Rendering.Radial{
         /// すべてのGPU入力が有限かを返します。falseならBRGは可視側へ倒します。
         /// </summary>
         public bool IsFinite=>
-            IsFiniteValue(this.RadialScale)&&IsFiniteValue(this.Mode)&&
-            IsFiniteValue(this.LinearRadius)&&IsFiniteValue(this.Log2ViewScale)&&
+            IsFiniteValue(this.Mode)&&IsFiniteValue(this.Log2ViewScale)&&
             IsFiniteValue(this.EyeRelative)&&IsFiniteValue(this.EyeRelativeExponent)&&
             IsFiniteValue(this.ViewRow0)&&IsFiniteValue(this.ViewRow1)&&IsFiniteValue(this.ViewRow2);
 
         /// <summary>
-        /// GPU frameをシェル判定へ使えるかを返します。ゼロ以下の尺度は退化としてfail-openにします。
-        /// 予約の位置（<see cref="LinearRadius"/>、常に 0）は判定に使いません。
+        /// 既定値と非有限の入力をシェル判定から外し、可視側へ倒します。
         /// </summary>
-        public bool IsUsable=>this.IsFinite&&this.RadialScale>0.0f;
+        public bool IsUsable=>m_Initialized&&this.IsFinite;
 
 
         /// <summary>
         /// GPU frameを構築します。
         /// </summary>
-        /// <param name="radialScale">放射スケールS。有限な描画単位を渡します。</param>
         /// <param name="mode">写像の有無（0 = Smooth Log、−1 = 写像しない）。</param>
-        /// <param name="linearRadius">予約（常に 0）。</param>
         /// <param name="log2ViewScale">View Scaleの2進対数。有限値を渡します。</param>
         /// <param name="eyeRelative">ワープ中心からの目の相対仮数。非有限成分は後段でfail-openになります。</param>
         /// <param name="eyeRelativeExponent">目の相対仮数の2進指数。非有限値は後段でfail-openになります。</param>
@@ -83,12 +76,11 @@ namespace Omni.Rendering.Radial{
         /// <param name="viewRow1">位置を持たないview回転の第1行です。</param>
         /// <param name="viewRow2">位置を持たないview回転の第2行です。</param>
         public GpuFrame(
-            float radialScale,float mode,float linearRadius,float log2ViewScale,
+            float mode,float log2ViewScale,
             Vector4 eyeRelative,float eyeRelativeExponent,
             Vector4 viewRow0,Vector4 viewRow1,Vector4 viewRow2){
-            this.RadialScale=radialScale;
+            m_Initialized=true;
             this.Mode=mode;
-            this.LinearRadius=linearRadius;
             this.Log2ViewScale=log2ViewScale;
             this.EyeRelative=eyeRelative;
             this.EyeRelativeExponent=eyeRelativeExponent;

@@ -26,6 +26,14 @@ D24S8 のステンシルと Radial 直線深度の回帰は `run-editmode-tests:
 
 Grass の開始前拒否と要求状態の回帰は `run-editmode-tests:Omni.Editor.Manager.Tests.GrassSwitchPreflightTests`。実 Grass の生成・描画・復元・Player の受入は別途必要です。
 
+### 板の間隔と均一深度を調べる
+
+`Fixtures/Basics/B03_DepthFighting.unity` では、1 km で 20 cm、100 km で 20 m の間隔を初期値とします。Play 中に `B03_DepthFighting Root` の `Depth Fighting Demo` で Gap を変えると、手前の赤い板を固定して奥の青い板だけを動かします。距離に対する間隔比は 10⁻⁴ から 10⁻⁸ までです。Original に戻すと保存時の位置に戻ります。10⁻⁸ では両距離とも標準側の単精度座標で間隔が消えるため、格納深度の限界とは分けて記録します。
+
+`Fixtures/Depth/D08_DepthResolution.unity` は検証用の D32 均一深度を測定します。Measurement で A（既知の整数の格納と復元）、B（描画空間の奥行きから整数への変換を含む）、両方を選び、Play で実行します。Editor では `TestResults/DepthResolution/<UTC時刻>/indices.csv` に背景（stage −1）、A（0）、B（1）を出力します。単独の試験は `run-editmode-tests:Omni.Editor.Manager.Tests.DepthResolutionTests` で、両深度回帰にも含めます。
+
+論理距離は写像前の距離です。B の入力は写像後の描画空間での奥行きです。逆 Z の D32_SFloat に、近面 1 から遠面 2⁻¹²⁰ までの格納値を使い、背景は 0 とします。120 × 2²³ は整数の区間数で、実シーンの分離能力は交点計算を含めて別途測ります。ステンシルの機能判定は板の分離限界から独立しています。
+
 ## 起動と通常処理を先に確認する
 
 試験が始まらない・進まない場合は、同じEditor、project、起動引数と入口で、テストを含まない一覧JSON書き出しなどの通常処理を先に行います。初期化、`Start`、`Update`、出力、終了の観測を分け、`EditorApplication.isPaused` と起動時例外も確認します。CPU使用やRuntimeInitializeの呼出しだけでフレーム進行を判断しません。

@@ -42,18 +42,28 @@ float4 OmniGrassWorldClip(float3 nativeWorldPosition, out float3 eyeRelative)
     float exponent;
     RadialAddExponentVectors(_OmniGrass_AnchorRelative.xyz, _OmniGrass_AnchorRelative.w,
         basis, _OmniGrass_AnchorExponents.x, relative, exponent);
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+        eyeRelative = relative * RadialExp2Finite(exponent);
     float4 curve = OmniRadialCameraCurveValue();
-    RadialMapSample sample = RadialSampleRelativeExponent(relative, exponent, curve.x, curve.y, curve.z, curve.w);
+    RadialMapSample sample = RadialSampleRelativeExponent(relative, exponent, curve.y, curve.w);
     return OmniRadialCameraRelativeToHClip(sample.mappedRelative - OmniRadialCameraEyeSample().mappedRelative);
 }
 
 float OmniGrassFragmentDepth(float3 eyeRelative, float rasterDepth)
 {
+    // Both vertex paths supply logical coordinates before the radial map.
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange) && OmniRadialCameraStateValue().x > 0.5f)
+    {
+        precise float eye = -OmniRadialCameraRelativeToView(eyeRelative).z;
+        clip(eye - _RadialGlobal_LogicalNearClip);
+        clip(_RadialGlobal_LogicalFarClip - eye);
+        return OmniH2EncodeEye(eye, 0.0f, _RadialGlobal_LinearDepthRange);
+    }
     if (!OmniGrassUsePhysicalRaster())
         return rasterDepth;
 
     float4 curve = OmniRadialCameraCurveValue();
-    RadialMapSample sample = RadialSampleRelativeExponent(eyeRelative, 0.0f, curve.x, curve.y, curve.z, curve.w);
+    RadialMapSample sample = RadialSampleRelativeExponent(eyeRelative, 0.0f, curve.y, curve.w);
     precise float3 view = OmniRadialCameraRelativeToView(sample.mappedRelative);
     precise float4 projected = mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(view, 1.0f));
     if (!(projected.w > 0.0f) || !all(isfinite(projected)))

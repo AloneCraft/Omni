@@ -2521,7 +2521,7 @@ namespace Omni.Logical
         internal const float CameraDistanceLimitTolerance = 1.01f;
 
         /// <summary>
-        /// <see cref=RadialMode.SmoothLinearLog/>には恒等域が無いため、Unity Scene Viewの
+        /// Smooth Logには恒等域が無いため、Unity Scene Viewの
         /// 内部状態を成立させるためだけに残す物理<c>cameraDistance</c>です。
         /// </summary>
         /// <remarks>

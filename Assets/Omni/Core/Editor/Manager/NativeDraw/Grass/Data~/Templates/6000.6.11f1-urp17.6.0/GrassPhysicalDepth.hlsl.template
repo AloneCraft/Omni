@@ -16,7 +16,7 @@ float OmniGrassPhysicalSceneDepth(float mappedRaw, float3 cornerWS)
     float3 restored;
     float exponent;
     RadialUnmapRelativeExponent(float3(0, 0, mappedEye / cosine),
-        _OmniGrass_Curve.x, _OmniGrass_Curve.y, _OmniGrass_Curve.z, _OmniGrass_Curve.w, restored, exponent);
+        _OmniGrass_Curve.y, _OmniGrass_Curve.w, restored, exponent);
     float physicalEye = length(restored) * exp2(exponent) * cosine;
     return -_OmniGrass_PhysicalRow.z + _OmniGrass_PhysicalRow.w / max(physicalEye, 1e-20f);
 }

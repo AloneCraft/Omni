@@ -2,7 +2,7 @@
 id: developer.shader-graph
 status: draft
 description: "The rules for converting a Shader Graph for Omni's logarithmic rendering: the Custom Function entry points, the nodes the converter replaces automatically, the nodes it cannot replace and the warnings, and the limits on depth."
-translationOf: e524c6cd98d9a0cd
+translationOf: f0bdaafb75bdde9e
 ---
 # Working with Shader Graph
 
@@ -65,7 +65,7 @@ This example applies an effect only within eight metres at the centre pixel. Mov
 
 ## Scene Depth
 
-The depth buffer holds **mapped** depth. If a Graph reads Scene Depth, it cannot be compared with the depth of a physical position, so the converter inserts a replacement that **turns Scene Depth back into physical depth**.
+With H2 active, the depth attachment holds H2-encoded logical eye depth for depth testing. In a converted Graph, Scene Depth recovers physical depth from the perspective sampling copy. Select **Eye** to compare depths in metres. **Raw** uses the Graph’s own depth parameters, so do not apply H2 decoding again.
 
 - In Fullscreen, it works even without a Scene Depth node.
 - In Lit / Unlit, it works only when the Graph requires the depth texture (when there is Scene Depth, Scene Depth Difference, or a Sub Graph that uses depth).
@@ -75,7 +75,7 @@ The depth buffer holds **mapped** depth. If a Graph reads Scene Depth, it cannot
 
 ### Per-pixel depth (SV_Depth)
 
-URP's Lit / Unlit Graphs have no block that outputs per-pixel depth. The converter adds mapped per-pixel depth to the Passes that write depth (color, DepthOnly, DepthNormals, and Scene selection / Picking). You cannot set depth with a Graph node. The depth is decided from the faces of the mesh that is drawn.
+URP Lit and Unlit Graphs have no per-pixel depth output block. The converter adds depth output to passes that write depth (colour, DepthOnly, DepthNormals, Scene selection and Picking). The mesh surface and the encoding used by each pass determine the depth value.
 
 An effect that draws its contents by ray tracing (a black hole, a volumetric nebula) draws on the mesh of an outer shell, so the depth order against objects inside the shell may not match. Make the shell a size that does not overlap other objects, or use Fullscreen's Depth Write.
 
@@ -90,7 +90,7 @@ Use Custom Function (Type = File) for heavy processing. The entry points are in 
 | `RadialPreserveEmission` | The logical view vector and the original Emission | Passes Emission through as it is. Saves the logical view vector to the fragment | The converter (Lit with Emission) |
 | `RadialPreserveDecalAlpha` | The original Alpha | Passes it through as it is. Enables the Projector's depth reconstruction | The converter (Decal) |
 | `RadialPreserveFullscreenColor` | The original color | Passes it through as it is. Enables the replacement of Scene Depth with physical depth | The converter (Fullscreen) |
-| `RadialFullscreenDepth` | The screen position, the physical depth, and Mode (0 = Eye, 1 = Linear01, 2 = Raw) | The mapped depth | The converter (Fullscreen with Depth Write enabled) |
+| `RadialFullscreenDepth` | The screen position, the physical depth, and Mode (0 = Eye, 1 = Linear01, 2 = Raw) | Value for the active depth encoding. With H2 enabled, Omni encodes physical eye depth using H2 | The converter (Fullscreen with Depth Write enabled) |
 
 **The converter adds these to the copy of the Graph automatically. You do not need to place them yourself.** The functions that pass values through as they are exist so that the Graph keeps this include, and so that the replacements inside the include (the vertex hooks and the depth reconstruction) take effect. The list is in [Custom Function (API reference)](../APIReference/ShaderGraph/custom-functions.md).
 
@@ -100,7 +100,7 @@ Use Custom Function (Type = File) for heavy processing. The entry points are in 
 - Name the function `functionName_float`.
 - To pass time or similar globally, declare it as a Graph property and set Scope to Global.
 - Do not read `GetWorldSpaceViewDir` and similar functions directly in HLSL. Whether the include replaces them depends on the order of includes, and the value after replacement is not always the logical view vector.
-- In Fullscreen, the converter loads the HLSL of a Custom Function (File) after the replacements, so `SampleSceneDepth` and `LinearEyeDepth(raw, _ZBufferParams)` in the HLSL also return physical distances.
+- In Fullscreen, the converter loads the Custom Function (File) HLSL after the replacements. Pass the value from `SampleSceneDepth` to `LinearEyeDepth(raw, _ZBufferParams)` to obtain physical depth along the camera’s forward axis.
 
 ## Nodes with no check and no warning
 

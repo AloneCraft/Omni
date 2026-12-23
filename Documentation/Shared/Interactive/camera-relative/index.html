@@ -53,7 +53,7 @@
 
 <div class="controls">
 	<label for="w"><span data-t="offset"></span> <output id="wOut"></output></label>
-	<input id="w" type="range" min="0" max="16" step="0.05" value="6.8">
+	<input id="w" type="range" min="0" max="16" step="0.001" value="6.8">
 	<small data-t="offsetHelp"></small>
 </div>
 
@@ -83,22 +83,22 @@ const TEXT = {
 		other: 'English',
 		title: 'カメラの近くの物を、原点から遠い場所で描く',
 		sub: 'カメラから 12 m 先に、幅 4 m の家があります。カメラと家を、世界の原点から遠い場所へ一緒に動かして、2 つの描き方を比べます。',
-		offset: '世界の原点からの距離', offsetHelp: 'カメラと家を置く場所(10 の何乗 m)。',
+		offset: '世界の原点からの距離', offsetHelp: '家とカメラを一緒に移します。家はカメラの約 12 m 前にあります。',
 		move: 'カメラを動かす', stop: '止める', moveHelp: 'カメラを左右へゆっくり動かします。',
-		stdTitle: 'world の座標どうしを GPU で引く(標準の Unity の BRG など)', omniTitle: 'カメラからの差を先に作る(Omni の Scene BRG)',
-		err: (e) => `頂点の位置のずれ: 最大 ${e}`,
-		note: '上から見た図です。下の三角がカメラ、上の線が家です。左は、頂点とカメラの world の位置を単精度の float で持ち、その差も float で取ります。右は、差を正確に作ってから float にします。カメラの近くの物は、右の方式なら、原点からどれだけ遠くても同じ細かさで描けます。単精度の丸めだけを見せる説明用の図です。',
+		stdTitle: '絶対位置を float に丸めてから引く', omniTitle: '差を求めてから float に丸める（Scene BRG）',
+		err: (e) => `頂点の最大のずれ　${e}`,
+		note: '上から見た図です。三角がカメラ、点線が元の家、実線が丸めた後の家です。左では絶対位置を丸めると家が一点に縮む場合があります。右では原点からの距離を変えても、先に求めた差は変わりません。ここで比べているのは座標の丸めです。深度テストの誤表示率や GPU の実測値は含みません。',
 		presets: [['原点の近く', 0], ['原点から 10 km', 4], ['地球の半径', 6.804], ['月までの距離', 8.585], ['太陽までの距離', 11.175], ['1 光年', 15.976]],
 	},
 	en: {
 		other: '日本語',
 		title: 'Drawing a nearby object far from the origin',
 		sub: 'A 4 m wide house is 12 m in front of the camera. Move the camera and the house together far from the world origin, and compare two ways of drawing.',
-		offset: 'Distance from the world origin', offsetHelp: 'Where the camera and the house are placed (power of 10, in m).',
+		offset: 'Distance from the world origin', offsetHelp: 'The camera and house move together. The house stays about 12 m ahead.',
 		move: 'Move the camera', stop: 'Stop', moveHelp: 'Moves the camera slowly left and right.',
-		stdTitle: 'GPU subtracts world coordinates (Unity\'s standard BRG and others)', omniTitle: 'Difference from the camera made first (Omni Scene BRG)',
-		err: (e) => `Vertex position error: up to ${e}`,
-		note: 'A top-down view. The triangle at the bottom is the camera and the lines at the top are the house. The left side holds the world positions of the vertices and the camera as single-precision float and takes the difference in float. The right side makes the exact difference first and then converts it to float. With the right method, nearby objects are drawn with the same precision however far from the origin they are. This is an illustration that shows single-precision rounding only.',
+		stdTitle: 'Round world positions to float, then subtract', omniTitle: 'Subtract first, then round to float (Scene BRG)',
+		err: (e) => `Maximum vertex displacement  ${e}`,
+		note: 'Top view. The triangle is the camera. Dashed lines show the original house and solid lines show the rounded positions. On the left, rounding can collapse the house to a point. On the right, moving the camera and house together leaves the difference unchanged. This model shows coordinate rounding only. It excludes depth test error rates and GPU measurements.',
 		presets: [['Near the origin', 0], ['10 km from the origin', 4], ['Earth\'s radius', 6.804], ['Moon\'s distance', 8.585], ['Sun\'s distance', 11.175], ['1 light year', 15.976]],
 	},
 };
@@ -113,8 +113,6 @@ let moving = false, phase = 0, lastTime = 0;
 // 家の形(カメラから見て前方 12 m。x は左右、y は前後。単位 m)
 // 座標は、float の間隔(2 のべき)とたまたま重ならないよう、半端な値にしてある。
 const HOUSE = [[-2.037, 12.113], [1.961, 12.089], [2.023, 15.071], [0.017, 16.533], [-1.979, 15.047], [-2.037, 12.113]];
-// カメラの位置も、world の原点からの距離に半端な値を足す。
-const CAMERA_OFFSET = 0.3137;
 
 function sup(n) { return String(n).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]); }
 function fmt(v) {
@@ -129,7 +127,8 @@ function project(W, camX, standard) {
 	// 返すのは、カメラから見た頂点の位置(m)。
 	return HOUSE.map(([x, y]) => {
 		if (standard) {
-			const base = W + CAMERA_OFFSET;
+			// 両軸を同じだけ移動し、原点からカメラの移動中心までの距離を W にする。
+			const base = W * Math.SQRT1_2;
 			const wx = Math.fround(base + x), cx = Math.fround(base + camX);
 			const wy = Math.fround(base + y), cy = Math.fround(base);
 			return [Math.fround(wx - cx), Math.fround(wy - cy)];

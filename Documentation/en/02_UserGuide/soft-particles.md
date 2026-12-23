@@ -2,7 +2,7 @@
 id: guide.soft-particles
 status: draft
 description: The conditions and limits under which Soft Particles (fading a particle's edge at the line where it meets the surface behind it) work with physical distances under logarithmic rendering. It separates the range checked with VFX Graph from the unverified range.
-translationOf: 8661dda06d05f3ef
+translationOf: 0a69628d15b4a150
 ---
 # Soft particles
 
@@ -28,11 +28,11 @@ Leave the gap at 0.30 m and pull the camera back. With the fixture’s 0.50 m fa
 
 Standard Soft Particles divide the **difference** between the depth of the surface behind and the depth of the particle itself by the "fade distance (in metres)" to decide how visible the particle is (clamped to 0 to 1; 0 is invisible and 1 is fully visible).
 
-With logarithmic rendering, the value in the depth buffer is the mapped (render-space) depth. A mapped difference shrinks the farther away it is, so using it as it is would make the fade distance look longer than in standard. So Omni does the following.
+With H2 active, Omni encodes physical eye depth for the depth test. On supported sampling paths, Omni converts that value to mapped perspective depth for screen effects. Soft Particles use this sampling copy to calculate the physical depth difference.
 
-1. For the same pixel, it finds the distances along the line of sight to the surface behind and to the particle. The mapping does not change the direction of the line of sight, so both are on the same line of sight.
-2. It converts the two distances back to physical distances with the inverse mapping.
-3. It adds the difference of the converted distances to the particle's depth, and passes that value to the standard formula as the "depth of the surface behind".
+1. Find the mapped distances along the pixel’s ray to the surface behind the particle and to the particle itself.
+2. Invert the mapping for both distances and project their difference onto the camera’s forward axis.
+3. Add this difference to the particle’s depth and use the result as the background depth in the standard fade formula.
 
 As a result, the fade distance acts in the same physical metres as standard. The implementation is `OmniVfxSampleDepthForSoftParticle` in `RadialVfxInject.hlsl`.
 
@@ -70,7 +70,7 @@ The Soft Particle settings are the standard VFX Graph settings. Omni adds none.
 
 - **The range that was checked**: with a VFX Graph Output (`VFXPlanarPrimitiveOutput`), standard and logarithmic images were compared. This check passes if the color error (95th percentile) is within 0.10 (within 0.05 for other Outputs). The criterion is wider because only the particle's vertices are mapped; the depth inside the quad does not follow the mapped curved surface exactly, so the color shifts slightly at the edge of the intersection line.
 - **Soft Particles of Particle System are unverified.** The URP Particles Lit, Simple Lit and Unlit shaders have Soft Particles. No dedicated processing that corrects Soft Particles to physical distances was found in the conversion rules. It has not been confirmed whether this was checked with Soft Particles enabled in the verification Scenes (`Shader_07` to `Shader_09`). When you use it with Particle System, compare how it looks in standard and in logarithmic.
-- In a **rendering where the eye is not at the center of the mapping** (the observer camera, the comparison eye, the comparison display in the Scene View), Soft Particles are computed with the original value (the mapped depth). It looks different from standard.
+- **When the eye is away from the mapping centre** (the observer camera, comparison eye or Scene View comparison), Soft Particles use the sampled depth without this correction. The fade can differ from standard rendering.
 - For **Shader Graph VFX output**, Scene Depth (Eye) converts the scene depth back to physical metres. You can use it in an output that computes transparency with a Graph expression.
 - **VFXBasicCubeOutput** (the cube output) could not be confirmed to draw in Unity 6.6 in the Module Scene for verification (the cause is undetermined). In another verification Scene (`Vfx_05_UnlitCube`), drawing was confirmed in both standard and logarithmic ([Known issues](../Support/KnownIssues/index.md)).
 

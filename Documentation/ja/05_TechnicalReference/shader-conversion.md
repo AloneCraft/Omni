@@ -74,7 +74,7 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 | 対象 | 内容 |
 | --- | --- |
 | 頂点 | Object 空間からカメラ相対の写像後のクリップ空間へ移す処理を、URP の頂点の入口へつなぐ(`RadialVertexHooks.hlsl`) |
-| 深度 | Forward・DepthOnly・DepthNormals と選択・Picking の Pass で、画素ごとに写像した深度を `SV_Depth` に書く。深度を書くすべての Pass が同じ深度を書く([深度バッファと深度の精度](depth.md)) |
+| 深度 | Forward・DepthOnly・DepthNormals と選択・Picking の Pass で、画素ごとに求めた深度を `SV_Depth` に書く。深度を書くすべての Pass が同じ深度を書く([深度バッファと深度の精度](depth.md)) |
 | 照明 | 照明に使う位置と法線を、写像前の物理の値にする。物理の照明データを注入できない Lit の経路は変換しない |
 | 影と Meta | ShadowCaster と Meta の Pass は写像せず、物理の空間のまま描く([シャドウの処理](shadows.md)) |
 | 面の模様 | UV など面の上で変わる値を、物理の透視補間へ戻す |

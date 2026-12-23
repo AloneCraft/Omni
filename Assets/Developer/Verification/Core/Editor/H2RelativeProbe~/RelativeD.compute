@@ -1,0 +1,47 @@
+#pragma kernel UpdateRelative
+#pragma use_dxc
+
+// Development probe only. Each dispatch starts from the same logical anchor.
+struct Anchor
+{
+    float4 positionHigh, positionLow;
+    float4 eyeHigh, eyeLow;
+    float4 inverse0, inverse1, inverse2;
+    float4 residual0, residual1, residual2;
+};
+StructuredBuffer<Anchor> Anchors;
+RWByteAddressBuffer Destination;
+float4 DeltaHigh, DeltaLow;
+int Count, PositionOffset, EyeHighOffset, EyeLowOffset;
+
+void AddPair(float3 ah, float3 al, float3 bh, float3 bl, out float3 hi, out float3 lo)
+{
+    precise float3 s = ah + bh;
+    precise float3 v = s - ah;
+    precise float3 r = ((ah - (s - v)) + (bh - v)) + (al + bl);
+    precise float3 t = s + r;
+    hi = t;
+    // Without precise, DXC folds the low eye coordinates to a literal zero.
+    precise float3 tail = (s - t) + r;
+    lo = tail;
+}
+
+[numthreads(64,1,1)]
+void UpdateRelative(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)Count) return;
+    Anchor a = Anchors[id.x];
+    uint offset = (uint)a.positionLow.w * 16u;
+    float3 p, pl;
+    AddPair(a.positionHigh.xyz, a.positionLow.xyz, -DeltaHigh.xyz, -DeltaLow.xyz, p, pl);
+    Destination.Store4(PositionOffset + offset, asuint(float4(p * exp2(-a.positionHigh.w), 0)));
+
+    float3x3 inverseBasis = float3x3(a.inverse0.xyz, a.inverse1.xyz, a.inverse2.xyz);
+    float3x3 residual = float3x3(a.residual0.xyz, a.residual1.xyz, a.residual2.xyz);
+    precise float3 high = mul(inverseBasis, DeltaHigh.xyz);
+    precise float3 low = mul(inverseBasis, DeltaLow.xyz) + mul(residual, DeltaHigh.xyz);
+    float3 e, el;
+    AddPair(a.eyeHigh.xyz, a.eyeLow.xyz, high, low, e, el);
+    Destination.Store4(EyeHighOffset + offset, asuint(float4(e, a.eyeHigh.w)));
+    Destination.Store4(EyeLowOffset + offset, asuint(float4(el, 0)));
+}

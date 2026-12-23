@@ -2,7 +2,7 @@
 id: guide.shader-graph
 status: draft
 description: "How to use Materials made with Shader Graph in Logarithmic Rendering: the kinds of Graph that can be converted, the sample Scenes, the limits on depth, and the meaning of view-direction warnings and Marked as Handled."
-translationOf: b95607a79ed13f25
+translationOf: 6fd02090f8303677
 ---
 # Shader Graph
 
@@ -52,7 +52,7 @@ It lets Materials made with Shader Graph be drawn correctly in Logarithmic Rende
 - **For Decal, make Active Targets a single Universal.** This is so that conversion does not stop.
 - **Take the view direction with the View Direction node.** Object, View or World are all fine, and conversion replaces it with the logical view direction. The logical view direction is also connected to Fresnel Effect, Reflection Probe and Sample Reflected Cubemap whose view-direction input is not connected. In Fullscreen and Decal Graphs there is neither replacement nor warning.
 - **Compute vertex deformation in Object space.** A round trip that goes out to World and back to Object passes through Unity's float matrices, and precision breaks at huge coordinates.
-- **Read depth with the Scene Depth node.** In logarithmic, the depth buffer holds the depth after the mapping. Conversion turns the value that the Scene Depth node reads back into the physical depth.
+- **Read depth with the Scene Depth node.** With H2 active, Omni supplies a perspective depth copy for screen effects. Select **Eye** in the converted Graph to compare physical depths in metres.
 - **Write heavy processing in the HLSL of a Custom Function node (Type = File).** Name the function `FunctionName_float` and set the Graph precision to Single. Pass position, view direction, normal, depth and time as arguments from the input nodes.
 - **Make global values such as time into Graph properties.** Set the Scope of that property to Global.
 
@@ -109,7 +109,7 @@ When a warning appears, in the Radial copy that view direction stays the raster 
 
 ### Limits on depth
 
-**Lit and Unlit Graphs.** The URP Lit and Unlit Shader Graphs have no block that outputs per-pixel depth (`SV_Depth`). Omni's conversion adds the depth after the mapping, from the faces of the drawn mesh, to the Passes that write depth (color, DepthOnly, DepthNormals, Scene selection). You cannot specify depth with a node.
+**Lit and Unlit Graphs.** URP Lit and Unlit have no per-pixel depth output block (`SV_Depth`). Omni obtains depth from the mesh surface and writes it in the format used by the pass. Graph nodes cannot override that depth.
 
 Effects that draw their interior with ray tracing (black holes, volumetric nebulae) are drawn on the mesh of an outer shell, so the following differences appear.
 
@@ -126,7 +126,7 @@ The way to avoid this is to make the shell of the effect a size that does not ov
 - For pixels that are not hit, use alpha 0 and a "far" depth. With the depth comparison (Less Equal), it does not overwrite what was already drawn.
 - "Far" is a large value such as 1e30 for Eye Depth, 1 for Linear01 Depth, and the far value (`UNITY_RAW_FAR_CLIP_VALUE`) for Raw Depth. Do not use an Eye Depth equal to the Camera's far.
 - If you read the depth of the floor inside ray tracing, enable the Camera's depth texture.
-- In logarithmic, conversion turns the physical depth the Graph writes into the depth after the mapping, and turns the depth the Scene Depth node reads back into the physical depth.
+- With Depth Write enabled, Omni writes the depth supplied by the Graph using the scene’s encoding. If H2 is active, Omni encodes physical eye depth with H2. See [Depth Fade](depth-fade.md) for reading distance with Scene Depth.
 
 ## Relationship to other features
 

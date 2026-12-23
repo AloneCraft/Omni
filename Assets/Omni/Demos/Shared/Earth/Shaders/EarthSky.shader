@@ -58,30 +58,9 @@ Shader "Hidden/Omni/Earth/Sky"
         ENDHLSL
 
         HLSLINCLUDE
-        #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl"
+        #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAttachmentDepth.hlsl"
         // カメラの深度アタッチメント(Radial の写像後の深度)。EarthSkyRenderer がパスごとに渡します。
         TEXTURE2D_X_FLOAT(_EarthSkyDepth);
-
-        // 画面の画素(uv と深度バッファの値)の、カメラから見た物理の位置(m、ワールドの軸)。
-            // Radial では、深度は写像後の空間で、しかも写像用の別の投影(分割投影)で書かれることがあります。
-            // 本体の画面空間の影(RadialScreenSpaceShadows.hlsl、RadialVfxInject.hlsl)と同じ手順で、写像後の視点座標を戻してから物理へ戻します。
-            // カメラの逆行列だけで戻すと、分割投影のときに距離が短く出ます(高度 20 km で、霞みが足元だけ薄くなった)。
-            float3 EarthPhysicalCameraRelative(float2 uv, float rawDepth)
-            {
-                if (!OmniRadialScreenEnabled())
-                {
-                    return ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP) - _WorldSpaceCameraPos;
-                }
-                bool split = OmniRadialSplitProjectionEnabled();
-                float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
-                    ComputeClipSpacePosition(uv, split ? OmniRadialNdcFromRawDepth(rawDepth) : rawDepth),
-                    rawDepth, OmniRadialMappedProjectionDepthRow(), split);
-                float3 mappedCameraRelative =
-                    _OmniRadialCamera_ViewRow0.xyz * mappedView.x +
-                    _OmniRadialCamera_ViewRow1.xyz * mappedView.y +
-                    _OmniRadialCamera_ViewRow2.xyz * mappedView.z;
-                return OmniRadialScreenToPhysicalCameraRelative(mappedCameraRelative);
-            }
 
         // 再投影の行列(カメラの位置を除いた、向きと投影だけの行列)。今のフレームと前のフレーム。EarthSkyRenderer がカメラごとに渡します。
         // 雲は地球に固定されているので、雲の点を前の目の位置から見た向きにし、前の行列で画面へ写すと、前のフレームでの位置になります。
@@ -96,15 +75,6 @@ Shader "Hidden/Omni/Earth/Sky"
             return _EarthBodyRow0.xyz * v.x + _EarthBodyRow1.xyz * v.y + _EarthBodyRow2.xyz * v.z;
         }
 
-        // 深度の値が空(何も描かれていない)か。
-        bool EarthIsSkyDepth(float rawDepth)
-        {
-            #if UNITY_REVERSED_Z
-            return rawDepth <= 1e-7;
-            #else
-            return rawDepth >= 1 - 1e-7;
-            #endif
-        }
         ENDHLSL
 
         Pass

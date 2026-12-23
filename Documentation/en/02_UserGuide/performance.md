@@ -2,7 +2,7 @@
 id: guide.performance
 status: draft
 description: The settings that affect load under logarithmic rendering (Rendering Path, Scene BRG, shader variants, shadows) and how to investigate. Numbers that have not been measured are not given.
-translationOf: e9688a87a269d18e
+translationOf: 03848a02308585c8
 ---
 # Performance
 
@@ -21,17 +21,17 @@ This page explains the settings that affect the load of logarithmic rendering (R
 
 ## Settings that affect the load
 
-Only the direction of the effect is given. The size has not been measured (unmeasured).
+Mainly the direction of the effect is given. Speed has been measured only for overdraw in logarithmic rendering and for the CPU load of Scene BRG.
 
 | Setting | Effect | Basis |
 | --- | --- | --- |
 | URP Rendering Path (Forward+ or Forward) | While a Forward camera exists, Scene BRG (batched rendering) stops and normal rendering is used. Use Forward+ also when you want point lights and spot lights to hit the objects of batched rendering | Confirmed by implementation and verification ([Forward and Forward+](forward-and-forward-plus.md)) |
-| Scene BRG | Batched rendering draws objects with the same Material together. SpeedTree is not included (it is drawn one by one) | Confirmed in the implementation ([Scene BRG](scene-brg.md)) |
+| Scene BRG | Batched rendering draws objects with the same Material together. SpeedTree is not included (it is drawn one by one). In normal rendering, per-object CPU work runs on the main thread. With 1,000 or more objects, the CPU load was much smaller with Scene BRG | Confirmed in the implementation and in development-side measurements (1,000 and 10,000 copies of the same object) ([Scene BRG](scene-brg.md)) |
 | Number of shader variants (Player Build) | A converted shader becomes at most 3 in total: the original URP shader plus the logarithmic version and the version for batched rendering. The number of variants changes with the URP settings (table below). | A development-side record of the variant policy. This record shows how the combinations grow, and gives no numbers |
 | Shadows (Directional main light) | For Virtual Shadows, the load changes with the settings for the number of pages and redrawing. The default storage is a depth of 8192×8192 pixels (256 MB) | Calculated from the setting values ([Shadows](shadows.md)). The load is unmeasured |
 | Baking (Lightmap, Light Probe) | Baked lighting reduces the computation of real-time light and shadows. This is a general property of Unity, not a value measured with Omni | [Light Probes, APV and Lightmaps](light-probes.md) |
 | Depth Priming | Every Pass that writes depth writes the same depth, so even with it enabled, pixels are not lost. Whether enabling it is faster is unmeasured, and there is no recommendation | Confirmed in the implementation (speed unmeasured) |
-| Logarithmic rendering itself | Logarithmic rendering computes the mapping per pixel and writes depth. The load on the pixel side is expected to be larger than standard, but the amount, and the effect on the GPU's early depth test (early-Z), have not been measured | A design description (it writes `SV_Depth`). The amount is unmeasured |
+| Logarithmic rendering itself | Logarithmic rendering computes the mapping per pixel and writes depth. The GPU therefore cannot discard hidden pixels early (early-Z). Where many objects overlap, the load is larger than in standard rendering | Measured ([Measured overdraw](../05_TechnicalReference/performance.md#measured-overdraw)). The amount in ordinary Scenes is unmeasured |
 
 ## Shader variants
 
@@ -84,7 +84,7 @@ Among URP settings, those that affect the number of variants and those that do n
 
 - **This page has no measured values for frame time, memory or the number of variants.** There are values measured on the development side (records for a specific device, Scene and version), but they do not apply to your environment, so they are not given.
 - The load of Virtual Shadows in a Windows Player has not been measured.
-- The load on WebGPU (Web) has not been measured.
+- On WebGPU (Web), the load has only been measured in Edge with a small scene of two plates. It has not been measured with large numbers of objects.
 - When you give numbers, write the device, the Unity and URP versions, the Scene and the measurement conditions together.
 
 ## Related

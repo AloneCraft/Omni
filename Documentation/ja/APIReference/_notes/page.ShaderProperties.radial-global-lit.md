@@ -129,17 +129,9 @@ Alpha to Coverage の切り替えです。URP の Lit と同じ意味です。In
 
 Render Queue を Material 側の値で決めるかの切り替えです。URP の Lit と同じ意味です。Inspector には出ません。
 
-### _RadialGlobal_RadialScale
-
-Radial の写像の全体の倍率です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。
-
 ### _RadialGlobal_Mode
 
-Radial の写像の種類を表す値です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。
-
-### _RadialGlobal_LinearRadius
-
-カメラの近くで、線形のまま描く範囲の半径(論理 m)です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。
+Smooth Log（0）または恒等写像（−1）を指定する Omni の内部値です。
 
 ### _RadialGlobal_Log2ViewScale
 

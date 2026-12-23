@@ -152,7 +152,8 @@ namespace Omni.Rendering.Radial
             in Omni.Logical.Position3 logicalCenter,
             in Omni.Logical.RenderPose pose,
             in Omni.Rendering.Radial.BasisPacket basisPacket,
-            out Omni.Rendering.Radial.DrawTransform result)
+            out Omni.Rendering.Radial.DrawTransform result,
+            bool retainDepthResidual = false)
         {
             result = default;
             if (!pose.TryGetRelative(
@@ -165,13 +166,24 @@ namespace Omni.Rendering.Radial
                 return false;
             }
 
+            // Only the camera-scoped Renderer packet owns these spare components.
+            // The cached basis stays independent of the camera and of the depth format.
+            Vector4 row0 = basisPacket.Row0, row1 = basisPacket.Row1, row2 = basisPacket.Row2;
+            if (retainDepthResidual && relative.X.TryToDouble(out double x) &&
+                relative.Y.TryToDouble(out double y) && relative.Z.TryToDouble(out double z))
+            {
+                double scale = System.BitConverter.Int64BitsToDouble((1023L - positionExponent) << 52);
+                row0.w = (float)(x * scale - positionMantissa.x);
+                row1.w = (float)(y * scale - positionMantissa.y);
+                row2.w = (float)(z * scale - positionMantissa.z);
+            }
             result = new Omni.Rendering.Radial.DrawTransform(
                 positionExponent,
                 basisPacket.Exponent,
                 positionMantissa,
-                basisPacket.Row0,
-                basisPacket.Row1,
-                basisPacket.Row2,
+                row0,
+                row1,
+                row2,
                 basisPacket.NormalRow0,
                 basisPacket.NormalRow1,
                 basisPacket.NormalRow2,

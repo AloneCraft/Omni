@@ -24,7 +24,7 @@ namespace Omni.Editor.BatchRendering
         /// 出力規則が変わった場合は、この値を変えて既存sidecarを1度ずつ再生成させます。
         /// v8: URP全Passを同期検査し、DirectDraw判定を保存します。
         /// </summary>
-        private const string SidecarGeneratorSchema = "radial-base-v9-user-metadata";
+        private const string SidecarGeneratorSchema = "radial-base-v10-smooth-log";
         private const string GeneratedRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/BRG";
         private const string MaterialsRoot = GeneratedRoot + "/Materials";
         private const string ShadersRoot = GeneratedRoot + "/Shaders";
@@ -735,6 +735,17 @@ namespace Omni.Editor.BatchRendering
             }
         }
 
+        // Batch studies own an in-memory manifest across Editor updates. Defer automatic
+        // asset preparation until the study restores the project manifest.
+        private static bool s_BatchManifestOwned;
+        internal static void SetBatchManifestOwnerForTests(bool owned)
+        {
+            if (!Application.isBatchMode || owned == s_BatchManifestOwned)
+                throw new InvalidOperationException("Invalid batch manifest ownership transition.");
+            s_BatchManifestOwned = owned;
+            if (!owned) QueueRefresh();
+        }
+
         private static void FlushRefreshCore()
         {
             EditorApplication.update -= FlushRefresh;
@@ -742,6 +753,7 @@ namespace Omni.Editor.BatchRendering
             bool fullRebuild = s_FullRebuildQueued;
 
             s_FullRebuildQueued = false;
+            if (s_BatchManifestOwned) return;
             // 同期生成中の入れ子更新では準備を失敗扱いにせず、次の更新境界へ回します。
             if (EditorApplication.isCompiling || EditorApplication.isUpdating ||
                 s_IsGeneratingSidecars)

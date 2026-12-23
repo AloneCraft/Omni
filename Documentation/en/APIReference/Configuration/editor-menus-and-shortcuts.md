@@ -2,7 +2,7 @@
 id: api.editor-ui
 status: draft
 description: A list of the Add Component items, Create menu items, shortcuts, and Scene View Overlays that Omni adds to the Unity Editor. The content matches the attributes in the source.
-translationOf: 2b16afcc916adaf2
+translationOf: 1434db4da8ef6612
 ---
 # Menus and shortcuts
 

@@ -58,9 +58,7 @@ namespace Omni.ActiveGraph
             new PropertyDefinition("RadialGlobal_ViewRow0", "_RadialGlobal_ViewRow0", true, "{\"x\":1.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
             new PropertyDefinition("RadialGlobal_ViewRow1", "_RadialGlobal_ViewRow1", true, "{\"x\":0.0,\"y\":1.0,\"z\":0.0,\"w\":0.0}"),
             new PropertyDefinition("RadialGlobal_ViewRow2", "_RadialGlobal_ViewRow2", true, "{\"x\":0.0,\"y\":0.0,\"z\":-1.0,\"w\":0.0}"),
-            new PropertyDefinition("RadialGlobal_RadialScale", "_RadialGlobal_RadialScale", false, "1.0"),
-            new PropertyDefinition("RadialGlobal_Mode", "_RadialGlobal_Mode", false, "2.0"),
-            new PropertyDefinition("RadialGlobal_LinearRadius", "_RadialGlobal_LinearRadius", false, "10.0"),
+            new PropertyDefinition("RadialGlobal_Mode", "_RadialGlobal_Mode", false, "0.0"),
             new PropertyDefinition("RadialGlobal_Log2ViewScale", "_RadialGlobal_Log2ViewScale", false, "0.0"),
             new PropertyDefinition("RadialGlobal_UseRadialTransform", "_RadialGlobal_UseRadialTransform", false, "0.0"),
             new PropertyDefinition("RadialGlobal_RadialTransformRelative", "_RadialGlobal_RadialTransformRelative", true, "{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
@@ -75,11 +73,11 @@ namespace Omni.ActiveGraph
             new PropertyDefinition("RadialGlobal_LabelVisible", "_RadialGlobal_LabelVisible", false, "1.0"),
         };
 
-        // PositionOS + 下記9入力 + Out の11スロット。絶対World座標はGraphを通しません。
-        private static readonly int[] CONNECTED_PROPERTY_INDICES = { 0, 1, 5, 6, 7, 8, 2, 3, 4 };
+        // PositionOS + 下記7入力 + Out の9スロット。絶対World座標はGraphを通しません。
+        private static readonly int[] CONNECTED_PROPERTY_INDICES = { 0, 1, 5, 6, 2, 3, 4 };
         private static readonly string[] CONNECTED_INPUT_NAMES =
         {
-            "EyeRelative", "EyeRelativeExponent", "S", "Mode", "LinearR", "Log2ViewScale", "ViewRow0", "ViewRow1", "ViewRow2"
+            "EyeRelative", "EyeRelativeExponent", "Mode", "Log2ViewScale", "ViewRow0", "ViewRow1", "ViewRow2"
         };
         private sealed class StableIds
         {
@@ -275,7 +273,8 @@ namespace Omni.ActiveGraph
                 newObjs.Add(BuildPositionNode(d.posNode, posOutSlotId));
             }
 
-            var cfnSlots = new string[11];
+            int outputSlot = CONNECTED_PROPERTY_INDICES.Length + 1;
+            var cfnSlots = new string[outputSlot + 1];
             for (int i = 0; i < cfnSlots.Length; i++)
                 cfnSlots[i] = stableIds.For("function-slot-" + i);
             newObjs.Add(BuildVector3InputSlot(cfnSlots[0], 0, "PositionOS"));
@@ -286,7 +285,7 @@ namespace Omni.ActiveGraph
                     ? BuildVector3InputSlot(cfnSlots[i + 1], i + 1, CONNECTED_INPUT_NAMES[i])
                     : BuildFloatInputSlot(cfnSlots[i + 1], i + 1, CONNECTED_INPUT_NAMES[i]));
             }
-            newObjs.Add(BuildVector3OutputSlot(cfnSlots[10], 10, "Out"));
+            newObjs.Add(BuildVector3OutputSlot(cfnSlots[outputSlot], outputSlot, "Out"));
             newObjs.Add(BuildCFNNode(d.cfnNode, FUNCTION_NAME, cfnSlots));
 
             // Lit Graphだけは、Logical視線を頂点CustomInterpolatorへ運び、fragmentの
@@ -392,7 +391,7 @@ namespace Omni.ActiveGraph
                 0);
             for (int i = 0; i < d.connectedPropNodes.Length; i++)
                 AddEdge(edges, d.connectedPropNodes[i], 0, d.cfnNode, i + 1);
-            AddEdge(edges, d.cfnNode, 10, posBlockId, posBlockSlot);
+            AddEdge(edges, d.cfnNode, outputSlot, posBlockId, posBlockSlot);
             if (injectPhysicalView)
             {
                 AddEdge(
@@ -451,7 +450,8 @@ namespace Omni.ActiveGraph
                     $"Decal ShaderGraph declares only part of the Radial properties: {shaderGraphPath}");
             }
             bool hasProperties = declaredProperties == CURRENT_PROPERTIES.Length;
-            if (hasFunction && hasProperties && contract.UrpTargetIdToKeep == null)
+            if (hasFunction && hasProperties && contract.UrpTargetIdToKeep == null &&
+                !HasRetiredProperties(objects))
             {
                 Debug.Log($"[ShaderGraphInjector] Decal Graph現行schema: {shaderGraphPath}");
                 return sourceBytes;
@@ -459,6 +459,7 @@ namespace Omni.ActiveGraph
 
             var stableIds = new StableIds(shaderGraphPath);
             string rootJson = objects[0].json;
+            if (hasFunction) StripRetiredPropertyDeclarations(objects, ref rootJson);
             // URP用の複製だけを絞り、両パイプライン用の原本は変更しない。
             if (contract.UrpTargetIdToKeep != null)
                 rootJson = FilterRootArray(rootJson, "m_ActiveTargets", entry =>
@@ -1539,7 +1540,9 @@ namespace Omni.ActiveGraph
                 if (!string.IsNullOrEmpty(referenceName)) present.Add(referenceName);
             }
 
-            if (currentFunctionCount != 1) return false;
+            if (currentFunctionCount != 1 ||
+                present.Contains("_RadialGlobal_RadialScale") ||
+                present.Contains("_RadialGlobal_LinearRadius")) return false;
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
                 if (!present.Contains(CURRENT_PROPERTIES[i].ReferenceName)) return false;
 
@@ -1609,9 +1612,42 @@ namespace Omni.ActiveGraph
                 HasNumericFieldValue(json, "serializedType", 3);
         }
 
+        private static bool HasRetiredProperties(List<JsonObject> objects)
+        {
+            return objects.Exists(item => IsRetiredProperty(
+                ReadStringField(item.json, "m_DefaultReferenceName")));
+        }
+
+        // Decal / Fullscreen へ付けた旧プロパティは宣言だけで、ノードには接続しません。
+        private static bool StripRetiredPropertyDeclarations(List<JsonObject> objects, ref string rootJson)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (JsonObject item in objects)
+            {
+                if (!IsRetiredProperty(ReadStringField(item.json, "m_DefaultReferenceName"))) continue;
+                string id = ReadStringField(item.json, "m_ObjectId");
+                if (!string.IsNullOrEmpty(id)) ids.Add(id);
+            }
+            if (ids.Count == 0) return false;
+            foreach (JsonObject item in objects)
+            {
+                if (HasFieldValue(item.json, "m_Type", "UnityEditor.ShaderGraph.PropertyNode") &&
+                    ids.Contains(ReadNestedId(item.json, "m_Property")))
+                    throw new InvalidDataException("A retired Radial graph property is connected to a user node.");
+            }
+            rootJson = FilterRootArray(rootJson, "m_Properties", entry =>
+                !ids.Contains(ReadStringField(entry, "m_Id")));
+            objects.RemoveAll(item => ids.Contains(ReadStringField(item.json, "m_ObjectId")));
+            return true;
+        }
+
+        private static bool IsRetiredProperty(string referenceName) =>
+            referenceName == "_RadialGlobal_RadialScale" || referenceName == "_RadialGlobal_LinearRadius";
+
         private static bool IsOwnedReference(string referenceName)
         {
             if (string.IsNullOrEmpty(referenceName)) return false;
+            if (IsRetiredProperty(referenceName)) return true;
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
                 if (string.Equals(referenceName, CURRENT_PROPERTIES[i].ReferenceName, StringComparison.Ordinal)) return true;
             return false;

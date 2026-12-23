@@ -2,7 +2,7 @@
 id: developer.hlsl-functions
 status: draft
 description: The load order of Omni's public HLSL includes, and how to use the mapping, inverse-mapping, and screen-space functions. For each function, it shows whether its inputs and outputs are in unmapped (logical) space or mapped (render) space.
-translationOf: 38a26a5033b28f0d
+translationOf: 31b324ecf28004bf
 ---
 # Using the HLSL functions
 
@@ -64,14 +64,14 @@ Omni defines `OMNI_RADIAL_HOOKS_DISABLED` automatically in the `ShadowCaster` an
 
 ## Mapping functions (`RadialWarp.hlsl`)
 
-The arguments `S`, `mode`, and `reserved` are left in to keep the shape of the call. `S` and `reserved` are **not read**. `mode` only says whether to map (`OMNI_RADIAL_MODE_SMOOTHLOG` = 0.0) or not (`OMNI_RADIAL_MODE_IDENTITY` = -1.0). `log2ViewScale` is the $\log_2$ of View Scale $M$, and it multiplies the distance before mapping.
+`mode` selects Smooth Log (`OMNI_RADIAL_MODE_SMOOTHLOG`, 0) or identity mapping (`OMNI_RADIAL_MODE_IDENTITY`, −1). `log2ViewScale` is the base-2 logarithm of the View Scale applied before mapping.
 
 | Function | Input (space) | Output (space) |
 | --- | --- | --- |
-| `RadialMapLog2ScaledDistance(log2ScaledDistance, S, mode, reserved)` | $\log_2(d\,M)$. $d$ is the logical distance (unmapped) | The mapped distance $F$ |
-| `RadialUnmapLog2Distance(mappedDistance, S, mode, reserved, log2ViewScale)` | The mapped distance $F$ | The $\log_2$ of the logical distance $d$ (unmapped). -126 if $F \le 0$ |
+| `RadialMapLog2ScaledDistance(log2ScaledDistance)` | $\log_2(d\,M)$. $d$ is the logical distance (unmapped) | The mapped distance $F$ |
+| `RadialUnmapLog2Distance(mappedDistance, mode, log2ViewScale)` | The mapped distance $F$ | The $\log_2$ of the logical distance $d$ (unmapped). -126 if $F \le 0$ |
 | `RadialUnmapDistance(…)` | Same as above | The logical distance $d$ (m, unmapped). The exponent is limited to ±126 |
-| `RadialMapRelativeExponent(mantissa, exponent, S, mode, reserved, log2ViewScale)` | A vector relative to the center of the mapping (unmapped), in the form `mantissa × 2^exponent` | The mapped relative vector (float3) |
+| `RadialMapRelativeExponent(mantissa, exponent, mode, log2ViewScale)` | A vector relative to the center of the mapping (unmapped), in the form `mantissa × 2^exponent` | The mapped relative vector (float3) |
 | `RadialUnmapRelativeExponent(mappedRelative, …, out mantissa, out exponent)` | A mapped relative vector | Returns the logical relative vector (unmapped) as `mantissa × 2^exponent` |
 | `RadialUnmapRelative(mappedRelative, …)` | A mapped relative vector | Returns the logical relative vector (unmapped) as a float3. A huge value does not fit in a float |
 | `RadialSampleRelativeExponent(mantissa, exponent, …)` | A logical relative vector (unmapped) | `RadialMapSample`: `mappedRelative` (mapped), `direction` (direction, dimensionless), `log2Distance` (the $\log_2$ of the logical distance), `log2TangentialScale` and `log2RadialScale` (the $\log_2$ of the local scale factors) |
@@ -86,10 +86,10 @@ The arguments `S`, `mode`, and `reserved` are left in to keep the shape of the c
 // relativeMantissa × 2^relativeExponent is the position relative to the center of the mapping (m).
 float3 mapped = RadialMapRelativeExponent(
     relativeMantissa, relativeExponent,
-    1, OMNI_RADIAL_MODE_SMOOTHLOG, 10, log2ViewScale);
+    OMNI_RADIAL_MODE_SMOOTHLOG, log2ViewScale);
 
 // Go back from the mapped relative position to the logical distance (m, unmapped).
-float d = RadialUnmapDistance(length(mapped), 1, OMNI_RADIAL_MODE_SMOOTHLOG, 10, log2ViewScale);
+float d = RadialUnmapDistance(length(mapped), OMNI_RADIAL_MODE_SMOOTHLOG, log2ViewScale);
 ```
 
 ### Rules to follow

@@ -19,6 +19,38 @@ namespace Omni.Logical
         private GameObject m_Target;
         private string m_PreviousLocale;
 
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void Reenable_PreservesLogicalPoseBelowFloatUlp(bool componentOnly, bool initiallyInactive)
+        {
+            m_Target = new GameObject("LargeWorld subpixel gap");
+            m_Target.transform.localPosition = new UnityEngine.Vector3(50000f, 0, 0);
+            if (initiallyInactive) m_Target.SetActive(false);
+            var logical = Omni.Logical.Transform.AddTo(m_Target);
+            var expected = Vector("50000.0014", "-2.000000001", "0");
+            var scale = Vector("1.000000001", "2", "3");
+            logical.LocalPosition = expected;
+            logical.LocalScale = scale;
+            logical.SyncUnityTransform();
+            Assert.That(m_Target.transform.localPosition.x, Is.EqualTo(50000f));
+            for (int i = 0; i < 2; ++i)
+            {
+                if (componentOnly)
+                {
+                    logical.enabled = false;
+                    logical.enabled = true;
+                }
+                else
+                {
+                    m_Target.SetActive(false);
+                    m_Target.SetActive(true);
+                }
+                Assert.That(logical.LocalPosition, Is.EqualTo(expected));
+                Assert.That(logical.LocalScale, Is.EqualTo(scale));
+            }
+        }
+
         [SetUp]
         public void SetUp()
         {

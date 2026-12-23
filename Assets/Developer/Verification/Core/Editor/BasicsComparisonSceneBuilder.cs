@@ -306,10 +306,12 @@ namespace Omni.Verification.Editor
             c.Box("Far red", red, 15000, 1.7, 1e5, new Vector3(20000f, 20000f, 1f));
             c.Box("Far blue", blue, 15000, 1.7, 1e5 + 20, new Vector3(20000f, 20000f, 1f));
             c.Notes(
-                ("標準の Unity: near 1 cm・far 200 km。1 km 先(20 cm 差)と 100 km 先(20 m 差)の赤と青の板。DX12 の標準の深度(逆 Z の float)では縞にならず、手前の赤だけが見える(2026-11-14 の撮影)。24 ビットの整数の深度や OpenGL 系では縞になる",
-                 "Standard Unity: near 1 cm, far 200 km. Red and blue plates 1 km away (20 cm apart) and 100 km away (20 m apart). DX12's reversed-Z float depth shows only the red plate (captured 2026-11-14); 24-bit integer depth or OpenGL-style depth would stripe"),
-                ("Omni: 対数の奥行きなので、どの距離でも手前の赤だけが見える",
-                 "Omni: logarithmic depth, so only the red plate in front shows at any distance"));
+                ("標準の Unity では 1 km 先に 20 cm 差、100 km 先に 20 m 差の板を置きます。手前が赤、奥が青です。",
+                 "Standard Unity starts with a 20 cm gap at 1 km and a 20 m gap at 100 km. Red is in front of blue."),
+                c.IsExample
+                    ? ("手前の赤い板に奥の青が混じる位置を調べます。", "Look for blue pixels on the front red plate.")
+                    : ("Omni では手前の赤い板に青が混じる位置を調べます。B03 の再生中はルートの Depth Fighting Demo で間隔比を変更できます。",
+                       "Look for blue pixels on the front red plate. In B03 Play mode, change Gap on the root Depth Fighting Demo component."));
         }
 
         private static void FarPicking(Context c)
@@ -514,11 +516,13 @@ namespace Omni.Verification.Editor
                 RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = new Color(0.2f, 0.21f, 0.24f, 1f);
                 m_Root = new GameObject(m_Name + " Root");
-                m_Root.AddComponent<LogicalTransform>();
+                LogicalTransform.AddTo(m_Root);
                 // 標準の列は Logical の祖先を持たない別の根にする(Logical の子にすると Omni が Logical の物として扱う)。
                 m_Standard = new GameObject(m_Name + " Standard Unity Frame").transform;
                 m_Standard.position = new Vector3((float)x, (float)y, (float)z);
                 m_Omni = D05.CreateLogical(m_Root.transform, "Omni Frame");
+                if (!m_ForExample && m_Name == "B03_DepthFighting")
+                    m_Root.AddComponent<DepthFightingDemo>().Configure(m_Standard, m_Omni.transform);
                 m_Omni.LocalPosition = V(x + OmniOffsetX, y, z);
                 m_Omni.SyncUnityTransform();
             }

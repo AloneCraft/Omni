@@ -41,7 +41,7 @@ namespace Omni.Editor.Manager.Tests
         {
             "_RadialGlobal_EyeRelative", "_RadialGlobal_EyeRelativeExponent",
             "_RadialGlobal_ViewRow0", "_RadialGlobal_ViewRow1", "_RadialGlobal_ViewRow2",
-            "_RadialGlobal_RadialScale", "_RadialGlobal_Mode", "_RadialGlobal_LinearRadius", "_RadialGlobal_Log2ViewScale",
+            "_RadialGlobal_Mode", "_RadialGlobal_Log2ViewScale",
             "_RadialGlobal_UseRadialTransform", "_RadialGlobal_RadialTransformRelative", "_RadialGlobal_RadialTransformExponents",
             "_RadialGlobal_RadialTransformBasisRow0", "_RadialGlobal_RadialTransformBasisRow1", "_RadialGlobal_RadialTransformBasisRow2",
             "_RadialGlobal_RadialTransformNormalRow0", "_RadialGlobal_RadialTransformNormalRow1", "_RadialGlobal_RadialTransformNormalRow2",

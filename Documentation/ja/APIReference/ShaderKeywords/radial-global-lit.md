@@ -36,7 +36,9 @@ Pass(LightMode): `UniversalForwardOnly`、`ShadowCaster`、`DepthOnly`、`DepthN
 | `#pragma multi_compile_fragment` | `_` `_REFLECTION_PROBE_BOX_PROJECTION` |
 | `#pragma multi_compile_fragment` | `_` `REFLECTION_PROBE_ROTATION` |
 | `#pragma multi_compile_fragment` | `_` `_DBUFFER_MRT1` `_DBUFFER_MRT2` `_DBUFFER_MRT3` |
+| `#pragma multi_compile_fragment` | `_` `_WRITE_RENDERING_LAYERS` |
 | `#pragma multi_compile` | `_` `_CLUSTER_LIGHT_LOOP` |
+| `#pragma multi_compile_fragment` | `_` `_GBUFFER_NORMALS_OCT` |
 | `#pragma multi_compile` | `_` `LOD_FADE_CROSSFADE` |
 | `#pragma shader_feature_local_vertex` | `_ADD_PRECOMPUTED_VELOCITY` |
 

@@ -79,7 +79,7 @@
 
 ### 実装前の調査で決めたこと（2026-11-13）
 
-- Scene BRG は、Camera の描画の中心（`SharedCameraPacket.LogicalCenter`）が変わるたびに、全 resident の「物の位置 − 中心」を Logical で引き直し、Camera 別の領域へ書く（`RadialSceneBatchBackend.Data.cs` の `TryWriteCameraRelativePosition`）。`e_os` もここで同時に作る。
+- Scene BRG は、Camera の描画の中心（`SharedCameraPacket.LogicalCenter`）が変わるたびに、全 resident の「物の位置 − 中心」を Logical で引き直し、Camera 別の領域へ書く（`RadialSceneBatchBackend.Data.cs` の `TryWriteCameraRelativePosition`。2026-12-22 から `CameraRelativeJob`）。`e_os` もここで同時に作る。
   - CPU は「中心を物体座標で表した値」`c_os = B⁻¹(中心 − 物の位置)` を作る。交点方式が働くのは視点が写像の中心にあるときだけなので、画素では `e_os = c_os + B⁻¹ · EyeRelative`（ほぼ 0）とする。
   - 基底 `B` は `RenderPose.Basis`（Logical の 3×3）を double にして逆に解く。
 - 画素での `ray_os = B⁻¹ ray` は、行列式を直接使わない。長さ 10²⁷ m・幅 1 m の柱では、共有の指数で揃えた基底の仮数が 10⁻²⁷ 程度になり、行列式（3 つの積）が float の下限を割って 0 になるため。各列を長さで割ってから逆に解き、最後に列の長さ（指数を戻した値）で割る。

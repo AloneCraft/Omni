@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: 770f34774f2e469c
+translationOf: d69d1557a0c3b770
 ---
 # The rendering pipeline
 
@@ -42,7 +42,7 @@ The mapping formula itself is in [The radial logarithmic mapping](radial-mapping
 | 4 | Unity's standard culling. Uses conservative bounds made per camera (a box that always contains the mapped positions) | Render space |
 | 5a to 5e | Each draw path hands the values to its objects and issues draw commands (table below) | — |
 | 6 | Vertex mapping $\mathbf{p}' = \hat{\mathbf{u}}\,F(d)$ | Render space |
-| 7 | Writes the per-pixel mapped depth to `SV_Depth` ([Depth buffer and depth precision](depth.md)) | Render space |
+| 7 | Writes the depth computed per pixel to `SV_Depth` ([Depth buffer and depth precision](depth.md)) | Render space |
 | 8 | Lighting is computed at the unmapped physical position ([The space lighting is evaluated in](lighting-space.md)) | Physical position |
 | 9 | Game View, Scene View, Player, and picking in the Scene View ([Picking and selection](picking.md)) | — |
 

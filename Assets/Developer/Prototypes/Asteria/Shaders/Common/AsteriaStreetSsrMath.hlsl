@@ -10,7 +10,7 @@
 // curve = _OmniRadialCamera_Curve。自己中心でないときは使わない（AsteriaStreetSsr は自己中心のときだけ光線の結果を使う）。試験 AsteriaStreetSsrTests が OmniRadialScreenToMappedCameraRelative と一致することを確かめる。
 float3 AsteriaStreetSsrMappedEgocentric(float3 physical, float4 curve)
 {
-    return RadialMapRelativeExponent(physical, 0.0, curve.x, curve.y, curve.z, curve.w);
+    return RadialMapRelativeExponent(physical, 0.0, curve.y, curve.w);
 }
 
 // 反射の光線を画面上の等間隔（線形の媒介変数 s = 0（始点）..1（終点））で進むとき、s に対する光線の長さ方向の位置 t（m）。

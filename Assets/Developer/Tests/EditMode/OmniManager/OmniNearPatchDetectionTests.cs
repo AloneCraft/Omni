@@ -33,6 +33,56 @@ namespace Omni.Editor.Manager.Tests{
             }
         }
 
+        /// <summary>
+        /// 設定漏れの検査は、物が多くても 1 回の呼び出しで全部を調べない。途中で消えた物は飛ばし、一巡した時に警告を 1 回だけ出す。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void 設定漏れの検査は少しずつ進み警告は一回だけ出る(){
+            const System.Reflection.BindingFlags Flags=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo Field(string name){
+                System.Reflection.FieldInfo field=typeof(Omni.OmniNearPatchSystem).GetField(name,Flags);
+                Assert.That(field!=null,Is.True,name);
+                return field;
+            }
+            System.Reflection.FieldInfo reported=Field("s_MissingReported"),scan=Field("s_MissingScan"),next=Field("s_MissingScanNext");
+            System.Reflection.FieldInfo count=Field("s_MissingCount"),first=Field("s_MissingFirst");
+            object savedReported=reported.GetValue(null);
+            (GameObject small,MeshFilter smallFilter)=Cube(1.0e3);
+            (GameObject large,MeshFilter largeFilter)=Cube(1.0e9);
+            (GameObject lost,MeshFilter lostFilter)=Cube(1.0e9);
+            Object.DestroyImmediate(lost);
+            try{
+                var list=new MeshFilter[5000];
+                System.Array.Fill(list,smallFilter);
+                list[0]=lostFilter;
+                list[list.Length-1]=largeFilter;
+                reported.SetValue(null,false);
+                scan.SetValue(null,list);
+                next.SetValue(null,0);
+                count.SetValue(null,0);
+                first.SetValue(null,null);
+                ((System.Collections.Generic.List<string>)Field("s_MissingNames").GetValue(null)).Clear();
+
+                Omni.OmniNearPatchSystem.Prepare(null);
+                Assert.That((int)next.GetValue(null),Is.InRange(16,list.Length-1),"1 回の呼び出しで全部は調べない");
+                Assert.That((bool)reported.GetValue(null),Is.False);
+
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Warning,new System.Text.RegularExpressions.Regex("^1 .*OmniNearPatch"));
+                for(int i=0;i<list.Length&&!(bool)reported.GetValue(null);i++) Omni.OmniNearPatchSystem.Prepare(null);
+                Assert.That((bool)reported.GetValue(null),Is.True,"一巡して警告を出す");
+                Assert.That((int)count.GetValue(null),Is.EqualTo(1),"消えた物と短い物は数えない");
+                Assert.That(scan.GetValue(null)==null,Is.True,"調べ終わったら一覧を手放す");
+                Omni.OmniNearPatchSystem.Prepare(null);
+                Assert.That(scan.GetValue(null)==null,Is.True,"警告の後は調べない");
+            }finally{
+                scan.SetValue(null,null);
+                first.SetValue(null,null);
+                reported.SetValue(null,savedReported);
+                Object.DestroyImmediate(small);
+                Object.DestroyImmediate(large);
+            }
+        }
+
         [Test, Category("Unit")]
         public void PatchFollowsSourceSceneAcrossMoves()
         {
@@ -253,6 +303,8 @@ namespace Omni.Editor.Manager.Tests{
                 System.DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
             var originalTarget = RenderTexture.active;
             var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            // 描画の途中で資産の取り込みが起きると、印のない試験用の物は「未使用」として破棄される。
+            source.hideFlags = fresh.hideFlags = image.hideFlags = HideFlags.HideAndDontSave;
             try
             {
                 System.IO.Directory.CreateDirectory(directory);

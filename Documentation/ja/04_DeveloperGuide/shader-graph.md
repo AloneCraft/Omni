@@ -64,7 +64,7 @@ URP が Graph へ渡す視線は、Radial では論理視線になりません(�
 
 ## Scene Depth
 
-深度バッファには**写像後**の深度が入っています。Graph が Scene Depth を読むと、物理の位置の深度と比べられないので、変換器は、Scene Depth を**物理の深度へ戻す**置き換えを入れます。
+H2 が有効なとき、深度テスト用のアタッチメントは論理奥行きを H2 で符号化して保持します。変換済みの Graph で Scene Depth を使うと、Omni が読み取り用の透視深度から物理的な奥行きを復元します。メートル単位の比較には **Eye** を選びます。**Raw** も Graph 用に符号化した値なので、H2 の復号を重ねないでください。
 
 - Fullscreen では、Scene Depth ノードが無くても働きます。
 - Lit / Unlit では、Graph が深度テクスチャを要求するとき(Scene Depth、Scene Depth Difference、深度を使う Sub Graph があるとき)だけ働きます。
@@ -74,7 +74,7 @@ URP が Graph へ渡す視線は、Radial では論理視線になりません(�
 
 ### 画素ごとの深度(SV_Depth)
 
-URP の Lit / Unlit の Graph には、画素ごとの深度を出すブロックがありません。変換器は、深度を書く Pass(色、DepthOnly、DepthNormals、Scene の選択・Picking)に、写像後の画素ごとの深度を足します。Graph のノードで深度を指定することはできません。深度は、描いたメッシュの面から決まります。
+URP の Lit / Unlit の Graph には、画素ごとの深度を出すブロックがありません。変換器が深度を書く Pass（色、DepthOnly、DepthNormals、Scene の選択・Picking）に画素ごとの深度出力を追加します。値はメッシュの面と、その Pass で使う深度の符号化方式から決まります。
 
 光線追跡で中身を描く効果(ブラックホール、体積の星雲)は、外側の殻のメッシュに描くので、殻の中の物体との前後が合わないことがあります。殻を、ほかの物体と重ならない大きさにするか、Fullscreen の Depth Write を使います。
 
@@ -89,7 +89,7 @@ Custom Function(Type = File)は、重い処理に使います。入口は `Asset
 | `RadialPreserveEmission` | 論理視線と元の Emission | Emission をそのまま通す。論理視線を fragment へ保存する | 変換器(Emission を持つ Lit) |
 | `RadialPreserveDecalAlpha` | 元の Alpha | そのまま通す。Projector の深度の復元を有効にする | 変換器(Decal) |
 | `RadialPreserveFullscreenColor` | 元の色 | そのまま通す。Scene Depth の物理への置き換えを有効にする | 変換器(Fullscreen) |
-| `RadialFullscreenDepth` | 画面位置、物理の深度、Mode(0 = Eye、1 = Linear01、2 = Raw) | 写像後の深度 | 変換器(Depth Write を有効にした Fullscreen) |
+| `RadialFullscreenDepth` | 画面位置、物理の深度、Mode(0 = Eye、1 = Linear01、2 = Raw) | 使用中の深度形式で書き込むための値（H2 有効時は物理的な奥行きを H2 で符号化） | 変換器(Depth Write を有効にした Fullscreen) |
 
 これらは、**変換器が写しの Graph へ自動で足します。自分で置く必要はありません。** 値をそのまま通す関数があるのは、Graph にこの include を保たせ、include の中の置き換え(頂点フック、深度の復元)を有効にするためです。一覧は [Custom Function(API リファレンス)](../APIReference/ShaderGraph/custom-functions.md)にあります。
 
@@ -99,7 +99,7 @@ Custom Function(Type = File)は、重い処理に使います。入口は `Asset
 - 関数名は `関数名_float` にする。
 - 時間などをグローバルで渡すときは、Graph のプロパティとして宣言し、Scope を Global にする。
 - HLSL の中で `GetWorldSpaceViewDir` などを直接読まない。include が置き換えるかどうかは、include の順に依存し、置き換え後の値も論理視線とは限りません。
-- Fullscreen では、変換器が Custom Function(File)の HLSL を置き換えの後で読み込ませるので、HLSL の中の `SampleSceneDepth` と `LinearEyeDepth(raw, _ZBufferParams)` も、物理の距離を返します。
+- Fullscreen では、変換器が Custom Function（File）の HLSL を置き換えの後で読み込みます。`SampleSceneDepth` で得た値を `LinearEyeDepth(raw, _ZBufferParams)` に渡すと、カメラ前方の物理的な奥行きを得られます。
 
 ## 検査も警告もないノード
 

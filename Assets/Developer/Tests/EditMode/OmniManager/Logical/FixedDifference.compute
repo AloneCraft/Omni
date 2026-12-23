@@ -1,0 +1,477 @@
+#pragma kernel Subtract
+#pragma kernel CellOrigins
+#pragma kernel CellLocal
+#pragma kernel SelectWidth
+#pragma kernel ComposeHierarchy
+#pragma kernel StoreWorld
+#pragma kernel RelativeFromWorld
+#pragma kernel EyeFromRelative
+#pragma kernel EyeSparse
+#pragma kernel WriteCameraSlot
+#pragma kernel ValidateCameraSlot
+#pragma kernel EyeIdentity
+#pragma use_dxc
+
+// 1軸ずつ、Q95.96の下位ワードから格納。検証用に符号と絶対値を分離する。
+StructuredBuffer<uint> Positions;
+StructuredBuffer<uint> Cameras;
+RWStructuredBuffer<uint> Differences;
+uint Count;
+StructuredBuffer<uint> CellIds;
+RWStructuredBuffer<uint> OriginOffsets;
+uint CellCount;
+
+// 領域の幅は試験用に1論理単位。原点は上位96ビット、局所位置は下位96ビット。
+// 中間差は 2^192 を法として残し、符号は局所位置を加えた後に判定する。
+[numthreads(64,1,1)]
+void CellOrigins(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= CellCount) return;
+    uint src = id.x*6, borrow = 0;
+    [unroll] for (uint i=0; i<6; ++i)
+    {
+        uint x = i < 3 ? 0u : Positions[src+i], y = Cameras[src+i];
+        uint t = x-y;
+        OriginOffsets[src+i] = t-borrow;
+        borrow = uint(x<y) | uint(t<borrow);
+    }
+}
+
+[numthreads(64,1,1)]
+void CellLocal(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= Count) return;
+    uint src = id.x*3, cell = CellIds[id.x]*6, carry = 0;
+    [unroll] for (uint i=0; i<6; ++i)
+    {
+        uint x = OriginOffsets[cell+i], y = 0;
+        if (i<3) y = Positions[src+i];
+        uint t = x+y;
+        Differences[id.x*6+i] = t+carry;
+        carry = uint(t<x) | uint((t+carry)<t);
+    }
+}
+
+// 上位3語が一致する場合だけ短い減算で厳密に求める。
+[numthreads(64,1,1)]
+void SelectWidth(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= Count) return;
+    uint src = id.x*6, borrow = 0;
+    bool same = true;
+    [unroll] for (uint j=3; j<6; ++j)
+        same = same && (Positions[src+j] == Cameras[src+j]);
+    [unroll] for (uint i=0; i<6; ++i)
+    {
+        if (same && i>=3)
+            Differences[src+i] = 0u-borrow;
+        else
+        {
+            uint x = Positions[src+i], y = Cameras[src+i], t = x-y;
+            Differences[src+i] = t-borrow;
+            borrow = uint(x<y) | uint(t<borrow);
+        }
+    }
+    Differences[Count*6+id.x] = uint(same);
+}
+
+[numthreads(64,1,1)]
+void Subtract(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= Count) return;
+    uint src = id.x * 6, dst = id.x * 11;
+    uint p = Positions[src+5], c = Cameras[src+5];
+    uint diff[6], borrow = 0;
+    [unroll] for (uint i=0; i<6; ++i)
+    {
+        uint x = Positions[src+i], y = Cameras[src+i];
+        uint t = x-y;
+        diff[i] = t-borrow;
+        borrow = uint(x<y) | uint(t<borrow);
+    }
+    uint overflow = ((p^c) & (p^diff[5])) >> 31;
+    uint negative = (diff[5] >> 31) ^ overflow;
+    uint carry = negative, mask = 0u-negative;
+    uint bits = 0;
+    [unroll] for (uint j=0; j<6; ++j)
+    {
+        uint v = (diff[j]^mask)+carry;
+        carry &= uint(v==0u);
+        diff[j] = v;
+        Differences[dst+j] = v;
+        if (v != 0u) bits = 32u*j + uint(firstbithigh(v)) + 1u;
+    }
+    Differences[dst+6] = negative;
+    Differences[dst+7] = overflow;
+    Differences[dst+8] = bits;
+    // 上位48桁を二つの24桁に分割し、大きな番号のfloat合成を避ける。
+    uint high = 0, low = 0;
+    [unroll] for (uint k=0; k<6; ++k)
+    {
+        int shift = int(32*k+48)-int(bits);
+        uint word = diff[k];
+        if (shift>=0 && shift<32) low |= word << (uint(shift)&31u);
+        if (shift<0 && shift> -32) low |= word >> (uint(-shift)&31u);
+        if (shift>=32 && shift<48) high |= word << (uint(shift)&31u);
+        if (shift>0 && shift<32) high |= word >> (32u-uint(shift));
+    }
+    Differences[dst+9] = ((high<<8) | (low>>24)) & 0xffffffu;
+    Differences[dst+10] = low & 0xffffffu;
+}
+
+// 1スレッドで親基底の1行と子の1列を合成する。子は位置、基底3列の順。
+// 位置列だけ親位置を加え、カメラ位置を引く。出力は6語と失敗した段階。
+StructuredBuffer<uint> Parents;
+uint FirstChild, ChildStride, CameraIndex;
+
+void DotQ96(uint matrixRow, uint vectorBase, bool eye, bool skipZero, out uint words[6], out uint status)
+{
+    uint sum[24];
+    [unroll] for (uint s=0;s<24;s++) sum[s]=0;
+    status = 0;
+    // 16ビットずつ下位から畳み込み、最上位の桁だけを符号付きとする。
+    [loop] for (uint term=0;term<3;term++)
+    {
+        uint aBase = matrixRow+term*6;
+        uint bBase = vectorBase+term*(eye ? 7u : 6u);
+        uint v[6], negate=eye ? 1u : 0u;
+        [unroll] for (uint n=0;n<6;n++)
+        {
+            uint raw=Positions[bBase+n];
+            v[n]=eye ? (~raw)+negate : raw;
+            negate &= uint(v[n]==0u);
+        }
+        if (eye && (Positions[bBase+6]!=0u || (v[5]==0x80000000u &&
+            (v[0]|v[1]|v[2]|v[3]|v[4])==0u))) status=6;
+        // 係数がゼロでも軸の範囲外・符号反転失敗は先に検出する。
+        if (skipZero)
+        {
+            uint mask=0;
+            [unroll] for (uint z=0;z<6;z++) mask|=Parents[aBase+z];
+            [branch] if (mask==0u) continue;
+        }
+        int carry = 0;
+        uint addCarry = 0;
+        uint priorSign = sum[23]>>15;
+        [loop] for (int k=0;k<24;k++)
+        {
+            uint lo = asuint(carry);
+            int hi = carry>>31;
+            [loop] for (int i=max(0,k-11);i<=min(11,k);i++)
+            {
+                int j=k-i;
+                uint a=(Parents[aBase+(i>>1)]>>((i&1)*16))&65535u;
+                uint b=(v[j>>1]>>((j&1)*16))&65535u;
+                if (i==11) a=asuint(asint(a<<16)>>16);
+                if (j==11) b=asuint(asint(b<<16)>>16);
+                uint product=a*b, next=lo+product;
+                hi += int(next<lo) - int(product!=0u && ((a^b)>>31)!=0u);
+                lo=next;
+            }
+            carry=asint((lo>>16) | (asuint(hi)<<16));
+            uint digit=lo&65535u;
+            uint total=sum[k]+digit+addCarry;
+            sum[k]=total&65535u;
+            addCarry=total>>16;
+            if (k==23 && priorSign==(digit>>15) && priorSign!=(sum[k]>>15)) status=1;
+        }
+    }
+    // 算術右シフトの余りを見て最近接偶数へ丸める。負数も同じ判定。
+    uint sticky=sum[0]|sum[1]|sum[2]|sum[3]|sum[4];
+    uint increment=uint(sum[5]>32768u || (sum[5]==32768u && (sticky|(sum[6]&1u))!=0u));
+    uint fill=0;
+    [unroll] for (uint w=0;w<9;w++)
+    {
+        uint u=sum[6+2*w]|(sum[7+2*w]<<16);
+        uint rounded=u+increment;
+        increment=uint(rounded<u);
+        if (w<6) words[w]=rounded;
+        if (w==5) fill=0u-(rounded>>31);
+        if (w>=6 && rounded!=fill && status==0) status=2;
+    }
+}
+
+void ComposePose(uint3 id, bool cache)
+{
+    if (id.x >= Count*12) return;
+    uint child = id.x/12, row = id.x%3, col = (id.x/3)%4;
+    if (cache) child=FirstChild+child*ChildStride;
+    uint parent = CellIds[child]*(cache ? 84u : 72u);
+    uint dst = id.x*7;
+    uint words[6], status;
+    DotQ96(parent+18+row*18,child*72+col*18,false,false,words,status);
+    if (col==0)
+    {
+        uint c=0, borrow=0;
+        [unroll] for (uint h=0;h<6;h++)
+        {
+            uint offset=words[h], p=Parents[parent+row*6+h], camera=cache ? 0u : Cameras[row*6+h];
+            uint t=p+offset, world=t+c;
+            c=uint(t<p)|uint(world<t);
+            uint d=world-camera, relative=d-borrow;
+            borrow=uint(world<camera)|uint(d<borrow);
+            if (h==5 && status==0)
+            {
+                if (((~(p^offset)&(p^world))>>31)!=0) status=3;
+                else if ((((world^camera)&(world^relative))>>31)!=0) status=4;
+            }
+            words[h]=relative;
+        }
+    }
+    if (cache)
+    {
+        // 次の階層が行単位でそのまま読めるよう基底を転置して保存する。
+        uint component=col==0 ? row : 3+row*3+col-1;
+        [unroll] for (uint q=0;q<12;q++)
+            if (Parents[parent+72+q]!=0) status=5;
+        [unroll] for (uint k=0;k<6;k++) Differences[child*84+component*6+k]=words[k];
+        Differences[child*84+72+component]=status;
+        return;
+    }
+    [unroll] for (uint r=0;r<6;r++) Differences[dst+r]=words[r];
+    Differences[dst+6]=status;
+}
+
+// 物体座標の視点。PreparedBasis の逆行列9成分、列指数3個、有効印1個を常駐させる。
+// CPU の TryToDouble → float → 残差 float と同じ丸めを整数で行う。
+int TopBit(uint v[6])
+{
+    int top=-1;
+    [unroll] for (int i=0;i<6;i++)
+        if (v[i]!=0) top=i*32+firstbithigh(v[i]);
+    return top;
+}
+
+void RoundEven(inout uint v[6], int drop)
+{
+    if (drop<=0) return;
+    uint sticky=0, guard=0, odd=0;
+    [unroll] for (int i=0;i<6;i++)
+    {
+        int shift=drop-i*32;
+        if (shift>=0 && shift<32) odd=(v[i]>>(shift&31))&1u;
+        if (shift>0 && shift<=32)
+        {
+            guard=(v[i]>>((shift-1)&31))&1u;
+            sticky|=v[i]&((1u<<((shift-1)&31))-1u);
+        }
+        if (shift>32) sticky|=v[i];
+    }
+    uint carry=guard & (odd | uint(sticky!=0));
+    [unroll] for (int j=0;j<6;j++)
+    {
+        int shift=drop-j*32;
+        if (shift>=32) v[j]=0;
+        else
+        {
+            uint mask=1u<<(max(shift,0)&31);
+            uint value=v[j] & (0u-mask);
+            v[j]=value+carry*mask;
+            carry=uint(v[j]<value);
+        }
+    }
+}
+
+// v は単精度へ丸めた絶対値。非正規化数もビット列で保持する。
+uint FloatBits(uint v[6], int scale, uint sign)
+{
+    int top=TopBit(v);
+    if (top<0) return sign;
+    int exponent=top+scale;
+    if (exponent>127) return sign|0x7f800000u;
+    int start=max(top-23,-149-scale);
+    uint mantissa=0;
+    [unroll] for (int j=0;j<6;j++)
+    {
+        int d=32*j-start;
+        if (d>=0 && d<24) mantissa|=v[j]<<(d&31);
+        if (d<0 && d> -32) mantissa|=v[j]>>((-d)&31);
+    }
+    return sign|(uint(max(0,exponent+127))<<23)|(mantissa&0x7fffffu);
+}
+
+uint2 SplitEye(uint raw[6],int k)
+{
+    uint sign=raw[5]&0x80000000u, carry=sign>>31;
+    uint magnitude[6], high[6], residual[6];
+    [unroll] for (int i=0;i<6;i++)
+    {
+        magnitude[i]=(raw[i]^(0u-(sign>>31)))+carry;
+        carry &= uint(magnitude[i]==0);
+    }
+    RoundEven(magnitude,TopBit(magnitude)-52);
+    [unroll] for (int j=0;j<6;j++) high[j]=magnitude[j];
+    int scale=k-96;
+    RoundEven(high,max(TopBit(high)-23,-149-scale));
+    uint borrow=0;
+    [unroll] for (int n=0;n<6;n++)
+    {
+        uint d=magnitude[n]-high[n];
+        residual[n]=d-borrow;
+        borrow=uint(magnitude[n]<high[n])|uint(d<borrow);
+    }
+    carry=borrow;
+    [unroll] for (int q=0;q<6;q++)
+    {
+        residual[q]=(residual[q]^(0u-borrow))+carry;
+        carry &= uint(residual[q]==0);
+    }
+    uint lowSign=TopBit(residual)<0 ? 0u : sign^(borrow<<31);
+    RoundEven(residual,max(TopBit(residual)-23,-149-scale));
+    return uint2(FloatBits(high,scale,sign),FloatBits(residual,scale,lowSign));
+}
+
+// ワールド基底が厳密に単位行列の群だけを対象にする。
+[numthreads(64,1,1)]
+void EyeIdentity(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count) return;
+    uint dst=id.x*8;
+    bool valid=true;
+    uint2 values[3];
+    [loop] for (uint row=0;row<3;row++)
+    {
+        uint src=id.x*21+row*7;
+        uint words[6], carry=1;
+        [unroll] for (uint i=0;i<6;i++)
+        {
+            words[i]=(~Positions[src+i])+carry;
+            carry &= uint(words[i]==0u);
+        }
+        valid=valid && Positions[src+6]==0u &&
+            (words[5]!=0x80000000u || (words[0]|words[1]|words[2]|words[3]|words[4])!=0u);
+        values[row]=SplitEye(words,0);
+    }
+    [unroll] for (uint axis=0;axis<3;axis++)
+    {
+        Differences[dst+axis]=valid ? values[axis].x : 0;
+        Differences[dst+4+axis]=valid ? values[axis].y : 0;
+    }
+    Differences[dst+3]=valid ? 0x3f800000u : 0;
+    Differences[dst+7]=0;
+}
+
+void TransformEye(uint3 id, bool skipZero)
+{
+    if (id.x>=Count) return;
+    uint b=id.x*58, dst=id.x*8;
+    bool valid=Parents[b+57]!=0;
+    uint2 values[3];
+    [loop] for (uint row=0;row<3;row++)
+    {
+        uint words[6], status;
+        DotQ96(b+18*row,id.x*21,true,skipZero,words,status);
+        values[row]=SplitEye(words,asint(Parents[b+54+row]));
+        valid=valid && status==0 && all((values[row]&0x7f800000u)!=0x7f800000u);
+    }
+    [unroll] for (uint axis=0;axis<3;axis++)
+    {
+        Differences[dst+axis]=valid ? values[axis].x : 0;
+        Differences[dst+4+axis]=valid ? values[axis].y : 0;
+    }
+    Differences[dst+3]=valid ? 0x3f800000u : 0;
+    Differences[dst+7]=0;
+}
+
+[numthreads(64,1,1)]
+void EyeFromRelative(uint3 id : SV_DispatchThreadID) { TransformEye(id,false); }
+
+[numthreads(64,1,1)]
+void EyeSparse(uint3 id : SV_DispatchThreadID) { TransformEye(id,true); }
+
+// 各オフセットは RadialSceneBatchGpuLayout から得たバイト位置。
+RWByteAddressBuffer Batch;
+StructuredBuffer<uint> EyeWords;
+uint4 SlotOffsets;
+uint BaseExponentOffset, ResidentCapacity;
+RWStructuredBuffer<uint> RejectedCount;
+uint RequireComplete;
+
+// 別 dispatch で全件の成否を確定する。グループ内バリアだけでは他群を待てない。
+[numthreads(64,1,1)]
+void ValidateCameraSlot(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count) return;
+    uint resident=CellIds[id.x], src=id.x*21;
+    uint rejected=uint(resident==0 || resident>=ResidentCapacity ||
+        (Positions[src+6]|Positions[src+13]|Positions[src+20])!=0);
+    Differences[id.x]=rejected;
+    if (rejected!=0) InterlockedAdd(RejectedCount[0],1u);
+}
+
+int MagnitudeAt(uint start,out uint words[6],out uint sign)
+{
+    sign=Positions[start+5]&0x80000000u;
+    uint carry=sign>>31;
+    [unroll] for (uint i=0;i<6;i++)
+    {
+        words[i]=(Positions[start+i]^(0u-(sign>>31)))+carry;
+        carry &= uint(words[i]==0);
+    }
+    return TopBit(words);
+}
+
+[numthreads(64,1,1)]
+void WriteCameraSlot(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count) return;
+    if ((RequireComplete!=0 && RejectedCount[0]!=0) || Differences[id.x]!=0) return;
+    uint resident=CellIds[id.x], src=id.x*21;
+    int top=-1;
+    [unroll] for (uint a=0;a<3;a++)
+    {
+        uint tmp[6], sign;
+        top=max(top,MagnitudeAt(src+7*a,tmp,sign));
+    }
+    int exponent=top<0 ? 0 : top-96;
+    uint4 position=0;
+    [unroll] for (uint j=0;j<3;j++)
+    {
+        uint v[6], sign;
+        MagnitudeAt(src+7*j,v,sign);
+        // 正の共通指数だけが Q95.96 の下位ビットを落とす。
+        RoundEven(v,exponent);
+        if (TopBit(v)<0) sign=0;
+        RoundEven(v,TopBit(v)-23);
+        position[j]=FloatBits(v,-96-exponent,sign);
+    }
+    uint delta=resident*16;
+    uint4 exponents=Batch.Load4(BaseExponentOffset+delta);
+    exponents.x=asuint(float(exponent));
+    Batch.Store4(SlotOffsets.x+delta,position);
+    Batch.Store4(SlotOffsets.y+delta,exponents);
+    uint p=id.x*8;
+    Batch.Store4(SlotOffsets.z+delta,uint4(EyeWords[p],EyeWords[p+1],EyeWords[p+2],EyeWords[p+3]));
+    Batch.Store4(SlotOffsets.w+delta,uint4(EyeWords[p+4],EyeWords[p+5],EyeWords[p+6],EyeWords[p+7]));
+}
+
+[numthreads(64,1,1)]
+void ComposeHierarchy(uint3 id : SV_DispatchThreadID)
+{
+    ComposePose(id,false);
+}
+
+[numthreads(64,1,1)]
+void StoreWorld(uint3 id : SV_DispatchThreadID)
+{
+    ComposePose(id,true);
+}
+
+// カメラごとの出力は相対位置だけ。基底はワールド姿勢を全カメラで共用する。
+[numthreads(64,1,1)]
+void RelativeFromWorld(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count*3) return;
+    uint src=id.x/3*84, axis=id.x%3, dst=id.x*7, borrow=0, status=0;
+    [unroll] for (uint q=0;q<12;q++)
+        if (Parents[src+72+q]!=0) status=5;
+    [unroll] for (uint i=0;i<6;i++)
+    {
+        uint w=Parents[src+axis*6+i], c=Cameras[CameraIndex*18+axis*6+i];
+        uint d=w-c, v=d-borrow;
+        borrow=uint(w<c)|uint(d<borrow);
+        Differences[dst+i]=v;
+        if (i==5 && status==0 && (((w^c)&(w^v))>>31)!=0) status=4;
+    }
+    Differences[dst+6]=status;
+}

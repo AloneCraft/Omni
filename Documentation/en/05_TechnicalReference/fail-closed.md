@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: 7f02a318981905c3
+translationOf: 86c9822c20413a08
 ---
 # The fail-closed policy
 
@@ -87,7 +87,7 @@ Camera MotionVectors and SSAO are connected automatically by the switch to logar
 | Comparison Scene | A comparison Scene is open | Stops before touching anything. Close it and then apply |
 | VFX preparation fails | The VFX patch cannot be prepared | Stops before changing the Scene |
 | Material preparation does not pass | Generation or compilation fails and the preparation plan cannot be made | Stops before changing Cameras and Materials |
-| A Decal Projector Material cannot be converted | A Decal before conversion shows a displaced picture under logarithmic depth | Stops before changing the Scene |
+| A Decal Projector Material cannot be converted | A Decal before conversion shows a displaced picture under Omni depth | Stops before changing the Scene |
 | Another Material cannot be converted | There is no logarithmic shader, or generation or compilation failed | Only that slot gets the diagnostic display, and the switch completes as "conversion errors, diagnostic display shown" |
 
 The diagnostic display is a pattern of yellow-and-black diagonal stripes with a red ×. The reference to the original Material stays, and you can restore it with "Standard Rendering". A Lit path that cannot receive physical lighting data is treated as a conversion failure.
@@ -127,7 +127,7 @@ Not applicable. This page is a policy and a list of conditions, and has no formu
 
 ## Limits
 
-- On environments whose support has not been verified (Direct3D 11 on Windows, Metal on macOS, Vulkan on Linux and the like), the build is not stopped. It has not been verified that drawing is correct there ([Requirements](../00_Overview/requirements.md)).
+- On Direct3D 11 on Windows, which is not supported, and on environments whose support has not been verified (Metal on macOS, Vulkan on Linux and the like), the build is not stopped. It has not been verified that drawing is correct there ([Requirements](../00_Overview/requirements.md)).
 - Fail closed stops only on conditions that can be checked. Passing every check does not prove that the picture is correct in every Scene.
 - The reasons it stopped appear in the build error, the Console, and the top of Omni Manager. The reasons an object cannot be selected in the Scene View are currently not shown on screen.
 

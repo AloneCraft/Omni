@@ -178,9 +178,7 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(parameters.EyeRelativeExponent, Is.EqualTo(exponent));
                     Assert.That(parameters.EyeRelative.x, Is.EqualTo(residual.x));
                     // 強い非線形写像でも、GPUがmap(object - residual)を使用することを画像で検証します。
-                    parameters.RadialScale = 1;
                     parameters.Mode = 0f;
-                    parameters.LinearRadius = 0;
                     // Q95.32（量子 2^-32）のころの log2(M) = 40 と同じ写像の位置になるよう、量子が小さくなった分だけ M を大きくします
                     // （OrbitAcrossQuantumBoundariesの曲線と同じ読み替え）。
                     parameters.Log2ViewScale = 40 + Omni.Logical.Precision.FractionalBits - 32;

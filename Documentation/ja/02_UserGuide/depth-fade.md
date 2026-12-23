@@ -28,13 +28,13 @@ Shader Graph の **Scene Depth** ノードで、画面に描かれた物体ま�
 
 ## 仕組み
 
-対数描画では、深度バッファに入っている値が、**写像後**(描画空間)の深度です。一方、Graph の中の位置(Position、Screen Position)は、**物理(写像前)**の値です。2 つをそのまま比べると、差が写像で縮んでいるので、結果が誤ります。
+水面のフェード幅をメートルで決めるには、水面とその奥の物体の奥行きを同じ単位で比べます。H2 を使うカメラでは、深度テスト用のアタッチメントに論理奥行きを符号化して保存し、画面効果用のテクスチャには写像後の透視深度へ換算した値を渡します。どちらも、そのまま水面までのメートル数から引くことはできません。
 
-Omni は、Graph を対数用に変換するとき、Scene Depth ノードと、Custom Function の中の `SampleSceneDepth` を、次の処理に置き換えます。
+変換済みの Graph が透視カメラの深度テクスチャを Scene Depth ノードで読むと、Omni は次のように奥行きを復元します。
 
-1. 同じ画素の、写像後の深度から、写像後の位置を作る。
-2. 写像は視線の向きを変えないので、同じ画素の視線の上で、逆写像して物理の位置へ戻す。
-3. 戻した位置から、物理の深度を作って、返す。
+1. 読み取り用テクスチャの透視深度から、その画素の写像後の位置を求めます。
+2. 逆写像して物理位置を求め、カメラの前方に沿った奥行きに直します。
+3. Graph の深度パラメーターで符号化します。Sampling Mode が Eye なら、メートル単位の奥行きが得られます。
 
 実装は `RadialWarpNode.hlsl` の `OmniRadialGraphPhysicalSceneDepth` です。何も描かれていない画素(深度が奥の限界の画素)は、値をそのまま返します。
 
@@ -42,8 +42,8 @@ Omni は、Graph を対数用に変換するとき、Scene Depth ノードと、
 
 | | 物体の Graph(Lit、Unlit) | 全画面の Graph(Fullscreen) |
 | --- | --- | --- |
-| Scene Depth の値 | 物理の距離へ戻される。Camera の `_ZBufferParams`(Camera の Near と Far)で符号化するので、標準の URP と同じ式で読める | 物理の距離へ戻される。符号化は、論理 Near と論理 Far を基準にする(遠くの天体の深度が範囲の外になるのを避けるため) |
-| 画素ごとの深度の出力 | Graph からは出せない(URP の Lit・Unlit の Graph に、深度を出すブロックがない)。深度は、描いたメッシュの面から、Omni が写像して書く | Depth Write を有効にすると、Eye、Linear01、Raw のどれかの深度を書ける。Graph が書いた物理の深度は、Omni が写像後の深度へ直す |
+| Scene Depth の値 | 通常の深度テクスチャを読むときは論理 Near・Far を使う。タイル上の深度を直接読む入力アタッチメントの経路では、元の深度パラメーターを使う | 変換済みの透視カメラでは論理 Near・Far を使う |
+| 画素ごとの深度の出力 | メッシュの面から決まる。Lit・Unlit の Graph に深度を出すブロックはない | Depth Write を有効にすると、Eye、Linear01、Raw を指定できる。H2 が有効なときは物理的な奥行きを H2 で符号化する |
 | 置き換えが効く Pass | 色(Forward)の Pass など、Scene Depth を要求する Pass | Fullscreen の Pass |
 | 置き換えが効かない Pass | ShadowCaster、Meta、Decal の Projector | なし |
 
@@ -76,13 +76,13 @@ Depth Fade に、Omni の設定項目はありません。次の設定は、標�
 
 | 項目 | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |
-| Scene Depth ノードの Sampling Mode | Eye(距離をメートルで)、Linear01(0 から 1)、Raw(深度バッファの生の値) | Shader Graph の設定のとおり | Eye、Linear01、Raw |
+| Scene Depth ノードの Sampling Mode | Eye（前方への奥行き、m）、Linear01（0～1）、Raw（Graph の深度パラメーターで符号化した値） | Shader Graph の設定のとおり | Eye、Linear01、Raw |
 | Camera の Depth Texture | Scene Depth を読むために要る | Camera の設定のとおり | オン・オフ |
 | RadialCamera の論理 Far Clip(`farClip`) | 全画面の Graph で、Linear01 の基準と、何も描かれていない画素の距離を決める | 約 3.96×10²⁸ m(実質的に無制限) | 論理 Near Clip より大きい値 |
 
 ## 設定を変えたときの結果
 
-- **Sampling Mode を Raw にする**: 物体の Graph では、Camera の Near と Far で符号化した値(標準の URP と同じ式で距離へ戻せる値)になります。全画面の Graph では、論理 Near と論理 Far で符号化した値になります。生の値を、色として表示するだけの効果は、対象外です(深度バッファの生の値の見え方は、対数描画で変わります)。
+- **Sampling Mode を Raw にする**と、変換済みの Scene Depth が返す値は Graph 用の深度です。ここに H2 の復号を重ねないでください。メートルでフェード幅を指定するときは Eye を使います。
 - **Linear01 を使う(全画面の Graph)**: 論理 Far Clip を既定のままにすると、ほとんどの画素で 0 に近い値になります。距離で決まる効果を作るときは、論理 Far Clip を設定するか、Eye を使います。
 
 ## ほかの機能との関係

@@ -17,9 +17,7 @@ Shader "Omni/Earth2/Terrain"
         [HideInInspector] _Earth2Debug("_Earth2Debug", Float) = 0
         [HideInInspector] _Earth2GebcoSize("_Earth2GebcoSize", Vector) = (2880, 1440, 0, 0)
         // Radial ワープ用プロパティ(MaterialPropertyBlock で上書きされる)。
-        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
+        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 0
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
         [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0

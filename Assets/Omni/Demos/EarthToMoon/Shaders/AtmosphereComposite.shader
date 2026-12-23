@@ -23,7 +23,7 @@ Shader "Hidden/Omni/EarthToMoon/AtmosphereComposite"
             #pragma use_dxc
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl"
+            #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAttachmentDepth.hlsl"
 
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2AtmosphereCommon.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2Clouds.hlsl"
@@ -108,20 +108,16 @@ Shader "Hidden/Omni/EarthToMoon/AtmosphereComposite"
                 float2 uv = input.texcoord;
                 float3 scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
                 float rawDepth = SAMPLE_TEXTURE2D_X(_AtmDepth, sampler_PointClamp, uv).r;
-                #if UNITY_REVERSED_Z
-                bool sky = rawDepth <= 1e-7;
-                #else
-                bool sky = rawDepth >= 1 - 1e-7;
-                #endif
+                bool sky = EarthIsSkyDepth(rawDepth);
 
                 float3 nearWS = ComputeWorldSpacePosition(uv, UNITY_NEAR_CLIP_VALUE, UNITY_MATRIX_I_VP);
                 float3 direction = normalize(nearWS - _WorldSpaceCameraPos);
                 float distanceKm = 1e9;
                 if (!sky)
                 {
-                    float3 mapped = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP) - _WorldSpaceCameraPos;
-                    direction = normalize(mapped);
-                    distanceKm = length(OmniRadialScreenToPhysicalCameraRelative(mapped)) * 0.001;
+                    float3 physical = EarthPhysicalCameraRelative(uv, rawDepth);
+                    direction = normalize(physical);
+                    distanceKm = length(physical) * 0.001;
                 }
 
                 float3 origin = _E2AtmCamera.xyz;
@@ -320,7 +316,7 @@ Shader "Hidden/Omni/EarthToMoon/AtmosphereComposite"
             #pragma use_dxc
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl"
+            #include "Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAttachmentDepth.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2AtmosphereCommon.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2Clouds.hlsl"
             #include "Assets/Omni/Demos/EarthToMoon/Shaders/Common/E2CloudVolume.hlsl"
@@ -337,17 +333,12 @@ Shader "Hidden/Omni/EarthToMoon/AtmosphereComposite"
             float E2SceneDistanceKm(float2 uv)
             {
                 float rawDepth = SAMPLE_TEXTURE2D_X(_AtmDepth, sampler_PointClamp, uv).r;
-                #if UNITY_REVERSED_Z
-                bool sky = rawDepth <= 1e-7;
-                #else
-                bool sky = rawDepth >= 1 - 1e-7;
-                #endif
+                bool sky = EarthIsSkyDepth(rawDepth);
                 if (sky)
                 {
                     return 1e9;
                 }
-                float3 mapped = ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP) - _WorldSpaceCameraPos;
-                return length(OmniRadialScreenToPhysicalCameraRelative(mapped)) * 0.001;
+                return length(EarthPhysicalCameraRelative(uv, rawDepth)) * 0.001;
             }
 
             // 半解像度の1画素は全解像度の2x2画素に当たります。4画素のうち最も遠い形状までを積分し、合成パスが画素ごとに雲と形状の前後を決めます。

@@ -27,6 +27,7 @@ Shader "Hidden/Omni/SolarSystem/SolarOrbitLines"
             {
                 float4 positionCS : SV_POSITION;
                 float3 color : TEXCOORD0;
+                float2 depthPair : TEXCOORD1;
             };
 
             Varyings Vertex(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
@@ -38,15 +39,16 @@ Shader "Hidden/Omni/SolarSystem/SolarOrbitLines"
                 float anomaly = 6.28318530718f * segment / _SolarOrbitLines.x;
                 float3 world = SolarMinorWorldAt(body, anomaly);
                 float distanceMeters;
-                float3 cameraRelative = SolarMinorCameraRelative(world, distanceMeters);
+                float3 cameraRelative = SolarMinorCameraRelative(world, distanceMeters, output.depthPair);
                 output.positionCS = body.look.w > 0.5f ? float4(0, 0, -1, 1) : SolarMinorClip(cameraRelative);
                 float4 kindColor = _SolarMinorKindColor[(uint)body.look.x];
                 output.color = kindColor.rgb * kindColor.a * _SolarOrbitLines.y;
                 return output;
             }
 
-            half4 Fragment(Varyings input) : SV_Target
+            half4 Fragment(Varyings input, out float depth : SV_Depth) : SV_Target
             {
+                depth = SolarMinorAttachmentDepth(input.depthPair, input.positionCS.z);
                 return half4(input.color, 0);
             }
             ENDHLSL

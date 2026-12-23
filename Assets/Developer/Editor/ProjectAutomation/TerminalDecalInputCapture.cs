@@ -1621,7 +1621,7 @@ internal static class TerminalDecalInputCapture
         {
             cameraId = capture.RadialSnapshot.CameraInstanceId.ToString(),
             frameRevision = capture.RadialSnapshot.FrameRevision.ToString(CultureInfo.InvariantCulture),
-            radialScale = capture.RadialGpuFrame.RadialScale,
+            radialScale = Omni.RadialSettings.RadialScale,
             viewMatrix = capture.ViewMatrix.ToString("R"),
             gpuProjectionMatrix = capture.GpuProjectionMatrix.ToString("R")
         };

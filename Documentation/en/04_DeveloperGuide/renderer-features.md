@@ -2,7 +2,7 @@
 id: developer.renderer-features
 status: draft
 description: "The rules for when your own Renderer Feature or full-screen Pass reads the scene depth: the functions and steps that turn the mapped value in the depth buffer back into a physical (logical) position and depth."
-translationOf: 72f405a66433d770
+translationOf: 85809d0209c96d30
 ---
 # Integrate with an existing rendering setup
 
@@ -96,7 +96,7 @@ In Shader Graph's Fullscreen, Scene Depth is returned as depth on the **physical
 - **Render Objects** (URP's Renderer Feature): when you override a Material or shader, the shader used for the override must meet the same requirements as Scene BRG (`#pragma multi_compile _ DOTS_INSTANCING_ON` or `#pragma multi_compile DOTS_INSTANCING_ON`, `UNITY_VERTEX_INPUT_INSTANCE_ID` in the vertex input, and the Radial include). If something is missing, the Player Build check may stop.
 - **SSAO**: Omni rewrites URP's SSAO with the functions above to support it.
 - On renderers using **CQF Volumetric Fog 0.5.91**, switching to Radial connects a shader that reconstructs the fog ray and uses physical depth for blur and upsampling. Sky pixels retain the authored fog calculation. Switching back to Standard restores the original shader.
-- For the built-in graph in **Meryuhi FullScreenFog 0.2.0**, Omni reconstructs the fog's world position in physical space from logarithmic depth. For projects using the package's overlay renderer, Radial uses a generated renderer copy in the project. Switching back to Standard reconnects the original renderer.
+- For the built-in graph in **Meryuhi FullScreenFog 0.2.0**, Omni reconstructs the fog's world position in physical space from the Omni depth value. For projects using the package's overlay renderer, Radial uses a generated renderer copy in the project. Switching back to Standard reconnects the original renderer.
 - For **paths that draw outside the Renderers Omni collects** (such as `Graphics.RenderMeshIndirect`), see [Connect your own GPU-driven drawing](external-draw-paths.md).
 
 ## Limits

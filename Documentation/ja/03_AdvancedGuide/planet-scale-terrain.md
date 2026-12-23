@@ -21,6 +21,7 @@ Moon デモの地面の実例です。遠くの地平線と足元の凹凸は同
 
 - Omni 本体と、実験的機能のパッケージ `com.omni.rendering.experimental`(表示名 Omni Experimental)が入っています。入れ方は[実験的機能](../02_UserGuide/experimental-features.md)を見ます。VG の部品は、入れた時点でコンパイルされます。
 - 描画は Windows の Direct3D 12、または Web の WebGPU です。URP は Forward か Forward+ で、MSAA、XR、Camera Stack の Base 以外のカメラ、Game View と Scene View 以外のカメラは対象外です。
+- 自動試験で地形の見え方を確かめるときは、Unity の起動引数から `-nographics` を外します。Windows では `-force-d3d12` を指定し、起動ログで描画に使ったデバイスを確認してください。
 - VG が使う Burst、Collections、VFX Graph が入っています。
 - 使う側のスクリプトの asmdef には、実験的機能のアセンブリを `Assembly Definition References` へ足します。実験的機能のアセンブリは、自動では参照されません(`autoReferenced: false`)。
 - 対数レンダリングへ切り替えられます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。

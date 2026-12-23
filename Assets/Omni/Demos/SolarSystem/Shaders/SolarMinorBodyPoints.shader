@@ -31,6 +31,7 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
                 float4 positionCS : SV_POSITION;
                 float2 corner : TEXCOORD0;
                 float3 color : TEXCOORD1;
+                float2 depthPair : TEXCOORD2;
             };
 
             Varyings Vertex(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
@@ -40,7 +41,7 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
                 float anomaly = SolarMinorEccentricAnomaly(_SolarMinorMeanAnomaly[instanceID], body.eccentricity);
                 float3 world = SolarMinorWorldAt(body, anomaly);
                 float distanceMeters;
-                float3 cameraRelative = SolarMinorCameraRelative(world, distanceMeters);
+                float3 cameraRelative = SolarMinorCameraRelative(world, distanceMeters, output.depthPair);
                 float4 clip = SolarMinorClip(cameraRelative);
 
                 // 見かけの半径（画素）と明るさ。
@@ -75,8 +76,9 @@ Shader "Hidden/Omni/SolarSystem/SolarMinorBodyPoints"
                 return output;
             }
 
-            half4 Fragment(Varyings input) : SV_Target
+            half4 Fragment(Varyings input, out float depth : SV_Depth) : SV_Target
             {
+                depth = SolarMinorAttachmentDepth(input.depthPair, input.positionCS.z);
                 float r = length(input.corner);
                 float disk = saturate((1.0f - r) * 3.0f);
                 return half4(input.color * disk, 0);

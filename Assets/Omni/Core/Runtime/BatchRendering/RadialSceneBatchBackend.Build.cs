@@ -455,9 +455,11 @@ namespace Omni.BatchRendering
             ResetResidentRenderers(new MeshRenderer[capacity]);
             m_MeshByResident = new Mesh[capacity];
             m_PreciseRendererByResident = new MeshRenderer[capacity];
-            m_LogicalPoseByResident = new Omni.Logical.RenderPose[capacity];
+            m_LogicalPoseByResident = NewArray<Omni.Logical.RenderPose>(capacity);
             m_FacePlaneBasisByResident =
-                new Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis[capacity];
+                NewArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>(capacity);
+            m_CameraRelativeJobResidents = NewArray<int>(capacity);
+            m_CameraRelativeJobStatuses = NewArray<byte>(capacity);
             m_VisibilityRelayByResident =
                 new RadialSceneBatchVisibilityRelay[capacity];
             m_TransformIndexByResident = new int[capacity];
@@ -691,6 +693,50 @@ namespace Omni.BatchRendering
             m_BatchInstanceIds = instanceIds;
         }
 
+#if UNITY_EDITOR
+        private readonly HashSet<Shader> m_PreparedBrgShaders = new();
+
+        // Editor の D3D12 と Vulkan で生成 BRG shader の初回に色と深度の欠落を確認。
+        // カメラ描画や材質ごとに繰り返さず、登録時に共通の DOTS variant を準備する。
+        private void PrepareBrgShader(Shader shader)
+        {
+            if (SystemInfo.graphicsDeviceType is not (GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan) ||
+                m_PreparedBrgShaders.Contains(shader) ||
+                !shader.name.StartsWith("Omni/Generated/BRG/", StringComparison.Ordinal) ||
+                !shader.keywordSpace.FindKeyword("DOTS_INSTANCING_ON").isValid)
+                return;
+
+            var variants = new ShaderVariantCollection();
+            try
+            {
+                variants.Add(new ShaderVariantCollection.ShaderVariant(
+                    shader, PassType.ScriptableRenderPipeline, "DOTS_INSTANCING_ON"));
+                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+                {
+                    var previous = RenderTexture.active;
+                    var target = RenderTexture.GetTemporary(1, 1, 24, RenderTextureFormat.ARGB32);
+                    try
+                    {
+                        RenderTexture.active = target;
+                        variants.WarmUp();
+                    }
+                    finally
+                    {
+                        RenderTexture.active = previous;
+                        RenderTexture.ReleaseTemporary(target);
+                    }
+                }
+                else
+                    variants.WarmUp();
+                m_PreparedBrgShaders.Add(shader);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(variants);
+            }
+        }
+#endif
+
         /// <summary>
         /// 稼働中Patchでも再利用できるよう、Mesh/Material登録だけを独立させます。
         /// 失敗時は呼び出し元がbackend全体をFaultへ遷移させます。
@@ -713,6 +759,9 @@ namespace Omni.BatchRendering
 
                 if (!m_MaterialIds.ContainsKey(reference.Material))
                 {
+#if UNITY_EDITOR
+                    PrepareBrgShader(reference.Material.shader);
+#endif
                     BatchMaterialID materialId =
                         m_Group.RegisterMaterial(reference.Material);
                     if (materialId == BatchMaterialID.Null)

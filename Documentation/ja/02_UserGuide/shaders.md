@@ -94,7 +94,7 @@ Omni が、お使いの環境で対数版を作る、手書きの Shader は 17 
 | 地形 | `TerrainLitAdd` | 5 層目からの追加の層 | 同じ深度の規則へそろえる。ただし Omni の patch は 4 層までで、5 層以上の Terrain は Unity の Terrain のまま描く |
 | 地形 | `TerrainLitBase` | 遠くを 1 枚の模様(basemap)で描く | 同じ深度の規則へそろえる |
 | 地形 | `TerrainLitBasemapGen` | basemap を作る | 地形の Shader の組として写しは作るが、対数の処理は入れない(画面に描く Shader ではないため) |
-| AR | `SpatialMappingOcclusion` | 現実の物の形で、後ろを隠す(深度だけを書く) | 深度を書く Pass に、画素ごとの対数の深度をつなぐ |
+| AR | `SpatialMappingOcclusion` | 現実の物の形で、後ろを隠す(深度だけを書く) | 深度を書く Pass に、画素ごとに求めた深度をつなぐ |
 | AR | `SpatialMappingWireframe` | 現実の物の形を、線で見せる | 同上 |
 
 地形の `DepthNormals` の Pass は、色の Pass と同じ深度を書くように、特に直しています。Depth Priming では、この Pass が先に深度を描くので、ずれると地表の色が落ちるためです。
@@ -130,7 +130,7 @@ Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規�
 | Deferred 専用の Shader、HDRP、Built-in Render Pipeline の Shader | 対象外 |
 | CGPROGRAM だけの Built-in 形式の Shader | 変換を拒否する。Shader Graph へ移すか、代わりの Shader を登録する |
 
-Fullscreen の Shader Graph(霧など、深度から距離を求める効果)は、変換します。深度バッファに、写像した後の深度が入っているため、変換しないと、遠くの霧が標準より薄くなるためです。
+霧のように深度から距離を求める Fullscreen の Shader Graph も変換します。H2 が有効なときは、画面効果用の透視深度を Scene Depth で読み、物理的な奥行きへ戻します。変換を省くと、遠方の霧が薄く見える場合があります。
 
 ## 設定を変えたときの結果
 

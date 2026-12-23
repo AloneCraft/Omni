@@ -267,6 +267,12 @@ namespace Omni.Editor.Manager.Hlsl
                 copy = Regex.Replace(copy, @"#include\s+""(?<path>[^""]*RadialPickingPass\.hlsl)""",
                     match => "#define OMNI_FACE_PLANE_PICKING 1\n            " + ProgramPragmas + match.Value);
                 copy = copy.Replace("#pragma target 2.0", "#pragma target 4.5");
+                // 非対応の Vulkan では Forward だけが消え、Shadow 等が残ると補間側へ切り替わらない。
+                // 面交点側の全 Pass に同じ機能要件を付ける。DXC は交点を計算する Pass だけで使う。
+                copy = Regex.Replace(copy, @"(?ms)^(?<start>[ \t]*HLSLPROGRAM\b)(?<body>.*?^[ \t]*ENDHLSL\b)",
+                    program => Regex.IsMatch(program.Value, @"(?m)^[ \t]*#pragma\s+require\s+barycentrics\b")
+                        ? program.Value
+                        : program.Groups["start"].Value + "\n            #pragma require barycentrics" + program.Groups["body"].Value);
                 // 目印のタグ。GPU ピッカーは、これを見て同じ方式のピッカー(Hidden/Omni/RadialGpuPickerFacePlane)を選ぶ。
                 copy = s_SubShaderTags.Replace(copy, match => match.Value + "\n        \"" + FacePlaneTagName + "\" = \"" + FacePlaneTagValue + "\"", 1);
                 inserts.Add((lineStart,

@@ -327,9 +327,23 @@ namespace Omni.Logical
                 !Omni.Logical.Matrix3x3.TryMultiplyVector(
                     basis, localPosition, out Omni.Logical.Vector3 worldOffset) ||
                 !Omni.Logical.Position3.TryAdd(
-                    position, worldOffset, out Omni.Logical.Position3 accumulatedPosition) ||
-                !TryCreateLocalBasis(
-                    current, out Omni.Logical.Matrix3x3 localBasis) ||
+                    position, worldOffset, out Omni.Logical.Position3 accumulatedPosition))
+            {
+                return false;
+            }
+
+            global::UnityEngine.Quaternion rotation = current.localRotation;
+            global::UnityEngine.Vector3 scale = current.localScale;
+            // 平行移動だけの子は親の基底を引き継ぐ。Unity の近似比較では微小回転や拡縮が消える。
+            if (rotation.x == 0f && rotation.y == 0f && rotation.z == 0f &&
+                (rotation.w == 1f || rotation.w == -1f) &&
+                scale.x == 1f && scale.y == 1f && scale.z == 1f)
+            {
+                position = accumulatedPosition;
+                return true;
+            }
+
+            if (!TryCreateLocalBasis(rotation, scale, out Omni.Logical.Matrix3x3 localBasis) ||
                 !Omni.Logical.Matrix3x3.TryMultiply(
                     basis, localBasis, out Omni.Logical.Matrix3x3 accumulatedBasis))
             {
@@ -344,12 +358,11 @@ namespace Omni.Logical
         }
 
         private static bool TryCreateLocalBasis(
-            global::UnityEngine.Transform target,
+            global::UnityEngine.Quaternion rotation,
+            global::UnityEngine.Vector3 scale,
             out Omni.Logical.Matrix3x3 basis)
         {
             basis = Omni.Logical.Matrix3x3.Identity;
-            global::UnityEngine.Quaternion rotation = target.localRotation;
-            global::UnityEngine.Vector3 scale = target.localScale;
             if (!Omni.Logical.Quaternion.TryFromFloat4(
                     rotation.x,
                     rotation.y,

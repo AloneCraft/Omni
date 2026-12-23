@@ -2,7 +2,7 @@
 id: advanced.planet-scale-terrain
 status: draft
 description: Steps for building terrain for a planet with a radius of millions of meters, using the experimental VirtualGeometry. The component that returns heights, how to place the terrain, the settings, capacity limits, and how to investigate when nothing is drawn.
-translationOf: b7b5cb244bd957d7
+translationOf: 03402c95ae5800c0
 ---
 # Build planet-scale terrain
 
@@ -22,6 +22,7 @@ The Moon demo shows a distant horizon and local relief at different levels of de
 
 - The Omni core and the experimental features package `com.omni.rendering.experimental` (display name Omni Experimental) are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md). The VG parts are compiled as soon as you install it.
 - Rendering is Direct3D 12 on Windows or WebGPU on the web. URP is Forward or Forward+. MSAA, XR, cameras other than the Base of a Camera Stack, and cameras other than the Game View and Scene View are not supported.
+- To check how the terrain looks in an automated test, omit `-nographics` when launching Unity. On Windows, specify `-force-d3d12` and check the startup log to see which device rendered the scene.
 - Burst, Collections and VFX Graph, which VG uses, are installed.
 - In the asmdef of the script that uses it, add the experimental features assembly to `Assembly Definition References`. The experimental features assembly is not referenced automatically (`autoReferenced: false`).
 - You can switch to Logarithmic Rendering ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)).

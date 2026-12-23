@@ -20,7 +20,7 @@ Omni の写像は、カメラからの**向きを変えず、距離だけを対�
 ## 要点
 
 - 写像をかけた物の位置(描画空間)は、Unity の Transform の位置と違います。位置に依存する標準の仕組み(カリング、Picking、深度から位置を戻す処理、`Renderer.bounds`)は、そのままでは使えないので、Omni が置き換えます。
-- 深度は、画素ごとに写像した値を `SV_Depth` で書きます。標準の、頂点を透視投影して補間した深度ではありません。
+- 深度は、画素ごとに求めた値を `SV_Depth` で書きます。標準の、頂点を透視投影して補間した深度ではありません。
 - 照明、影、Light Probe は、写像前の物理の位置で計算します。写像後の位置では計算しません。
 
 ## 記号
@@ -42,7 +42,7 @@ Omni の写像は、カメラからの**向きを変えず、距離だけを対�
 | 頂点の変換 | Object → World → View → Clip の行列 | カメラ相対の差を仮数と指数で受け取り、距離を $F(d) = \log_2(1 + d\,M)$ で写してから投影する | [レンダリングパイプライン](rendering-pipeline.md)、[頂点変換と大きな三角形](vertex-transform.md) |
 | 投影の Near・Far | Camera の Near と Far をそのまま使う | 描画の間だけハードウェアの Near・Far を設定する。Near は論理 Near より奥を切らない側へ倒し(画面の中央は少し手前まで残る)、Far と Near の比は $2^{20}$ 以下 | [View Scale と Near・Far](view-scale-and-clipping.md) |
 | 正投影 | 通常どおり | 写像しない(恒等) | [放射対数写像の定義](radial-mapping.md) |
-| 深度 | 頂点の深度を補間した値(固定機能の深度) | 画素ごとに写像した深度を `SV_Depth` で書く。深度を書くすべての Pass(Forward、DepthOnly、DepthNormals、Picking)が同じ値を書く | [深度バッファと深度の精度](depth.md) |
+| 深度 | 頂点の深度を補間した値(固定機能の深度) | 画素ごとに求めた深度を `SV_Depth` で書く。深度を書くすべての Pass(Forward、DepthOnly、DepthNormals、Picking)が同じ値を書く | [深度バッファと深度の精度](depth.md) |
 | Depth Priming | 深度を先に書き、色を ZTest Equal で描く | 同じ仕組みを使う。全 Pass が同じ深度を書くことで成り立たせる | [深度バッファと深度の精度](depth.md) |
 | 深度から位置を戻す処理(Decal、Soft Particle、Fullscreen の Scene Depth) | 深度を物理の距離として読む | 写像後の深度を逆写像して、物理の距離へ戻してから使う | [Decal](../02_UserGuide/decals.md)、[ソフトパーティクル](../02_UserGuide/soft-particles.md) |
 | カリング | Renderer の Bounds と錐台の平面で外す | 写像後の位置を必ず含む、カメラごとの保守的な Bounds を渡す。Scene BRG は、写像するカメラ・影・Picking では平面で外さない | [レンダリングパイプライン](rendering-pipeline.md) |

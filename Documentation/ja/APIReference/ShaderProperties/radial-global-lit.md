@@ -44,9 +44,7 @@ Shader のファイル: `Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shade
 | `_ReceiveShadows` | Receive Shadows | `Float` | `1.0` | `[HideInInspector]` | 影を受けるかの切り替えです。URP の Lit の Receive Shadows と同じ意味です。Inspector には出ません。 |
 | `_QueueOffset` | Queue Offset | `Float` | `0.0` | `[HideInInspector]` | 描画の順番(Render Queue)をずらす量です。URP の Lit の Priority と同じ意味です。Inspector には出ません。 |
 | `_QueueControl` | Queue Control | `Float` | `0.0` | `[HideInInspector]` | Render Queue を Material 側の値で決めるかの切り替えです。URP の Lit と同じ意味です。Inspector には出ません。 |
-| `_RadialGlobal_RadialScale` | _RadialGlobal_RadialScale | `Float` | `1` | `[HideInInspector]` | Radial の写像の全体の倍率です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |
-| `_RadialGlobal_Mode` | _RadialGlobal_Mode | `Float` | `2` | `[HideInInspector]` | Radial の写像の種類を表す値です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |
-| `_RadialGlobal_LinearRadius` | _RadialGlobal_LinearRadius | `Float` | `10` | `[HideInInspector]` | カメラの近くで、線形のまま描く範囲の半径(論理 m)です。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |
+| `_RadialGlobal_Mode` | _RadialGlobal_Mode | `Float` | `0` | `[HideInInspector]` | Smooth Log（0）または恒等写像（−1）を指定する Omni の内部値です。 |
 | `_RadialGlobal_Log2ViewScale` | _RadialGlobal_Log2ViewScale | `Float` | `0` | `[HideInInspector]` | 画角の倍率 *M* の log2 です(`EffectiveLog2ViewScale` と同じ値)。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |
 | `_RadialGlobal_EyeRelative` | _RadialGlobal_EyeRelative | `Vector` | `(0, 0, 0, 0)` | `[HideInInspector]` | 写像の中心から見た、目の位置の仮数です(xyz)。w は有効かどうかを表します。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |
 | `_RadialGlobal_EyeRelativeExponent` | _RadialGlobal_EyeRelativeExponent | `Float` | `0` | `[HideInInspector]` | `_RadialGlobal_EyeRelative` の指数です。巨大な座標を `float` に丸めずに渡すために、仮数と指数に分けています。Omni が描画のたびに設定する内部の値です。利用者は触らないでください。 |

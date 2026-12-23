@@ -243,9 +243,7 @@ namespace Omni.Development.DotsRadial
             block.SetFloat("_RadialGlobal_LabelVisible", 1f);
         }
 
-        private static readonly int RadialScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int ModeId = Shader.PropertyToID("_RadialGlobal_Mode");
-        private static readonly int LinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
         private static readonly int EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
         private static readonly int EyeRelativeExponentId =
@@ -293,9 +291,7 @@ namespace Omni.Development.DotsRadial
             }
 
             WritePropertyBlock(block, in draw);
-            block.SetFloat(RadialScaleId, curve.x);
             block.SetFloat(ModeId, curve.y);
-            block.SetFloat(LinearRadiusId, curve.z);
             block.SetFloat(Log2ViewScaleId, curve.w);
             block.SetVector(EyeRelativeId,
                 new UnityEngine.Vector4(eye.x, eye.y, eye.z, state.z));

@@ -2,7 +2,7 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: f3034ca2dce5aaa3
+translationOf: beac68157f18109a
 ---
 # Migrate an existing project to Omni
 
@@ -21,7 +21,7 @@ Record the source shader name, switch rendering mode, then inspect the same mate
 ## Prerequisites
 
 - The project uses URP. A Built-in Render Pipeline project must first be moved to URP (see "Built-in RP Materials" below).
-- The Unity and URP versions are within Omni's supported range. The minimum Unity is `6000.6.0f1`. The development and verification versions are Unity `6000.6.8f1` and URP `17.6.0`. The conversion rules rewrite the source of URP's shaders, so in a version newer than the verified one (URP `17.6.x`) the rewrite positions may not match and the conversion may stop. Check support in [Platform compatibility](../02_UserGuide/platforms.md).
+- The Unity and URP versions are within Omni's supported range. The minimum Unity is `6000.6.0f1`. The development and verification versions are Unity `6000.6.12f1` and URP `17.6.0`. The conversion rules rewrite the source of URP's shaders, so in a version newer than the verified one (URP `17.6.0`) the rewrite positions may not match and the conversion may stop. Check support in [Platform compatibility](../02_UserGuide/platforms.md).
 - The Rendering Path of the URP Renderer is **Forward or Forward+**. Deferred and Deferred+ are outside the scope of Omni 0.1.
 - The target platform is Windows (Direct3D 12) or the web (WebGPU). A build stops if its settings include Android, iOS, WebGL 2, OpenGL ES 3.0 or macOS OpenGL.
 - You have version control or a backup.
@@ -97,7 +97,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 | 2D (Sprite and so on) does not become logarithmic | 2D Shaders and Renderer2D are outside the scope of Omni 0.1 | For far-away 2D, draw it into a RenderTexture with another camera that has no RadialCamera, and composite it with the main camera |
 | When you reopen the Scene, it returns to standard | RadialCamera is a change to the Scene and is lost unless saved | Turn on `Auto-add RadialCamera (opened Scenes / Play / Build)` in the Omni Manager. To keep it saved, add it by hand and save |
 | You changed a Material but the look does not change | Batched rendering makes a copy for each original Material and draws it. Unsaved changes are not reflected in the copy | In the `Batched rendering (BRG)` tab of the Omni Manager, press `Check open Scenes and rebuild batched-rendering Materials when needed` |
-| The conversion stops because of a version difference | The rules that rewrite the source of URP's shaders assume the verified version `17.6.x` | Match the verified version. In newer versions the conversion may stop |
+| The conversion stops because of a version difference | The rules that rewrite the source of URP's shaders assume the verified version `17.6.0` | Match the verified version. In newer versions the conversion may stop |
 
 ## Why the settings are what they are
 

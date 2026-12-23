@@ -16,6 +16,262 @@ namespace Omni.Editor.Manager.Tests
 {
     public sealed class RadialDepthTargetTests
     {
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, GraphicsFormat.D24_UNorm_S8_UInt, false)]
+        [TestCase(GraphicsFormat.D32_SFloat, GraphicsFormat.D16_UNorm, false)]
+        [TestCase(GraphicsFormat.D32_SFloat, GraphicsFormat.D32_SFloat_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, GraphicsFormat.D32_SFloat, true)]
+        [TestCase(GraphicsFormat.D24_UNorm, GraphicsFormat.D16_UNorm, false)]
+        [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, GraphicsFormat.D24_UNorm, true)]
+        [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, GraphicsFormat.D32_SFloat, true)]
+        [TestCase(GraphicsFormat.D16_UNorm, GraphicsFormat.D32_SFloat, true)]
+        [TestCase(GraphicsFormat.D16_UNorm_S8_UInt, GraphicsFormat.D16_UNorm, true)]
+        [TestCase(GraphicsFormat.D16_UNorm, GraphicsFormat.D24_UNorm_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D16_UNorm, GraphicsFormat.None, false)]
+        [TestCase(GraphicsFormat.None, GraphicsFormat.D32_SFloat, false)]
+        public void H2RequiresPrepassThatPreservesCodes(GraphicsFormat attachment, GraphicsFormat prepass, bool allowed)
+        {
+            Assert.That(OmniCameraDepthSampling.CanPreserveH2(attachment, prepass), Is.EqualTo(allowed));
+        }
+
+        [Test]
+        public void H2NativeD16RoundTripsAllCodesAndKeepsClearSeparate()
+        {
+            const GraphicsFormat format = GraphicsFormat.D16_UNorm;
+            if (!OmniCameraDepthSampling.SupportsH2Device ||
+                !SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render))
+                Assert.Ignore("A renderable H2 D16 attachment is required.");
+            var shader = ShaderUtil.CreateShaderAsset(@"Shader ""Hidden/Omni/Tests/H2NativeD16"" { SubShader {
+HLSLINCLUDE
+#include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+#include ""Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl""
+float4 Vert(uint id : SV_VertexID) : SV_POSITION { return GetFullScreenTriangleVertexPosition(id); }
+ENDHLSL
+Pass { ZTest Always ZWrite On Cull Off
+HLSLPROGRAM
+#pragma target 4.5
+#pragma vertex Vert
+#pragma fragment WriteCode
+float WriteCode(float4 p : SV_POSITION) : SV_Depth
+{
+    int index = (int)p.y * 256 + (int)p.x;
+    if (index == 65535) discard;
+    return OmniH2StoreFormat(index, -3.0f);
+}
+ENDHLSL
+}
+Pass { ZTest Always ZWrite Off Cull Off
+HLSLPROGRAM
+#pragma target 4.5
+#pragma vertex Vert
+#pragma fragment ReadCode
+Texture2D<float> _TestD16;
+float4 ReadCode(float4 p : SV_POSITION) : SV_Target
+{
+    float raw = _TestD16.Load(int3(p.xy, 0));
+    return float4(raw, OmniH2LoadFormat(raw, -3.0f), (int)p.y * 256 + (int)p.x, 1);
+}
+ENDHLSL
+} } }", false);
+            var material = new Material(shader);
+            var depth = new RenderTexture(new RenderTextureDescriptor(256, 256, GraphicsFormat.None, format));
+            var result = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGBFloat);
+            var pixels = new Texture2D(256, 256, TextureFormat.RGBAFloat, false, true);
+            var previous = RenderTexture.active;
+            try
+            {
+                Assert.That(depth.Create() && depth.depthStencilFormat == format, Is.True);
+                ShaderUtil.CompilePass(material, 0, true);
+                ShaderUtil.CompilePass(material, 1, true);
+                Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
+                using var cmd = new CommandBuffer();
+                cmd.SetRenderTarget(depth);
+                // Clear the far plane. On reversed Z this leaves raw zero for the background.
+                cmd.ClearRenderTarget(true, false, Color.clear);
+                cmd.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3);
+                cmd.SetRenderTarget(result);
+                cmd.ClearRenderTarget(false, true, Color.clear);
+                var block = new MaterialPropertyBlock();
+                block.SetTexture("_TestD16", depth, RenderTextureSubElement.Depth);
+                cmd.DrawProcedural(Matrix4x4.identity, material, 1, MeshTopology.Triangles, 3, 1, block);
+                Graphics.ExecuteCommandBuffer(cmd);
+                RenderTexture.active = result;
+                pixels.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
+                var seen = new bool[65536];
+                foreach (Color pixel in pixels.GetPixels())
+                {
+                    int index = (int)pixel.b;
+                    if (pixel.a != 1 || (uint)index >= 65536 || seen[index] ||
+                        Mathf.RoundToInt(pixel.r * 65535) != 65535 - index ||
+                        pixel.g != (index == 65535 ? -1 : index))
+                        Assert.Fail($"D16 index {index}, raw {pixel.r:R}, decoded {pixel.g:R}, coverage {pixel.a:R}");
+                    seen[index] = true;
+                }
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(result);
+                Object.DestroyImmediate(depth);
+                Object.DestroyImmediate(pixels);
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(shader);
+            }
+        }
+
+        [Test]
+        public void H2DepthWidthSwitchesDoNotReuseAnotherFormatsTable()
+        {
+            if (!OmniCameraDepthSampling.SupportsH2Device)
+                Assert.Ignore("H2 not available on this device.");
+            using var cmd = new CommandBuffer();
+            var formats = new[] { GraphicsFormat.D16_UNorm, GraphicsFormat.D24_UNorm,
+                GraphicsFormat.D32_SFloat, GraphicsFormat.D16_UNorm_S8_UInt,
+                GraphicsFormat.D32_SFloat_S8_UInt, GraphicsFormat.D24_UNorm_S8_UInt,
+                GraphicsFormat.D16_UNorm };
+            int[] intervals = { 65534, 16777214, 1056964608, 65534, 1056964608, 16777214, 65534 };
+            int[] encodings = { -3, -1, -2, -3, -2, -1, -3 };
+            OmniCameraDepthSampling.ReleaseH2();
+            try
+            {
+                for (int i = 0; i < formats.Length; i++)
+                {
+                    Assert.That(OmniCameraDepthSampling.TryH2Range(.25f, 1024f, i, formats[i], out var range), Is.True);
+                    Assert.That(range.x, Is.EqualTo(i - 2));
+                    Assert.That(range.y, Is.EqualTo(12f / intervals[i]));
+                    Assert.That(range.z, Is.EqualTo(encodings[i]));
+                    cmd.Clear();
+                    int uploaded = OmniCameraDepthSampling.BindH2(cmd, .25f, 1024f, range);
+                    Graphics.ExecuteCommandBuffer(cmd);
+                    Assert.That(uploaded, Is.EqualTo(i < 3 ? 8192 : 0), formats[i].ToString());
+                }
+                Assert.That(OmniCameraDepthSampling.TryH2Range(1, 256, 0, GraphicsFormat.None, out var invalid), Is.False);
+                Assert.That(invalid, Is.EqualTo(Vector4.zero));
+            }
+            finally { OmniCameraDepthSampling.ReleaseH2(); }
+        }
+
+        [Test]
+        public void H2AlternatingCameraSettingsReuseResidentTables()
+        {
+            if (!OmniCameraDepthSampling.SupportsH2Device)
+                Assert.Ignore("H2 is disabled or required device capabilities are missing.");
+            using var cmd = new CommandBuffer();
+            int Submit(float near, bool d24, float scale = 0)
+            {
+                Assert.That(OmniCameraDepthSampling.TryH2Range(near, 256, scale, d24, out var range), Is.True);
+                cmd.Clear();
+                int bytes = OmniCameraDepthSampling.BindH2(cmd, near, 256, range);
+                Graphics.ExecuteCommandBuffer(cmd);
+                return bytes;
+            }
+            OmniCameraDepthSampling.ReleaseH2();
+            try
+            {
+                Assert.That(Submit(1, true), Is.EqualTo(8192));
+                Assert.That(Submit(1, false), Is.EqualTo(8192));
+                Assert.That(Submit(2, true), Is.EqualTo(8192));
+                Assert.That(Submit(2, false), Is.EqualTo(8192));
+                Assert.That(Submit(1, true, 4), Is.Zero);
+                Assert.That(Submit(4, true), Is.EqualTo(8192));
+                Assert.That(Submit(1, true), Is.Zero);
+                Assert.That(Submit(1, false), Is.EqualTo(8192));
+                OmniCameraDepthSampling.ReleaseH2();
+                Assert.That(Submit(1, false), Is.EqualTo(8192));
+            }
+            finally
+            {
+                OmniCameraDepthSampling.ReleaseH2();
+            }
+        }
+
+        [TestCase(GraphicsFormat.D16_UNorm, false)]
+        [TestCase(GraphicsFormat.D16_UNorm_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D24_UNorm, false)]
+        [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D32_SFloat, false)]
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, true)]
+        public void GrassH2UsesLogicalEyeDistance(GraphicsFormat format, bool physical)
+        {
+            if (!OmniCameraDepthSampling.SupportsH2Device)
+                Assert.Ignore("H2 is disabled or required device capabilities are missing.");
+            const string root = "Assets/Omni/Core/Editor/Manager/NativeDraw/Grass/Data~/Templates";
+            string template = File.ReadAllText(root + "/6000.6.12f1-urp17.6/GrassWorldClip.hlsl.template")
+                .Replace("Packages/com.omni.rendering/", "Assets/Omni/Core/");
+            string source = @"Shader ""Hidden/Omni/GrassH2Probe"" { SubShader { Pass { Cull Off ZTest Always ZWrite Off
+HLSLPROGRAM
+#pragma target 4.5
+#pragma vertex Vert
+#pragma fragment Frag
+#include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+" + template + @"
+float4 Vert(uint id : SV_VertexID, out float3 eye : TEXCOORD0) : SV_POSITION
+{
+    OmniGrassWorldClip(float3(3, 0, 16), eye);
+    return GetFullScreenTriangleVertexPosition(id);
+}
+float4 Frag(float4 screen : SV_POSITION, float3 eye : TEXCOORD0) : SV_Target
+{
+    if (screen.x > 2) return float4(eye.z, -OmniRadialCameraRelativeToView(eye).z, _RadialGlobal_LogicalFarClip, 1);
+    return float4(OmniGrassFragmentDepth(eye, 0.25), OmniGrassUsePhysicalRaster(), 0, 1);
+}
+ENDHLSL
+} } }";
+            var shader = ShaderUtil.CreateShaderAsset(source, true);
+            var material = new Material(shader);
+            var target = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGBFloat);
+            var pixels = new Texture2D(4, 4, TextureFormat.RGBAFloat, false, true);
+            var active = RenderTexture.active;
+            var camera = Shader.GetGlobalVector("_WorldSpaceCameraPos");
+            var ortho = Shader.GetGlobalVector("unity_OrthoParams");
+            try
+            {
+                ShaderUtil.CompilePass(material, 0, true);
+                Assert.That(OmniCameraDepthSampling.TryH2Range(1, 256, 0, format, out var range), Is.True);
+                var block = new MaterialPropertyBlock();
+                block.SetVector("_RadialGlobal_LinearDepthRange", range);
+                block.SetFloat("_RadialGlobal_LogicalNearClip", 1);
+                block.SetFloat("_RadialGlobal_LogicalFarClip", 256);
+                block.SetVector("_OmniRadialCamera_State", new Vector4(1, 0, 1, 0));
+                block.SetVector("_RadialGlobal_SplitProjection", new Vector4(physical ? 1 : 0, 0, 0, 1));
+                block.SetVector("_OmniGrass_AnchorRelative", new Vector4(0.1875f, 0, 1, 4));
+                block.SetVector("_OmniGrass_NativeCameraPosition", Vector4.zero);
+                block.SetVector("_RadialGlobal_ViewRow2", new Vector4(0, 0, -1, 0));
+                block.SetVector("_OmniRadialCamera_ViewRow2", new Vector4(0, 0, -1, 0));
+                using var cmd = new CommandBuffer();
+                cmd.SetRenderTarget(target);
+                cmd.ClearRenderTarget(false, true, Color.clear);
+                cmd.SetGlobalVector("_WorldSpaceCameraPos", Vector4.zero);
+                cmd.SetGlobalVector("unity_OrthoParams", Vector4.zero);
+                OmniCameraDepthSampling.BindH2(cmd, 1, 256, range);
+                cmd.DrawProcedural(Matrix4x4.identity, material, 0, MeshTopology.Triangles, 3, 1, block);
+                Graphics.ExecuteCommandBuffer(cmd);
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, 4, 4), 0, 0);
+                pixels.Apply();
+                var c = pixels.GetPixel(1, 1);
+                Assert.That(pixels.GetPixel(3, 1), Is.EqualTo(new Color(16, 16, 256, 1)), "Logical eye and far clip");
+                Assert.That(c.a, Is.EqualTo(1f), "Grass sample=" + c);
+                Assert.That(c.g, Is.EqualTo(physical ? 1f : 0f));
+                // d=16 is the geometric mean of 1 and 256. Off-axis X must not change the index.
+                if (format is GraphicsFormat.D16_UNorm or GraphicsFormat.D16_UNorm_S8_UInt)
+                    Assert.That(Mathf.RoundToInt(c.r * 65535f), Is.EqualTo(32768));
+                else if (format is GraphicsFormat.D24_UNorm or GraphicsFormat.D24_UNorm_S8_UInt)
+                    Assert.That(Mathf.RoundToInt(c.r * 16777215f), Is.EqualTo(8388608).Within(1));
+                else
+                    Assert.That(BitConverter.SingleToInt32Bits(c.r), Is.EqualTo(0x3f800000 - 1056964608 / 2).Within(1));
+            }
+            finally
+            {
+                Shader.SetGlobalVector("_WorldSpaceCameraPos", camera);
+                Shader.SetGlobalVector("unity_OrthoParams", ortho);
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(pixels);
+                Object.DestroyImmediate(material);
+                Object.DestroyImmediate(shader);
+            }
+        }
+
         [TestCase(GraphicsFormat.D24_UNorm, true)]
         [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, true)]
         [TestCase(GraphicsFormat.D32_SFloat, false)]
@@ -474,7 +730,6 @@ ENDHLSL
                 var block = new MaterialPropertyBlock();
                 block.SetFloat("_RadialGlobal_UseRadialTransform", radial ? 1 : 0);
                 block.SetFloat("_RadialGlobal_Mode", 0);
-                block.SetFloat("_RadialGlobal_RadialScale", 1);
                 block.SetFloat("_RadialGlobal_Log2ViewScale", 3.321928f);
                 block.SetVector("_RadialGlobal_RadialTransformRelative", model.GetColumn(3));
                 block.SetVector("_RadialGlobal_RadialTransformExponents", Vector4.zero);

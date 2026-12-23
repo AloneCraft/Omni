@@ -15,6 +15,20 @@ namespace Omni.BatchRendering
 {
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
+#if UNITY_EDITOR
+        // Enabled only around an individual diagnostic camera render. Durations can overlap.
+        internal struct RelativeCost
+        {
+            internal long Calculate, Gather, Upload, SetData, Complete, Cull;
+            internal int SetDataCalls, CullCalls, Residents;
+            internal long ResidentBytes, ScannedTransforms, ScannedFlags, ScannedRadial;
+            internal int ResidentCalls;
+        }
+        internal RelativeCost Cost;
+        internal volatile bool MeasureRelativeCost;
+        internal bool ProbeContiguousRadialUpload;
+        private static long CostClock() => System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         /// <summary>同一Meshのモーフ端点を含むBoundsを、所有権・描画bindingを変えず再評価します。</summary>
         internal bool RefreshResidentMeshBounds(MeshRenderer renderer)
         {
@@ -88,7 +102,17 @@ namespace Omni.BatchRendering
                 }
             }
             JobHandle handle = update.Schedule(m_Transforms);
+#if UNITY_EDITOR
+            long waitStart = MeasureRelativeCost ? CostClock() : 0;
+#endif
             handle.Complete();
+#if UNITY_EDITOR
+            if (waitStart != 0)
+            {
+                Cost.Complete += CostClock() - waitStart;
+                Cost.ScannedTransforms += m_Transforms.length;
+            }
+#endif
 
             bool nativeTransformChanged = m_TransformChanged[0] != 0;
             if (nativeTransformChanged && !MarkNativeTransformChangesDirty())
@@ -312,6 +336,9 @@ namespace Omni.BatchRendering
 
         private bool MarkNativeTransformChangesDirty()
         {
+#if UNITY_EDITOR
+            if (MeasureRelativeCost) Cost.ScannedFlags += m_Transforms.length;
+#endif
             for (int index = 0; index < m_Transforms.length; index++)
             {
                 int residentIndex = m_TransformResidentIndices[index];
@@ -355,6 +382,9 @@ namespace Omni.BatchRendering
             ReleaseDestroyedCameraPacketSlots();
             if (nativeTransformChanged)
             {
+#if UNITY_EDITOR
+                if (MeasureRelativeCost) Cost.ScannedRadial += m_Residents.Count;
+#endif
                 foreach (Resident resident in m_Residents)
                 {
                     if (m_TransformChangedResidents[resident.ResidentIndex] != 0)
@@ -422,11 +452,11 @@ namespace Omni.BatchRendering
 
                 // 絶対座標をfloatへ丸める前の正本です。従来の原点基準DrawTransformが
                 // 同じfloat値に丸められた場合でも、この姿勢を基にcamera相対値を更新します。
-                if (!pose.Basis.Equals(m_LogicalPoseByResident[residentIndex].Basis))
+                bool basisUnchanged = pose.Basis.Equals(m_LogicalPoseByResident[residentIndex].Basis);
+                if (!basisUnchanged)
                 {
                     UpdateResidentWinding(residentIndex, HasNegativeScaleDeterminant(renderer, true, in pose));
                 }
-                m_LogicalPoseByResident[residentIndex] = pose;
                 m_LogicalPoseChangedResidentScratch.Add(residentIndex);
 
                 if (m_DirtyDependencyResidents.Remove(residentIndex) && pose.PrecisionGuaranteed)
@@ -443,8 +473,22 @@ namespace Omni.BatchRendering
                     RegisterDependencies(renderer.transform, dependencyHandle);
                 }
 
-                if (!Omni.Rendering.Radial.DrawTransform.TryCreate(
-                        Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial))
+                // 基底が同じなら、保存済みの基底と法線をそのまま使う。基底だけから決まる値なので結果は同じになる。
+                Omni.Rendering.Radial.DrawTransform radial;
+                bool encoded;
+                if (basisUnchanged)
+                {
+                    Omni.Rendering.Radial.BasisPacket basis = GetResidentBasisPacket(residentIndex);
+                    encoded = Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        Omni.Logical.Position3.Zero, in pose, in basis, out radial);
+                }
+                else
+                {
+                    encoded = Omni.Rendering.Radial.DrawTransform.TryCreate(
+                        Omni.Logical.Position3.Zero, in pose, out radial);
+                }
+
+                if (!encoded)
                 {
                     EnterFatalFault(
                         $"Logical pose encoding failed for {GetHierarchyPath(renderer.transform)} " +
@@ -454,7 +498,10 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
-                if (RadialTransformEquals(residentIndex, in radial))
+                // 途中で例外が出たら前の姿勢を残し、次の更新で基底を作り直せるようにする。
+                m_LogicalPoseByResident[residentIndex] = pose;
+                RadialSceneResidentDirtyFlags flags = GetRadialDirtyFlags(residentIndex, in radial);
+                if (flags == RadialSceneResidentDirtyFlags.None)
                 {
                     continue;
                 }
@@ -471,8 +518,6 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
-                RadialSceneResidentDirtyFlags flags =
-                    GetRadialDirtyFlags(residentIndex, in radial);
                 WriteRadialTransform(residentIndex, in radial);
                 m_ResidentStateIndex.MarkDirty(
                     residentHandle,
@@ -491,6 +536,13 @@ namespace Omni.BatchRendering
             return true;
         }
 
+        private Omni.Rendering.Radial.BasisPacket GetResidentBasisPacket(int index) =>
+            new Omni.Rendering.Radial.BasisPacket(
+                m_RadialTransformExponents[index].y,
+                m_RadialBasisRow0[index], m_RadialBasisRow1[index], m_RadialBasisRow2[index],
+                m_RadialNormalRow0[index], m_RadialNormalRow1[index], m_RadialNormalRow2[index]);
+
+        // GPUへ保存する成分を厳密に比較し、位置と基底の更新判定を一度で行う。
         private RadialSceneResidentDirtyFlags GetRadialDirtyFlags(
             int index,
             in Omni.Rendering.Radial.DrawTransform radial)
@@ -503,7 +555,7 @@ namespace Omni.BatchRendering
                 0f,
                 radial.PrecisionGuaranteed ? 1f : 0f);
             RadialSceneResidentDirtyFlags flags = RadialSceneResidentDirtyFlags.None;
-            if (m_RadialTransformRelative[index] != nextRelative ||
+            if (!m_RadialTransformRelative[index].Equals(nextRelative) ||
                 m_RadialTransformExponents[index].x != nextExponents.x)
             {
                 flags |= RadialSceneResidentDirtyFlags.Logical;
@@ -511,40 +563,17 @@ namespace Omni.BatchRendering
 
             if (m_RadialTransformExponents[index].y != nextExponents.y ||
                 m_RadialTransformExponents[index].w != nextExponents.w ||
-                m_RadialBasisRow0[index] != radial.BasisRow0 ||
-                m_RadialBasisRow1[index] != radial.BasisRow1 ||
-                m_RadialBasisRow2[index] != radial.BasisRow2 ||
-                m_RadialNormalRow0[index] != radial.NormalRow0 ||
-                m_RadialNormalRow1[index] != radial.NormalRow1 ||
-                m_RadialNormalRow2[index] != radial.NormalRow2)
+                !m_RadialBasisRow0[index].Equals(radial.BasisRow0) ||
+                !m_RadialBasisRow1[index].Equals(radial.BasisRow1) ||
+                !m_RadialBasisRow2[index].Equals(radial.BasisRow2) ||
+                !m_RadialNormalRow0[index].Equals(radial.NormalRow0) ||
+                !m_RadialNormalRow1[index].Equals(radial.NormalRow1) ||
+                !m_RadialNormalRow2[index].Equals(radial.NormalRow2))
             {
                 flags |= RadialSceneResidentDirtyFlags.Basis;
             }
 
             return flags;
-        }
-
-        /// <summary>
-        /// 位置だけでなくBasis・法線・精度フラグまで比較します。
-        /// Scale/Rotationだけの変更を「同じ位置」と誤認してGPU更新を落とさないためです。
-        /// </summary>
-        private bool RadialTransformEquals(int index, in Omni.Rendering.Radial.DrawTransform radial)
-        {
-            Vector3 relative = radial.RelativePositionMantissa;
-            return m_RadialTransformRelative[index] ==
-                    new Vector4(relative.x, relative.y, relative.z, 0f) &&
-                m_RadialTransformExponents[index] ==
-                    new Vector4(
-                        radial.RelativePositionExponent,
-                        radial.BasisExponent,
-                        0f,
-                        radial.PrecisionGuaranteed ? 1f : 0f) &&
-                m_RadialBasisRow0[index] == radial.BasisRow0 &&
-                m_RadialBasisRow1[index] == radial.BasisRow1 &&
-                m_RadialBasisRow2[index] == radial.BasisRow2 &&
-                m_RadialNormalRow0[index] == radial.NormalRow0 &&
-                m_RadialNormalRow1[index] == radial.NormalRow1 &&
-                m_RadialNormalRow2[index] == radial.NormalRow2;
         }
 
         private void SubscribeChangeEvents()
@@ -877,11 +906,7 @@ namespace Omni.BatchRendering
                 }
                 if (mode == RadialCameraRelativeTransformMode.CameraRelative)
                 {
-                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, resident,
-                            in m_CameraPacketLogicalCenters[cameraPacketSlot]))
-                    {
-                        return false;
-                    }
+                    m_CameraRelativeJobResidents[m_CameraRelativeUploadResidentScratch.Count] = resident;
                 }
                 else
                 {
@@ -892,6 +917,13 @@ namespace Omni.BatchRendering
                     m_CameraRelativeFacePlaneEyeLow[destination] = default;
                 }
                 m_CameraRelativeUploadResidentScratch.Add(resident);
+            }
+            if (mode == RadialCameraRelativeTransformMode.CameraRelative &&
+                !TryWriteCameraRelativePositions(cameraPacketSlot,
+                    in m_CameraPacketLogicalCenters[cameraPacketSlot],
+                    m_CameraRelativeUploadResidentScratch.Count, false, out _))
+            {
+                return false;
             }
             UploadCameraRelativeTransformRanges(cameraPacketSlot);
             m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
@@ -905,44 +937,29 @@ namespace Omni.BatchRendering
             using var profile = s_CameraRelativeUploadMarker.Auto();
             m_CameraRelativeUploadResidentScratch.Clear();
             int residentCount = m_Residents.Count;
-            if (residentCount >= ParallelCameraRelativeMinimum)
+            // Compare only against a complete upload of this slot and pose generation.
+            // A failed calculation or partial SetData must force the next upload to include every array.
+            bool uploadExponents = m_CameraRelativeTransformModes[cameraPacketSlot] !=
+                RadialCameraRelativeTransformMode.CameraRelative ||
+                m_CameraRelativeTransformVersions[cameraPacketSlot] != m_LogicalPoseVersion;
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = -1;
+#if UNITY_EDITOR
+            long relativeStart = MeasureRelativeCost ? CostClock() : 0;
+#endif
+            if (!TryWriteAllCameraRelativePositions(
+                    cameraPacketSlot, in logicalCenter, ref uploadExponents, out bool ascending))
             {
-                // camera の原点が動くと、全部の常駐物の相対位置を計算し直す(降りる区間で 1 フレーム約 4.5 ms、2026-11-22)。
-                // 常駐物ごとに書き込む場所が別で、互いの値を読まないので、並行に計算する。値は 1 つずつ計算したときと同じ。
-                Omni.Logical.Position3 center = logicalCenter;
-                int failed = 0;
-                System.Threading.Tasks.Parallel.For(0, residentCount, index =>
-                {
-                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, m_Residents[index].ResidentIndex, in center))
-                    {
-                        System.Threading.Volatile.Write(ref failed, 1);
-                    }
-                });
-                if (failed != 0)
-                {
-                    return false;
-                }
-
-                for (int index = 0; index < residentCount; index++)
-                {
-                    m_CameraRelativeUploadResidentScratch.Add(m_Residents[index].ResidentIndex);
-                }
-            }
-            else
-            {
-                foreach (Resident resident in m_Residents)
-                {
-                    int residentIndex = resident.ResidentIndex;
-                    if (!TryWriteCameraRelativePosition(cameraPacketSlot, residentIndex, in logicalCenter))
-                    {
-                        return false;
-                    }
-
-                    m_CameraRelativeUploadResidentScratch.Add(residentIndex);
-                }
+                return false;
             }
 
-            UploadCameraRelativeTransformRanges(cameraPacketSlot);
+#if UNITY_EDITOR
+            if (relativeStart != 0)
+            {
+                Cost.Calculate += CostClock() - relativeStart;
+                Cost.Residents += residentCount;
+            }
+#endif
+            UploadCameraRelativeTransformRanges(cameraPacketSlot, uploadExponents, ascending);
             m_CameraPacketLogicalCenters[cameraPacketSlot] = logicalCenter;
             m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
             m_CameraRelativeTransformModes[cameraPacketSlot] =
@@ -950,49 +967,218 @@ namespace Omni.BatchRendering
             return true;
         }
 
-        /// <summary>これ以上の常駐物があるとき、camera 相対の位置を並行に計算します。</summary>
+        /// <summary>これ以上の対象があるとき、camera 相対の位置をワーカーへ分けて計算します。</summary>
         private const int ParallelCameraRelativeMinimum = 256;
 
-        /// <summary>全更新と差分更新で、同じLogical減算後の位置符号化を使用します。別スレッドから常駐物ごとに呼べます(書き込むのはその常駐物の場所だけ)。</summary>
-        private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIndex,
-            in Omni.Logical.Position3 logicalCenter)
+        /// <summary>ワーカーが一度に受け持つ件数です。</summary>
+        private const int CameraRelativeJobBatchSize = 64;
+
+        /// <summary>最後の計算を Burst が実行したか。試験と診断だけが読みます。</summary>
+        internal bool LastCameraRelativeJobUsedBurst { get; private set; }
+
+        /// <summary>
+        /// 全部のLogical対象を計算し、転送する番号を集めます。
+        /// 多くのslotがLogicalなら全slotを走査し(番号は昇順になる)、標準の物体が大半なら常駐一覧の番号だけを使います。
+        /// </summary>
+        private bool TryWriteAllCameraRelativePositions(int cameraPacketSlot,
+            in Omni.Logical.Position3 logicalCenter, ref bool uploadExponents, out bool ascending)
         {
-            if (residentIndex <= 0 || residentIndex >= m_LogicalPoseByResident.Length ||
-                !m_LogicalPoseByResident[residentIndex].TryGetRelative(logicalCenter,
-                    out Omni.Logical.Vector3 relative) ||
-                !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative,
-                    out Vector3 mantissa, out float exponent))
+            int capacity = m_UseRadialTransform.Length;
+            ascending = m_Residents.Count >= capacity / 4;
+            if (!ascending)
+            {
+                for (int index = 0; index < m_Residents.Count; index++)
+                    m_CameraRelativeJobResidents[index] = m_Residents[index].ResidentIndex;
+            }
+
+            if (!TryWriteCameraRelativePositions(cameraPacketSlot, in logicalCenter,
+                    ascending ? capacity : m_Residents.Count, ascending, out bool exponentsChanged))
             {
                 return false;
             }
-            // 基底・法線の検証済み指数を保持し、位置成分だけをcamera原点へ変換します。
-            int destination = checked(cameraPacketSlot * m_Layout.InstanceCapacity + residentIndex);
-            Vector4 exponents = m_RadialTransformExponents[residentIndex];
-            exponents.x = exponent;
-            m_CameraRelativeTransformRelative[destination] =
-                new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
-            m_CameraRelativeTransformExponents[destination] = exponents;
-            // 交点方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
-            // GPU は最も近い頂点から測る交点方式(最も近い頂点の相対位置)へ戻る。
-            // 基底だけで決まる逆行列は、基底が変わらない間は使い回す(カメラが動いても基底は変わらない)。
-            ref Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis prepared =
-                ref m_FacePlaneBasisByResident[residentIndex];
-            if (!prepared.Matches(in m_LogicalPoseByResident[residentIndex].Basis))
+
+            uploadExponents |= exponentsChanged;
+#if UNITY_EDITOR
+            long gatherStart = MeasureRelativeCost ? CostClock() : 0;
+#endif
+            if (ascending)
             {
-                prepared = Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(
-                    in m_LogicalPoseByResident[residentIndex].Basis);
+                for (int resident = 1; resident < capacity; resident++)
+                {
+                    if (m_UseRadialTransform[resident] > 0f)
+                        m_CameraRelativeUploadResidentScratch.Add(resident);
+                }
+            }
+            else
+            {
+                foreach (Resident resident in m_Residents)
+                    m_CameraRelativeUploadResidentScratch.Add(resident.ResidentIndex);
+            }
+#if UNITY_EDITOR
+            if (gatherStart != 0) Cost.Gather += CostClock() - gatherStart;
+#endif
+            return true;
+        }
+
+        /// <summary>
+        /// Logical減算後の位置と、交点方式のための視点を、camera slotの配列へ書きます。
+        /// allSlotsが真なら先頭count個のslotを、偽ならm_CameraRelativeJobResidentsの先頭count件を処理します。
+        /// どちらも同じCameraRelativeJobを使うので、値は1件ずつ計算したときと同じです。
+        /// </summary>
+        private bool TryWriteCameraRelativePositions(int cameraPacketSlot,
+            in Omni.Logical.Position3 logicalCenter, int count, bool allSlots, out bool exponentsChanged)
+        {
+            exponentsChanged = false;
+            if (count == 0) return true;
+            var job = new CameraRelativeJob
+            {
+                AllSlots = allSlots,
+                Center = logicalCenter,
+                Offset = checked(cameraPacketSlot * m_Layout.InstanceCapacity),
+                Residents = m_CameraRelativeJobResidents,
+                UseRadial = m_UseRadialTransform,
+                Poses = m_LogicalPoseByResident,
+                Bases = m_FacePlaneBasisByResident,
+                SharedExponents = m_RadialTransformExponents,
+                Relative = m_CameraRelativeTransformRelative,
+                Exponents = m_CameraRelativeTransformExponents,
+                EyeHigh = m_CameraRelativeFacePlaneEyeHigh,
+                EyeLow = m_CameraRelativeFacePlaneEyeLow,
+                Statuses = m_CameraRelativeJobStatuses,
+            };
+            if ((allSlots ? m_Residents.Count : count) >= ParallelCameraRelativeMinimum)
+                job.Schedule(count, CameraRelativeJobBatchSize).Complete();
+            else
+                job.Run(count);
+
+            LastCameraRelativeJobUsedBurst =
+                (m_CameraRelativeJobStatuses[0] & CameraRelativeJob.ManagedExecution) == 0;
+            int unprepared = 0;
+            for (int index = 0; index < count; index++)
+            {
+                int status = m_CameraRelativeJobStatuses[index] & ~CameraRelativeJob.ManagedExecution;
+                if (status == CameraRelativeJob.Failed) return false;
+                exponentsChanged |= (status & CameraRelativeJob.ExponentChanged) != 0;
+                if ((status & CameraRelativeJob.BasisUnprepared) != 0)
+                {
+                    m_CameraRelativeJobResidents[unprepared++] =
+                        allSlots ? index : m_CameraRelativeJobResidents[index];
+                }
             }
 
-            Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
-                in prepared, in relative,
-                out Vector4 eyeHigh, out Vector4 eyeLow);
-            m_CameraRelativeFacePlaneEyeHigh[destination] = eyeHigh;
-            m_CameraRelativeFacePlaneEyeLow[destination] = eyeLow;
+            if (unprepared == 0) return true;
+            // 逆行列を作るのは基底が変わったときだけ。準備してから、その対象の視点だけを計算し直す。
+            PrepareFacePlaneBases(unprepared);
+            job.AllSlots = false;
+            if (unprepared >= ParallelCameraRelativeMinimum)
+                job.Schedule(unprepared, CameraRelativeJobBatchSize).Complete();
+            else
+                job.Run(unprepared);
+            for (int index = 0; index < unprepared; index++)
+            {
+                int status = m_CameraRelativeJobStatuses[index] & ~CameraRelativeJob.ManagedExecution;
+                if (status == CameraRelativeJob.Failed ||
+                    (status & CameraRelativeJob.BasisUnprepared) != 0) return false;
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// 基底だけで決まる逆行列を作ります。基底が変わらない間は使い回します(カメラが動いても基底は変わらない)。
+        /// 対数と平方根を含むため、機種による丸めの差を入れないようBurstの外で計算します。
+        /// </summary>
+        private void PrepareFacePlaneBases(int count)
+        {
+            if (count >= ParallelCameraRelativeMinimum)
+            {
+                System.Threading.Tasks.Parallel.For(0, count, PrepareFacePlaneBasis);
+                return;
+            }
+
+            for (int index = 0; index < count; index++) PrepareFacePlaneBasis(index);
+        }
+
+        private void PrepareFacePlaneBasis(int index)
+        {
+            int resident = m_CameraRelativeJobResidents[index];
+            m_FacePlaneBasisByResident[resident] =
+                Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(m_LogicalPoseByResident[resident].Basis);
+        }
+
+        /// <summary>
+        /// camera中心との差をLogicalのまま求め、位置の仮数・指数と、物体座標で表した視点の上位・下位を書きます。
+        /// 対象ごとに書き込む場所が別で、互いの値を読まないため、並行に実行できます。
+        /// </summary>
+        [BurstCompile(FloatMode = FloatMode.Strict)]
+        private struct CameraRelativeJob : IJobParallelFor
+        {
+            internal const byte Failed = 0;
+            internal const byte Written = 1;
+            internal const byte ExponentChanged = 2;
+            internal const byte BasisUnprepared = 4;
+            internal const byte ManagedExecution = 128;
+
+            public bool AllSlots;
+            public Omni.Logical.Position3 Center;
+            public int Offset;
+            [ReadOnly] public NativeArray<int> Residents;
+            [ReadOnly] public NativeArray<float> UseRadial;
+            [ReadOnly] public NativeArray<Omni.Logical.RenderPose> Poses;
+            [ReadOnly] public NativeArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis> Bases;
+            [ReadOnly] public NativeArray<Vector4> SharedExponents;
+            [NativeDisableParallelForRestriction] public NativeArray<Vector4> Relative;
+            [NativeDisableParallelForRestriction] public NativeArray<Vector4> Exponents;
+            [NativeDisableParallelForRestriction] public NativeArray<Vector4> EyeHigh;
+            [NativeDisableParallelForRestriction] public NativeArray<Vector4> EyeLow;
+            [WriteOnly] public NativeArray<byte> Statuses;
+
+            public void Execute(int index)
+            {
+                byte status = Write(AllSlots ? index : Residents[index]);
+                if (index == 0) MarkManagedExecution(ref status);
+                Statuses[index] = status;
+            }
+
+            [BurstDiscard]
+            private static void MarkManagedExecution(ref byte status) => status |= ManagedExecution;
+
+            private byte Write(int resident)
+            {
+                // 予約番号0、空き、標準の物体は、Logical用の領域を使いません。
+                if (resident <= 0 || !(UseRadial[resident] > 0f)) return Written;
+                Omni.Logical.RenderPose pose = Poses[resident];
+                if (!pose.TryGetRelative(Center, out Omni.Logical.Vector3 relative) ||
+                    !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(
+                        relative, out Vector3 mantissa, out float exponent))
+                {
+                    return Failed;
+                }
+
+                // 基底・法線の検証済み指数を保持し、位置成分だけをcamera原点へ変換します。
+                int destination = Offset + resident;
+                Vector4 exponents = SharedExponents[resident];
+                exponents.x = exponent;
+                byte status = Written;
+                if (!Exponents[destination].Equals(exponents)) status |= ExponentChanged;
+                Relative[destination] = new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
+                Exponents[destination] = exponents;
+
+                // 交点方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
+                // GPU は最も近い頂点から測る交点方式(最も近い頂点の相対位置)へ戻る。
+                Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis prepared = Bases[resident];
+                if (!prepared.Matches(in pose.Basis)) return (byte)(status | BasisUnprepared);
+                Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
+                    in prepared, in relative, out Vector4 eyeHigh, out Vector4 eyeLow);
+                EyeHigh[destination] = eyeHigh;
+                EyeLow[destination] = eyeLow;
+                return status;
+            }
         }
 
         private bool TryUploadAbsoluteTransforms(int cameraPacketSlot)
         {
+            m_CameraRelativeTransformVersions[cameraPacketSlot] = -1;
             m_CameraRelativeUploadResidentScratch.Clear();
             foreach (Resident resident in m_Residents)
             {
@@ -1020,24 +1206,31 @@ namespace Omni.BatchRendering
             return true;
         }
 
-        private void UploadCameraRelativeTransformRanges(int cameraPacketSlot)
+        private void UploadCameraRelativeTransformRanges(
+            int cameraPacketSlot, bool uploadExponents = true, bool ascending = false)
         {
             if (m_CameraRelativeUploadResidentScratch.Count == 0)
             {
                 return;
             }
 
-            m_CameraRelativeUploadResidentScratch.Sort();
+#if UNITY_EDITOR
+            long uploadStart = MeasureRelativeCost ? CostClock() : 0;
+#endif
+            if (!ascending) m_CameraRelativeUploadResidentScratch.Sort();
             UploadCameraRelativeArrayRanges(
                 m_CameraRelativeTransformRelative,
                 m_Layout.GetCameraRelativeTransformRelativeOffset(cameraPacketSlot),
                 cameraPacketSlot,
                 m_CameraRelativeUploadResidentScratch);
-            UploadCameraRelativeArrayRanges(
-                m_CameraRelativeTransformExponents,
-                m_Layout.GetCameraRelativeTransformExponentsOffset(cameraPacketSlot),
-                cameraPacketSlot,
-                m_CameraRelativeUploadResidentScratch);
+            if (uploadExponents)
+            {
+                UploadCameraRelativeArrayRanges(
+                    m_CameraRelativeTransformExponents,
+                    m_Layout.GetCameraRelativeTransformExponentsOffset(cameraPacketSlot),
+                    cameraPacketSlot,
+                    m_CameraRelativeUploadResidentScratch);
+            }
             UploadCameraRelativeArrayRanges(
                 m_CameraRelativeFacePlaneEyeHigh,
                 m_Layout.GetFacePlaneEyeObjectHighOffset(cameraPacketSlot),
@@ -1053,7 +1246,10 @@ namespace Omni.BatchRendering
             System.Threading.Interlocked.Add(
                 ref m_CameraRelativeTransformUploadBytes,
                 checked((long)m_CameraRelativeUploadResidentScratch.Count *
-                    sizeof(float) * 4 * 4));
+                    sizeof(float) * 4 * (uploadExponents ? 4 : 3)));
+#if UNITY_EDITOR
+            if (uploadStart != 0) Cost.Upload += CostClock() - uploadStart;
+#endif
         }
 
         private void InvalidateCameraRelativeTransformData()
@@ -1168,7 +1364,14 @@ namespace Omni.BatchRendering
             List<int> logicalResidents,
             List<int> basisResidents)
         {
-            if (ShouldUseFullUpload(radialResidents.Count))
+            bool full = ShouldUseFullUpload(radialResidents.Count);
+#if UNITY_EDITOR
+            // 計測試作。連続範囲は各配列を1回で送れる。カメラ差分は姿勢更新時に送信済み。
+            if (full && ProbeContiguousRadialUpload && HasSingleRange(radialResidents) &&
+                HasSingleRange(logicalResidents) && HasSingleRange(basisResidents))
+                full = false;
+#endif
+            if (full)
             {
                 UploadRadialData();
                 return true;
@@ -1199,6 +1402,12 @@ namespace Omni.BatchRendering
 
             return false;
         }
+
+#if UNITY_EDITOR
+        // DrainDirty がスロット順に重複を除いて返す集合と、その部分列だけを渡す。
+        private static bool HasSingleRange(List<int> slots) =>
+            slots.Count < 2 || slots[slots.Count - 1] - slots[0] == slots.Count - 1;
+#endif
 
         private bool ShouldUseFullUpload(int changedResidentCount) =>
             changedResidentCount > 0 &&
@@ -1247,6 +1456,13 @@ namespace Omni.BatchRendering
                 sourceWordStart,
                 destinationWordStart,
                 residentCount * wordsPerElement);
+#if UNITY_EDITOR
+            if (MeasureRelativeCost)
+            {
+                Cost.ResidentBytes += (long)residentCount * elementByteCount;
+                Cost.ResidentCalls++;
+            }
+#endif
         }
 
         /// <summary>
@@ -1295,17 +1511,34 @@ namespace Omni.BatchRendering
                 wordsPerElement);
             int destinationWordStart = checked(
                 byteOffset / sizeof(uint) + residentStart * wordsPerElement);
+#if UNITY_EDITOR
+            long setStart = MeasureRelativeCost ? CostClock() : 0;
+#endif
             m_Buffer.SetData(
                 words,
                 sourceWordStart,
                 destinationWordStart,
                 residentCount * wordsPerElement);
+#if UNITY_EDITOR
+            if (setStart != 0)
+            {
+                Cost.SetData += CostClock() - setStart;
+                Cost.SetDataCalls++;
+            }
+#endif
         }
 
         private void UploadArray<T>(NativeArray<T> source, int byteOffset) where T : struct
         {
             NativeArray<uint> words = source.Reinterpret<uint>(UnsafeUtility.SizeOf<T>());
             m_Buffer.SetData(words, 0, byteOffset / sizeof(uint), words.Length);
+#if UNITY_EDITOR
+            if (MeasureRelativeCost)
+            {
+                Cost.ResidentBytes += (long)words.Length * sizeof(uint);
+                Cost.ResidentCalls++;
+            }
+#endif
         }
 
         /// <summary>明示的解除時だけ元Renderer状態を復元します。</summary>
@@ -1414,9 +1647,10 @@ namespace Omni.BatchRendering
             ResetResidentRenderers(Array.Empty<MeshRenderer>());
             m_MeshByResident = Array.Empty<Mesh>();
             m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
-            m_LogicalPoseByResident = Array.Empty<Omni.Logical.RenderPose>();
-            m_FacePlaneBasisByResident =
-                Array.Empty<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>();
+            DisposeArray(ref m_LogicalPoseByResident);
+            DisposeArray(ref m_FacePlaneBasisByResident);
+            DisposeArray(ref m_CameraRelativeJobResidents);
+            DisposeArray(ref m_CameraRelativeJobStatuses);
             m_VisibilityRelayByResident =
                 Array.Empty<RadialSceneBatchVisibilityRelay>();
             m_TransformIndexByResident = Array.Empty<int>();
@@ -1588,9 +1822,10 @@ namespace Omni.BatchRendering
                 Changed[0] = 1;
             }
 
+            // Vector4.operator == の近似比較では微小な移動を GPU と境界へ反映できない。
             private static bool PackedEquals(RadialPackedMatrix left, RadialPackedMatrix right) =>
-                left.Packed0 == right.Packed0 && left.Packed1 == right.Packed1 &&
-                left.Packed2 == right.Packed2;
+                left.Packed0.Equals(right.Packed0) && left.Packed1.Equals(right.Packed1) &&
+                left.Packed2.Equals(right.Packed2);
 
             private static void TransformBoundsJob(
                 Vector3 center, Vector3 extents, Matrix4x4 matrix,

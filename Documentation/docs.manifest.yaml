@@ -863,7 +863,7 @@ sections:
           - Assets/Omni/Core/Runtime/RadialCamera.cs
         brief: "ナノメートルの物体とメートルの物体を同じ画面に出す手順。論理 Near を小さくして View Scale を上げる理由を説明する。"
       - id: advanced.large-world
-        media: [interactive.far-small-object]
+        media: [interactive.far-small-object, interactive.largeworld-plate-gap]
         file: large-world
         feasibility: core
         title: { ja: "大規模なワールドを作る", en: "Build a large world" }
@@ -874,6 +874,9 @@ sections:
           - DevelopmentDocs/Architecture.md
           - DevelopmentDocs/OmniUniversalInvariants.md
           - Assets/Developer/Verification/Core/Examples/Precision_FarFromOrigin.unity
+          - Assets/Omni/Core/Runtime/Logical/Transform.cs
+          - Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl
+          - Developer/DepthTheoryChart.cs
         brief: "原点から遠い場所でも精度が落ちない構成(Logical の階層の組み方、Scene BRG、ベイク)と、やってはいけない組み方を書く。"
       - id: advanced.lod
         media: [interactive.radial-world-explorer]
@@ -1195,7 +1198,11 @@ sections:
           - Assets/Omni/Core/Runtime/Render/RadialGlobalRenderSystem.cs
           - DevelopmentDocs/Plans/0.1.0/RadialDepthUnification.md
           - Assets/Omni/Core/Documentation/ShaderApi.md
-        brief: "画素ごとに写像した深度(SV_Depth)を書く理由、深度を書くすべての Pass が同じ値を書く約束、Depth Priming との関係、標準の透視投影と比べた深度の精度を書く。"
+          - Developer/DepthTheoryChart.cs
+          - Developer/DepthReachReport.cs
+          - DevelopmentDocs/VerificationArtifacts/LargeWorld/H2E25GainGroups.csv
+          - DevelopmentDocs/VerificationArtifacts/LargeWorld/H2ProductStudy.md
+        brief: "画素ごとに写像した深度(SV_Depth)を書く理由、深度を書くすべての Pass が同じ値を書く約束、Depth Priming との関係、標準と従来の透視深度、H2 の理論精度と LargeWorld の E25 測定の読み方を書く。"
       - id: technical.lighting-space
         file: lighting-space
         title: { ja: "ライティングを評価する空間", en: "The space lighting is evaluated in" }
@@ -1569,12 +1576,12 @@ media:
   - { id: shot.saturn-orbit, kind: screenshot, file: "Shared/Images/saturn-orbit.webp", method: capture, tier: B, editor: false, status: done, purpose: "土星と環のデモの撮影。" }
   - { id: shot.nanometres-metres, kind: screenshot, file: "Shared/Images/nanometres-metres.webp", method: capture, tier: B, editor: false, status: done, purpose: "検証シーンで距離と大きさが異なる二つの球。" }
   - { id: shot.terrain-near, kind: screenshot, file: "Shared/Images/terrain-near.webp", method: capture, tier: B, editor: false, status: done, purpose: "地表と樹木の撮影例。" }
-  - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の論理 Near・Far と D24・D32 の深度精度から、薄板の間隔の目安を調べる。" }
-  - { id: interactive.depth-format-test, kind: interactive, file: "Shared/Interactive/depth-format-test/index.html", method: html, tier: B, status: done, purpose: "D24 と D32 の保存の刻みと二枚板の GPU 撮影を比較する。" }
+  - { id: interactive.largeworld-plate-gap, kind: interactive, file: "Shared/Interactive/largeworld-plate-gap/index.html", method: html, tier: A, status: done, purpose: "LargeWorld の E25 板間隔・到達距離を実測記録で比較し、論理 Near・Far、H2 D16・D24・D32、描画順と板間隔を変えて誤表示率を試す。" }
+  - { id: interactive.depth-format-test, kind: interactive, file: "Shared/Interactive/depth-format-test/index.html", method: html, tier: B, status: done, purpose: "従来方式の D24 と D32 の保存の刻みと二枚板の GPU 撮影を比較する。" }
   - { id: diag.rigid-anchor-grid, kind: svg, file: "Shared/Diagrams/rigid-anchor-grid.svg", method: svg, tier: B, status: done, purpose: "頂点ごとの写像と中心一点での等方拡大を同じ格子で比較する。" }
   - { id: interactive.authoring-examples, kind: interactive, file: "Shared/Interactive/authoring-examples/index.html", method: html, tier: B, status: done, purpose: "天体カタログの再読み込み、Probeの空間、観察枠の配置を操作する。" }
   - { id: interactive.rendering-examples, kind: interactive, file: "Shared/Interactive/rendering-examples/index.html", method: html, tier: B, status: done, purpose: "日食・距離による透明度・姿勢補間・選択・恒星の比較を操作する。" }
-  - { id: interactive.depth-precision, kind: interactive, file: "Shared/Interactive/depth-precision/index.html", method: html, tier: A, status: done, purpose: "標準の透視投影と Omni の写像で、距離ごとの深度の分解能を比べる。" }
+  - { id: interactive.depth-precision, kind: interactive, file: "Shared/Interactive/depth-precision/index.html", method: html, tier: A, status: done, purpose: "標準と従来方式の透視深度、H2 D16・D24・D32 の相対分解能、理論 1 刻みと E25 を比べる。" }
   - { id: anim.float-jitter, kind: gif, file: "Shared/Animations/float-jitter.webm", method: record, tier: B, editor: true, status: planned, purpose: "原点から遠い場所で、標準の Transform の物体が震える様子と、Logical Transform では震えない様子を並べる。" }
   - { id: anim.radial-compress, kind: gif, file: "Shared/Animations/radial-compress.webm", method: record, tier: B, editor: true, status: planned, purpose: "観察カメラで、世界が対数で縮む様子を外から見る。" }
   - { id: gif.switch-standard-to-radial, kind: gif, file: "Shared/Animations/switch-standard-to-radial.webm", method: record, tier: B, editor: true, status: planned, purpose: "Omni Manager で標準から対数へ切り替える操作。" }

@@ -17,9 +17,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniFacePlaneCapability.Reason(GraphicsDeviceType.Direct3D12, true, true), Is.Empty);
         }
 
-        /// <summary>この Editor(Direct3D 12)では、生成した Radial の Lit で交点方式の SubShader が選ばれる(材質のタグで直接確かめる)。</summary>
+        /// <summary>重心座標を有効にしていない Vulkan でも補助 Pass だけの SubShader を選ばない。</summary>
         [Test]
-        public void GeneratedRadialLitUsesTheFacePlaneSubShaderOnDirect3D12()
+        public void GeneratedRadialLitKeepsForwardAndDepthPasses()
         {
             UnityEngine.Shader shader = UnityEngine.Shader.Find("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Lit");
             Assume.That(shader != null, Is.True, "generated Radial Lit is required");
@@ -27,7 +27,12 @@ namespace Omni.Editor.Manager.Tests
             var material = new UnityEngine.Material(shader);
             try
             {
-                Assert.That(OmniFacePlaneCapability.UsesFacePlaneSubShader(material), Is.True);
+                bool facePlane = OmniFacePlaneCapability.UsesFacePlaneSubShader(material);
+                TestContext.WriteLine($"api={UnityEngine.SystemInfo.graphicsDeviceType} facePlane={facePlane} passes={material.passCount}");
+                if (UnityEngine.SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12)
+                    Assert.That(facePlane, Is.True);
+                foreach (string pass in new[] { "ForwardLit", "DepthOnly", "DepthNormals", "ShadowCaster" })
+                    Assert.That(material.FindPass(pass), Is.GreaterThanOrEqualTo(0), pass);
             }
             finally
             {

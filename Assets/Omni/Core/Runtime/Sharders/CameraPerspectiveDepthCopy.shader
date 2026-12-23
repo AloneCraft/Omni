@@ -41,6 +41,17 @@ Shader "Hidden/Omni/CameraPerspectiveDepthCopy"
 
             float FragConvert(Varyings input) : SV_Target
             {
+                if (OmniH2Active(_OmniDepthSampleLinearRange))
+                {
+                    float raw = LoadDepth(input);
+                    if (raw == 0.0f) return 0.0f;
+                    float2 uv = input.positionCS.xy / _ScaledScreenParams.xy;
+                    float4 clip = ComputeClipSpacePosition(uv, 0.5f);
+                    float3 ray = OmniRadialReconstructPerspectiveView(UNITY_MATRIX_I_P,clip,1.0f);
+                    float eye = OmniH2DecodeMapped(raw,_OmniDepthSampleLinearRange,length(ray));
+                    float4 row = _OmniDepthSamplePerspectiveRow;
+                    return saturate((row.w - row.z * eye) / eye);
+                }
                 return OmniRadialLinearToPerspectiveDepth(LoadDepth(input), _OmniDepthSampleLinearRange,
                     _OmniDepthSamplePerspectiveRow);
             }

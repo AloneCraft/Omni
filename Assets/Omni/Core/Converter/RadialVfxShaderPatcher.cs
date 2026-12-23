@@ -7,7 +7,7 @@ namespace Omni.Converter
     /// <summary>外部化VFX presentation shaderへRadial描画フックを冪等注入します。</summary>
     public static class RadialVfxShaderPatcher
     {
-        public const int SchemaVersion = 12;
+        public const int SchemaVersion = 13;
         public const string SchemaMarker = "// OMNI_RADIAL_VFX_PATCH_SCHEMA 12";
         public const string SentinelProperty = "_OmniRadialVfxPatched";
         public static readonly string InjectInclude =

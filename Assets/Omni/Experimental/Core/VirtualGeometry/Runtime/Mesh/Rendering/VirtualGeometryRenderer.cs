@@ -293,12 +293,30 @@ namespace VirtualizedGeometry{
         public GraphicsBuffer DynamicBoundsOrDummy{
             get{
                 if(this.DynamicBoundsBuffer!=null){return this.DynamicBoundsBuffer;}
-                if(dummyDynamicBounds==null){dummyDynamicBounds=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,16);}
+                if(dummyDynamicBounds==null){
+                    // 全 page と camera で共有する。個々の描画の終了時には解放しない。
+                    dummyDynamicBounds=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,16);
+#if UNITY_EDITOR
+                    UnityEditor.AssemblyReloadEvents.beforeAssemblyReload+=ResetDummies;
+                    UnityEditor.EditorApplication.quitting+=ResetDummies;
+#else
+                    Application.quitting+=ResetDummies;
+#endif
+                }
                 return dummyDynamicBounds;
             }
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetDummies(){dummyDynamicBounds?.Dispose();dummyDynamicBounds=null;}
+        private static void ResetDummies(){
+            if(dummyDynamicBounds==null){return;}
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload-=ResetDummies;
+            UnityEditor.EditorApplication.quitting-=ResetDummies;
+#else
+            Application.quitting-=ResetDummies;
+#endif
+            dummyDynamicBounds.Dispose();dummyDynamicBounds=null;
+        }
         /// <summary>UV を 16 bit ずつに詰めた頂点(16 byte)か、float のまま(20 byte)か。buffer は 1 word ずつの配列で、1 頂点が <see cref="VertexWords"/> word。</summary>
         public bool VertexUvPacked{get;private set;}
         public int VertexWords=>VirtualGeometryVertexCompression.VertexWords(this.VertexUvPacked);

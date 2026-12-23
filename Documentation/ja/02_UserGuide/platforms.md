@@ -56,7 +56,7 @@ Graphics API は Metal を使います。macOS の OpenGL を含めると、ビ�
 
 ### Windows 向けにビルドする
 
-Direct3D 12 が受入済みの経路です。Direct3D 11 は未検証です(ビルドは止まりません)。
+Direct3D 12 が受入済みの経路です。Direct3D 11 は対応の対象外です(ビルドは止まりません)。
 
 ## 設定項目
 

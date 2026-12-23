@@ -67,16 +67,12 @@ float3 OmniVfxRelativeToCameraRelative(float3 relativeMantissa, float relativeEx
     RadialMapSample objectSample = RadialSampleRelativeExponent(
         relativeMantissa,
         relativeExponent,
-        _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w);
     RadialMapSample eyeSample = RadialSampleRelativeExponent(
         presentationEye ? float3(0, 0, 0) : _OmniRadialCamera_EyeRelative.xyz,
         _OmniRadialCamera_EyeRelative.w,
-        fixedComparisonEye ? 1.0f : _OmniRadialCamera_Curve.x,
         fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         fixedComparisonEye ? 0.0f : _OmniRadialCamera_Curve.w);
     return objectSample.mappedRelative - eyeSample.mappedRelative;
 }
@@ -211,9 +207,7 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
     float3 mapped = RadialMapRelativeExponent(
         relativeMantissa,
         relativeExponent,
-        previousCurve.x,
         previousCurve.y,
-        previousCurve.z,
         previousCurve.w);
     if (presentationEye)
     {
@@ -223,9 +217,7 @@ float3 OmniVfxPreviousWorldToCameraRelative(float3 previousPositionWS)
     float3 mappedEye = RadialMapRelativeExponent(
         previousEye.xyz,
         previousEye.w,
-        fixedComparisonEye ? 1.0f : previousCurve.x,
         fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
-        previousCurve.z,
         fixedComparisonEye ? 0.0f : previousCurve.w);
     return mapped - mappedEye;
 }
@@ -247,16 +239,13 @@ float3 OmniVfxPreviousPreciseToCameraRelative(float3 previousPositionOS)
     float4 previousCurve = OmniRadialCameraPreviousCurveValue();
     float4 previousEye = OmniRadialCameraPreviousEyeRelativeValue();
     float3 mapped = RadialMapRelativeExponent(
-        relative, exponent,
-        previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+        relative, exponent, previousCurve.y, previousCurve.w);
     if (OmniRadialCameraPreviousStateValue().z > 0.5f)
         return mapped;
     bool fixedComparisonEye = OmniRadialCameraPreviousStateValue().z < -0.5f;
     float3 mappedEye = RadialMapRelativeExponent(
         previousEye.xyz, previousEye.w,
-        fixedComparisonEye ? 1.0f : previousCurve.x,
         fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
-        previousCurve.z,
         fixedComparisonEye ? 0.0f : previousCurve.w);
     return mapped - mappedEye;
 }
@@ -286,15 +275,13 @@ float3 OmniVfxAnchoredPreviousToCameraRelative(int slot, float3 previousPosition
         float shiftedExponent;
         RadialAddExponentVectors(relative, exponent, -previousEye.xyz, previousEye.w, shifted, shiftedExponent);
         return RadialMapRelativeExponent(
-            shifted, shiftedExponent, previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+            shifted, shiftedExponent, previousCurve.y, previousCurve.w);
     }
     float3 mapped = RadialMapRelativeExponent(
-        relative, exponent, previousCurve.x, previousCurve.y, previousCurve.z, previousCurve.w);
+        relative, exponent, previousCurve.y, previousCurve.w);
     float3 mappedEye = RadialMapRelativeExponent(
         previousEye.xyz, previousEye.w,
-        fixedComparisonEye ? 1.0f : previousCurve.x,
         fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : previousCurve.y,
-        previousCurve.z,
         fixedComparisonEye ? 0.0f : previousCurve.w);
     return mapped - mappedEye;
 }
@@ -400,6 +387,12 @@ float OmniVfxEncodeMappedDepth(float3 relative, float rasterDepth)
 
     precise float eyeDepth = -OmniRadialCameraRelativeToView(relative).z;
     precise float raw = OmniRadialProjectedRawDepth(projected);
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+    {
+        float radius = length(relative);
+        float d = RadialUnmapLog2Distance(radius,0,OmniRadialCurveValue().w);
+        return OmniH2EncodeEye(RadialExp2Finite(d)*(eyeDepth/max(radius,1e-30f)),0,_RadialGlobal_LinearDepthRange);
+    }
     return OmniRadialEncodeCameraDepth(eyeDepth, raw, _RadialGlobal_LinearDepthRange);
 }
 
@@ -499,8 +492,7 @@ float4 OmniVfxPhysicalDepthVarying(float3 positionVFX, float rasterW, out float 
         {
             float4 curve = OmniRadialCameraCurveValue();
             float3 normalized = scaledPosition / magnitude;
-            RadialMapSample sample = RadialSampleRelativeExponent(normalized, depthExponent + log2(magnitude),
-                curve.x, curve.y, curve.z, curve.w);
+            RadialMapSample sample = RadialSampleRelativeExponent(normalized, depthExponent + log2(magnitude), curve.y, curve.w);
             weight = (length(sample.mappedRelative) / length(normalized)) / magnitude;
         }
     }
@@ -519,8 +511,7 @@ float OmniVfxResolveFragmentDepth(float4 physical, float depthExponent, float ra
     if (!(magnitude > 0.0f) || !isfinite(magnitude))
         return rasterDepth;
     float4 curve = OmniRadialCameraCurveValue();
-    precise float3 mapped = RadialMapRelativeExponent(relative / magnitude, depthExponent + log2(magnitude),
-        curve.x, curve.y, curve.z, curve.w);
+    precise float3 mapped = RadialMapRelativeExponent(relative / magnitude, depthExponent + log2(magnitude), curve.y, curve.w);
     return OmniVfxEncodeMappedDepth(mapped, rasterDepth);
 }
 
@@ -760,8 +751,8 @@ float OmniVfxSampleDepthForSoftParticle(float4 posSS)
     float cosine = sceneDepth / sceneDistance;
     float selfDistance = selfDepth / cosine;
     float physicalDelta =
-        (RadialUnmapDistance(sceneDistance, curve.x, curve.y, curve.z, curve.w) -
-         RadialUnmapDistance(selfDistance, curve.x, curve.y, curve.z, curve.w)) * cosine;
+        (RadialUnmapDistance(sceneDistance, curve.y, curve.w) -
+         RadialUnmapDistance(selfDistance, curve.y, curve.w)) * cosine;
     // VFXGetSoftParticleFade は selfZ に posSS.w を使うので、同じ値に差を足します。
     float adjustedEyeDepth = max(posSS.w + physicalDelta, 1.0e-6f);
     // LinearEyeDepth(depth) = 1 / (zBufferParams.z * depth + zBufferParams.w) の逆。
@@ -799,8 +790,7 @@ float OmniVfxGraphSceneEyeDepth(float2 uv)
     float4 curve = OmniRadialCameraCurveValue();
     float3 physicalMantissa;
     float physicalExponent;
-    RadialUnmapRelativeExponent(mappedRelative + OmniRadialCameraEyeSample().mappedRelative,
-        curve.x, curve.y, curve.z, curve.w, physicalMantissa, physicalExponent);
+    RadialUnmapRelativeExponent(mappedRelative + OmniRadialCameraEyeSample().mappedRelative, curve.y, curve.w, physicalMantissa, physicalExponent);
     if (OmniRadialCameraStateValue().z <= 0.5f)
     {
         float4 eye = OmniRadialCameraEyeRelativeValue();
@@ -875,8 +865,7 @@ float3 OmniVfxDecalPhysicalViewPosAtScreenUV(float2 uv, float rawDepth)
     float3 physicalMantissa;
     float physicalExponent;
     RadialUnmapRelativeExponent(
-        mappedCameraRelative + eyeSample.mappedRelative,
-        curve.x, curve.y, curve.z, curve.w,
+        mappedCameraRelative + eyeSample.mappedRelative, curve.y, curve.w,
         physicalMantissa, physicalExponent);
     if (state.z <= 0.5f)
     {

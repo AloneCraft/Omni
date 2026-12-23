@@ -41,6 +41,39 @@
     <Compile Include="ManagerEvidence.cs" />
     <Compile Include="ManagerEvidenceInput.cs" />
     <Compile Include="DepthFixture.cs" />
+    <Compile Include="DepthStudy.cs" />
+    <Compile Include="H2WebBrowser.cs" />
+    <Compile Include="DepthWebp.cs" />
+    <Compile Include="DepthWebp.Index.cs" />
+    <Compile Include="DepthTiming.cs" />
+    <Compile Include="CoordinateUpdateReport.cs" />
+    <Compile Include="CoordinateStudy.cs" />
+    <Compile Include="RelativeWorkerReport.cs" />
+    <Compile Include="WorldCacheTiming.cs" />
+    <Compile Include="GpuSlotStudyReport.cs" />
+    <Compile Include="ResidentPeriodReport.cs" />
+    <Compile Include="DepthAnchorProbe.cs" />
+    <Compile Include="DepthKnotStudy.cs" />
+    <Compile Include="DepthKnotOverlay.cs" />
+    <Compile Include="DepthKnotComparison.cs" />
+    <Compile Include="DepthKnotGpuReport.cs" />
+    <Compile Include="DepthLinearStudy.cs" />
+    <Compile Include="DepthStageStudy.cs" />
+    <Compile Include="WebCameraTiming.cs" />
+    <Compile Include="DepthRescore.cs" />
+    <Compile Include="DepthTheoryChart.cs" />
+    <Compile Include="DepthTheoryChart.PlatePage.cs" />
+    <Compile Include="DepthTheoryChart.ZeroRange.cs" />
+    <Compile Include="DepthTheoryChart.Overlays.cs" />
+    <Compile Include="DepthMotionReport.cs" />
+    <Compile Include="DepthReachReport.cs" />
+    <Compile Include="DepthPhaseReport.cs" />
+    <Compile Include="../Assets/Developer/Verification/Core/Runtime/DepthPhaseSummary.cs" Link="DepthPhaseSummary.cs" />
+    <Compile Include="../Assets/Developer/Verification/Core/Editor/H2WebProbe~/WebReachSearch.cs" Link="WebReachSearch.cs" />
+    <Compile Include="../Assets/Developer/Verification/Core/Runtime/DepthErrorMetric.cs" Link="DepthErrorMetric.cs" />
+    <Compile Include="../Assets/Developer/Verification/Core/Runtime/DepthRecordColumns.cs" Link="DepthRecordColumns.cs" />
+    <Compile Include="DistributionStudy.cs" />
+    <Compile Include="../Assets/Developer/Verification/Core/Runtime/DepthDistribution.cs" Link="DepthDistribution.cs" />
     <Compile Include="SampleInspection.cs" />
     <Compile Include="VerificationToolInventory.cs" />
     <Compile Include="OutlineSampleFix.cs" />

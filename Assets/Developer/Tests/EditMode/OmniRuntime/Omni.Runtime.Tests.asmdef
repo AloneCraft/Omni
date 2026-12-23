@@ -6,6 +6,7 @@
         "Omni.Celestial.Core",
         "Omni.Editor",
         "Radial.Runtime",
+        "Unity.Burst",
         "Unity.Collections",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

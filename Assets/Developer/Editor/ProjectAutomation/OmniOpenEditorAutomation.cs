@@ -772,6 +772,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "radial-depth-unification", new[] { "Omni.Manager.Tests", "Omni.Demo.Tests", "Omni.Asteria.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests",
                         "Omni.Editor.Manager.Tests.RadialD24StencilWindowTests",
+                        "Omni.Editor.Manager.Tests.DepthResolutionTests",
                         "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
                         "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests", "Omni.Logical.RenderPoseTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests", "Omni.Editor.Manager.Tests.VersionedShaderConverterTests", "Omni.Editor.Manager.Tests.HandwrittenRadialVaryingGpuTests",
@@ -787,6 +788,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
                         "Omni.Editor.Manager.Tests.RadialD24StencilWindowTests",
+                        "Omni.Editor.Manager.Tests.DepthResolutionTests",
                         "Omni.Editor.Manager.Tests.WarpCameraSelectionTests",
                         "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
                         "Omni.Logical.LinearReferenceMeshRendererSelfCenteredPickingTests",
@@ -2613,10 +2615,20 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.RadialCameraPhysicalOriginTests",
                         "Omni.Editor.Manager.Tests.RadialSplitProjectionTests",
                         "Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests",
+                        "Omni.Editor.Manager.Tests.OmniDecalProjectorListTests",
+                        "Omni.Editor.Manager.Tests.OmniCameraStackDepthTests",
+                        "Omni.Editor.Manager.Tests.Matrix3x3ProductTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "HlslFastPath_UsesNativeObjectMatrixAndExplicitCameraGate",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_GpuFixedDifference",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_GpuHierarchy",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_GpuResidentChildren",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_GpuWorldCache",
+                        "Omni.Editor.Manager.Tests.FacePlaneEyeObjectTests.Gpu_PreparedEyeMatchesProductBits",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_StaticHierarchy",
+                        "Omni.Logical.TransformOwnershipTests.ChangeDetection_EditorWrites",
                         "Omni.Logical.TransformOwnershipTests." +
                         "RadialTransform_NonUniformBasis_NormalRowsMatchRenderedFiniteBasis",
                         "Omni.Logical.TransformOwnershipTests." +
@@ -2740,6 +2752,12 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "CameraResidentDelta_GpuRangesMatchEveryCameraAndUnchangedGap",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_MixedCapacityBoundaryAndRebuildMatchIndependentReference",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "CameraResidentDelta_SparseLogicalAmongNativeMatchesIndependentReference",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "UpdateResidentData_PositionOnlyMove_KeepsBasisIdenticalToFreshEncoding",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "MaterialBuildScope_SharedSubmeshesResolveOncePerBuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "MaterialBuildScope_RuntimeCloneRenameReevaluatesNextPatch",
@@ -2773,6 +2791,11 @@ public static class OmniOpenEditorAutomation
                         "Rotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "NativeTransformChange_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "NativeTransformChange_IndependentRootsUploadOnlyFinalMatrices",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests.UpdateResidentData_TinyLogicalChangeReachesGpu",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "UpdateResidentData_StaticChildrenTrackParentAndSparseWrites",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "DynamicPatch_AddWithinResidentPage_PreservesExistingHandleWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
@@ -10189,7 +10212,7 @@ public static class OmniOpenEditorAutomation
                 string label = projectorMode == 0 ? "on" : "off";
                 result.AppendLine($"projectors-{label} scales=" +
                     string.Join(",", Enumerable.Range(0, 3).Select(index =>
-                        captures[projectorMode, index].RadialGpuFrame.RadialScale.ToString("R",
+                        Omni.RadialSettings.RadialScale.ToString("R",
                             CultureInfo.InvariantCulture))));
                 result.AppendLine($"projectors-{label} 0.01-vs-1 masked=[" +
                     MeasureTerminalShadowDifference(captures[projectorMode, 0],

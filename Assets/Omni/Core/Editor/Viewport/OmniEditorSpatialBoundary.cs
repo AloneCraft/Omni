@@ -2344,7 +2344,7 @@ namespace Omni.Editor.Viewport
             material.SetFloat("_BoundaryRadial", frame.Radial ? 1f : 0f);
             // (S, 写像の種類 = 0 Smooth Log, 予約, log2M)。曲線は Smooth Log（S = 1）だけです。
             material.SetVector("_BoundaryCurve", new Vector4(
-                RadialSettings.RadialScale, 0f, 0f, curve.Log2ViewScale));
+                0f, 0f, 0f, curve.Log2ViewScale));
 
             // シーン描画時にRenderSystemが実際に適用した投影を正本にします。Cameraは
             // duringSceneGuiより前に復元済みなので、ここで投影を読み直したり安全域要求だけから

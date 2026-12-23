@@ -221,7 +221,7 @@ namespace Omni.Asteria{
                 Debug.LogWarning("[AsteriaLineLights] 区画の一覧を作れないので線光源を足しません（Fail Closed）: "+e.Message);
                 return;
             }
-            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){return;}
+            if(!CanBindBuffers()){return;}
             Vector4[] lightData=table.PackLightData();
             uint[] sectorData=table.PackSectorData();
             if(lightBuffer==null||lightBuffer.count<lightData.Length){
@@ -238,12 +238,20 @@ namespace Omni.Asteria{
             Shader.SetGlobalBuffer(SectorDataId,sectorBuffer);
         }
 
+        private static bool CanBindBuffers(){
+#if UNITY_EDITOR
+            // 終了通知の後に Street の OnDisable が Clear を呼んでも再確保しない。
+            if(editorReleasing){return false;}
+#endif
+            return SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null;
+        }
+
         /// <summary>
         /// AsteriaStructure（都市全体が使う）は buffer を宣言するので、光源が無いときも小さな空の buffer を結んでおく
         /// （結ばれていない buffer を描画が要求すると、Metal・WebGPU などで描画を飛ばす・検証の失敗になるため）。
         /// </summary>
         public static void EnsureBound(){
-            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){return;}
+            if(!CanBindBuffers()){return;}
             if(emptyLightBuffer==null){
                 emptyLightBuffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,3,16){name="AsteriaLineLightDataEmpty"};
                 emptyLightBuffer.SetData(new Vector4[3]);
@@ -271,19 +279,30 @@ namespace Omni.Asteria{
         private static void BindOnLoad(){
             EnsureBound();
 #if !UNITY_EDITOR
-            // Player の終了で手放す（Editor では Play の終了でも quitting が来るが、Edit Mode の描画も空の buffer を使うので、Domain Reload の前に手放す。下の BindInEditor）
+            // Editor の Play 終了後も Edit Mode の描画で空の buffer を使う。Editor 側の解放は BindInEditor で登録する。
             Application.quitting-=ReleaseAll;
             Application.quitting+=ReleaseAll;
 #endif
         }
 
 #if UNITY_EDITOR
-        // Editor（Edit Mode の Scene View も AsteriaStructure を描く）でも結び、Domain Reload の前に手放す（GC による解放の警告を出さない）。
+        private static bool editorReleasing;
+
+        private static void ReleaseInEditor(){
+            editorReleasing=true;
+            UnityEditor.EditorApplication.delayCall-=EnsureBound;
+            ReleaseAll();
+        }
+
+        // Editor 終了時は Domain Reload が発生しない場合もある。Play の停止とは区別する。
         [UnityEditor.InitializeOnLoadMethod]
         private static void BindInEditor(){
+            UnityEditor.EditorApplication.delayCall-=EnsureBound;
             UnityEditor.EditorApplication.delayCall+=EnsureBound;
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload-=ReleaseAll;
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload+=ReleaseAll;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload-=ReleaseInEditor;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload+=ReleaseInEditor;
+            UnityEditor.EditorApplication.quitting-=ReleaseInEditor;
+            UnityEditor.EditorApplication.quitting+=ReleaseInEditor;
         }
 #endif
 

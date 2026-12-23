@@ -231,6 +231,8 @@ namespace Omni.Editor.Manager.Radial
                 "            {\n" +
                 "                float4 positionCS : SV_POSITION;\n" +
                 "                float3 uv : TEXCOORD0;\n" +
+                "                float4 depthPositionOS : TEXCOORD1;\n" +
+                "                UNITY_VERTEX_INPUT_INSTANCE_ID\n" +
                 "                UNITY_VERTEX_OUTPUT_STEREO\n" +
                 "            };\n" +
                 "\n" +
@@ -238,16 +240,21 @@ namespace Omni.Editor.Manager.Radial
                 "            {\n" +
                 "                TextVaryings output = (TextVaryings)0;\n" +
                 "                UNITY_SETUP_INSTANCE_ID(input);\n" +
+                "                UNITY_TRANSFER_INSTANCE_ID(input, output);\n" +
                 "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
                 "                output.positionCS = TransformObjectToHClip(input.positionOS);\n" +
-                "                float weight = OmniRadialInvariantDepthPosition(input.positionOS).w;\n" +
+                "                output.depthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS);\n" +
+                "                float weight = output.depthPositionOS.w;\n" +
                 "                output.uv = float3(input.uv * weight, weight);\n" +
                 "                return output;\n" +
                 "            }\n" +
                 "\n" +
-                "            half4 TextFragment(TextVaryings input) : SV_Target\n" +
+                "            half4 TextFragment(TextVaryings input, out float outputDepth : SV_Depth) : SV_Target\n" +
                 "            {\n" +
+                "                UNITY_SETUP_INSTANCE_ID(input);\n" +
                 "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
+                // ZWrite Off でも台の深度と同じ符号化で比較する必要がある。
+                "                outputDepth = OmniRadialResolveFragmentDepth(input.depthPositionOS, input.positionCS.z);\n" +
                 "                half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv.xy / input.uv.z).a;\n" +
                 "                return half4(_Color.rgb, _Color.a * alpha);\n" +
                 "            }\n" +

@@ -1,0 +1,1552 @@
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
+index 8bc4caf08..236b700fa 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
+@@ -20,6 +20,10 @@ internal sealed unsafe partial class RadialSceneBatchBackend
+         internal struct RelativeCost
+         {
+             internal long Calculate, Gather, Upload, SetData, Complete, Cull;
++            internal long Pending, PendingUpload, PendingRefresh, PoseLoop, PoseResolve, PoseEncode;
++            internal int PendingCalls, PoseVisited, PoseSamples;
++            internal long Subtract, Encode, Store, Basis, Eye, SampleCount, Sort;
++            internal int UploadVariant, OrderedCount;
+             internal int SetDataCalls, CullCalls, Residents;
+             internal long ResidentBytes, ScannedTransforms, ScannedFlags, ScannedRadial;
+             internal int ResidentCalls;
+@@ -27,7 +31,12 @@ internal struct RelativeCost
+         internal RelativeCost Cost;
+         internal volatile bool MeasureRelativeCost;
+         internal bool ProbeContiguousRadialUpload;
++        internal long BulkBytes, BulkCalls, BulkCameraBytes, BulkCameraCalls, DirectCalls;
+         private static long CostClock() => System.Diagnostics.Stopwatch.GetTimestamp();
++        private static readonly bool SampleCpu=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuBreakdown")>=0;
++        private static readonly bool SamplePending=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuPendingCost")>=0;
++        private int pendingPhase;
++        private int samplePhase;
+ #endif
+         /// <summary>同一Meshのモーフ端点を含むBoundsを、所有権・描画bindingを変えず再評価します。</summary>
+         internal bool RefreshResidentMeshBounds(MeshRenderer renderer)
+@@ -204,6 +213,18 @@ internal bool UpdatePendingLogicalResidentData()
+         {
+             using var profile = s_UpdateResidentDataMarker.Auto();
+             if (!IsActive || m_Disposed || !m_Transforms.isCreated) return false;
++            if (SamplePending && MeasureRelativeCost)
++            {
++                long start=CostClock();
++                if (!UpdateResidents(false)) return false;
++                long upload=CostClock();
++                bool changed=UploadDirtyResidentData();
++                long end=CostClock();
++                Cost.Pending+=end-start;
++                Cost.PendingUpload+=end-upload;
++                Cost.PendingCalls++;
++                return changed;
++            }
+             if (!UpdateResidents(false)) return false;
+             return UploadDirtyResidentData();
+         }
+@@ -400,6 +421,8 @@ private bool UpdateResidents(bool nativeTransformChanged)
+             }
+ 
+             m_LogicalPoseChangedResidentScratch.Clear();
++            long loopStart=SamplePending && MeasureRelativeCost ? CostClock() : 0;
++            int visited=0, phase=loopStart==0 ? -1 : (pendingPhase++ & 31);
+             foreach (int residentIndex in m_DirtyResidents)
+             {
+                 m_PoseResolutionCount++;
+@@ -426,6 +449,7 @@ private bool UpdateResidents(bool nativeTransformChanged)
+                     return false;
+                 }
+ 
++                long resolveStart=(visited++ & 31)==phase ? CostClock() : 0;
+                 if (!TryResolveResidentPose(
+                         renderer, out Omni.Logical.RenderPose pose, out bool cameraFacingLabel))
+                 {
+@@ -450,14 +474,37 @@ private bool UpdateResidents(bool nativeTransformChanged)
+                     return false;
+                 }
+ 
++                if (resolveStart!=0)
++                {
++                    Cost.PoseResolve+=CostClock()-resolveStart;
++                    Cost.PoseSamples++;
++                }
+                 // 絶対座標をfloatへ丸める前の正本です。従来の原点基準DrawTransformが
+                 // 同じfloat値に丸められた場合でも、この姿勢を基にcamera相対値を更新します。
+-                if (!pose.Basis.Equals(m_LogicalPoseByResident[residentIndex].Basis))
++                bool basisMatches=pose.Basis.Equals(m_LogicalPoseByResident[residentIndex].Basis);
++                bool reuseBasis=ReuseBasis && basisMatches && pose.PrecisionGuaranteed &&
++                    m_LogicalPoseByResident[residentIndex].PrecisionGuaranteed && m_UseRadialTransform[residentIndex]>0f;
++                if (!basisMatches)
+                 {
+                     UpdateResidentWinding(residentIndex, HasNegativeScaleDeterminant(renderer, true, in pose));
+                 }
++#if UNITY_EDITOR
++                ref var priorPose=ref m_LogicalPoseByResident[residentIndex];
++                if (combinedSlot != 0 && commonMotion)
++                    commonMotion = priorPose.PrecisionGuaranteed && pose.PrecisionGuaranteed &&
++                        priorPose.Basis.Equals(pose.Basis) &&
++                        Omni.Logical.Position3.TryDifference(pose.Position,priorPose.Position,out var step) &&
++                        step.Equals(combinedStep);
++                bool same=SkipSame && priorPose.PrecisionGuaranteed==pose.PrecisionGuaranteed &&
++                    priorPose.Position.Equals(pose.Position) && priorPose.Basis.Equals(pose.Basis);
++                if(same) RepeatedPoses++;
++                // Keep dependency bookkeeping, bounds, material and normal processing intact.
++                // Only the camera-dependent arrays can reuse a previous identical pose.
++                if(!same && (!UseGpuStudy || m_GpuStudy==null || !m_GpuStudy.Unchanged(in priorPose,in pose)))
++#endif
++                    m_LogicalPoseChangedResidentScratch.Add(residentIndex);
+                 m_LogicalPoseByResident[residentIndex] = pose;
+-                m_LogicalPoseChangedResidentScratch.Add(residentIndex);
++                UpdateJobPose(residentIndex);
+ 
+                 if (m_DirtyDependencyResidents.Remove(residentIndex) && pose.PrecisionGuaranteed)
+                 {
+@@ -473,8 +520,8 @@ private bool UpdateResidents(bool nativeTransformChanged)
+                     RegisterDependencies(renderer.transform, dependencyHandle);
+                 }
+ 
+-                if (!Omni.Rendering.Radial.DrawTransform.TryCreate(
+-                        Omni.Logical.Position3.Zero, in pose, out Omni.Rendering.Radial.DrawTransform radial))
++                long encodeStart=resolveStart!=0 ? CostClock() : 0;
++                if (!TryEncodeResident(residentIndex,in pose,reuseBasis,out var radial))
+                 {
+                     EnterFatalFault(
+                         $"Logical pose encoding failed for {GetHierarchyPath(renderer.transform)} " +
+@@ -484,6 +531,7 @@ private bool UpdateResidents(bool nativeTransformChanged)
+                     return false;
+                 }
+ 
++                if(encodeStart!=0) Cost.PoseEncode+=CostClock()-encodeStart;
+                 RadialSceneResidentDirtyFlags flags = GetRadialDirtyFlags(residentIndex, in radial);
+                 if (flags == RadialSceneResidentDirtyFlags.None)
+                 {
+@@ -509,12 +557,19 @@ private bool UpdateResidents(bool nativeTransformChanged)
+             }
+ 
+             m_DirtyResidents.Clear();
++            long refreshStart=loopStart==0 ? 0 : CostClock();
++            if(loopStart!=0)
++            {
++                Cost.PoseLoop+=refreshStart-loopStart;
++                Cost.PoseVisited+=visited;
++            }
+             if (m_LogicalPoseChangedResidentScratch.Count > 0)
+             {
+                 if (!RefreshActiveCameraRelativeTransformData(m_LogicalPoseChangedResidentScratch))
+                 {
+                     return false;
+                 }
++                if(refreshStart!=0) Cost.PendingRefresh+=CostClock()-refreshStart;
+             }
+ 
+             return true;
+@@ -728,6 +783,41 @@ private static string GetHierarchyPath(Transform transform)
+             return path;
+         }
+ 
++        static readonly bool ReuseBasis=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuReuseBasis")>=0;
++        static readonly bool AuditBasis=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuAuditBasis")>=0;
++        long basisHits,basisMisses,basisChecked;
++        private bool TryEncodeResident(int i,in Omni.Logical.RenderPose pose,bool reuse,
++            out Omni.Rendering.Radial.DrawTransform radial)
++        {
++            if(!reuse)
++            {
++                if(ReuseBasis) basisMisses++;
++                return Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero,in pose,out radial);
++            }
++            basisHits++;
++            var packet=new Omni.Rendering.Radial.BasisPacket(m_RadialTransformExponents[i].y,
++                m_RadialBasisRow0[i],m_RadialBasisRow1[i],m_RadialBasisRow2[i],
++                m_RadialNormalRow0[i],m_RadialNormalRow1[i],m_RadialNormalRow2[i]);
++            bool ok=Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero,in pose,in packet,out radial);
++            if(AuditBasis)
++            {
++                bool expected=Omni.Rendering.Radial.DrawTransform.TryCreate(Omni.Logical.Position3.Zero,in pose,out var reference);
++                if(ok!=expected || (ok && !SameEncoding(in radial,in reference)))
++                    throw new InvalidOperationException($"Basis reuse mismatch {i}");
++                basisChecked++;
++            }
++            return ok;
++        }
++        static bool SameEncoding(in Omni.Rendering.Radial.DrawTransform a,in Omni.Rendering.Radial.DrawTransform b)
++        {
++            static bool F(float x,float y)=>BitConverter.SingleToInt32Bits(x)==BitConverter.SingleToInt32Bits(y);
++            static bool V(Vector4 x,Vector4 y)=>F(x.x,y.x)&&F(x.y,y.y)&&F(x.z,y.z)&&F(x.w,y.w);
++            return F(a.RelativePositionExponent,b.RelativePositionExponent) && F(a.BasisExponent,b.BasisExponent) &&
++                V(a.RelativePositionMantissa,b.RelativePositionMantissa) && a.PrecisionGuaranteed==b.PrecisionGuaranteed &&
++                V(a.BasisRow0,b.BasisRow0) && V(a.BasisRow1,b.BasisRow1) && V(a.BasisRow2,b.BasisRow2) &&
++                V(a.NormalRow0,b.NormalRow0) && V(a.NormalRow1,b.NormalRow1) && V(a.NormalRow2,b.NormalRow2);
++        }
++
+         private void WriteRadialTransform(int index, in Omni.Rendering.Radial.DrawTransform radial)
+         {
+             Vector3 relative = radial.RelativePositionMantissa;
+@@ -817,10 +907,56 @@ private bool PrepareCameraRelativeTransformData(
+         /// 公開中cameraのうち直前の世代と一致するものは、変更対象だけを同期します。
+         /// 世代が古いcameraは全更新し、次のbeginCameraRenderingを待たず位置を反映します。
+         /// </summary>
++#if UNITY_EDITOR
++        static readonly bool CombineStudy=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuCombine")>=0;
++        int combinedSlot;
++        ulong combinedKey;
++        bool commonMotion;
++        Omni.Logical.Position3 combinedCenter;
++        Omni.Logical.Vector3 combinedStep;
++        long combinedCount,reusedCount;
++        internal bool BeginCombinedStudy(Camera camera,in RadialGlobalRenderSystem.SharedCameraPacket packet)
++        {
++            if (!CombineStudy || UseGpuStudy || combinedSlot!=0 || camera==null ||
++                !packet.Enabled || !packet.UsesCameraRelativeInstanceData || !packet.HasLogicalCenter) return false;
++            ulong key=EntityId.ToULong(camera.GetEntityId());
++            if (key==0 || !m_CameraPacketSlots.TryGetValue(key,out int slot) || slot<=0 ||
++                !ReferenceEquals(m_CameraPacketSlotCameras[slot],camera) ||
++                System.Threading.Volatile.Read(ref m_CameraPacketSlotViewIds[slot])!=unchecked((long)key) ||
++                m_CameraRelativeTransformModes[slot]!=RadialCameraRelativeTransformMode.CameraRelative ||
++                m_CameraRelativeTransformVersions[slot]!=m_LogicalPoseVersion ||
++                m_CameraPacketLogicalCenters[slot].Equals(packet.LogicalCenter)) return false;
++            combinedSlot=slot;
++            combinedKey=key;
++            combinedCenter=packet.LogicalCenter;
++            commonMotion=Omni.Logical.Position3.TryDifference(combinedCenter,m_CameraPacketLogicalCenters[slot],out combinedStep);
++            return true;
++        }
++        internal void EndCombinedStudy()
++        {
++            int slot=combinedSlot;
++            combinedSlot=0;
++            if (!m_Disposed && System.Threading.Volatile.Read(ref m_CameraPacketSlotViewIds[slot])==0 &&
++                m_CameraPacketSlots.TryGetValue(combinedKey,out int mapped) && mapped==slot)
++            {
++                m_CameraPacketSlots.Remove(combinedKey);
++                ClearCameraRelativeTransformSlot(slot);
++                m_CameraPacketSlotCameras[slot]=null;
++                System.Threading.Volatile.Write(ref m_CameraPacketSlotSuppressComparisonTargets[slot],0);
++            }
++        }
++#endif
+         private bool RefreshActiveCameraRelativeTransformData(List<int> changedResidents)
+         {
+             int previousVersion = m_LogicalPoseVersion;
+             InvalidateCameraRelativeTransformData();
++#if UNITY_EDITOR
++            // WriteCameraSlot reads the basis exponent before the normal end-of-update upload.
++            bool patched=UseGpuStudy && m_GpuStudy!=null &&
++                ReferenceEquals(changedResidents,m_LogicalPoseChangedResidentScratch) &&
++                m_GpuStudy.TryPatch(this,previousVersion,changedResidents);
++            bool exponentsSent=false;
++#endif
+             for (int slot = 1; slot < m_CameraRelativeTransformModes.Length; slot++)
+             {
+                 if (System.Threading.Volatile.Read(
+@@ -830,7 +966,30 @@ private bool RefreshActiveCameraRelativeTransformData(List<int> changedResidents
+                 }
+ 
+                 RadialCameraRelativeTransformMode mode = m_CameraRelativeTransformModes[slot];
++#if UNITY_EDITOR
++                if (slot==combinedSlot && ReferenceEquals(changedResidents,m_LogicalPoseChangedResidentScratch) &&
++                    mode==RadialCameraRelativeTransformMode.CameraRelative &&
++                    m_CameraRelativeTransformVersions[slot]==previousVersion &&
++                    System.Threading.Volatile.Read(ref m_CameraPacketSlotViewIds[slot])==unchecked((long)combinedKey))
++                {
++                    // Only the camera being synchronously republished can skip its old center.
++                    System.Threading.Volatile.Write(ref m_CurrentRenderingCameraPacketSlot,0);
++                    System.Threading.Volatile.Write(ref m_CameraPacketSlotViewIds[slot],0L);
++                    combinedCount++;
++                    if (commonMotion && changedResidents.Count==m_Residents.Count)
++                    {
++                        m_CameraPacketLogicalCenters[slot]=combinedCenter;
++                        m_CameraRelativeTransformVersions[slot]=m_LogicalPoseVersion;
++                        reusedCount++;
++                    }
++                    continue;
++                }
++#endif
+                 if (mode != RadialCameraRelativeTransformMode.None &&
++#if UNITY_EDITOR
++                    (!UseGpuStudy || mode!=RadialCameraRelativeTransformMode.CameraRelative ||
++                        (patched && m_GpuStudy.HasCurrentMapping(m_LogicalPoseVersion))) &&
++#endif
+                     m_CameraRelativeTransformVersions[slot] == previousVersion)
+                 {
+                     if (!TryUploadChangedCameraTransforms(slot, changedResidents, mode))
+@@ -843,6 +1002,13 @@ private bool RefreshActiveCameraRelativeTransformData(List<int> changedResidents
+                 switch (mode)
+                 {
+                     case RadialCameraRelativeTransformMode.CameraRelative:
++#if UNITY_EDITOR
++                        if(UseGpuStudy && !exponentsSent && changedResidents.Count!=0)
++                        {
++                            UploadArrayRanges(m_RadialTransformExponents,m_Layout.RadialTransformExponentsOffset,changedResidents);
++                            exponentsSent=true;
++                        }
++#endif
+                         if (!TryUploadCameraRelativeTransforms(
+                                 slot,
+                                 in m_CameraPacketLogicalCenters[slot]))
+@@ -870,6 +1036,25 @@ private bool TryUploadChangedCameraTransforms(int cameraPacketSlot, List<int> ch
+         {
+             using var profile = s_CameraRelativeUploadMarker.Auto();
+             m_CameraRelativeUploadResidentScratch.Clear();
++            // Only the list built from the unique dirty-resident set is safe for parallel writes.
++            long changedStart = MeasureRelativeCost ? CostClock() : 0;
++            if(ChangedJob && CpuStudyMode!=null && mode==RadialCameraRelativeTransformMode.CameraRelative &&
++                ReferenceEquals(changedResidents,m_LogicalPoseChangedResidentScratch))
++            {
++                int n=0;
++                foreach(int r in changedResidents)
++                {
++                    if(r<=0 || r>=m_Layout.InstanceCapacity) return false;
++                    if(m_UseRadialTransform[r]>0f) jobChanged[n++]=r;
++                }
++                bool exponents=false;
++                if(n>0 && !RunCpuStudy(cameraPacketSlot,in m_CameraPacketLogicalCenters[cameraPacketSlot],ref exponents,n)) return false;
++                ChangedComputed+=n;
++                if (changedStart != 0) Cost.Calculate += CostClock() - changedStart;
++                UploadCameraRelativeTransformRanges(cameraPacketSlot,!SkipExponent || exponents);
++                m_CameraRelativeTransformVersions[cameraPacketSlot]=m_LogicalPoseVersion;
++                return true;
++            }
+             for (int index = 0; index < changedResidents.Count; index++)
+             {
+                 int resident = changedResidents[index];
+@@ -884,6 +1069,7 @@ private bool TryUploadChangedCameraTransforms(int cameraPacketSlot, List<int> ch
+                 }
+                 if (mode == RadialCameraRelativeTransformMode.CameraRelative)
+                 {
++                    ChangedComputed++;
+                     if (!TryWriteCameraRelativePosition(cameraPacketSlot, resident,
+                             in m_CameraPacketLogicalCenters[cameraPacketSlot], out _))
+                     {
+@@ -900,11 +1086,318 @@ private bool TryUploadChangedCameraTransforms(int cameraPacketSlot, List<int> ch
+                 }
+                 m_CameraRelativeUploadResidentScratch.Add(resident);
+             }
++            if (changedStart != 0) Cost.Calculate += CostClock() - changedStart;
+             UploadCameraRelativeTransformRanges(cameraPacketSlot);
+             m_CameraRelativeTransformVersions[cameraPacketSlot] = m_LogicalPoseVersion;
+             return true;
+         }
+ 
++#if UNITY_EDITOR
++        // Only CPU-backed studies have authoritative mirrors for all camera slots.
++        private void AuditResidentArrays(string step)
++        {
++            if(UseGpuStudy) throw new InvalidOperationException("GPU study has no complete CPU mirror");
++            int arrays=0;
++            long bytes=0;
++            var readback=new uint[262144];
++            void Verify<T>(NativeArray<T> values,int offset,string name) where T:struct
++            {
++                var words=values.Reinterpret<uint>(UnsafeUtility.SizeOf<T>());
++                if(offset%4!=0 || words.Length==0) throw new InvalidOperationException(name);
++                for(int start=0;start<words.Length;start+=readback.Length)
++                {
++                    int count=Math.Min(words.Length-start,readback.Length);
++                    m_Buffer.GetData(readback,0,offset/4+start,count);
++                    for(int i=0;i<count;i++)
++                        if(words[start+i]!=readback[i])
++                            throw new InvalidOperationException($"ResidentAudit {step} {name} word={start+i} cpu={words[start+i]:X8} gpu={readback[i]:X8}");
++                }
++                arrays++;
++                bytes+=4L*words.Length;
++            }
++            Verify(m_LightmapScaleOffset,m_Layout.LightmapScaleOffsetOffset,nameof(m_LightmapScaleOffset));
++            Verify(m_SphericalHarmonics,m_Layout.SphericalHarmonicsOffset,nameof(m_SphericalHarmonics));
++            Verify(m_ObjectToWorld,m_Layout.ObjectToWorldOffset,nameof(m_ObjectToWorld));
++            Verify(m_WorldToObject,m_Layout.WorldToObjectOffset,nameof(m_WorldToObject));
++            Verify(m_PreviousObjectToWorld,m_Layout.PreviousObjectToWorldOffset,nameof(m_PreviousObjectToWorld));
++            Verify(m_PreviousWorldToObject,m_Layout.PreviousWorldToObjectOffset,nameof(m_PreviousWorldToObject));
++            Verify(m_UseRadialTransform,m_Layout.RadialUseTransformOffset,nameof(m_UseRadialTransform));
++            Verify(m_RadialTransformRelative,m_Layout.RadialTransformRelativeOffset,nameof(m_RadialTransformRelative));
++            Verify(m_RadialTransformExponents,m_Layout.RadialTransformExponentsOffset,nameof(m_RadialTransformExponents));
++            Verify(m_CameraRelativeTransformRelative,m_Layout.CameraRelativeTransformRelativeOffset,nameof(m_CameraRelativeTransformRelative));
++            Verify(m_CameraRelativeTransformExponents,m_Layout.CameraRelativeTransformExponentsOffset,nameof(m_CameraRelativeTransformExponents));
++            Verify(m_CameraRelativeFacePlaneEyeHigh,m_Layout.FacePlaneEyeObjectHighOffset,nameof(m_CameraRelativeFacePlaneEyeHigh));
++            Verify(m_CameraRelativeFacePlaneEyeLow,m_Layout.FacePlaneEyeObjectLowOffset,nameof(m_CameraRelativeFacePlaneEyeLow));
++            Verify(m_RadialBasisRow0,m_Layout.RadialBasisRow0Offset,nameof(m_RadialBasisRow0));
++            Verify(m_RadialBasisRow1,m_Layout.RadialBasisRow1Offset,nameof(m_RadialBasisRow1));
++            Verify(m_RadialBasisRow2,m_Layout.RadialBasisRow2Offset,nameof(m_RadialBasisRow2));
++            Verify(m_RadialNormalRow0,m_Layout.RadialNormalRow0Offset,nameof(m_RadialNormalRow0));
++            Verify(m_RadialNormalRow1,m_Layout.RadialNormalRow1Offset,nameof(m_RadialNormalRow1));
++            Verify(m_RadialNormalRow2,m_Layout.RadialNormalRow2Offset,nameof(m_RadialNormalRow2));
++            Verify(m_UseRigidAnchor,m_Layout.RadialUseRigidAnchorOffset,nameof(m_UseRigidAnchor));
++            Verify(m_LabelVisible,m_Layout.RadialLabelVisibleOffset,nameof(m_LabelVisible));
++            Debug.Log($"ResidentAudit step={step} arrays={arrays} bytes={bytes} mismatches=0");
++        }
++
++        internal void AuditGpuSlot(string step)
++        {
++            if(ReuseBasis) Debug.Log($"BasisReuse step={step} hits={basisHits} fallback={basisMisses} checked={basisChecked}");
++            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuAuditResident")>=0) AuditResidentArrays(step);
++            int cameras=0;
++            for(int s=0;s<m_CameraRelativeTransformModes.Length;s++)
++            {
++                if(m_CameraRelativeTransformModes[s]!=RadialCameraRelativeTransformMode.CameraRelative ||
++                    m_CameraPacketSlotViewIds[s]==0) continue;
++                cameras++;
++                var data=new uint[4*m_Layout.InstanceCapacity];
++                var center=m_CameraPacketLogicalCenters[s];
++                int[] offsets={m_Layout.GetCameraRelativeTransformRelativeOffset(s),
++                    m_Layout.GetCameraRelativeTransformExponentsOffset(s),
++                    m_Layout.GetFacePlaneEyeObjectHighOffset(s),m_Layout.GetFacePlaneEyeObjectLowOffset(s)};
++                var arrays=new uint[4][];
++                for(int j=0;j<4;j++)
++                {
++                    arrays[j]=new uint[data.Length];
++                    m_Buffer.GetData(arrays[j],0,offsets[j]/4,data.Length);
++                }
++                int[] mismatches=new int[4];
++                foreach(var resident in m_Residents)
++                {
++                    int r=resident.ResidentIndex;
++                    var pose=m_LogicalPoseByResident[r];
++                    if(!pose.TryGetRelative(center,out var delta) ||
++                        !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(delta,out var pos,out var exponent))
++                        throw new InvalidOperationException("Audit reference failure");
++                    Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(pose.Basis,delta,out var hi,out var lo);
++                    var e=m_RadialTransformExponents[r]; e.x=exponent;
++                    void Verify(int k,Vector4 v)
++                    {
++                        for(int w=0;w<4;w++)
++                            if(arrays[k][4*r+w]!=unchecked((uint)BitConverter.SingleToInt32Bits(v[w])))
++                            { mismatches[k]++; break; }
++                    }
++                    Verify(0,new Vector4(pos.x,pos.y,pos.z,0)); Verify(1,e); Verify(2,hi); Verify(3,lo);
++                }
++                Debug.Log($"SlotAudit step={step} slot={s} n={m_Residents.Count} version={m_LogicalPoseVersion} mismatches={string.Join(",",mismatches)} combined={combinedCount} reused={reusedCount}");
++                if(mismatches[0]+mismatches[1]+mismatches[2]+mismatches[3]!=0)
++                    throw new InvalidOperationException("Camera slot mismatch at "+step);
++            }
++            if(cameras==0) throw new InvalidOperationException("No active camera slot");
++        }
++        internal void AuditPose(MeshRenderer renderer)
++        {
++            if(!RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(renderer,out var handle) ||
++                !Omni.Logical.RenderPose.TryResolve(renderer.transform,out var actual))
++                throw new InvalidOperationException("Missing checked pose");
++            ref var stored=ref m_LogicalPoseByResident[handle.Slot];
++            if(!actual.Position.Equals(stored.Position) || !actual.Basis.Equals(stored.Basis) ||
++                actual.PrecisionGuaranteed!=stored.PrecisionGuaranteed)
++                throw new InvalidOperationException("Stale pose "+renderer.name);
++        }
++        private static readonly bool UseGpuStudy =
++            Array.IndexOf(Environment.GetCommandLineArgs(), "-gpuSlotStudy") >= 0;
++        private GpuStudy m_GpuStudy;
++
++        private sealed class GpuStudy : IDisposable
++        {
++            private readonly ComputeShader shader;
++            private readonly int subtract, eye, validate, write;
++            private ComputeBuffer world, matrices, ids, camera, relative, eyes, status, failures;
++            private readonly uint[] centerWords = new uint[18], rejected = new uint[1];
++            private readonly int[] offsets = new int[4];
++            private int size, version = -1, builds, calls, errors;
++            private readonly bool certify=Array.IndexOf(Environment.GetCommandLineArgs(), "-gpuSlotBounds")>=0;
++            private Omni.Logical.Position3 minimum,maximum;
++            private int certified;
++            private readonly bool delta=Array.IndexOf(Environment.GetCommandLineArgs(), "-gpuSlotDelta")>=0;
++            private int[] rowForResident;
++            private readonly uint[] positionData=new uint[18], basisData=new uint[58];
++            private long patchCount, basisCount, refreshes;
++            private long duplicates;
++            internal bool Unchanged(in Omni.Logical.RenderPose before,in Omni.Logical.RenderPose after)
++            {
++                if(!delta || before.PrecisionGuaranteed!=after.PrecisionGuaranteed ||
++                    !before.Position.Equals(after.Position) || !before.Basis.Equals(after.Basis)) return false;
++                duplicates++;
++                return true;
++            }
++            private bool expanded;
++            internal bool HasCurrentMapping(int current)=>version==current;
++            internal bool TryPatch(RadialSceneBatchBackend owner,int previous,List<int> changed)
++            {
++                if(!delta || version!=previous || size!=owner.m_Residents.Count ||
++                    changed.Count==0 || (changed.Count*2>=size && !(size==2 && changed.Count==1 &&
++                    Array.IndexOf(Environment.GetCommandLineArgs(),"-gpuGapReplay")>=0))) return false;
++                foreach(int r in changed)
++                    if(r<=0 || r>=rowForResident.Length || rowForResident[r]<0 ||
++                        owner.m_Residents[rowForResident[r]].ResidentIndex!=r) return false;
++                version=-1;
++                foreach(int r in changed)
++                {
++                    int i=rowForResident[r];
++                    ref var pose=ref owner.m_LogicalPoseByResident[r];
++                    Position(positionData,0,pose.Position);
++                    world.SetData(positionData,0,84*i,18);
++                    patchCount++;
++                    if(certify) { Include(pose.Position,false); expanded=true; }
++                    ref var cached=ref owner.m_FacePlaneBasisByResident[r];
++                    if(cached.Matches(in pose.Basis)) continue;
++                    cached=Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(pose.Basis);
++                    Pack(basisData,0,in cached);
++                    matrices.SetData(basisData,0,58*i,58);
++                    basisCount++;
++                }
++                version=owner.m_LogicalPoseVersion;
++                return true;
++            }
++            private bool Covers(Omni.Logical.Position3 center)=>
++                Omni.Logical.Position3.TryDifference(minimum,center,out _) &&
++                Omni.Logical.Position3.TryDifference(maximum,center,out _);
++            private void Include(Omni.Logical.Position3 position,bool first)
++            {
++                if(first) { minimum=maximum=position; return; }
++                var a=minimum.Value; var b=maximum.Value; var p=position.Value;
++                minimum=new Omni.Logical.Position3(new Omni.Logical.Vector3(
++                    p.X<a.X?p.X:a.X,p.Y<a.Y?p.Y:a.Y,p.Z<a.Z?p.Z:a.Z));
++                maximum=new Omni.Logical.Position3(new Omni.Logical.Vector3(
++                    p.X>b.X?p.X:b.X,p.Y>b.Y?p.Y:b.Y,p.Z>b.Z?p.Z:b.Z));
++            }
++            private long initialBytes, cameraBytes, waitTicks, builtResidents;
++            internal GpuStudy()
++            {
++                shader = UnityEditor.AssetDatabase.LoadAssetAtPath<ComputeShader>(
++                    "Assets/Developer/Tests/EditMode/OmniManager/FixedDifference.compute");
++                subtract = shader.FindKernel("RelativeFromWorld");
++                eye = shader.FindKernel("EyeSparse");
++                validate = shader.FindKernel("ValidateCameraSlot");
++                write = shader.FindKernel("WriteCameraSlot");
++            }
++            private static void Put(uint[] a, int p, Omni.Logical.Scalar s)
++            {
++                var v=s.Raw;
++                a[p]=unchecked((uint)v.Limb0); a[p+1]=(uint)(v.Limb0>>32);
++                a[p+2]=unchecked((uint)v.Limb1); a[p+3]=(uint)(v.Limb1>>32);
++                a[p+4]=unchecked((uint)v.Limb2); a[p+5]=(uint)(v.Limb2>>32);
++            }
++            private static void Position(uint[] a,int p,Omni.Logical.Position3 c)
++            {
++                Put(a,p,c.Value.X); Put(a,p+6,c.Value.Y); Put(a,p+12,c.Value.Z);
++            }
++            private void Release()
++            {
++                world?.Dispose(); matrices?.Dispose(); ids?.Dispose(); camera?.Dispose();
++                relative?.Dispose(); eyes?.Dispose(); status?.Dispose(); failures?.Dispose();
++                world=matrices=ids=camera=relative=eyes=status=failures=null;
++                size=0; version=-1;
++            }
++            public void Dispose()
++            {
++                Release();
++                Debug.Log($"GpuSlotStudy builds={builds} builtResidents={builtResidents} initialBytes={initialBytes} calls={calls} cameraBytes={cameraBytes} errors={errors} waitTicks={waitTicks} hz={System.Diagnostics.Stopwatch.Frequency} certified={certified} patches={patchCount} bases={basisCount} patchBytes={72*patchCount+232*basisCount} rangeRefreshes={refreshes} duplicates={duplicates}");
++            }
++            private static void Pack(uint[] b,int p,in Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis prepared)
++            {
++                var m=prepared.Inverse;
++                Put(b,p,m.M00); Put(b,p+6,m.M01); Put(b,p+12,m.M02);
++                Put(b,p+18,m.M10); Put(b,p+24,m.M11); Put(b,p+30,m.M12);
++                Put(b,p+36,m.M20); Put(b,p+42,m.M21); Put(b,p+48,m.M22);
++                b[p+54]=unchecked((uint)prepared.K0); b[p+55]=unchecked((uint)prepared.K1);
++                b[p+56]=unchecked((uint)prepared.K2); b[p+57]=prepared.Valid ? 1u : 0u;
++            }
++            private void Build(RadialSceneBatchBackend owner,int count)
++            {
++                if (size!=count)
++                {
++                    Release();
++                    world=new ComputeBuffer(count*84,4); matrices=new ComputeBuffer(count*58,4);
++                    ids=new ComputeBuffer(count,4); camera=new ComputeBuffer(18,4);
++                    relative=new ComputeBuffer(count*21,4); eyes=new ComputeBuffer(count*8,4);
++                    status=new ComputeBuffer(count,4); failures=new ComputeBuffer(1,4);
++                    size=count;
++                }
++                var w=new uint[count*84]; var b=new uint[count*58]; var indices=new uint[count];
++                var seen=new HashSet<int>();
++                if(delta)
++                {
++                    rowForResident=new int[owner.m_Layout.InstanceCapacity];
++                    Array.Fill(rowForResident,-1);
++                }
++                expanded=false;
++                for (int i=0;i<count;i++)
++                {
++                    int r=owner.m_Residents[i].ResidentIndex;
++                    if (r<=0 || r>=owner.m_Layout.InstanceCapacity || !seen.Add(r))
++                        throw new InvalidOperationException("GPU resident mapping");
++                    indices[i]=(uint)r;
++                    ref var pose=ref owner.m_LogicalPoseByResident[r];
++                    Position(w,i*84,pose.Position);
++                    if(certify) Include(pose.Position,i==0);
++                    var prepared=Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(pose.Basis);
++                    if(delta)
++                    {
++                        rowForResident[r]=i;
++                        owner.m_FacePlaneBasisByResident[r]=prepared;
++                    }
++                    Pack(b,i*58,in prepared);
++                }
++                world.SetData(w); matrices.SetData(b); ids.SetData(indices);
++                initialBytes+=572L*count; builtResidents+=count; builds++;
++                version=owner.m_LogicalPoseVersion;
++            }
++            internal bool Run(RadialSceneBatchBackend owner,int slot,Omni.Logical.Position3 center)
++            {
++                int n=owner.m_Residents.Count;
++                if(n==0) return true;
++                if (version!=owner.m_LogicalPoseVersion || size!=n) Build(owner,n);
++                // All resident IDs are unique and valid, world entries are direct CPU positions
++                // with zero status. For fixed C each axis of P-C is monotone in P.
++                // A failed eye transform has its own validity bit, not a failed camera.
++                // A former extreme may have moved inward. Recompute only if it could veto the view.
++                if(certify && !Covers(center))
++                {
++                    if(expanded)
++                    {
++                        for(int i=0;i<n;i++) Include(owner.m_LogicalPoseByResident[owner.m_Residents[i].ResidentIndex].Position,i==0);
++                        expanded=false;
++                        refreshes++;
++                    }
++                    if(!Covers(center)) { errors++; return false; }
++                }
++                Position(centerWords,0,center);
++                camera.SetData(centerWords); rejected[0]=0; failures.SetData(rejected);
++                calls++; cameraBytes+=76;
++                var layout=owner.m_Layout;
++                offsets[0]=layout.GetCameraRelativeTransformRelativeOffset(slot);
++                offsets[1]=layout.GetCameraRelativeTransformExponentsOffset(slot);
++                offsets[2]=layout.GetFacePlaneEyeObjectHighOffset(slot);
++                offsets[3]=layout.GetFacePlaneEyeObjectLowOffset(slot);
++                shader.SetInt("Count",n); shader.SetInt("CameraIndex",0);
++                shader.SetInt("BaseExponentOffset",layout.RadialTransformExponentsOffset);
++                shader.SetInt("ResidentCapacity",layout.InstanceCapacity);
++                shader.SetInt("RequireComplete",1); shader.SetInts("SlotOffsets",offsets);
++                shader.SetBuffer(subtract,"Parents",world); shader.SetBuffer(subtract,"Cameras",camera);
++                shader.SetBuffer(subtract,"Differences",relative);
++                shader.SetBuffer(eye,"Parents",matrices); shader.SetBuffer(eye,"Positions",relative);
++                shader.SetBuffer(eye,"Differences",eyes);
++                shader.SetBuffer(validate,"CellIds",ids); shader.SetBuffer(validate,"Positions",relative);
++                shader.SetBuffer(validate,"Differences",status); shader.SetBuffer(validate,"RejectedCount",failures);
++                shader.SetBuffer(write,"CellIds",ids); shader.SetBuffer(write,"Positions",relative);
++                shader.SetBuffer(write,"Differences",status); shader.SetBuffer(write,"RejectedCount",failures);
++                shader.SetBuffer(write,"EyeWords",eyes); shader.SetBuffer(write,"Batch",owner.m_Buffer);
++                shader.Dispatch(subtract,(n*3+63)/64,1,1);
++                shader.Dispatch(eye,(n+63)/64,1,1);
++                shader.Dispatch(validate,(n+63)/64,1,1);
++                shader.Dispatch(write,(n+63)/64,1,1);
++                if (certify) { certified++; return true; }
++                long start=System.Diagnostics.Stopwatch.GetTimestamp();
++                failures.GetData(rejected);
++                waitTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
++                if(rejected[0]!=0) errors++;
++                return rejected[0]==0;
++            }
++        }
++#endif
++
+         private bool TryUploadCameraRelativeTransforms(
+             int cameraPacketSlot,
+             in Omni.Logical.Position3 logicalCenter)
+@@ -918,20 +1411,36 @@ private bool TryUploadCameraRelativeTransforms(
+                 RadialCameraRelativeTransformMode.CameraRelative ||
+                 m_CameraRelativeTransformVersions[cameraPacketSlot] != m_LogicalPoseVersion;
+             m_CameraRelativeTransformVersions[cameraPacketSlot] = -1;
++#if UNITY_EDITOR
++            if (UseGpuStudy)
++            {
++                m_GpuStudy ??= new GpuStudy();
++                if (!m_GpuStudy.Run(this,cameraPacketSlot,logicalCenter)) return false;
++                m_CameraPacketLogicalCenters[cameraPacketSlot]=logicalCenter;
++                m_CameraRelativeTransformVersions[cameraPacketSlot]=m_LogicalPoseVersion;
++                m_CameraRelativeTransformModes[cameraPacketSlot]=RadialCameraRelativeTransformMode.CameraRelative;
++                return true;
++            }
++#endif
+ #if UNITY_EDITOR
+             long relativeStart = MeasureRelativeCost ? CostClock() : 0;
+ #endif
+-            if (residentCount >= ParallelCameraRelativeMinimum)
++            if(CpuStudyMode!=null)
++            {
++                if(!RunCpuStudy(cameraPacketSlot,in logicalCenter,ref uploadExponents)) return false;
++            }
++            else if (residentCount >= ParallelCameraRelativeMinimum)
+             {
+                 // camera の原点が動くと、全部の常駐物の相対位置を計算し直す(降りる区間で 1 フレーム約 4.5 ms、2026-11-22)。
+                 // 常駐物ごとに書き込む場所が別で、互いの値を読まないので、並行に計算する。値は 1 つずつ計算したときと同じ。
+                 Omni.Logical.Position3 center = logicalCenter;
+                 int failed = 0;
+                 int changed = 0;
++                int phase=SampleCpu && MeasureRelativeCost ? (++samplePhase & 127) : -1;
+                 System.Threading.Tasks.Parallel.For(0, residentCount, index =>
+                 {
+                     if (!TryWriteCameraRelativePosition(cameraPacketSlot, m_Residents[index].ResidentIndex, in center,
+-                            out bool exponentChanged))
++                            out bool exponentChanged, (index & 127)==phase))
+                     {
+                         System.Threading.Volatile.Write(ref failed, 1);
+                     }
+@@ -988,21 +1497,121 @@ private bool TryUploadCameraRelativeTransforms(
+ 
+         /// <summary>これ以上の常駐物があるとき、camera 相対の位置を並行に計算します。</summary>
+         private const int ParallelCameraRelativeMinimum = 256;
++        // The same input arrays and kernel are used for each scheduling variant.
++        private static readonly string CpuStudyMode = Array.Find(Environment.GetCommandLineArgs(),
++            a=>a=="-cpuArray" || a=="-cpuRun" || a=="-cpuJob" || a=="-cpuManagedJob");
++        private NativeArray<Omni.Logical.Position3> jobPosition;
++        private NativeArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis> jobBasis;
++        private NativeArray<byte> jobFlags;
++        private NativeArray<int> jobChanged;
++        private static readonly bool ChangedJob=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuChangedJob")>=0;
++        private static readonly bool SkipSame=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuSkipSame")>=0;
++        private static readonly bool SkipExponent=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuSkipExponent")>=0;
++        internal long RepeatedPoses,ChangedComputed;
++        private void UpdateJobPose(int resident)
++        {
++            if(!jobPosition.IsCreated) return;
++            ref var pose=ref m_LogicalPoseByResident[resident];
++            jobPosition[resident]=pose.Position;
++            if(!jobBasis[resident].Matches(in pose.Basis))
++                jobBasis[resident]=Omni.Rendering.Radial.FacePlaneEyeObject.Prepare(in pose.Basis);
++        }
++
++        [BurstCompile(CompileSynchronously=true,FloatMode=FloatMode.Strict)]
++        private struct RelativeJob : IJobParallelFor
++        {
++            [ReadOnly] public NativeArray<int> Index;
++            [ReadOnly] public NativeArray<Omni.Logical.Position3> Position;
++            [ReadOnly] public NativeArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis> Basis;
++            [ReadOnly] public NativeArray<Vector4> Template;
++            public Omni.Logical.Position3 Center;
++            public int Offset;
++            // Each live transform maps to one distinct resident in the selected camera slot.
++            [NativeDisableParallelForRestriction] public NativeArray<Vector4> Relative, Exponents, High, Low;
++            [WriteOnly] public NativeArray<byte> Flags;
++            [BurstDiscard]
++            private static void MarkManaged(ref byte flag) { flag|=4; }
++            public void Execute(int i)
++            {
++                int r=Index[i];
++                if(r<=0 || r>=Position.Length ||
++                    !Omni.Logical.Position3.TryDifference(Position[r],Center,out var relative) ||
++                    !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative,out var m,out var x))
++                {
++                    Flags[i]=0;
++                    return;
++                }
++                int d=Offset+r;
++                var e=Template[r];
++                e.x=x;
++                byte status=(byte)(Exponents[d].Equals(e)?1:2);
++                if(i==0) MarkManaged(ref status);
++                Flags[i]=status;
++                Relative[d]=new Vector4(m.x,m.y,m.z,0);
++                Exponents[d]=e;
++                var prepared=Basis[r];
++                Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(in prepared,in relative,out var h,out var l);
++                High[d]=h;
++                Low[d]=l;
++            }
++        }
++        // Disable Burst only for this job, keeping other Unity and culling jobs unchanged.
++        private struct ManagedRelativeJob : IJobParallelFor
++        {
++            public RelativeJob Inner;
++            public void Execute(int index) => Inner.Execute(index);
++        }
++        private bool loggedJob;
++        private bool RunCpuStudy(int slot,in Omni.Logical.Position3 center,ref bool uploadExponents,int changed=-1)
++        {
++            int n=changed<0 ? m_Residents.Count : changed;
++            if(m_Residents.Count!=m_Transforms.length || n>jobFlags.Length) throw new InvalidOperationException("Resident mapping mismatch");
++            var indices=changed<0 ? m_TransformResidentIndices : jobChanged;
++            var job=new RelativeJob {Index=indices,Position=jobPosition,Basis=jobBasis,
++                Template=m_RadialTransformExponents,Center=center,Offset=checked(slot*m_Layout.InstanceCapacity),
++                Relative=m_CameraRelativeTransformRelative,Exponents=m_CameraRelativeTransformExponents,
++                High=m_CameraRelativeFacePlaneEyeHigh,Low=m_CameraRelativeFacePlaneEyeLow,Flags=jobFlags};
++            if(CpuStudyMode=="-cpuArray")
++            {
++                for(int i=0;i<n;i++) job.Execute(i);
++            }
++            else if(CpuStudyMode=="-cpuRun") job.Run(n);
++            else if(CpuStudyMode=="-cpuManagedJob") new ManagedRelativeJob {Inner=job}.Schedule(n,64).Complete();
++            else job.Schedule(n,64).Complete();
++            if(n>0 && !loggedJob)
++            {
++                Debug.Log($"CpuKernel mode={CpuStudyMode} burst={(jobFlags[0]&4)==0} workers={Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount} count={n}");
++                loggedJob=true;
++            }
++            long t=MeasureRelativeCost ? CostClock() : 0;
++            for(int i=0;i<n;i++)
++            {
++                int status=jobFlags[i]&3;
++                if(status==0) return false;
++                uploadExponents|=status==2;
++                m_CameraRelativeUploadResidentScratch.Add(indices[i]);
++            }
++            if(t!=0) Cost.Gather+=CostClock()-t;
++            return true;
++        }
+ 
+         /// <summary>全更新と差分更新で、同じLogical減算後の位置符号化を使用します。別スレッドから常駐物ごとに呼べます(書き込むのはその常駐物の場所だけ)。</summary>
+         private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIndex,
+-            in Omni.Logical.Position3 logicalCenter, out bool exponentChanged)
++            in Omni.Logical.Position3 logicalCenter, out bool exponentChanged, bool sample=false)
+         {
++            long t0=sample ? CostClock() : 0;
+             exponentChanged = false;
+             if (residentIndex <= 0 || residentIndex >= m_LogicalPoseByResident.Length ||
+                 !m_LogicalPoseByResident[residentIndex].TryGetRelative(logicalCenter,
+-                    out Omni.Logical.Vector3 relative) ||
+-                !Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative,
++                    out Omni.Logical.Vector3 relative)) return false;
++            long t1=sample ? CostClock() : 0;
++            if (!Omni.Rendering.Radial.DrawTransform.TryEncodeRelativeVector(relative,
+                     out Vector3 mantissa, out float exponent))
+             {
+                 return false;
+             }
+             // 基底・法線の検証済み指数を保持し、位置成分だけをcamera原点へ変換します。
++            long t2=sample ? CostClock() : 0;
+             int destination = checked(cameraPacketSlot * m_Layout.InstanceCapacity + residentIndex);
+             Vector4 exponents = m_RadialTransformExponents[residentIndex];
+             exponents.x = exponent;
+@@ -1010,6 +1619,7 @@ private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIn
+                 new Vector4(mantissa.x, mantissa.y, mantissa.z, 0f);
+             exponentChanged = !m_CameraRelativeTransformExponents[destination].Equals(exponents);
+             m_CameraRelativeTransformExponents[destination] = exponents;
++            long t3=sample ? CostClock() : 0;
+             // 交点方式が面までの距離を物体座標で測るための値。作れない物(退化した基底、範囲外)は 0 にして、
+             // GPU は最も近い頂点から測る交点方式(最も近い頂点の相対位置)へ戻る。
+             // 基底だけで決まる逆行列は、基底が変わらない間は使い回す(カメラが動いても基底は変わらない)。
+@@ -1021,11 +1631,22 @@ private bool TryWriteCameraRelativePosition(int cameraPacketSlot, int residentIn
+                     in m_LogicalPoseByResident[residentIndex].Basis);
+             }
+ 
++            long t4=sample ? CostClock() : 0;
+             Omni.Rendering.Radial.FacePlaneEyeObject.TryEncode(
+                 in prepared, in relative,
+                 out Vector4 eyeHigh, out Vector4 eyeLow);
+             m_CameraRelativeFacePlaneEyeHigh[destination] = eyeHigh;
+             m_CameraRelativeFacePlaneEyeLow[destination] = eyeLow;
++            if(sample)
++            {
++                long t5=CostClock();
++                System.Threading.Interlocked.Add(ref Cost.Subtract,t1-t0);
++                System.Threading.Interlocked.Add(ref Cost.Encode,t2-t1);
++                System.Threading.Interlocked.Add(ref Cost.Store,t3-t2);
++                System.Threading.Interlocked.Add(ref Cost.Basis,t4-t3);
++                System.Threading.Interlocked.Add(ref Cost.Eye,t5-t4);
++                System.Threading.Interlocked.Increment(ref Cost.SampleCount);
++            }
+             return true;
+         }
+ 
+@@ -1059,6 +1680,40 @@ private bool TryUploadAbsoluteTransforms(int cameraPacketSlot)
+             return true;
+         }
+ 
++        internal static int UploadVariant=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuSingleRange")>=0 ? 2 :
++            Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuOrdered")>=0 ? 1 : 0;
++        private static bool CheckOrder=>UploadVariant>0;
++        private static bool SingleRange=>UploadVariant==2;
++        private int orderedFull,orderedSparse,sortFallback;
++        internal int AuditOrdering;
++        private bool PrepareRelativeUpload(List<int> indices)
++        {
++            if(MeasureRelativeCost) Cost.UploadVariant=UploadVariant;
++            if(!CheckOrder) { indices.Sort(); return false; }
++            if(AuditOrdering!=0)
++            {
++                indices.Sort();
++                if(AuditOrdering<0) indices.Reverse();
++            }
++            int previous=indices[0];
++            bool contiguous=true;
++            for(int i=1;i<indices.Count;i++)
++            {
++                int current=indices[i];
++                if(current<=previous)
++                {
++                    indices.Sort();
++                    sortFallback++;
++                    return false;
++                }
++                contiguous &= current==previous+1;
++                previous=current;
++            }
++            if(contiguous) orderedFull++;
++            else orderedSparse++;
++            if(MeasureRelativeCost && contiguous) Cost.OrderedCount=indices.Count;
++            return contiguous && SingleRange;
++        }
+         private void UploadCameraRelativeTransformRanges(int cameraPacketSlot, bool uploadExponents = true)
+         {
+             if (m_CameraRelativeUploadResidentScratch.Count == 0)
+@@ -1069,30 +1724,31 @@ private void UploadCameraRelativeTransformRanges(int cameraPacketSlot, bool uplo
+ #if UNITY_EDITOR
+             long uploadStart = MeasureRelativeCost ? CostClock() : 0;
+ #endif
+-            m_CameraRelativeUploadResidentScratch.Sort();
++            bool single=PrepareRelativeUpload(m_CameraRelativeUploadResidentScratch);
++            if(uploadStart!=0) Cost.Sort+=CostClock()-uploadStart;
+             UploadCameraRelativeArrayRanges(
+                 m_CameraRelativeTransformRelative,
+                 m_Layout.GetCameraRelativeTransformRelativeOffset(cameraPacketSlot),
+                 cameraPacketSlot,
+-                m_CameraRelativeUploadResidentScratch);
++                m_CameraRelativeUploadResidentScratch,single);
+             if (uploadExponents)
+             {
+                 UploadCameraRelativeArrayRanges(
+                     m_CameraRelativeTransformExponents,
+                     m_Layout.GetCameraRelativeTransformExponentsOffset(cameraPacketSlot),
+                     cameraPacketSlot,
+-                    m_CameraRelativeUploadResidentScratch);
++                    m_CameraRelativeUploadResidentScratch,single);
+             }
+             UploadCameraRelativeArrayRanges(
+                 m_CameraRelativeFacePlaneEyeHigh,
+                 m_Layout.GetFacePlaneEyeObjectHighOffset(cameraPacketSlot),
+                 cameraPacketSlot,
+-                m_CameraRelativeUploadResidentScratch);
++                m_CameraRelativeUploadResidentScratch,single);
+             UploadCameraRelativeArrayRanges(
+                 m_CameraRelativeFacePlaneEyeLow,
+                 m_Layout.GetFacePlaneEyeObjectLowOffset(cameraPacketSlot),
+                 cameraPacketSlot,
+-                m_CameraRelativeUploadResidentScratch);
++                m_CameraRelativeUploadResidentScratch,single);
+             System.Threading.Interlocked.Increment(
+                 ref m_CameraRelativeTransformUploadCount);
+             System.Threading.Interlocked.Add(
+@@ -1189,18 +1845,34 @@ private void UploadRadialData()
+             UploadArray(m_UseRadialTransform, m_Layout.RadialUseTransformOffset);
+             UploadArray(m_RadialTransformRelative, m_Layout.RadialTransformRelativeOffset);
+             UploadArray(m_RadialTransformExponents, m_Layout.RadialTransformExponentsOffset);
+-            UploadArray(
+-                m_CameraRelativeTransformRelative,
+-                m_Layout.CameraRelativeTransformRelativeOffset);
+-            UploadArray(
+-                m_CameraRelativeTransformExponents,
+-                m_Layout.CameraRelativeTransformExponentsOffset);
+-            UploadArray(
+-                m_CameraRelativeFacePlaneEyeHigh,
+-                m_Layout.FacePlaneEyeObjectHighOffset);
+-            UploadArray(
+-                m_CameraRelativeFacePlaneEyeLow,
+-                m_Layout.FacePlaneEyeObjectLowOffset);
++            void UploadCameraArrays(NativeArray<Vector4> values,int offset)
++            {
++#if UNITY_EDITOR
++                if (UseGpuStudy && m_GpuStudy!=null)
++                {
++                    // CameraRelative slots have no current CPU mirror. Transfer only the gaps.
++                    var words=values.Reinterpret<uint>(16);
++                    int start=0, stride=m_Layout.InstanceCapacity*4;
++                    for(int s=0;s<m_CameraRelativeTransformModes.Length;s++)
++                    {
++                        if(m_CameraRelativeTransformModes[s]!=RadialCameraRelativeTransformMode.CameraRelative) continue;
++                        if(start<s*stride) m_Buffer.SetData(words,start,offset/4+start,s*stride-start);
++                        start=(s+1)*stride;
++                    }
++                    if(start<words.Length) m_Buffer.SetData(words,start,offset/4+start,words.Length-start);
++                    return;
++                }
++#endif
++                UploadArray(values,offset);
++#if UNITY_EDITOR
++                BulkCameraBytes+=16L*values.Length;
++                BulkCameraCalls++;
++#endif
++            }
++            UploadCameraArrays(m_CameraRelativeTransformRelative,m_Layout.CameraRelativeTransformRelativeOffset);
++            UploadCameraArrays(m_CameraRelativeTransformExponents,m_Layout.CameraRelativeTransformExponentsOffset);
++            UploadCameraArrays(m_CameraRelativeFacePlaneEyeHigh,m_Layout.FacePlaneEyeObjectHighOffset);
++            UploadCameraArrays(m_CameraRelativeFacePlaneEyeLow,m_Layout.FacePlaneEyeObjectLowOffset);
+             UploadArray(m_RadialBasisRow0, m_Layout.RadialBasisRow0Offset);
+             UploadArray(m_RadialBasisRow1, m_Layout.RadialBasisRow1Offset);
+             UploadArray(m_RadialBasisRow2, m_Layout.RadialBasisRow2Offset);
+@@ -1220,7 +1892,7 @@ private bool UploadRadialData(
+ #if UNITY_EDITOR
+             // 計測試作。連続範囲は各配列を1回で送れる。カメラ差分は姿勢更新時に送信済み。
+             if (full && ProbeContiguousRadialUpload && HasSingleRange(radialResidents) &&
+-                HasSingleRange(logicalResidents) && HasSingleRange(basisResidents))
++                HasSingleRange(logicalResidents) && (HasSingleRange(basisResidents) || SpanBasis))
+                 full = false;
+ #endif
+             if (full)
+@@ -1244,6 +1916,22 @@ private bool UploadRadialData(
+ 
+             if (basisResidents.Count > 0)
+             {
++#if UNITY_EDITOR
++                // When a dense position update would trigger a full upload, bound only
++                // the six authoritative basis arrays. Camera slot data stays separate.
++                if (SpanBasis && ProbeContiguousRadialUpload && ShouldUseFullUpload(radialResidents.Count) &&
++                    !HasSingleRange(basisResidents))
++                {
++                    int first=basisResidents[0], count=basisResidents[basisResidents.Count-1]-first+1;
++                    UploadArrayRange(m_RadialBasisRow0,m_Layout.RadialBasisRow0Offset,first,count);
++                    UploadArrayRange(m_RadialBasisRow1,m_Layout.RadialBasisRow1Offset,first,count);
++                    UploadArrayRange(m_RadialBasisRow2,m_Layout.RadialBasisRow2Offset,first,count);
++                    UploadArrayRange(m_RadialNormalRow0,m_Layout.RadialNormalRow0Offset,first,count);
++                    UploadArrayRange(m_RadialNormalRow1,m_Layout.RadialNormalRow1Offset,first,count);
++                    UploadArrayRange(m_RadialNormalRow2,m_Layout.RadialNormalRow2Offset,first,count);
++                    return false;
++                }
++#endif
+                 UploadArrayRanges(m_RadialBasisRow0, m_Layout.RadialBasisRow0Offset, basisResidents);
+                 UploadArrayRanges(m_RadialBasisRow1, m_Layout.RadialBasisRow1Offset, basisResidents);
+                 UploadArrayRanges(m_RadialBasisRow2, m_Layout.RadialBasisRow2Offset, basisResidents);
+@@ -1257,6 +1945,7 @@ private bool UploadRadialData(
+ 
+ #if UNITY_EDITOR
+         // DrainDirty がスロット順に重複を除いて返す集合と、その部分列だけを渡す。
++        static readonly bool SpanBasis=Array.IndexOf(Environment.GetCommandLineArgs(),"-cpuSpanBasis")>=0;
+         private static bool HasSingleRange(List<int> slots) =>
+             slots.Count < 2 || slots[slots.Count - 1] - slots[0] == slots.Count - 1;
+ #endif
+@@ -1309,6 +1998,8 @@ private void UploadArrayRange<T>(
+                 destinationWordStart,
+                 residentCount * wordsPerElement);
+ #if UNITY_EDITOR
++            BulkBytes+=(long)residentCount*elementByteCount;
++            BulkCalls++;
+             if (MeasureRelativeCost)
+             {
+                 Cost.ResidentBytes += (long)residentCount * elementByteCount;
+@@ -1325,9 +2016,14 @@ private void UploadCameraRelativeArrayRanges(
+             NativeArray<Vector4> source,
+             int byteOffset,
+             int cameraPacketSlot,
+-            List<int> sortedResidents)
++            List<int> sortedResidents,bool single=false)
+         {
+             int rangeStart = sortedResidents[0];
++            if(single)
++            {
++                UploadCameraRelativeArrayRange(source,byteOffset,cameraPacketSlot,rangeStart,sortedResidents.Count);
++                return;
++            }
+             int rangeLength = 1;
+             for (int index = 1; index < sortedResidents.Count; index++)
+             {
+@@ -1372,6 +2068,7 @@ private void UploadCameraRelativeArrayRange(
+                 destinationWordStart,
+                 residentCount * wordsPerElement);
+ #if UNITY_EDITOR
++            DirectCalls++;
+             if (setStart != 0)
+             {
+                 Cost.SetData += CostClock() - setStart;
+@@ -1385,6 +2082,8 @@ private void UploadArray<T>(NativeArray<T> source, int byteOffset) where T : str
+             NativeArray<uint> words = source.Reinterpret<uint>(UnsafeUtility.SizeOf<T>());
+             m_Buffer.SetData(words, 0, byteOffset / sizeof(uint), words.Length);
+ #if UNITY_EDITOR
++            BulkBytes+=4L*words.Length;
++            BulkCalls++;
+             if (MeasureRelativeCost)
+             {
+                 Cost.ResidentBytes += (long)words.Length * sizeof(uint);
+@@ -1433,6 +2132,9 @@ private void DisposeResources(bool restoreRenderers)
+             m_Group?.Dispose(); m_Group = null;
+             this.m_RuntimeMaterialCache?.Dispose(); this.m_RuntimeMaterialCache = null;
+             this.m_LightmapMaterialCache?.Dispose(); this.m_LightmapMaterialCache = null;
++#if UNITY_EDITOR
++            m_GpuStudy?.Dispose(); m_GpuStudy=null;
++#endif
+             m_Buffer?.Dispose(); m_Buffer = null;
+             if (m_CameraPacketUpload.IsCreated) m_CameraPacketUpload.Dispose();
+             m_CameraBatchIds = Array.Empty<BatchID>();
+@@ -1482,6 +2184,15 @@ private void DisposeResources(bool restoreRenderers)
+             m_StaticBatchResidents = default;
+             DisposeArray(ref m_TransformChangedResidents);
+             DisposeArray(ref m_TransformResidentIndices);
++            DisposeArray(ref jobPosition);
++            DisposeArray(ref jobBasis);
++            DisposeArray(ref jobFlags);
++            DisposeArray(ref jobChanged);
++            if(CheckOrder && orderedFull+orderedSparse+sortFallback>0)
++            {
++                Debug.Log($"CpuOrdering single={SingleRange} contiguous={orderedFull} sparse={orderedSparse} fallback={sortFallback}");
++                orderedFull=orderedSparse=sortFallback=0;
++            }
+             m_Residents.Clear();
+             m_ResidentListIndex.Clear();
+             m_Dependents.Clear();
+diff --git a/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldProductStudy.cs b/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldProductStudy.cs
+index a4d316fb9..f13267ea1 100644
+--- a/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldProductStudy.cs
++++ b/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldProductStudy.cs
+@@ -829,6 +829,57 @@ IEnumerator TimeFrames(StreamWriter output)
+                 if (IsRed(image[i]) || IsBlue(image[i])) colored++;
+             Debug.Log($"Timing visibility {mode} objects={targets.Length} redOrBlue={colored}");
+             Check(colored >= 100, $"No visible timing geometry for {mode}");
++            if(Environment.GetCommandLineArgs().Contains("-gpuAuditMotion"))
++            {
++                var service=typeof(Omni.BatchRendering.RadialSceneBatchRendererService);
++                var field=service.GetField("s_Backend",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
++                var start=(Omni.BatchRendering.RadialSceneBatchBackend)field.GetValue(null);
++                var objects=targets.Select(r=>r.GetComponent<Omni.Logical.Transform>()).ToArray();
++                Check(objects.All(x=>x!=null),"Missing logical pose");
++                var parent=red.transform.parent.GetComponent<Omni.Logical.Transform>();
++                Check(parent!=null && objects.All(t=>t.transform.parent==parent.transform),"Missing shared parent");
++                foreach(string step in new[]{"initial","one","camera","all","scale","after","oneAgain",
++                    "parentMove","parentRotation","parentScale","childRotation","both","returnCamera","sparse","unsorted"})
++                {
++                    start.AuditOrdering=step=="sparse"?1:step=="unsorted"?-1:0;
++                    if(step=="camera" || step=="after" || step=="returnCamera")
++                    {
++                        logical.LocalPosition=new Omni.Logical.Vector3(LogicalValue(step=="camera"?17:step=="after"?21:0),Scalar.Zero,Scalar.Zero);
++                        logical.SyncUnityTransform();
++                    }
++                    if(step=="parentMove" || step=="both")
++                        parent.LocalPosition=new Omni.Logical.Vector3(LogicalValue(step=="both"?2:1),Scalar.Zero,Scalar.Zero);
++                    if(step=="parentRotation" || step=="childRotation")
++                    {
++                        var q=Quaternion.AngleAxis(1f,Vector3.up);
++                        if(!Omni.Logical.Quaternion.TryFromFloat4(q.x,q.y,q.z,q.w,out var rot))
++                            throw new ArithmeticException();
++                        (step=="parentRotation"?parent:objects[0]).LocalRotation=rot;
++                    }
++                    if(step=="parentScale")
++                        parent.LocalScale=new Omni.Logical.Vector3(LogicalValue(1.01),LogicalValue(.93),LogicalValue(.87));
++                    if(step.StartsWith("parent") || step=="both") parent.SyncUnityTransform();
++                    if(step=="childRotation") objects[0].SyncUnityTransform();
++                    int changed=step=="all" ? targets.Length : step=="one" || step=="scale" || step=="oneAgain" ? 1 : 0;
++                    if(step=="both") changed=targets.Length/4;
++                    if(start.AuditOrdering!=0) changed=4;
++                    for(int j=0;j<changed;j++)
++                    {
++                        var t=objects[start.AuditOrdering!=0?j*7+3:j];
++                        if(step=="scale") t.LocalScale=new Omni.Logical.Vector3(LogicalValue(8),LogicalValue(16),LogicalValue(4));
++                        else if(start.AuditOrdering!=0) t.LocalPosition=new Omni.Logical.Vector3(LogicalValue(50010+j),LogicalValue(start.AuditOrdering),t.LocalPosition.Z);
++                        else t.LocalPosition=new Omni.Logical.Vector3(LogicalValue(50005+j*.01),LogicalValue(step=="oneAgain"?5:2),t.LocalPosition.Z);
++                        t.SyncUnityTransform();
++                    }
++                    Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
++                    var frame=probe.Render(camera,targets);
++                    Check(ReferenceEquals(field.GetValue(null),start),"Unexpected backend rebuild");
++                    foreach(var targetRenderer in targets) start.AuditPose(targetRenderer);
++                    Debug.Log($"MotionAudit {step} changed={changed} owned={frame.owned} visible={frame.visible}");
++                    start.AuditGpuSlot(step);
++                }
++                yield break;
++            }
+             if (cubeAudit)
+             {
+                 AuditCubeVisibility(targets);
+@@ -842,6 +893,33 @@ IEnumerator TimeFrames(StreamWriter output)
+                 yield break;
+             }
+             const int measured = 80, window = 12;
++            var args=Environment.GetCommandLineArgs();
++            int moveArg=Array.IndexOf(args,"-gpuMotionCount");
++            bool late=args.Contains("-cpuLateMotion"), sharedStep=args.Contains("-cpuCommonStep");
++            int moveCount=moveArg<0 ? 0 : int.Parse(args[moveArg+1],CultureInfo.InvariantCulture);
++            Check(moveCount>=0 && moveCount<=targets.Length,"Invalid moving count");
++            var moving=targets.Take(moveCount).Select(r=>r.GetComponent<Omni.Logical.Transform>()).ToArray();
++            var origins=moving.Select(t=>t.LocalPosition).ToArray();
++            bool scaleProbe=args.Contains("-cpuScaleProbe");
++            var initialScale=scaleProbe?moving.Select(t=>t.LocalScale).ToArray():null;
++            if(late || sharedStep) Check(moveCount>0 && radial && brg,"Co-motion requires logical BRG objects");
++            using var writes=moveCount==0 ? null : new StreamWriter(root+"/motion-updates.csv");
++            writes?.WriteLine("objects,moved,motion,round,frame,issuedFrame,ticks,hz,gc,slotBytes,updated,full");
++            using var periods=moveCount==0 ? null : new StreamWriter(root+"/motion-periods.csv");
++            periods?.WriteLine("motion,round,frame,issuedFrame,bytes,computed,repeated");
++            long startBytes=0,startComputed=0,startRepeated=0;
++            long[] periodBytes=new long[measured],computed=new long[measured],repeated=new long[measured];
++            var backendField=typeof(Omni.BatchRendering.RadialSceneBatchRendererService).GetField(
++                "s_Backend",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
++            var auditBackend=moveCount==0?null:(Omni.BatchRendering.RadialSceneBatchBackend)backendField.GetValue(null);
++            using var transfers=moveCount==0?null:new StreamWriter(root+"/motion-transfers.csv");
++            using var pendingCost=args.Contains("-cpuPendingCost")?new StreamWriter(root+"/pending-cost.csv"):null;
++            pendingCost?.WriteLine("motion,round,frame,issuedFrame,hz,calls,pending,upload,refresh,loop,visited,samples,resolve,encode");
++            transfers?.WriteLine("motion,round,frame,issuedFrame,directBytes,directCalls,bulkBytes,bulkCalls,bulkCameraBytes,bulkCameraCalls");
++            if(moveCount>0) auditBackend.ProbeContiguousRadialUpload=args.Contains("-cpuBulkRange");
++            var totals=new (long calls,long bulk,long count,long camera,long cameraCalls)[measured+1];
++            long[] ticks=new long[measured], alloc=new long[measured], transferred=new long[measured];
++            int[] updated=new int[measured], fullUpdates=new int[measured];
+             var samples = new H2BrgProbe.Sample[measured];
+             var markers = new UnityEngine.Profiling.CustomSampler[measured];
+             var recorders = new UnityEngine.Profiling.Recorder[measured];
+@@ -852,6 +930,10 @@ IEnumerator TimeFrames(StreamWriter output)
+             using var audit = new StreamWriter(root + "/gpu-frames.csv", true);
+             using var visibility = new StreamWriter(root + "/visibility.csv", true);
+             using var costs = H2BrgProbe.MeasureCost ? new StreamWriter(root + "/brg-cost.csv", true) : null;
++            using var parts = args.Contains("-cpuBreakdown") ? new StreamWriter(root+"/cpu-parts.csv") : null;
++            using var mix = args.Contains("-cpuOrderMix") ? new StreamWriter(root+"/order-mix.csv") : null;
++            mix?.WriteLine("round,frame,issuedFrame,sequence,variant,ordered,residents,sortTicks,hz,calls");
++            parts?.WriteLine("motion,round,frame,sequence,residents,samples,subtract,encode,store,basis,eye,sort,hz");
+             using var stages = H2BrgProbe.MeasureStages ? new StreamWriter(root + "/render-stages.csv") : null;
+             stages?.WriteLine("mode,objects,motion,round,frame,cameraId,generation,sequence,issuedFrame,frequency,start,contextBegin,cameraBegin,cameraEnd,contextEnd,end");
+             if (costs != null && costs.BaseStream.Length == 0)
+@@ -877,6 +959,19 @@ IEnumerator TimeFrames(StreamWriter output)
+                     {
+                         while (last == Time.frameCount) yield return null;
+                         last = Time.frameCount;
++                        if(moveCount>0 && f>=0 && f<=measured)
++                        {
++                            if(f>0)
++                            {
++                                periodBytes[f-1]=auditBackend.CameraRelativeTransformUploadBytes-startBytes;
++                                computed[f-1]=auditBackend.ChangedComputed-startComputed;
++                                repeated[f-1]=auditBackend.RepeatedPoses-startRepeated;
++                            }
++                            startBytes=auditBackend.CameraRelativeTransformUploadBytes;
++                            startComputed=auditBackend.ChangedComputed;
++                            startRepeated=auditBackend.RepeatedPoses;
++                            totals[f]=(auditBackend.DirectCalls,auditBackend.BulkBytes,auditBackend.BulkCalls,auditBackend.BulkCameraBytes,auditBackend.BulkCameraCalls);
++                        }
+                         // A unique marker identifies the issue, including when the duration is zero.
+                         // Poll before rendering. A duplicate is invalid, never a replacement.
+                         for (int j = Math.Max(0, f-window); j < Math.Min(f, measured); j++)
+@@ -896,6 +991,7 @@ IEnumerator TimeFrames(StreamWriter output)
+                         if (f == -12 || motion != "still")
+                         {
+                             float x = motion == "translate" ? (f+12)*.002317f : 0;
++                            if(sharedStep && motion=="translate") x=(f&1)==0?1:2;
+                             var q = motion == "rotate" ? Quaternion.AngleAxis((f+12)*.0008f,Vector3.up)*rotation : rotation;
+                             if (radial)
+                             {
+@@ -909,6 +1005,38 @@ IEnumerator TimeFrames(StreamWriter output)
+                             }
+                             else camera.transform.SetPositionAndRotation(new Vector3(x,0,0),q);
+                         }
++                        if(moveCount>0)
++                        {
++                            for(int j=0;j<moveCount;j++)
++                            {
++                                var v=origins[j];
++                                if(!Scalar.TryAdd(v.X,LogicalValue((f&1)==0?1:2),out var px)) throw new ArithmeticException();
++                                moving[j].LocalPosition=new Omni.Logical.Vector3(px,v.Y,v.Z);
++                                if(scaleProbe && j%10==9)
++                                {
++                                    var scale=initialScale[j];
++                                    if(!Scalar.TryAdd(scale.X,scale.X,out var doubleX)) throw new ArithmeticException();
++                                    moving[j].LocalScale=(f&1)==0?new Omni.Logical.Vector3(doubleX,scale.Y,scale.Z):scale;
++                                }
++                                moving[j].SyncUnityTransform();
++                            }
++                            var prior=Omni.BatchRendering.RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
++                            long bytes=auditBackend.CameraRelativeTransformUploadBytes;
++                            long gc=GC.GetAllocatedBytesForCurrentThread();
++                            long start=System.Diagnostics.Stopwatch.GetTimestamp();
++                            probe.LateMotion=late;
++                            if(!late) Omni.BatchRendering.RadialSceneBatchRendererService.ProcessPendingChanges();
++                            long elapsed=System.Diagnostics.Stopwatch.GetTimestamp()-start;
++                            long allocated=GC.GetAllocatedBytesForCurrentThread()-gc;
++                            if(f>=0)
++                            {
++                                var next=Omni.BatchRendering.RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
++                                ticks[f]=elapsed; alloc[f]=allocated;
++                                transferred[f]=auditBackend.CameraRelativeTransformUploadBytes-bytes;
++                                updated[f]=next.GpuUploadResidentCount-prior.GpuUploadResidentCount;
++                                fullUpdates[f]=next.FullGpuUploadCount-prior.FullGpuUploadCount;
++                            }
++                        }
+                         if (f < 0)
+                         {
+                             probe.Render(camera, targets);
+@@ -917,11 +1045,26 @@ IEnumerator TimeFrames(StreamWriter output)
+                         issued[f] = last;
+                         ages[f] = blocks[f] = 0;
+                         ns[f] = -1;
++                        if(mix!=null) Omni.BatchRendering.RadialSceneBatchBackend.UploadVariant=(round+f)%3;
+                         samples[f] = probe.RenderTimed(camera, markers[f], targets);
++                        if(late)
++                        {
++                            updated[f]=checked((int)samples[f].residentUpdates);
++                            fullUpdates[f]=checked((int)samples[f].fullUploads);
++                            ticks[f]=alloc[f]=0;
++                        }
+                     }
+                     for (int f = 0; f < measured; f++)
+                     {
+                         var s = samples[f];
++                        periods?.WriteLine($"{motion},{round},{f},{issued[f]},{periodBytes[f]},{computed[f]},{repeated[f]}");
++                        if(moveCount>0)
++                        {
++                            var a=totals[f];var b=totals[f+1];
++                            transfers.WriteLine($"{motion},{round},{f},{issued[f]},{periodBytes[f]},{b.calls-a.calls},{b.bulk-a.bulk},{b.count-a.count},{b.camera-a.camera},{b.cameraCalls-a.cameraCalls}");
++                        }
++                        if(moveCount>0)
++                            writes.WriteLine($"{targets.Length},{moveCount},{motion},{round},{f},{issued[f]},{ticks[f]},{System.Diagnostics.Stopwatch.Frequency},{alloc[f]},{transferred[f]},{updated[f]},{fullUpdates[f]}");
+                         if (stages != null)
+                         {
+                             var t = s.stages;
+@@ -931,6 +1074,15 @@ IEnumerator TimeFrames(StreamWriter output)
+                         if (costs != null && s.brg)
+                         {
+                             var c = s.cost;
++                            pendingCost?.WriteLine($"{motion},{round},{f},{issued[f]},{System.Diagnostics.Stopwatch.Frequency},{c.PendingCalls},{c.Pending},{c.PendingUpload},{c.PendingRefresh},{c.PoseLoop},{c.PoseVisited},{c.PoseSamples},{c.PoseResolve},{c.PoseEncode}");
++                            if(mix!=null && motion=="translate")
++                            {
++                                Check(c.UploadVariant==(round+f)%3 && c.Residents==targets.Length &&
++                                    c.OrderedCount==(c.UploadVariant==0 ? 0 : targets.Length) && c.SetDataCalls==3 &&
++                                    c.Sort>0 && c.Sort+c.SetData<=c.Upload,"Unexpected upload execution");
++                                mix.WriteLine($"{round},{f},{issued[f]},{s.sequence},{c.UploadVariant},{c.OrderedCount},{c.Residents},{c.Sort},{System.Diagnostics.Stopwatch.Frequency},{c.SetDataCalls}");
++                            }
++                            parts?.WriteLine($"{motion},{round},{f},{s.sequence},{c.Residents},{c.SampleCount},{c.Subtract},{c.Encode},{c.Store},{c.Basis},{c.Eye},{c.Sort},{System.Diagnostics.Stopwatch.Frequency}");
+                             double msPerTick = 1000d / System.Diagnostics.Stopwatch.Frequency;
+                             Check(c.CullCalls == 1 && c.Calculate >= c.Gather && c.Upload >= c.SetData,
+                                 $"Invalid cost sample {mode} {motion} {round}/{f} culls={c.CullCalls}");
+@@ -947,6 +1099,13 @@ IEnumerator TimeFrames(StreamWriter output)
+                     stages?.Flush();
+                     audit.Flush();
+                     flushedTimingBatches++;
++                    if(moveCount>0)
++                    {
++                        probe.LateMotion=false;
++                        Check(ReferenceEquals(auditBackend,backendField.GetValue(null)),"Unexpected replacement");
++                        auditBackend.AuditGpuSlot(motion+round);
++                        writes.Flush();
++                    }
+                 }
+             }
+             finally
+diff --git a/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldPhaseStudy.cs b/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldPhaseStudy.cs
+index 2b39efd2d..a3461af0d 100644
+--- a/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldPhaseStudy.cs
++++ b/Assets/Developer/Tests/EditMode/OmniManager/LargeWorldPhaseStudy.cs
+@@ -5,6 +5,7 @@
+ using System.Linq;
+ using Omni.Verification;
+ using UnityEngine;
++using UnityEngine.Rendering;
+ using Scalar = Omni.Logical.Scalar;
+ 
+ namespace Omni.Editor.Manager.Tests
+@@ -21,6 +22,9 @@ public sealed partial class LargeWorldProductStudy
+         IEnumerator PhaseSearch()
+         {
+             var args = Environment.GetCommandLineArgs();
++            bool replay = radial && args.Contains("-gpuGapReplay");
++            var frames = new List<(double gap,double actual,Hash128[,] hashes)>();
++            if(replay) Check(six && brg && layers && (!args.Contains("-gpuSlotStudy") || args.Contains("-gpuSlotDelta")),"Invalid gap replay mode");
+             int index = Array.IndexOf(args, "-productPhaseDistance");
+             double center = distance;
+             if (index >= 0)
+@@ -87,6 +91,7 @@ IEnumerator PhaseSearch()
+             for (int step = 0; step < 32; step++)
+             {
+                 double actual = Place(request);
++                if(replay) frames.Add((request,actual,new Hash128[2,PhaseCount]));
+                 Check(step == 0 || actual > fail && (double.IsNaN(pass) || actual < pass), "Phase gap did not advance");
+                 var packets = new HashSet<Vector4>();
+                 var gpu = new HashSet<int>();
+@@ -108,6 +113,11 @@ IEnumerator PhaseSearch()
+                         depthPairs.Clear();
+                     }
+                     var p = Observe(actual,request,-1,root,needMap:false);
++                    if(replay)
++                    {
++                        frames[step].hashes[0,i]=Hash128.Compute(p.fb);
++                        frames[step].hashes[1,i]=Hash128.Compute(p.bf);
++                    }
+                     if (pairs != null)
+                     {
+                         Check(depthPairs.Values.Sum() == p.overlap, "Missing depth pair pixels");
+@@ -146,7 +156,46 @@ IEnumerator PhaseSearch()
+                 string state = step == 0 ? "Control" : !done ? "Searching" :
+                     limited ? "FloatInputLimit" : irregular ? "NonMonotonic" : "Bracketed";
+                 scan.WriteLine($"{mode},{brg && radial},{step},{request:R},{actual:R},{stats.Count},{packets.Count},{gpu.Count},{stats.Mean:R},{stats.Weighted:R},{stats.Median:R},{stats.Best:R},{stats.Worst:R},{stats.P90:R},{stats.P95:R},{stats.P99:R},{stats.Variance:R},{fail:R},{pass:R},{state}");
+-                if (done) yield break;
++                if (done)
++                {
++                    if(replay)
++                    {
++                        using var output=new StreamWriter(root+"/"+mode+"-gap-replay.csv");
++                        output.WriteLine("order,sample,step,gap,x,owned,visible,generation,sequence,reference,observed");
++                        for(int order=0;order<2;order++)
++                        {
++                            red.sharedMaterial.renderQueue=order==0 ? 2000 : 2010;
++                            blue.sharedMaterial.renderQueue=order==0 ? 2010 : 2000;
++                            probe.PrepareMaterials(red.sharedMaterial,blue.sharedMaterial);
++                            int generation=-1,sequence=-1;
++                            for(int i=0;i<PhaseCount;i++)
++                            {
++                                float x=grid.Offset[i];
++                                logical.LocalPosition=new Omni.Logical.Vector3(LogicalValue(x),Scalar.Zero,Scalar.Zero);
++                                logical.SyncUnityTransform();
++                                for(int j=0;j<frames.Count;j++)
++                                {
++                                    var f=frames[j];
++                                    Check(Place(f.gap)==f.actual,"Gap replay input changed");
++                                    yield return null;
++                                    var r=probe.Render(camera,red,blue);
++                                    if(i==0 && j==0) generation=r.generation;
++                                    Check(r.generation==generation && r.sequence>sequence && r.owned==2 && r.visible>=2,
++                                        $"Resident draw changed {mode}/{order}/{i}/{j} {generation}->{r.generation} seq={sequence}->{r.sequence} owned={r.owned} visible={r.visible}");
++                                    sequence=r.sequence;
++                                    var read=AsyncGPUReadback.Request(target,0);
++                                    read.WaitForCompletion();
++                                    Check(!read.hasError,"Gap readback failed");
++                                    var observed=Hash128.Compute(read.GetData<Color32>());
++                                    var expected=f.hashes[order,i];
++                                    output.WriteLine(FormattableString.Invariant($"{order},{i},{j},{f.actual:R},{x:R},{r.owned},{r.visible},{generation},{sequence},{expected},{observed}"));
++                                    Check(observed==expected,$"Gap mismatch {mode}/{order}/{i}/{j}");
++                                }
++                            }
++                        }
++                    }
++                    yield break;
++                }
+                 // The model only seeds the search. Every bound comes from measured errors.
+                 double seed = six ? Math.Max(radial ? 0 : quantum, grid.Step * (1 - 2 * phaseThreshold)) :
+                     !radial ? quantum : mode == "d24" ? .1 : .0016;
+diff --git a/Assets/Developer/Tests/EditMode/OmniManager/H2BrgProbe.cs b/Assets/Developer/Tests/EditMode/OmniManager/H2BrgProbe.cs
+index dd5ec947a..ac40c7fb1 100644
+--- a/Assets/Developer/Tests/EditMode/OmniManager/H2BrgProbe.cs
++++ b/Assets/Developer/Tests/EditMode/OmniManager/H2BrgProbe.cs
+@@ -146,7 +146,7 @@ internal Sample Render(Camera camera, params MeshRenderer[] targets) =>
+ 
+         internal Sample RenderTimed(Camera camera, CustomSampler marker, MeshRenderer[] targets)
+         {
+-            Service.ProcessPendingChanges();
++            if(!LateMotion) Service.ProcessPendingChanges();
+             if (brg != Service.IsActive || (brg && Service.ResidentInstanceCount == 0))
+                 throw new InvalidOperationException($"BRG expected={brg}, state={Service.BackendState}: {Service.LastFailureReason}");
+             var key = RadialBatchViewKey.FromCamera(camera);
+@@ -238,6 +238,8 @@ internal Sample RenderTimed(Camera camera, CustomSampler marker, MeshRenderer[]
+             return result;
+         }
+ 
++        internal bool LateMotion;
++
+         public void Dispose()
+         {
+             if (MeasureStages)
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs
+index 690c02afe..d452e6f7f 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchRendererService.cs
+@@ -1077,6 +1077,20 @@ private static void ForwardSharedCameraPacket(
+             Camera camera,
+             RadialGlobalRenderSystem.SharedCameraPacket packet)
+         {
++#if UNITY_EDITOR
++            var owner = s_Backend;
++            if (s_ResidentDataUpdateRequested && !s_ShuttingDown && owner != null && owner.IsActive &&
++                owner.BeginCombinedStudy(camera, in packet))
++            {
++                try
++                {
++                    FlushPendingResidentDataBeforeCameraPacket();
++                    s_Backend?.SetSharedCameraPacket(camera, in packet);
++                }
++                finally { owner.EndCombinedStudy(); }
++                return;
++            }
++#endif
+             FlushPendingResidentDataBeforeCameraPacket();
+             s_Backend?.SetSharedCameraPacket(camera, in packet);
+         }
+diff --git a/Assets/Omni/Core/Runtime/Logical/Scalar.cs b/Assets/Omni/Core/Runtime/Logical/Scalar.cs
+index 0010570a6..6e16ebbf5 100644
+--- a/Assets/Omni/Core/Runtime/Logical/Scalar.cs
++++ b/Assets/Omni/Core/Runtime/Logical/Scalar.cs
+@@ -493,19 +493,19 @@ private static Omni.Logical.Scalar PowerOfTwoScalar(int rawBitPosition)
+         {
+             return Omni.Logical.BitUtility.TryBuildPositivePowerOfTwoRaw(rawBitPosition, out Omni.Logical.IntRaw raw)
+                 ? new Omni.Logical.Scalar(raw)
+-                : Zero;
++                : default;
+         }
+ 
+         private static Omni.Logical.Scalar BuildOneAndHalf()
+         {
+             Omni.Logical.Scalar one = PowerOfTwoScalar(FractionalBits);
+             Omni.Logical.Scalar half = PowerOfTwoScalar(FractionalBits - 1);
+-            if (one.IsZero || half.IsZero || !TryAdd(one, half, out Omni.Logical.Scalar sum))
++            if (one.IsZero || half.IsZero || !Omni.Logical.IntRaw.TryAdd(one.Raw, half.Raw, out var sum))
+             {
+-                return Zero;
++                return default;
+             }
+ 
+-            return sum;
++            return new Omni.Logical.Scalar(sum);
+         }
+ 
+         /// <summary>
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
+index 5f6e88034..8b0b7589d 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
+@@ -433,6 +433,13 @@ private void AllocateResidentData(
+             // TransformAccessArrayはlive件数、対応表はGPU page容量で保持します。
+             // Patch時にNativeArrayを再確保せず、先頭Transforms.length件だけを使用します。
+             m_TransformResidentIndices = NewArray<int>(capacity);
++            if(CpuStudyMode!=null)
++            {
++                jobPosition=NewArray<Omni.Logical.Position3>(capacity);
++                jobBasis=NewArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>(capacity);
++                jobFlags=NewArray<byte>(capacity);
++                if(ChangedJob) jobChanged=NewArray<int>(capacity);
++            }
+             m_DirtyResidents = new HashSet<int>(instances.Count);
+             m_DirtyResidentScratch.Capacity = Math.Max(
+                 m_DirtyResidentScratch.Capacity,
+@@ -505,6 +512,7 @@ private void AllocateResidentData(
+                         resident,
+                         in source.RadialTransform);
+                     m_LogicalPoseByResident[resident] = source.LogicalPose;
++                    UpdateJobPose(resident);
+                     AddResidentEntry(new Resident(
+                         source.ResidentHandle,
+                         source.Renderer));
+@@ -694,11 +702,11 @@ private void BuildBatchArrays(List<DrawReferenceBuildRecord> references)
+ #if UNITY_EDITOR
+         private readonly HashSet<Shader> m_PreparedBrgShaders = new();
+ 
+-        // Editor の D3D12 と Vulkan で生成 BRG shader の初回に色と深度の欠落を確認。
++        // Editor の D3D12 では生成 BRG shader の初回だけ色と深度が欠落する。
+         // カメラ描画や材質ごとに繰り返さず、登録時に共通の DOTS variant を準備する。
+         private void PrepareBrgShader(Shader shader)
+         {
+-            if (SystemInfo.graphicsDeviceType is not (GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan) ||
++            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 ||
+                 m_PreparedBrgShaders.Contains(shader) ||
+                 !shader.name.StartsWith("Omni/Generated/BRG/", StringComparison.Ordinal) ||
+                 !shader.keywordSpace.FindKeyword("DOTS_INSTANCING_ON").isValid)
+@@ -709,23 +717,7 @@ private void PrepareBrgShader(Shader shader)
+             {
+                 variants.Add(new ShaderVariantCollection.ShaderVariant(
+                     shader, PassType.ScriptableRenderPipeline, "DOTS_INSTANCING_ON"));
+-                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+-                {
+-                    var previous = RenderTexture.active;
+-                    var target = RenderTexture.GetTemporary(1, 1, 24, RenderTextureFormat.ARGB32);
+-                    try
+-                    {
+-                        RenderTexture.active = target;
+-                        variants.WarmUp();
+-                    }
+-                    finally
+-                    {
+-                        RenderTexture.active = previous;
+-                        RenderTexture.ReleaseTemporary(target);
+-                    }
+-                }
+-                else
+-                    variants.WarmUp();
++                variants.WarmUp();
+                 m_PreparedBrgShaders.Add(shader);
+             }
+             finally
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
+index 9765aacfb..fd8a7a026 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
+@@ -743,6 +743,7 @@ private void AddResident(
+                 WriteRadialTransform(resident, in source.RadialTransform);
+                 WriteCameraRelativeTransform(0, resident, in source.RadialTransform);
+                 m_LogicalPoseByResident[resident] = source.LogicalPose;
++                UpdateJobPose(resident);
+                 AddResidentEntry(new Resident(
+                     source.ResidentHandle,
+                     renderer));
+@@ -975,5 +976,10 @@ private void ClearResidentSlot(int resident)
+             SetResidentRenderer(resident, null);
+             m_MeshByResident[resident] = null;
+             m_LogicalPoseByResident[resident] = default;
++            if(jobPosition.IsCreated)
++            {
++                jobPosition[resident]=default;
++                jobBasis[resident]=default;
++            }
+             m_FacePlaneBasisByResident[resident] = default;
+         }

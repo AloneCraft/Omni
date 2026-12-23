@@ -13,6 +13,7 @@ Shader "Hidden/Omni/Tests/D24StencilWindow"
         #include "Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl"
         #include "Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl"
 
+        float _RadialGlobal_LogicalNearClip;
         float4 _WindowRect;
         float4 _WindowCurve;
         float _Log2LogicalDistance;
@@ -44,8 +45,12 @@ Shader "Hidden/Omni/Tests/D24StencilWindow"
             float mapped = RadialMapLog2ScaledDistance(_Log2LogicalDistance + _WindowCurve.w);
             float4 projectionRow = OmniRadialSplitProjectionEnabled() ? OmniRadialMappedProjectionDepthRow() : UNITY_MATRIX_P[2];
             float raw = OmniRadialProjectedRawDepth(float4(0, 0, projectionRow.w - projectionRow.z * mapped, mapped));
-            depth = OmniRadialEncodeCameraDepth(mapped, raw, _RadialGlobal_LinearDepthRange);
-            color = float4(_WindowColor.r, depth, _WindowColor.b, 1);
+            depth = OmniH2Active(_RadialGlobal_LinearDepthRange)
+                ? OmniH2EncodeEye(exp2(_Log2LogicalDistance),0,_RadialGlobal_LinearDepthRange)
+                : OmniRadialEncodeCameraDepth(mapped, raw, _RadialGlobal_LinearDepthRange);
+            float display = _RadialGlobal_LinearDepthRange.z == -2.0
+                ? (asuint(depth)-0x00800000u) / 1056964608.0 : depth;
+            color = float4(_WindowColor.r, display, _WindowColor.b, 1);
         }
 
         float4 Mask(float4 position : SV_POSITION) : SV_Target
@@ -58,6 +63,14 @@ Shader "Hidden/Omni/Tests/D24StencilWindow"
         {
             ClipWindow(position);
             clip(_RadialGlobal_LinearDepthRange.w > 0.0 ? 1.0 : -1.0);
+            if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+            {
+                // A constant mapped Z of 1. Off-axis physical eye depth changes with the ray.
+                float2 ndc = 2 * position.xy / _ScaledScreenParams.xy - 1;
+                float r = length(float3(ndc / float2(UNITY_MATRIX_P[0][0],UNITY_MATRIX_P[1][1]),1));
+                float logM = _RadialGlobal_LinearDepthRange.x - log2(_RadialGlobal_LogicalNearClip);
+                return OmniH2EncodeEye((exp2(r)-1) * exp2(-logM) / r,0,_RadialGlobal_LinearDepthRange);
+            }
             float mapped = _RadialGlobal_LinearDepthRange.x + 0.375 * _RadialGlobal_LinearDepthRange.z;
             return OmniRadialEncodeCameraDepth(mapped, 0, _RadialGlobal_LinearDepthRange);
         }

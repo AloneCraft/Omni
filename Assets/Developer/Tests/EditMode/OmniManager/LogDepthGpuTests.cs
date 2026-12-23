@@ -145,7 +145,7 @@ namespace Omni.Editor.Manager.Tests
                 if(probeMode==7)probeProjection.m22=float.NaN;
                 block.SetMatrix("_ProbeProjection",probeProjection);block.SetFloat("_ProbeMode",probeMode);
                 block.SetMatrix("_OmniPickerProjection",gpu);block.SetMatrix("_OmniPickerViewProjection",gpu*view);
-                block.SetFloat("_RadialGlobal_UseRadialTransform",1);block.SetFloat("_RadialGlobal_Mode",0);block.SetFloat("_RadialGlobal_RadialScale",1);block.SetFloat("_RadialGlobal_Log2ViewScale",Mathf.Log(10,2));
+                block.SetFloat("_RadialGlobal_UseRadialTransform",1);block.SetFloat("_RadialGlobal_Mode",0);block.SetFloat("_RadialGlobal_Log2ViewScale",Mathf.Log(10,2));
                 block.SetVector("_RadialGlobal_RadialTransformRelative",Vector4.zero);block.SetVector("_RadialGlobal_RadialTransformExponents",Vector4.zero);
                 block.SetVector("_RadialGlobal_RadialTransformBasisRow0",new Vector4(1,0,0,0));block.SetVector("_RadialGlobal_RadialTransformBasisRow1",new Vector4(0,1,0,0));block.SetVector("_RadialGlobal_RadialTransformBasisRow2",new Vector4(0,0,1,0));
                 block.SetFloat("_RadialGlobal_UseRigidAnchor",0);block.SetVector("_RadialGlobal_EyeRelative",Vector4.zero);block.SetFloat("_RadialGlobal_EyeRelativeExponent",0);
@@ -639,8 +639,6 @@ namespace Omni.Editor.Manager.Tests
                     extent: 1200f,
                     layerCount: 2,
                     layerSeparation: 0.01f,
-                    linearRadius: condition.linearRadius,
-                    radialScale: condition.radialScale,
                     log2ViewScale: condition.Log2ViewScale,
                     tortureColors: true,
                     evidencePath: Path.Combine(conditionRoot, "reference-128-forward.png"));
@@ -866,8 +864,6 @@ namespace Omni.Editor.Manager.Tests
                 extent: 1200f,
                 layerCount: 2,
                 layerSeparation: 0.01f,
-                linearRadius: condition.linearRadius,
-                radialScale: condition.radialScale,
                 log2ViewScale: condition.Log2ViewScale,
                 tortureColors: true,
                 evidencePath: evidencePath,
@@ -1003,7 +999,7 @@ namespace Omni.Editor.Manager.Tests
             return count;
         }
 
-        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f,int subdivisions=1,float extent=8f,int layerCount=0,float layerSeparation=10f,float linearRadius=10f,float radialScale=1f,bool tortureColors=false,string evidencePath=null,bool rigidAnchor=false,Shader shaderOverride=null,Shader prepassShaderOverride=null,string forwardPass=null)
+        private static Color32[] Render(bool radial,bool ortho,bool reverse,int excluded,bool crossing,bool visible=false,float centerX=0,string shaderPath=null,string depthPass=null,bool closeSmooth=false,bool depth32=false,CameraPacket packet=null,bool inconsistentDepth=false,bool renderingLayers=false,int encodedExponent=0,float depthOverride=float.NaN,DiagnosticRenderState diagnostic=DiagnosticRenderState.Normal,bool forceUnlitColor=false,float log2ViewScale=0f,int subdivisions=1,float extent=8f,int layerCount=0,float layerSeparation=10f,bool tortureColors=false,string evidencePath=null,bool rigidAnchor=false,Shader shaderOverride=null,Shader prepassShaderOverride=null,string forwardPass=null)
         {
             Assert.That(SystemInfo.graphicsDeviceType,Is.Not.EqualTo(GraphicsDeviceType.Null));
             var shader=shaderOverride!=null?shaderOverride:shaderPath==null?Shader.Find(visible?"Omni/RadialGlobalLit":"Hidden/Omni/RadialGpuPicker"):AssetDatabase.LoadAssetAtPath<Shader>(shaderPath);
@@ -1145,8 +1141,6 @@ namespace Omni.Editor.Manager.Tests
                     block.SetMatrix("_OmniPickerViewProjection",gpu*view);
                     block.SetFloat("_RadialGlobal_UseRadialTransform",radial?1:0);
                     block.SetFloat("_RadialGlobal_Mode",0);
-                    block.SetFloat("_RadialGlobal_LinearRadius",linearRadius);
-                    block.SetFloat("_RadialGlobal_RadialScale",radialScale);
                     block.SetFloat("_RadialGlobal_Log2ViewScale",log2ViewScale);
                     block.SetVector("_RadialGlobal_RadialTransformRelative",new Vector4(centerX / packetScale,0,depth / packetScale,0));
                     block.SetVector("_RadialGlobal_RadialTransformExponents",new Vector4(encodedExponent,encodedExponent,0,0));
@@ -1562,7 +1556,6 @@ namespace Omni.Editor.Manager.Tests
                 var block = new MaterialPropertyBlock();
                 block.SetFloat("_RadialGlobal_UseRadialTransform", radial ? 1 : 0);
                 block.SetFloat("_RadialGlobal_Mode", 0);
-                block.SetFloat("_RadialGlobal_RadialScale", 1);
                 block.SetFloat("_RadialGlobal_Log2ViewScale", 3.321928f);
                 block.SetVector("_RadialGlobal_RadialTransformRelative", model.GetColumn(3));
                 block.SetVector("_RadialGlobal_RadialTransformExponents", Vector4.zero);

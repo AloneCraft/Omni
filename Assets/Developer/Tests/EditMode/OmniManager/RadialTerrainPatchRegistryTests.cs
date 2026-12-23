@@ -55,6 +55,27 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void BakedLightmap_AllPatchesFollowTerrainAcrossReassignmentAndRemoval()
+        {
+            Terrain terrain = CreateTerrain("Baked terrain", 65);
+            var patches = new List<MeshRenderer>();
+            foreach (int index in new[] { 0, 1, -1 })
+            {
+                terrain.lightmapIndex = index;
+                terrain.lightmapScaleOffset = new Vector4(0.5f, 0.25f, 0.125f, index == 0 ? 0f : 0.5f);
+                Assert.That(RadialTerrainPatchRegistry.TryActivate(terrain, out _), Is.True);
+                patches.Clear();
+                Assert.That(RadialTerrainPatchRegistry.TryGetPatchRenderers(terrain, patches), Is.True);
+                Assert.That(patches.Count, Is.GreaterThan(1));
+                foreach (var renderer in patches)
+                {
+                    Assert.That(renderer.lightmapIndex, Is.EqualTo(terrain.lightmapIndex));
+                    Assert.That(renderer.lightmapScaleOffset, Is.EqualTo(terrain.lightmapScaleOffset));
+                }
+            }
+        }
+
+        [Test]
         public void TryActivate_ReadyThenRelease_HidesOnlyNativeSurfaceAndRestoresIt()
         {
             Terrain terrain = CreateTerrain("Terrain patch ready", 33);

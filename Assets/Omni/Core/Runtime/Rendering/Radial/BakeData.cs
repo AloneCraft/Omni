@@ -236,7 +236,7 @@ namespace Omni.Rendering.Radial
     /// <summary>距離帯の分類です。</summary>
     public enum BakeTier : byte
     {
-        /// <summary>常にlinearRadius内（ThresholdLinearLogでは恒等写像）。</summary>
+        /// <summary>ベイク時に対象の境界とカメラ領域との最短距離が 0 と判定された区分です。</summary>
         NearField,
 
         /// <summary>NearFieldとFarFieldの中間帯。</summary>

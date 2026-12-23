@@ -1,0 +1,59 @@
+diff --git a/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs b/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
+index 6aade0d9d..7675c2122 100644
+--- a/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
++++ b/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
+@@ -1141,12 +1141,22 @@ private static void AssertDrawMaterials(MeshRenderer renderer, Material expected
+             Assert.That(count, Is.EqualTo(expectedCount));
+         }
+ 
+-        [Test]
+-        public void CameraResidentDelta_MixedSwapAndReuseKeepBothCameraSlots()
++        [TestCase(0)]
++        [TestCase(256)]
++        public void CameraResidentDelta_MixedSwapAndReuseKeepBothCameraSlots(int additional)
+         {
+             CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+             Omni.Logical.Transform.AddTo(first.gameObject).LocalPosition = Vector("100", "2", "3");
+             MeshRenderer native = CreateRendererSharing(first, "Native");
++            var stable = new List<MeshRenderer>();
++            for (int i = 0; i < additional; ++i)
++            {
++                if (i % 16 == 0) CreateRendererSharing(first, "Native " + i);
++                var target = CreateRendererSharing(first, "Stable " + i);
++                Omni.Logical.Transform.AddTo(target.gameObject).LocalPosition = Vector(
++                    (1000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), "2", "-7");
++                stable.Add(target);
++            }
+             SetManifest(CreateManifest(source, sidecar));
+             ProcessBrgRebuild();
+             var backend = CameraTestBackend();
+@@ -1162,11 +1172,12 @@ public void CameraResidentDelta_MixedSwapAndReuseKeepBothCameraSlots()
+             Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(removed, out var old), Is.True);
+             Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(native, out _), Is.True);
+             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
+-                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=3$"));
++                LogAssert.Expect(LogType.Log, new Regex($@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count={3 + additional}$"));
+             void Check(string originA, string originB, params MeshRenderer[] logical)
+             {
+                 Assert.That(CameraTestBackend(), Is.SameAs(backend));
+-                Assert.That(backend.ResidentCount, Is.EqualTo(logical.Length));
++                int count = logical.Length + additional;
++                Assert.That(backend.ResidentCount, Is.EqualTo(count));
+                 var centerA = new Omni.Logical.Position3(Vector(originA, "2", "3"));
+                 var centerB = new Omni.Logical.Position3(Vector(originB, "2", "3"));
+                 int slotA = PublishCameraForResidentTest(backend, a, centerA, true);
+@@ -1174,8 +1185,13 @@ void Check(string originA, string originB, params MeshRenderer[] logical)
+                 Assert.That(slotA, Is.Not.EqualTo(slotB));
+                 foreach (int slot in new[] { System.Math.Min(slotA, slotB), System.Math.Max(slotA, slotB) })
+                     LogAssert.Expect(LogType.Log, new Regex(
+-                        $@"^SlotAudit step={originA} slot={slot} n={logical.Length} version=\d+ mismatches=0,0,0,0$"));
++                        $@"^SlotAudit step={originA} slot={slot} n={count} version=\d+ mismatches=0,0,0,0$"));
+                 backend.AuditGpuSlot(originA);
++                foreach (var target in stable)
++                {
++                    AssertCameraResidentPosition(backend, target, slotA, centerA);
++                    AssertCameraResidentPosition(backend, target, slotB, centerB);
++                }
+                 foreach (var target in logical)
+                 {
+                     AssertCameraResidentPosition(backend, target, slotA, centerA);

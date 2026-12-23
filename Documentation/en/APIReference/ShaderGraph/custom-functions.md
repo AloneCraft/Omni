@@ -22,11 +22,19 @@ Source: `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`
 ## RadialKeepObjectPosition
 
 ```hlsl
-void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float S, float Mode, float LinearR, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
+void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float Mode, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
 ```
 
 ```hlsl
-void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half S, half Mode, half LinearR, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
+void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half Mode, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
+```
+
+```hlsl
+void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float unusedScale, float Mode, float unusedRadius, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
+```
+
+```hlsl
+void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half unusedScale, half Mode, half unusedRadius, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
 ```
 
 The function for the vertex Position. `Out` returns the object-space `PositionOS` unchanged. The actual Radial projection is done by the vertex hooks (`RadialVertexHooks.hlsl`). Going through Absolute World and back to object space would break vertex precision at large Logical coordinates, so no coordinate transform is done. The other inputs (`EyeRelative`, `EyeRelativeExponent`, `S`, `Mode`, `LinearR`, `Log2ViewScale`, `ViewRow0`–`ViewRow2`) are connected to the `_RadialGlobal_*` Blackboard properties and exist only to keep those properties in the graph; their values are not read. The converter inserts this node in front of the Vertex Position block in every Lit and Unlit graph it converts. The original Position input (vertex deformation such as wind or waves) is reconnected to `PositionOS`, so it is not lost.

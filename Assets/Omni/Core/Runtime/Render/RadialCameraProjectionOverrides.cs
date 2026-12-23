@@ -227,7 +227,6 @@ namespace Omni
             bool mappedPhysical=camera.usePhysicalProperties;
             bool mappedIsAutomatic=mappedPhysical||IsAutomaticProjection(camera,in mappedProjection);
             Matrix4x4 mappedCulling=camera.cullingMatrix;
-            bool hadExternalCulling=!mappedCulling.Equals(mappedProjection*camera.worldToCameraMatrix);
             bool accepted=false;
             try
             {
@@ -239,7 +238,7 @@ namespace Omni
                 bool containsMapped=contractOk &&
                     (contract.PhysicalFrustumContainsMappedFrustum||(mappedIsAutomatic&&state.NearClipPlane<=mappedNear));
                 bool preserveMappedNearCulling=contractOk && !containsMapped &&
-                    camera.cameraType==CameraType.Game && mappedIsAutomatic && !hadExternalCulling &&
+                    camera.cameraType==CameraType.Game && mappedIsAutomatic && !camera.cullingMatrix.Equals(mappedCulling) &&
                     state.NearClipPlane>mappedNear && state.FarClipPlane>=mappedFar;
                 if(!contractOk||
                     !(containsMapped||preserveMappedNearCulling)||
@@ -298,10 +297,6 @@ namespace Omni
             }
 
             Matrix4x4 culling = camera.cullingMatrix;
-            if(!culling.Equals(camera.projectionMatrix*camera.worldToCameraMatrix))
-            {
-                return;
-            }
 
             if(mappedFar<state.FarClipPlane)
             {
@@ -323,6 +318,12 @@ namespace Omni
             // Keep the native visibility matrix and the existing mapped GPU depth row. The
             // automatic camera projection used to fit directional shadows gets the authored far.
             camera.farClipPlane=state.FarClipPlane;
+            // 自動カリングの積和は C# の行列積と丸めが異なり得る。クリップ面に追従しない外部行列は保持する。
+            if(camera.cullingMatrix.Equals(culling))
+            {
+                camera.farClipPlane=mappedFar;
+                return;
+            }
             camera.cullingMatrix=culling;
             s_ShadowCullingOverridden[camera] = mappedFar;
         }

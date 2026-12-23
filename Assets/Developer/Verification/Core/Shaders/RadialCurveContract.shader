@@ -19,10 +19,13 @@ Shader "Hidden/OmniVerification/RadialCurveContract"
                 return GetFullScreenTriangleVertexPosition(id);
             }
 
-            // Terminalのshared/precise経路が選ぶ写像設定を浮動小数RTへそのまま記録する。
+            // 選ばれた写像と、透視補間が原点・原点近傍で使う倍率を記録します。
             float4 Frag() : SV_Target
             {
-                return OmniRadialCurveValue();
+                float4 curve = OmniRadialCurveValue();
+                return float4(
+                    OmniRadialDepthInterpolationLog2Scale(0.0f, 0.0f), curve.y,
+                    OmniRadialDepthInterpolationLog2Scale(float3(1.0f, 0.0f, 0.0f), -10.0f), curve.w);
             }
             ENDHLSL
         }

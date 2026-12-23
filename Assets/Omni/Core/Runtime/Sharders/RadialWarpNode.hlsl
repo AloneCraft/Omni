@@ -152,8 +152,7 @@ float3 OmniRadialDecalPhysicalViewPosAtScreenUV(float2 uv, float rawDepth)
     float3 physicalMantissa;
     float physicalExponent;
     RadialUnmapRelativeExponent(
-        mappedCameraRelative + eyeSample.mappedRelative,
-        curve.x, curve.y, curve.z, curve.w,
+        mappedCameraRelative + eyeSample.mappedRelative, curve.y, curve.w,
         physicalMantissa, physicalExponent);
     if (state.z <= 0.5f)
     {
@@ -371,14 +370,12 @@ PackedVaryings OmniRadialDecalMeshPackVaryings(Varyings input)
 // VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は
 // RadialVertexHooksがpositionWS/VS/CSを一括で作るため、Object空間の頂点をそのまま保持します。
 // Absolute World floatを経由してOSへ戻すと巨大Logical座標で頂点精度が壊れるため、座標変換はしません。
-// 11スロットはBlackboard propertyの宣言を維持するために残します。
+// 9スロットはBlackboard propertyの宣言を維持するために残します。
 void RadialKeepObjectPosition_float(
     float3 PositionOS,
     float3 EyeRelative,
     float EyeRelativeExponent,
-    float S,
     float Mode,
-    float LinearR,
     float Log2ViewScale,
     float3 ViewRow0,
     float3 ViewRow1,
@@ -395,9 +392,7 @@ void RadialKeepObjectPosition_half(
     half3 PositionOS,
     half3 EyeRelative,
     half EyeRelativeExponent,
-    half S,
     half Mode,
-    half LinearR,
     half Log2ViewScale,
     half3 ViewRow0,
     half3 ViewRow1,
@@ -405,6 +400,27 @@ void RadialKeepObjectPosition_half(
     out half3 Out)
 {
     Out = PositionOS;
+}
+
+// 旧生成 Graph の再取り込み用です。現行の Graph は短いシグネチャを使います。
+void RadialKeepObjectPosition_float(
+    float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent,
+    float unusedScale, float Mode, float unusedRadius, float Log2ViewScale,
+    float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
+{
+    RadialKeepObjectPosition_float(
+        PositionOS, EyeRelative, EyeRelativeExponent, Mode, Log2ViewScale,
+        ViewRow0, ViewRow1, ViewRow2, Out);
+}
+
+void RadialKeepObjectPosition_half(
+    half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent,
+    half unusedScale, half Mode, half unusedRadius, half Log2ViewScale,
+    half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
+{
+    RadialKeepObjectPosition_half(
+        PositionOS, EyeRelative, EyeRelativeExponent, Mode, Log2ViewScale,
+        ViewRow0, ViewRow1, ViewRow2, Out);
 }
 
 // Fullscreen Graphへこのincludeを保持させるための意味保存ノードです。色は一切変えず、
@@ -481,6 +497,7 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
     // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置から書きます（RadialVertexHooks）。
     static float4 _OmniRadialGraphDepthPositionOS;
     static float4 _OmniRadialFragmentDepthPositionOS;
+    static float3 _OmniGraphSurfacePositionOS;
 #elif defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED) && \
     !defined(HAVE_VFX_MODIFICATION) && defined(OMNI_RADIAL_DECAL_MESH)
     // Mesh Decal（DBufferMesh / ScreenSpaceMesh / GBufferMesh / ForwardEmissiveMesh）は ZTest LEqual で
@@ -597,10 +614,24 @@ Varyings OmniRadialGraphUnpackVaryings(PackedVaryings input)
 // vert/fragは#defineで別名にして中から呼びます。深度の元になるObject位置は、PackedVaryingsの外の
 // 1つのvaryingで運びます（Custom Interpolatorはfragmentで使うパスにしか生成されず、DepthOnlyへ届かない）。
 // 深度を書く全パスが同じ式をpreciseで評価し、Depth Priming（ZTest Equal）で画素が欠けないようにします。
+// Scene Color を読む Unlit の再描画では、元の Lit と同じ三角形から深度を求める。
+#if defined(REQUIRE_OPAQUE_TEXTURE) && SHADERPASS == SHADERPASS_UNLIT && !defined(_SURFACE_TYPE_TRANSPARENT)
+    #pragma multi_compile _ OMNI_GRAPH_FACE_PLANE
+    #pragma require barycentrics : OMNI_GRAPH_FACE_PLANE
+    #if defined(OMNI_GRAPH_FACE_PLANE)
+        #define OMNI_GRAPH_READ_FACE 1
+        #include "RadialFacePlane.hlsl"
+    #endif
+#endif
+
 struct OmniRadialGraphDepthVaryings
 {
     // SV_IsFrontFaceなどのシステム生成値はPackedVaryingsの末尾に入るので、追加のvaryingは先頭に置きます。
     float4 depthPositionOS : OMNI_RADIAL_DEPTH_POSITION;
+#if defined(OMNI_GRAPH_READ_FACE)
+    nointerpolation float4 facePosition : OMNI_FACE_POS;
+    nointerpolation float4 faceRelative : OMNI_FACE_REL;
+#endif
     PackedVaryings packed;
 };
 
@@ -612,6 +643,11 @@ OmniRadialGraphDepthVaryings vert(Attributes input)
     OmniRadialGraphDepthVaryings output;
     output.packed = OmniRadialGraphVert(input);
     output.depthPositionOS = _OmniRadialGraphDepthPositionOS;
+#if defined(OMNI_GRAPH_READ_FACE)
+    OmniFacePlaneVertex face = OmniFacePlaneVertexValues(_OmniGraphSurfacePositionOS);
+    output.facePosition = face.positionOS;
+    output.faceRelative = face.relative;
+#endif
     return output;
 }
 
@@ -621,6 +657,18 @@ float OmniRadialGraphFragmentDepth(OmniRadialGraphDepthVaryings input)
     UNITY_SETUP_INSTANCE_ID(unpacked);
     precise float depth = OmniRadialResolveFragmentDepth(
         input.depthPositionOS, input.packed.positionCS.z);
+#if defined(OMNI_GRAPH_READ_FACE)
+    if (OmniFacePlaneActive())
+    {
+        OmniFacePlaneHit hit = OmniFacePlaneReadHit(
+            GetAttributeAtVertex(input.facePosition, 0), GetAttributeAtVertex(input.facePosition, 1),
+            GetAttributeAtVertex(input.facePosition, 2), GetAttributeAtVertex(input.faceRelative, 0),
+            GetAttributeAtVertex(input.faceRelative, 1), GetAttributeAtVertex(input.faceRelative, 2),
+            input.packed.positionCS);
+        if (!hit.valid) clip(-1.0f);
+        depth = OmniFacePlaneDepth(hit);
+    }
+#endif
     return depth;
 }
 
@@ -816,8 +864,8 @@ float3 OmniRadialGraphEyeMappedRelative(float4 state, float4 curve, float4 eye)
     if (state.z > 0.5f)
         return float3(0.0f, 0.0f, 0.0f);
     if (state.z < -0.5f)
-        return RadialSampleRelativeExponent(eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0).mappedRelative;
-    return RadialSampleRelativeExponent(eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w).mappedRelative;
+        return RadialSampleRelativeExponent(eye.xyz, eye.w, OMNI_RADIAL_MODE_IDENTITY, 0).mappedRelative;
+    return RadialSampleRelativeExponent(eye.xyz, eye.w, curve.y, curve.w).mappedRelative;
 }
 #endif
 
@@ -834,8 +882,7 @@ float3 OmniRadialGraphPhysicalCameraRelative(float3 mappedCameraRelative)
     float3 mantissa;
     float exponent;
     RadialUnmapRelativeExponent(
-        mappedCameraRelative + eyeMapped,
-        curve.x, curve.y, curve.z, curve.w,
+        mappedCameraRelative + eyeMapped, curve.y, curve.w,
         mantissa, exponent);
     // 表示Eyeの写像はP-Eを直接写すので、Eyeを引く必要はありません（RadialScreenSpaceと同じ規則）。
     if (state.z <= 0.5f)
@@ -990,7 +1037,7 @@ float3 OmniRadialGraphMappedCameraRelative(float3 physicalCameraRelative)
     // 表示Eyeの写像はP-Eを直接写すので、Eyeを足す必要はありません（物理への戻しと同じ規則）。
     if (state.z <= 0.5f)
         RadialAddExponentVectors(physicalCameraRelative, 0.0f, eye.xyz, eye.w, mantissa, exponent);
-    RadialMapSample sample = RadialSampleRelativeExponent(mantissa, exponent, curve.x, curve.y, curve.z, curve.w);
+    RadialMapSample sample = RadialSampleRelativeExponent(mantissa, exponent, curve.y, curve.w);
     return sample.mappedRelative - eyeMapped;
 }
 #endif
@@ -1028,7 +1075,9 @@ void RadialFullscreenDepth_float(float4 ScreenPosition, float Depth, float Mode,
         min(dot(OmniRadialCameraViewRow2Value().xyz, mappedCameraRelative), -1.0e-4f));
     float4 mappedClip = mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(mappedView, 1.0f));
     float rawDepth = OmniRadialProjectedRawDepth(mappedClip);
-    if (_RadialGlobal_LinearDepthRange.w > 0.0f)
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+        rawDepth = OmniH2EncodeEye(physicalEyeDepth,0,_RadialGlobal_LinearDepthRange);
+    else if (_RadialGlobal_LinearDepthRange.w > 0.0f)
         rawDepth = OmniRadialEncodeLinearEyeDepth(-mappedView.z, _RadialGlobal_LinearDepthRange);
     // FullscreenCommon.hlsl encodes Eye and Linear01 using the Graph's physical ZBufferParams.
     // Supply the value that round-trips to the raster depth already used by scene geometry.

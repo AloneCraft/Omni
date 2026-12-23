@@ -11,24 +11,16 @@ namespace Omni.Editor.Manager.Tests{
     [TestFixture]
     public sealed class RadialViewSnapshotTests{
         [Test]
-        public void IsUsable_RejectsNonFiniteAndDegenerateGpuFrame(){
+        public void IsUsable_RejectsNonFiniteAndDefaultGpuFrame(){
             var valid=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
-                new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
-            var zeroScale=new Omni.Rendering.Radial.GpuFrame(
-                0.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
-                new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
-            var reservedLinearRadius=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,0.0f,0.0f,Vector4.zero,0.0f,
+                0.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
             var nonFinite=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,10.0f,float.NaN,Vector4.zero,0.0f,
+                0.0f,float.NaN,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
 
             Assert.That(valid.IsUsable,Is.True);
-            Assert.That(zeroScale.IsUsable,Is.False);
-            // LinearRadiusはSmooth Log一本化で常に0の予約値になり、IsUsableの条件から外れた（075d9831）。
-            Assert.That(reservedLinearRadius.IsUsable,Is.True);
+            Assert.That(default(Omni.Rendering.Radial.GpuFrame).IsUsable,Is.False);
             Assert.That(nonFinite.IsUsable,Is.False);
         }
 
@@ -39,7 +31,7 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(Omni.Logical.Scalar.TryFromFloat(0.3f,out Omni.Logical.Scalar near),Is.True);
             Assert.That(Omni.Logical.Scalar.TryFromFloat(1000.0f,out Omni.Logical.Scalar far),Is.True);
             var gpuFrame=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
+                0.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
             RadialSettings settings=RadialSettings.Default;
             var snapshot=new Omni.Rendering.Radial.ViewSnapshot(
@@ -60,7 +52,7 @@ namespace Omni.Editor.Manager.Tests{
             Omni.Logical.Scalar near=this.Scalar(0.3f);
             Omni.Logical.Scalar far=this.Scalar(1000.0f);
             var gpuFrame=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
+                0.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
             RadialSettings settings=RadialSettings.Default;
             var observer=new Omni.Rendering.Radial.ViewSnapshot(

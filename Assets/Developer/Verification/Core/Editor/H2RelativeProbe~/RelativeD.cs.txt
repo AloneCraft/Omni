@@ -1,0 +1,156 @@
+#if UNITY_EDITOR
+using System;
+using UnityEngine;
+using Omni.Rendering.Radial;
+using Scalar = Omni.Logical.Scalar;
+using Position = Omni.Logical.Position3;
+
+namespace Omni.BatchRendering
+{
+    // Installed only in the isolated LargeWorld study. Static population, one camera at a time.
+    internal sealed unsafe partial class RadialSceneBatchBackend
+    {
+        struct AnchorD
+        {
+            internal Vector4 P, PL, E, EL, I0, I1, I2, L0, L1, L2;
+        }
+        readonly bool useD = Array.IndexOf(Environment.GetCommandLineArgs(), "-brgAnchorD") >= 0;
+        // The order sweep destroys the backend per draw. Share only the reference point,
+        // never the resident data, across the single camera's isolated phase measurements.
+        static Position? phaseOriginD;
+        static int replayIndexD;
+        readonly bool inspectD = Array.IndexOf(Environment.GetCommandLineArgs(), "-brgAnchorInspect") >= 0;
+        readonly bool replayD = Array.IndexOf(Environment.GetCommandLineArgs(), "-brgAnchorReplay") >= 0;
+        ComputeShader shaderD;
+        GraphicsBuffer anchorsD;
+        Position centerD;
+        int versionD, slotD, buildsD, dispatchesD;
+        long anchorBytesD;
+
+        static void SplitD(Scalar value, int power, out float h, out float l)
+        {
+            if (!value.TryToDouble(out double d)) throw new ArithmeticException("D scalar");
+            d *= Math.Pow(2, power);
+            h = (float)d;
+            l = (float)(d-h);
+            if (!float.IsFinite(h) || !float.IsFinite(l)) throw new ArithmeticException("D split");
+        }
+
+        static void RowD(Scalar x, Scalar y, Scalar z, int power, out Vector4 h, out Vector4 l)
+        {
+            h = l = default;
+            SplitD(x,power,out h.x,out l.x);
+            SplitD(y,power,out h.y,out l.y);
+            SplitD(z,power,out h.z,out l.z);
+        }
+
+        bool UploadD(int slot, in Position center)
+        {
+            if (!replayD) return EvaluateD(slot, in center);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-productPhase") < 0)
+                throw new InvalidOperationException("D replay requires phase measurement");
+            Position origin = phaseOriginD ??= center;
+            if (anchorsD == null && !EvaluateD(slot, in origin)) return false;
+            int previous = dispatchesD;
+            if (!EvaluateD(slot, in center)) return false;
+            if (dispatchesD != previous + 1)
+                throw new InvalidOperationException("D phase sample did not use compute");
+            if (inspectD && (replayIndexD++ % 127 == 0 || replayIndexD <= 12))
+                InspectD(slot, in center);
+            return true;
+        }
+
+        // Deliberately synchronizes. Use only in the isolated replay, never in a timing run.
+        void InspectD(int slot, in Position center)
+        {
+            static string V(Vector4 a) => FormattableString.Invariant($"{a.x:R},{a.y:R},{a.z:R},{a.w:R}");
+            foreach (var resident in m_Residents)
+            {
+                int r=resident.ResidentIndex;
+                if (!m_LogicalPoseByResident[r].TryGetRelative(center,out var p) ||
+                    !DrawTransform.TryEncodeRelativeVector(p,out var mantissa,out float exponent) ||
+                    !FacePlaneEyeObject.TryEncode(in m_FacePlaneBasisByResident[r],in p,out var h,out var l))
+                    throw new InvalidOperationException("D reference unavailable");
+                var gp=ReadBufferVector4(m_Layout.GetCameraRelativeTransformRelativeOffset(slot)+16*r);
+                var gh=ReadBufferVector4(m_Layout.GetFacePlaneEyeObjectHighOffset(slot)+16*r);
+                var gl=ReadBufferVector4(m_Layout.GetFacePlaneEyeObjectLowOffset(slot)+16*r);
+                var e=ReadBufferVector4(m_Layout.GetCameraRelativeTransformExponentsOffset(slot)+16*r);
+                Debug.Log($"H2_PAIR sample={replayIndexD} id={r} cpuP={V(new Vector4(mantissa.x,mantissa.y,mantissa.z,exponent))} gpuP={V(new Vector4(gp.x,gp.y,gp.z,e.x))} cpuH={V(h)} gpuH={V(gh)} cpuL={V(l)} gpuL={V(gl)}");
+            }
+        }
+
+        bool EvaluateD(int slot, in Position center)
+        {
+            if (anchorsD != null && slotD == slot && versionD == m_LogicalPoseVersion &&
+                m_CameraRelativeTransformModes[slot] == RadialCameraRelativeTransformMode.CameraRelative &&
+                m_CameraRelativeTransformVersions[slot] == versionD &&
+                Position.TryDifference(center,centerD,out var delta))
+            {
+                RowD(delta.X,delta.Y,delta.Z,0,out var dh,out var dl);
+                // Trial radius, not a general accuracy guarantee.
+                if (Math.Max(Math.Abs(dh.x),Math.Max(Math.Abs(dh.y),Math.Abs(dh.z))) <= 64f)
+                {
+                    shaderD.SetVector("DeltaHigh",dh);
+                    shaderD.SetVector("DeltaLow",dl);
+                    shaderD.SetBuffer(0,"Anchors",anchorsD);
+                    shaderD.SetBuffer(0,"Destination",m_Buffer);
+                    shaderD.SetInt("Count",anchorsD.count);
+                    shaderD.SetInt("PositionOffset",m_Layout.GetCameraRelativeTransformRelativeOffset(slot));
+                    shaderD.SetInt("EyeHighOffset",m_Layout.GetFacePlaneEyeObjectHighOffset(slot));
+                    shaderD.SetInt("EyeLowOffset",m_Layout.GetFacePlaneEyeObjectLowOffset(slot));
+                    shaderD.Dispatch(0,(anchorsD.count+63)/64,1,1);
+                    dispatchesD++;
+                    m_CameraPacketLogicalCenters[slot] = center;
+                    return true;
+                }
+            }
+            if (!TryUploadCameraRelativeTransforms(slot,in center)) return false;
+            if (shaderD == null)
+            {
+                shaderD = UnityEditor.AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/RelativeD.compute");
+                if (!shaderD || !shaderD.IsSupported(0)) throw new InvalidOperationException("D compute unavailable");
+            }
+            var data = new AnchorD[m_Residents.Count];
+            for (int i=0; i<data.Length; i++)
+            {
+                int r=m_Residents[i].ResidentIndex;
+                int index=slot*m_Layout.InstanceCapacity+r;
+                ref var a=ref data[i];
+                if (!m_LogicalPoseByResident[r].TryGetRelative(center,out var p))
+                    throw new ArithmeticException("D anchor");
+                RowD(p.X,p.Y,p.Z,0,out a.P,out a.PL);
+                a.P.w=m_CameraRelativeTransformExponents[index].x;
+                if (r<=0 || r>16777216) throw new ArithmeticException("D resident index");
+                a.PL.w=r;
+                a.E=m_CameraRelativeFacePlaneEyeHigh[index];
+                a.EL=m_CameraRelativeFacePlaneEyeLow[index];
+                ref var basis=ref m_FacePlaneBasisByResident[r];
+                if (!basis.Valid || a.E.w!=1) throw new ArithmeticException("D inverse");
+                var m=basis.Inverse;
+                RowD(m.M00,m.M01,m.M02,basis.K0,out a.I0,out a.L0);
+                RowD(m.M10,m.M11,m.M12,basis.K1,out a.I1,out a.L1);
+                RowD(m.M20,m.M21,m.M22,basis.K2,out a.I2,out a.L2);
+            }
+            anchorsD?.Dispose();
+            anchorsD=new GraphicsBuffer(GraphicsBuffer.Target.Structured,data.Length,sizeof(AnchorD));
+            anchorsD.SetData(data);
+            centerD=center;
+            versionD=m_LogicalPoseVersion;
+            slotD=slot;
+            buildsD++;
+            anchorBytesD+=(long)data.Length*sizeof(AnchorD);
+            return true;
+        }
+
+        void ReleaseD()
+        {
+            if (anchorsD==null) return;
+            Debug.Log($"H2_ANCHOR_D count={anchorsD.count} builds={buildsD} bytes={anchorBytesD} dispatches={dispatchesD}");
+            anchorsD.Dispose();
+            anchorsD=null;
+            buildsD=dispatchesD=0;
+            anchorBytesD=0;
+        }
+    }
+}
+#endif

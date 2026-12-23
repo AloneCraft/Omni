@@ -31,7 +31,7 @@ namespace Omni.BatchRendering
         /// <summary>camera-relative mapped座標をview空間へ回す3行目です。</summary>
         public Vector4 ViewRow2;
 
-        /// <summary>RadialScale、mode、linearRadius、log2ViewScaleの順に並べた値です。</summary>
+        /// <summary>0、mode、0、log2ViewScaleの順に並べた値です。</summary>
         public Vector4 RadialSettings;
 
         /// <summary>warp中心から見たlogical eyeのmantissa xyzとexponent wです。</summary>
@@ -116,9 +116,9 @@ namespace Omni.BatchRendering
                 ViewRow1 = frame.ViewRow1,
                 ViewRow2 = frame.ViewRow2,
                 RadialSettings = new Vector4(
-                    frame.RadialScale,
+                    0f,
                     frame.Mode,
-                    frame.LinearRadius,
+                    0f,
                     frame.Log2ViewScale),
                 EyeRelative = new Vector4(
                     frame.EyeRelative.x,

@@ -265,7 +265,7 @@ namespace Omni.Verification.Tests
                     var capture = captures[stage];
                     var frame = report.frames[stage] = new HistoricalUvFrame
                     {
-                        name = stem, octaveStep = capture.RadialGpuFrame.RadialScale, log2ViewScale = capture.RadialGpuFrame.Log2ViewScale
+                        name = stem, octaveStep = Omni.RadialSettings.RadialScale, log2ViewScale = capture.RadialGpuFrame.Log2ViewScale
                     };
                     for (int pixel = 0; pixel < capture.Pixels.Length; pixel++)
                     {

@@ -2,7 +2,7 @@
 id: developer.runtime-api
 status: draft
 description: How to add a Logical Transform from code (Transform.AddTo), read and write positions, compute with Scalar, and use the APIs whose names start with Try, shown with public-API code examples.
-translationOf: 10757b71aa61006c
+translationOf: e46d509b99fc8624
 ---
 # Using the runtime API
 
@@ -41,6 +41,8 @@ If you call `AddComponent<Omni.Logical.Transform>()` directly on a GameObject wh
 :::
 
 For the rules on how to place Logical Transforms (for example, do not nest Logical Transforms and ordinary Transforms alternately), see [Logical Transform](../02_UserGuide/logical-transform.md) and [TransformHierarchy](../APIReference/CSharp/Runtime/components/transform-hierarchy.md).
+
+When `AddTo` creates a component, it initializes the logical pose from the local Unity transform. You can set the logical position or scale on the returned component even if the GameObject is inactive. On activation and subsequent reactivation, the component applies its stored logical pose to Unity.
 
 ## Read and write positions
 

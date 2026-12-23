@@ -41,7 +41,7 @@ Omni は、**カメラ 1 台ごとに写像の値を CPU で 1 回準備し、�
 | 4 | Unity 標準のカリング。カメラごとに作った保守的な Bounds(写像後の位置を必ず含む箱)を使う | 描画空間 |
 | 5a〜5e | 描画経路ごとに、値を物体へ渡して描画命令を出す(下の表) | — |
 | 6 | 頂点の写像 $\mathbf{p}' = \hat{\mathbf{u}}\,F(d)$ | 描画空間 |
-| 7 | 画素ごとに写像した深度を `SV_Depth` へ書く([深度バッファと深度の精度](depth.md)) | 描画空間 |
+| 7 | 画素ごとに求めた深度を `SV_Depth` へ書く([深度バッファと深度の精度](depth.md)) | 描画空間 |
 | 8 | 照明は写像前の物理の位置で計算する([ライティングを評価する空間](lighting-space.md)) | 物理の位置 |
 | 9 | Game View、Scene View、Player、Scene View の Picking([Picking と選択](picking.md)) | — |
 

@@ -126,6 +126,8 @@ namespace Omni
             internal Material MaterialTemplate;
             internal Material PatchMaterial;
             internal long MaterialTemplateCrc;
+            internal int LightmapIndex;
+            internal Vector4 LightmapScaleOffset;
             internal readonly Texture2D[] NormalMaps = new Texture2D[MaxBasePassLayers];
             internal readonly Texture2D[] MaskMaps = new Texture2D[MaxBasePassLayers];
             internal RenderTexture SurfaceNormalMap;
@@ -613,6 +615,7 @@ namespace Omni
             MeshRenderer renderer = patchObject.AddComponent<MeshRenderer>();
             renderer.enabled = record.Terrain.enabled;
             CopyTerrainMaterialState(record, renderer);
+            CopyBakedLightmap(record.Terrain, renderer);
 
             return new PatchRecord
             {
@@ -737,6 +740,16 @@ namespace Omni
 
         private static void RefreshPatchMaterial(TerrainRecord record)
         {
+            // TerrainLit は地表全体の UV に unity_LightmapST を適用する。分割後も元の割り当てを共有する。
+            int bakedIndex = record.Terrain.lightmapIndex;
+            Vector4 scaleOffset = record.Terrain.lightmapScaleOffset;
+            if (record.LightmapIndex != bakedIndex || !record.LightmapScaleOffset.Equals(scaleOffset))
+            {
+                record.LightmapIndex = bakedIndex;
+                record.LightmapScaleOffset = scaleOffset;
+                foreach (PatchRecord patch in record.Patches)
+                    CopyBakedLightmap(record.Terrain, patch.Renderer);
+            }
             Material source = record.MaterialTemplate;
             if (source == null) return;
 
@@ -821,6 +834,13 @@ namespace Omni
 
         private static bool IsTerrainLitGraph(Material material) => material != null &&
             material.GetTag("ShaderGraphTargetId", false) == "UniversalTerrainLitSubTarget";
+
+        private static void CopyBakedLightmap(Terrain terrain, MeshRenderer renderer)
+        {
+            if (renderer == null) return;
+            renderer.lightmapIndex = terrain.lightmapIndex;
+            renderer.lightmapScaleOffset = terrain.lightmapScaleOffset;
+        }
 
         private static void CopyTerrainMaterialState(TerrainRecord record, MeshRenderer renderer)
         {

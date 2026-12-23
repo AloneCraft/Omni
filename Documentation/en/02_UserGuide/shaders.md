@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 7723268d7f992271
+translationOf: a795a3cedc986f30
 ---
 # Managing shaders
 
@@ -95,7 +95,7 @@ The role and measures per family are as follows.
 | Terrain | `TerrainLitAdd` | Additional layers from the 5th | Aligned to the same depth rule. Omni patches support up to 4 layers; a Terrain with 5 or more layers is drawn as a Unity Terrain |
 | Terrain | `TerrainLitBase` | Draws the distance with one texture (basemap) | Aligned to the same depth rule |
 | Terrain | `TerrainLitBasemapGen` | Makes the basemap | A copy is made as part of the Terrain shader set, but no logarithmic processing is added (it is not a shader that draws to the screen) |
-| AR | `SpatialMappingOcclusion` | Hides what is behind with the shape of real objects (writes depth only) | Connects per-pixel logarithmic depth to the pass that writes depth |
+| AR | `SpatialMappingOcclusion` | Hides what is behind with the shape of real objects (writes depth only) | Connects the per-pixel computed depth to the pass that writes depth |
 | AR | `SpatialMappingWireframe` | Shows the shape of real objects as lines | Same as above |
 
 The Terrain `DepthNormals` pass is fixed especially so that it writes the same depth as the color pass. With Depth Priming this pass draws depth first, and any difference makes the surface color drop out.
@@ -131,7 +131,7 @@ The guarantee display is attached only to the standard URP Shaders, the Graphs b
 | Deferred-only Shaders, HDRP, and Built-in Render Pipeline Shaders | Not targets |
 | Built-in-style Shaders that are CGPROGRAM only | Conversion is refused. Move them to Shader Graph, or register a substitute Shader |
 
-Fullscreen Shader Graphs (effects that find distance from depth, such as fog) are converted. This is because the depth buffer holds the depth after the mapping, and without conversion distant fog would be thinner than in Standard.
+Omni also converts Fullscreen Shader Graphs that use depth to calculate distance, such as fog. With H2 active, Scene Depth reads the perspective copy for screen effects and recovers physical eye depth. Skipping conversion can make distant fog look too thin.
 
 ## What happens when you change a setting
 

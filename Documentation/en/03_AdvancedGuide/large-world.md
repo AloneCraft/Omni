@@ -2,7 +2,7 @@
 id: advanced.large-world
 status: draft
 description: How to build a large world in which the shape of objects and the precision of their positions do not degrade even far from the origin. It explains how to build the Logical Transform hierarchy, how to write positions, where to bake, and the setups to avoid, using values from a verification Scene.
-translationOf: dfaea78370e98bb3
+translationOf: 3268abdadc26d77e
 ---
 # Build a large world
 
@@ -21,6 +21,12 @@ Hold object size fixed and increase its distance from the origin. When the stand
 [Open the interactive example on its own](../../Shared/Interactive/far-small-object/index.html)
 
 This example has the same structure as Omni's verification Scene `Precision_FarFromOrigin` (under `Assets/Developer/Verification/Core/Examples` in the development project). In standard Unity, at a position 10 million m from the origin the float step is about 1 m, so the vertices of the desk, cup and book are rounded to 1 m steps. Omni draws the same room at its Logical position.
+
+### Distance from the origin and distance from the camera
+
+Even if a room is 10,000 km from the origin, a desk one meter in front of the camera still has a depth of about one meter. Distance from the origin affects the precision of Unity coordinates. Depth from the camera affects the depth buffer's ability to separate overlapping surfaces.
+
+If outlines hold their shape but overlapping surfaces flicker, [explore two-plate errors](../../Shared/Interactive/largeworld-plate-gap/index.html). Enter the front distance and gap, then compare H2 D16, D24 and D32. Below the measured graph, select the two buttons for Renderer or BRG. One sample exceeds 25% mean error across draw orders and the other is at or below 25%. These samples bracket E25. Check both orders in your scene as you move the camera. [Depth buffer and depth precision](../05_TechnicalReference/depth.md) explains how a fixed position differs from the mean of 128 positions.
 
 ## Prerequisites
 
@@ -100,7 +106,7 @@ Unity's baking computes with the positions of the Unity Transform (float), so if
 | Source of truth for position | Logical coordinates (Q95.96) | A float has a step of about 1 m at 10 million m from the origin (about 1 mm at 10,000 m). Logical coordinates have a resolution of about 1.26×10⁻²⁹ m and can hold up to ±3.96×10²⁸ m |
 | Write the far position in one place, the frame | `Room Frame` | The positions of the objects inside stay small values |
 | Connect parents and children directly between Logical Transforms | Do not put a plain Transform between them | To prevent positions from dropping out of the logical composition |
-| Do not write the Unity Transform directly | The Logical Transform is the only writer | The values of the Unity Transform are a display copy. Beyond the safe zone (default 10,000 m), they become reduced-precision or neutral values. Omni detects other writers and warns |
+| Move an object at runtime | Write to the Logical Transform | The Unity Transform is a display copy. Outside the safe zone, representable values retain float precision. Play Mode does not automatically import direct edits into logical coordinates |
 | Write values from code | Write `LocalPosition` and call `SyncUnityTransform` | It rewrites the Logical value and updates the proxy. Calculate with `Scalar` as it is |
 
 ## Results
@@ -117,7 +123,7 @@ Unity's baking computes with the positions of the Unity Transform (float), so if
 - **Very long objects also have a limit.** A column made by stretching a small Mesh with a Logical scale is drawn correctly up to a length of 10²¹ m. Columns of 10²⁴ m or more break.
 - **Do not bake a far position into a Mesh's vertices.** A Mesh whose vertices are offset by 10⁸ m or more from the Mesh origin loses its thickness at the float step. Place far positions with Logical positions.
 - A tilted column of 10⁹ m or more breaks its coverage when you approach. Subdivide long tilted objects.
-- The Logical Transform is the only writer of the Unity Transform. If another script writes the same Transform, Omni detects it and `HasDetectedConflictingWriter` becomes true.
+- In the Editor or with `UNITY_ENABLE_CHECKS` enabled, `HasDetectedConflictingWriter` becomes true when the synchronization check finds a difference from the last local pose written. A change that has already returned to the original value by the time of the check leaves no difference to detect.
 - DOTS / Entities Graphics objects are outside the scope of Omni 0.1's logarithmic rendering.
 
 ## Related

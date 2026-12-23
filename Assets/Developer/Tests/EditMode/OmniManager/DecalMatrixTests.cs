@@ -12,6 +12,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -155,6 +156,97 @@ namespace Omni.Editor.Manager.Tests
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 if (previous.Any(s => s.isLoaded && s.isActive && !string.IsNullOrEmpty(s.path)))
                     EditorSceneManager.RestoreSceneManagerSetup(previous);
+            }
+        }
+
+        /// <summary>H2 の深度で描いた床へも、従来の深度と同じ場所にデカールが出ることを、保存形式ごとに確かめます。</summary>
+        [UnityTest, Timeout(600000)]
+        public IEnumerator H2Depth_DrawsTheSameDecalAsTheExistingEncoding()
+        {
+            if (!OmniCameraDepthSampling.SupportsH2Device || !OmniCameraDepthSampling.UseH2)
+                Assert.Ignore("H2 is not available on this device.");
+            string directory = Path.Combine("TestResults", "DecalMatrix", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-h2");
+            Directory.CreateDirectory(directory);
+            var previousPipeline = QualitySettings.renderPipeline;
+            var source = (UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            bool wasEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            UniversalRenderPipelineAsset pipeline = null;
+            UniversalRendererData renderer = null;
+            var renderers = new List<UniversalRendererData>();
+            var features = new List<ScriptableRendererFeature>();
+            RadialLoadedScenesScope scope = null;
+            try
+            {
+                Scene scene = EditorSceneManager.OpenScene(DecalScene, OpenSceneMode.Single);
+                Camera camera = Find<Camera>(scene, CameraName);
+                DecalProjector projector = Find<DecalProjector>(scene, ProjectorName);
+                RadialGlobalRenderSystem.WarpEnabled = true;
+                scope = RadialLoadedScenesScope.Enter(scene);
+                yield return Settle(8);
+                foreach (var format in new[] { GraphicsFormat.D32_SFloat_S8_UInt, GraphicsFormat.D24_UNorm_S8_UInt, GraphicsFormat.D16_UNorm })
+                {
+                    pipeline = UnityEngine.Object.Instantiate(source);
+                    pipeline.hideFlags = HideFlags.HideAndDontSave;
+                    renderer = H2SampleCapture.CloneRenderer(RendererDataAt(ForwardPlusRenderer), true, renderers, features);
+                    renderer.depthAttachmentFormat = (DepthFormat)format;
+                    renderer.depthTextureFormat = DepthFormat.Depth_32;
+                    pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = false;
+                    using (var settings = new SerializedObject(pipeline))
+                    {
+                        var list = settings.FindProperty("m_RendererDataList");
+                        list.arraySize = 1;
+                        list.GetArrayElementAtIndex(0).objectReferenceValue = renderer;
+                        settings.FindProperty("m_DefaultRendererIndex").intValue = 0;
+                        settings.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                    QualitySettings.renderPipeline = pipeline;
+                    camera.GetUniversalAdditionalCameraData().SetRenderer(0);
+                    yield return Settle(4);
+
+                    Color32[] Draw(string name, float encoding)
+                    {
+                        RenderCamera(camera, Path.Combine(directory, format + "-warm.png"));
+                        var pixels = RenderCamera(camera, Path.Combine(directory, format + "-" + name + ".png"), readColors: true);
+                        Assert.That(RadialGlobalRenderSystem.TryGetSharedCameraPacket(camera.GetEntityId(), out var packet), Is.True);
+                        if (encoding < 0)
+                            Assert.That(packet.LinearDepthRange.z, Is.EqualTo(encoding), format + " " + name);
+                        else
+                            Assert.That(packet.LinearDepthRange.z, Is.GreaterThanOrEqualTo(0), format + " " + name);
+                        return pixels;
+                    }
+
+                    var h2 = Draw("h2", OmniCameraDepthSampling.H2Encoding(format));
+                    OmniCameraDepthSampling.ForcePerspectiveDepthForTests = true;
+                    Color32[] existing;
+                    try { existing = Draw("existing", 0); }
+                    finally { OmniCameraDepthSampling.ForcePerspectiveDepthForTests = false; }
+                    projector.enabled = false;
+                    var floor = Draw("floor", OmniCameraDepthSampling.H2Encoding(format));
+                    projector.enabled = true;
+                    QualitySettings.renderPipeline = previousPipeline;
+                    UnityEngine.Object.DestroyImmediate(pipeline);
+                    UnityEngine.Object.DestroyImmediate(renderer);
+
+                    bool Decal(Color32 p) => IsCyan(p) || IsMagenta(p);
+                    int drawn = h2.Count(Decal), expected = existing.Count(Decal), control = floor.Count(Decal);
+                    int different = h2.Where((p, i) => Decal(p) != Decal(existing[i])).Count();
+                    string counts = $"{format} h2={drawn} existing={expected} different={different} withoutProjector={control}";
+                    TestContext.WriteLine(directory + " " + counts);
+                    Assert.That(control, Is.Zero, counts);
+                    Assert.That(expected, Is.GreaterThan(MinimumDecalPixels), counts);
+                    Assert.That(different, Is.LessThanOrEqualTo(expected / 100), counts);
+                }
+            }
+            finally
+            {
+                OmniCameraDepthSampling.ForcePerspectiveDepthForTests = false;
+                QualitySettings.renderPipeline = previousPipeline;
+                scope?.Dispose();
+                RadialGlobalRenderSystem.WarpEnabled = wasEnabled;
+                if (pipeline) UnityEngine.Object.DestroyImmediate(pipeline);
+                foreach (var item in renderers) if (item) UnityEngine.Object.DestroyImmediate(item);
+                foreach (var item in features) if (item) UnityEngine.Object.DestroyImmediate(item);
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
         }
 
@@ -416,7 +508,7 @@ namespace Omni.Editor.Manager.Tests
             var target = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             RenderTexture previousTarget = camera.targetTexture;
             RenderTexture previousActive = RenderTexture.active;
-            var texture = new Texture2D(960, 540, TextureFormat.RGBA32, false);
+            var texture = new Texture2D(960, 540, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             try
             {
                 target.Create();

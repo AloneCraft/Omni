@@ -23,9 +23,7 @@ float3 OmniRadialScreenShadowsReconstructWorldPosition(float3 mappedCameraRelati
     float logicalExponent;
     RadialUnmapRelativeExponent(
         mappedCameraRelative + eye.mappedRelative,
-        _OmniRadialCamera_Curve.x,
         _OmniRadialCamera_Curve.y,
-        _OmniRadialCamera_Curve.z,
         _OmniRadialCamera_Curve.w,
         logicalMantissa,
         logicalExponent);

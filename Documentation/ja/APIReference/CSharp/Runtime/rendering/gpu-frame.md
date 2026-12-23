@@ -24,14 +24,6 @@ public readonly struct GpuFrame
 
 ## フィールド
 
-### RadialScale
-
-```csharp
-public readonly float RadialScale
-```
-
-放射スケール *S* です。写像は 1 種類だけで、常に 1 です。
-
 ### Mode
 
 ```csharp
@@ -39,14 +31,6 @@ public readonly float Mode
 ```
 
 写像をするかどうかです。`0` は写像する(Smooth Log)、`−1` は写像しません。
-
-### LinearRadius
-
-```csharp
-public readonly float LinearRadius
-```
-
-予約の値です。常に 0 で、写像にも判定にも使いません。
 
 ### Log2ViewScale
 
@@ -101,10 +85,10 @@ public readonly Vector4 ViewRow2
 ### GpuFrame
 
 ```csharp
-public GpuFrame(float radialScale, float mode, float linearRadius, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)
+public GpuFrame(float mode, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)
 ```
 
-9 つの値から `GpuFrame` を作ります。通常は Omni が作った値を使うので、自分で作る必要はほとんどありません。非有限の値を渡しても作れますが、`IsFinite` が `false` になり、BRG は全部を表示する側へ倒します。
+7 つの値から `GpuFrame` を作ります。通常は Omni が作った値を使うので、自分で作る必要はほとんどありません。非有限の値を渡しても作れますが、`IsFinite` が `false` になり、BRG は全部を表示する側へ倒します。
 
 ## プロパティ
 
@@ -122,7 +106,7 @@ public bool IsFinite { get; }
 public bool IsUsable { get; }
 ```
 
-シェルの判定に使えるなら `true` です。`IsFinite` が `true` で、`RadialScale` が 0 より大きいときです。0 以下の尺度は退化した値として、全部を表示する側へ倒します。
+構築済みで各値が有限なら、シェルの判定に使えます。既定値や非有限の入力では、BRG は全部を表示する側へ倒します。
 
 ---
 

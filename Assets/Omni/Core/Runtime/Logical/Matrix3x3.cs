@@ -51,6 +51,13 @@ namespace Omni.Logical
         /// <summary>行列とベクトルの積（matrix * vector）を試みます。</summary>
         public static bool TryMultiplyVector(in Omni.Logical.Matrix3x3 matrix, in Omni.Logical.Vector3 vector, out Omni.Logical.Vector3 result)
         {
+            // 回転も拡縮も無い親が多い。1倍の積は丸めで端数が出ないので、掛け算をせずに同じ値を返せる。
+            if (matrix.IsIdentity)
+            {
+                result = vector;
+                return true;
+            }
+
             result = Omni.Logical.Vector3.Zero;
 
             if (!TrySumOfThreeSignedProducts(matrix.M00, vector.X, false, matrix.M01, vector.Y, false, matrix.M02, vector.Z, false, out Omni.Logical.Scalar x)) return false;
@@ -158,6 +165,32 @@ namespace Omni.Logical
             return true;
         }
 
+        private bool IsIdentity =>
+            M00.Equals(Omni.Logical.Scalar.One) && M11.Equals(Omni.Logical.Scalar.One) &&
+            M22.Equals(Omni.Logical.Scalar.One) &&
+            M01.IsZero && M02.IsZero && M10.IsZero && M12.IsZero && M20.IsZero && M21.IsZero;
+
+        private static bool TryAccumulate(
+            in Omni.Logical.Scalar a, in Omni.Logical.Scalar b, bool negate,
+            ref Omni.Logical.WideInt sum, ref bool any)
+        {
+            if (a.IsZero || b.IsZero) return true;
+
+            Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(a.Raw, b.Raw);
+            if (negate && !Omni.Logical.WideInt.TryNegate(product, out product)) return false;
+            if (!any)
+            {
+                sum = product;
+                any = true;
+                return true;
+            }
+
+            // TryAdd は結果を書いた後に入力の符号を読むので、入力と出力に同じ変数を渡さない。
+            if (!Omni.Logical.WideInt.TryAdd(sum, product, out Omni.Logical.WideInt next)) return false;
+            sum = next;
+            return true;
+        }
+
         /// <summary>
         /// 3項の符号付き積（各項はnegateがtrueなら減算）をLogicalWideIntアキュムレータで
         /// 全て合成してから一度だけLogicalScalarへ丸めます（行列×ベクトル、行列×行列の
@@ -171,18 +204,15 @@ namespace Omni.Logical
         {
             result = Omni.Logical.Scalar.Zero;
 
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw, b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw, b2.Raw);
-            Omni.Logical.WideInt p3 = Omni.Logical.WideInt.FromSignedProduct(a3.Raw, b3.Raw);
+            // ゼロの項は和も桁あふれも変えないので飛ばす。残る項の順番は変えない。
+            Omni.Logical.WideInt sum = default;
+            bool any = false;
+            if (!TryAccumulate(in a1, in b1, negate1, ref sum, ref any) ||
+                !TryAccumulate(in a2, in b2, negate2, ref sum, ref any) ||
+                !TryAccumulate(in a3, in b3, negate3, ref sum, ref any)) return false;
+            if (!any) return true;
 
-            if (negate1 && !Omni.Logical.WideInt.TryNegate(p1, out p1)) return false;
-            if (negate2 && !Omni.Logical.WideInt.TryNegate(p2, out p2)) return false;
-            if (negate3 && !Omni.Logical.WideInt.TryNegate(p3, out p3)) return false;
-
-            if (!Omni.Logical.WideInt.TryAdd(p1, p2, out Omni.Logical.WideInt sum12)) return false;
-            if (!Omni.Logical.WideInt.TryAdd(sum12, p3, out Omni.Logical.WideInt sum123)) return false;
-
-            if (!Omni.Logical.WideInt.TryRoundToScaleInt(sum123, Omni.Logical.Scalar.FractionalBits, out Omni.Logical.IntRaw rounded))
+            if (!Omni.Logical.WideInt.TryRoundToScaleInt(sum, Omni.Logical.Scalar.FractionalBits, out Omni.Logical.IntRaw rounded))
             {
                 return false;
             }

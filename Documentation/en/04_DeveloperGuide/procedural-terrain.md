@@ -2,7 +2,7 @@
 id: developer.procedural-terrain
 status: draft
 description: How to use the entry point (IPlanetHeightProvider) that passes your own height function to the experimental VirtualGeometry feature. It is an experimental API, is not officially supported, and may change.
-translationOf: 7c3a74c7a95fcc23
+translationOf: 01d5a8fa2b496aa2
 ---
 # Connect procedural terrain generation
 
@@ -27,6 +27,7 @@ Imagine two terrain cells meeting at the lunar horizon. A query at their common 
 - Add the Renderer Feature `Virtual Geometry` to the URP Renderer, and put `Hidden/Universal Render Pipeline/CopyDepth` in the Depth Copy shader.
 - Make the terrain Material from a `.vgshader` (a shader made by adding a VG Pass to the original shader). You can create it with the menu `Assets/Virtual Geometry Shaderを作成`.
 - The targets for drawing are Windows (Direct3D 12) and Web (WebGPU), with URP Forward and Forward+. MSAA, XR, and Deferred are out of scope.
+- When you launch Unity with `-batchmode -nographics` and the log shows `Renderer: Null Device`, VG skips creating its GPU render passes. You can still test the height function on the CPU. Omit `-nographics` to check terrain rendering or depth.
 
 ## The contract for returning heights
 

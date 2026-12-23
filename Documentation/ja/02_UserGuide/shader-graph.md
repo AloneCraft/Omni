@@ -51,7 +51,7 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 - **Decal は、Active Targets を Universal の 1 つにする。** 変換が止まらないためです。
 - **視線は View Direction ノードで取る。** Object、View、World のどれでもよく、変換が、論理の視線へ差し替えます。視線の入力がつながっていない Fresnel Effect、Reflection Probe、Sample Reflected Cubemap にも、論理の視線がつながります。Fullscreen と Decal の Graph では、差し替えも警告もありません。
 - **頂点の変形は Object 空間のまま計算する。** World へ出して Object へ戻す往復は、Unity の float の行列を通り、巨大な座標で精度が壊れます。
-- **奥行きは Scene Depth ノードで読む。** 対数では、深度バッファに写像した後の深度が入っています。変換が、Scene Depth ノードが読む値を、物理の深度へ戻します。
+- **奥行きは Scene Depth ノードで読む。** H2 を使うカメラでは、Omni が画面効果用に透視深度へ換算したコピーを用意します。変換済みの Graph で **Eye** を選ぶと、物理的な奥行きをメートル単位で比較できます。
 - **重い処理は、Custom Function ノード(Type = File)の HLSL に書く。** 関数名は `関数名_float` にし、Graph の精度を Single にします。位置、視線、法線、深度、時間は、入力のノードから、引数で渡します。
 - **時間などのグローバルな値は、Graph のプロパティにする。** そのプロパティの Scope を Global にします。
 
@@ -108,7 +108,7 @@ Shader Graph には、Omni 専用の設定の項目はありません。Shaders 
 
 ### 深度の制限
 
-**Lit と Unlit の Graph。** URP の Lit と Unlit の Shader Graph には、画素ごとの深度(`SV_Depth`)を出すブロックがありません。Omni の変換は、写像した後の深度を、深度を書く Pass(色、DepthOnly、DepthNormals、Scene の選択)に、描いたメッシュの面から足します。ノードで深度を指定することはできません。
+**Lit と Unlit の Graph。** URP の Lit と Unlit には、画素ごとの深度（`SV_Depth`）を出すブロックがありません。Omni がメッシュの面から深度を求め、その Pass の形式で書き込みます。ノードで深度を指定することはできません。
 
 光線追跡で中身を描く効果(ブラックホール、体積の星雲)は、外側の殻のメッシュに描くので、次の違いが出ます。
 
@@ -125,7 +125,7 @@ Shader Graph には、Omni 専用の設定の項目はありません。Shaders 
 - 当たらない画素は、アルファ 0 と「遠方」の深度にします。深度の比較(Less Equal)で、すでに描かれた物を上書きしません。
 - 「遠方」は、Eye Depth なら 1e30 のような大きな値、Linear01 Depth なら 1、Raw Depth なら far の値(`UNITY_RAW_FAR_CLIP_VALUE`)にします。Camera の far と同じ Eye Depth は、使いません。
 - 光線追跡の中で、床の深度を読むなら、Camera の深度テクスチャを有効にします。
-- 対数では、変換が、Graph が書く物理の深度を、写像した後の深度へ直し、Scene Depth ノードが読む深度を、物理の深度へ戻します。
+- Depth Write が有効なとき、Omni は Graph が指定する奥行きをシーンの深度形式に合わせて書き込みます。H2 が有効なら物理的な奥行きを H2 で符号化します。Scene Depth で距離を読み戻すには [Depth Fade](depth-fade.md) を参照してください。
 
 ## ほかの機能との関係
 

@@ -138,7 +138,7 @@ namespace Omni.Editor.Manager.Hlsl
             // 2. 共通の計算と、画素シェーダーで使う交点の置き場(Varyings の前)。
             text = text.Insert(text.IndexOf("struct Varyings", StringComparison.Ordinal),
                 "// Omni face plane: 奥行き・照明の位置・模様を面と視線の交点から作る(HlslRadialFacePlaneRewrite)。\n" +
-                IncludeLine + "\nstatic bool omniFaceValid = false;\nstatic OmniFacePlaneHit omniFaceHit;\n\n");
+                IncludeLine + "\nstatic bool omniFaceValid = false;\nstatic OmniFacePlaneHit omniFaceHit = (OmniFacePlaneHit)0;\n\n");
 
             // 3. 頂点シェーダー: 補間しない値を書き、ラスタの奥行きを固定する。
             Match assignment = s_DepthAssignment.Match(text);
@@ -213,7 +213,9 @@ namespace Omni.Editor.Manager.Hlsl
                 }
                 rebuild.Append(fi).Append("}\n");
             }
-            text = text.Substring(0, depth.Index + depth.Length) + hit + text.Substring(depth.Index + depth.Length, after - depth.Index - depth.Length) +
+            // The fallback can clip a valid hit and would encode the same pixel twice.
+            text = text.Substring(0, depth.Index) + hit + fi + "else\n" + fi + "{\n" +
+                depth.Value + fi + "}\n" + text.Substring(depth.Index + depth.Length, after - depth.Index - depth.Length) +
                 rebuild + text.Substring(after);
 
             // 5. 照明の位置と視線(InitializeInputData など)。
@@ -271,6 +273,12 @@ namespace Omni.Editor.Manager.Hlsl
                 // 選択(Picking・SceneSelection)も、見えている描画と同じ交点から奥行きを作る(表示と選択は同じ空間の約束を満たす)。
                 copy = WithFacePlanePicking(copy);
                 copy = copy.Replace("#pragma target 2.0", "#pragma target 4.5");
+                // 非対応の Vulkan では Forward だけが消え、Shadow 等が残ると補間側へ切り替わらない。
+                // 面交点側の全 Pass に同じ機能要件を付ける。DXC は交点を計算する Pass だけで使う。
+                copy = Regex.Replace(copy, @"(?ms)^(?<start>[ \t]*HLSLPROGRAM\b)(?<body>.*?^[ \t]*ENDHLSL\b)",
+                    program => Regex.IsMatch(program.Value, @"(?m)^[ \t]*#pragma\s+require\s+barycentrics\b")
+                        ? program.Value
+                        : program.Groups["start"].Value + "\n            #pragma require barycentrics" + program.Groups["body"].Value);
                 // 目印のタグ。GPU ピッカーは、これを見て同じ方式のピッカー(Hidden/Omni/RadialGpuPickerFacePlane)を選ぶ。
                 copy = s_SubShaderTags.Replace(copy, match => match.Value + "\n        \"" + FacePlaneTagName + "\" = \"" + FacePlaneTagValue + "\"", 1);
                 inserts.Add((lineStart,

@@ -8,9 +8,7 @@ Shader "Hidden/Omni/RadialGpuPickerFacePlane"
         [HideInInspector] _OmniRadialConservativeDepth("Conservative Radial Depth", Float) = 0
         [HideInInspector] _OmniPickerZTest("Picker ZTest", Float) = 4
         [HideInInspector] _OmniPickerCull("Picker Cull", Float) = 2
-        [HideInInspector] _RadialGlobal_RadialScale("Radial Scale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("Radial Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("Linear Radius", Float) = 10
+        [HideInInspector] _RadialGlobal_Mode("Radial Mode", Float) = 0
         [HideInInspector] _RadialGlobal_Log2ViewScale("Log2 View Scale", Float) = 0
         [HideInInspector] _RadialGlobal_EyeRelative("Eye Relative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_EyeRelativeExponent("Eye Exponent", Float) = 0

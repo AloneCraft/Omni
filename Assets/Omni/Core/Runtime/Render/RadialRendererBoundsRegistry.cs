@@ -569,6 +569,33 @@ namespace Omni
             }
         }
 
+        // 自己中心の透視投影では側面の視錐台を共有できる。物理箱を丸ごと使える
+        // 通常 Mesh だけ戻す。中心だけを動かした保守箱は光源・プローブの選択も変える。
+        internal static void RestorePhysicalMeshBoundsForVfx(Camera camera)
+        {
+            if (camera.orthographic || camera.stereoEnabled ||
+                !camera.TryGetCullingParameters(out var culling))
+                return;
+
+            Vector4 viewDepth = -camera.worldToCameraMatrix.GetRow(2);
+            float limit = Omni.Logical.PhysicalSafety.Limit;
+            for (int i = s_AppliedTransientWorldRecords.Count - 1; i >= 0; --i)
+            {
+                var record = s_AppliedTransientWorldRecords[i];
+                if (record.Renderer is not MeshRenderer mesh || !mesh ||
+                    !RadialGlobalRenderSystem.IsSharedUnityTransformBoundsTarget(mesh) ||
+                    !RadialGlobalRenderSystem.IsRendererLayerVisibleToCamera(camera, mesh))
+                    continue;
+
+                Bounds physical = record.OriginalWorldBounds;
+                if (!IsUsableWorldBounds(in physical) ||
+                    physical.center.magnitude + physical.extents.magnitude > limit ||
+                    !CanUsePhysicalBounds(camera, in culling, in viewDepth, mesh, in physical, requireInside: true))
+                    continue;
+                RestoreTransientWorldRecordAt(i);
+            }
+        }
+
         internal static Bounds TransformLocalBounds(in Matrix4x4 matrix, in Bounds localBounds)
         {
             Vector3 center = matrix.MultiplyPoint3x4(localBounds.center);
@@ -587,7 +614,7 @@ namespace Omni
         }
 
         private static bool CanUsePhysicalBounds(Camera camera, in ScriptableCullingParameters culling,
-            in Vector4 viewDepth, Renderer renderer, in Bounds bounds)
+            in Vector4 viewDepth, Renderer renderer, in Bounds bounds, bool requireInside = false)
         {
             float range = culling.GetLayerCullingDistance(renderer.gameObject.layer);
             if (range > 0f && Vector3.Distance(camera.transform.position, bounds.center) + bounds.extents.magnitude >= range)
@@ -602,8 +629,10 @@ namespace Omni
             float maximum = depth + radius;
             // 影用の Camera Far よりカリング行列の Far が短いとき、奥の骨格には保守範囲が必要。
             float far = camera.farClipPlane;
-            if (renderer is SkinnedMeshRenderer)
+            if (requireInside || renderer is SkinnedMeshRenderer)
                 far = Mathf.Min(far, RadialCameraProjectionOverrides.GetCullingFar(camera));
+            if (requireInside)
+                return depth - radius > camera.nearClipPlane && maximum < far;
             return maximum <= 0f || (maximum >= camera.nearClipPlane && maximum < far);
         }
 

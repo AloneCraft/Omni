@@ -108,7 +108,6 @@ namespace Omni.Verification
         public bool candidateRadialEyeAtWarpCenter;
         public float candidateRadialScale;
         public float candidateRadialMode;
-        public float candidateLinearRadius;
         public float candidateLog2ViewScale;
         public float referenceCandidateNormalMeanAngle;
         public float referenceCandidateNormalP95Angle;

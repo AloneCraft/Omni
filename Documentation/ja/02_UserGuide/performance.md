@@ -20,17 +20,17 @@ description: "対数描画で負荷に効く設定(Rendering Path、Scene BRG、
 
 ## 負荷に効く設定
 
-効き方の向きだけを書きます。大きさは、測っていません(未計測)。
+おもに、効き方の向きを書きます。速さを測って確かめたのは、対数描画の重ね描きと、Scene BRG の CPU の負荷だけです。
 
 | 設定 | 効き方 | 根拠 |
 | --- | --- | --- |
 | URP の Rendering Path(Forward+ か Forward) | Forward のカメラがあるあいだは、Scene BRG(一括描画)が止まり、通常の描画になります。点光源とスポットライトを一括描画の物体に当てたいときも、Forward+ を使います | 実装と検証で確認([Forward と Forward+](forward-and-forward-plus.md)) |
-| Scene BRG | 一括描画で、同じ Material の物体をまとめて描きます。SpeedTree は載りません(1 本ずつ描きます) | 実装で確認([Scene BRG](scene-brg.md)) |
+| Scene BRG | 一括描画で、同じ Material の物体をまとめて描きます。SpeedTree は載りません(1 本ずつ描きます)。通常の描画では、物体ごとの CPU の処理がメインスレッドで動きます。1,000 個以上の物体では、Scene BRG のほうが CPU の負荷がずっと小さくなりました | 実装と、開発側の測定(同じ物体を 1,000 個と 1 万個)で確認([Scene BRG](scene-brg.md)) |
 | Shader の variant の数(Player Build) | 変換した Shader は、元の URP の Shader のほかに、対数版と一括描画用の版が、最大で合計 3 本になります。variant の数は、URP の設定(下の表)で変わります。 | 開発側の variant の方針の記録。この記録は組み合わせの増え方を示すもので、数は載せません |
 | 影(Directional の主光源) | Virtual Shadows は、ページ数と描き直しの設定で、負荷が変わります。置き場の既定は、深度 8192×8192 画素(256 MB)です | 設定の値から計算([シャドウ](shadows.md))。負荷は未計測 |
 | ベイク(Lightmap、Light Probe) | ベイクした照明は、リアルタイムの光と影の計算を減らします。Unity の一般的な性質で、Omni で測った値ではありません | [Light Probe・APV・Lightmap](light-probes.md) |
 | Depth Priming | 深度を書く全 Pass が同じ深度を書く作りなので、有効にしても、画素が欠けないようにしてあります。有効にしたほうが速いかは、未計測で、推奨はありません | 実装で確認(速さは未計測) |
-| 対数描画そのもの | 対数描画は、画素ごとに写像を計算して深度を書きます。画素側の負荷が、標準より増える見込みですが、増える量と、GPU の事前の深度判定(early-Z)への影響は、測っていません | 設計の記述(`SV_Depth` を書く)。量は未計測 |
+| 対数描画そのもの | 対数描画は、画素ごとに写像を計算して深度を書きます。そのため、隠れる画素を GPU が先に捨てる処理(early-Z)が効きません。物が何枚も重なる場面で、標準より負荷が増えます | 実測([重ね描きの実測](../05_TechnicalReference/performance.md#重ね描きの実測))。普通の Scene での量は未計測 |
 
 ## Shader の variant
 
@@ -83,7 +83,7 @@ URP の設定のうち、variant の数に効くものと、効かないもの�
 
 - **このページに、フレーム時間、メモリ、variant の数の実測値はありません。** 開発側で測った値(特定の機種・Scene・版の記録)はありますが、利用者の環境へは当てはまらないので、載せません。
 - Windows Player での、Virtual Shadows の負荷は、未測定です。
-- WebGPU(Web)での負荷は、未測定です。
+- WebGPU(Web)での負荷は、二枚の板だけの小さな場面を Edge で測っただけです。大量の物体では未測定です。
 - 数値を載せるときは、機種、Unity と URP の版、Scene、測定の条件を一緒に書きます。
 
 ## 関連

@@ -2,7 +2,7 @@
 id: support.faq
 status: draft
 description: Common questions asked before purchase and right after installing, such as whether HDRP or mobile is supported, what happens to existing Materials, and whether you can go back to standard rendering.
-translationOf: badff777908e4698
+translationOf: 5df83cd0a04891c3
 ---
 # FAQ
 
@@ -16,7 +16,7 @@ No. Omni supports URP only. Shaders for HDRP and the Built-in Render Pipeline ar
 
 ### Which Unity and URP versions can I use?
 
-The lowest Unity version that the package manifest specifies is `6000.6.0f1`. Development and testing use Unity `6000.6.8f1` and URP `17.6.0`. Unity 7.0 (URP `17.7.0`) is not supported. For the full list of versions, see the [Compatibility matrix](../Compatibility/index.md).
+The lowest Unity version that the package manifest specifies is `6000.6.0f1`. Development and testing use Unity `6000.6.12f1` and URP `17.6.0`. Unity 7.0 (URP `17.7.0`) is not supported. For the full list of versions, see the [Compatibility matrix](../Compatibility/index.md).
 
 ### Does it run on mobile (Android, iOS)?
 
@@ -28,7 +28,7 @@ It does not run on WebGL 2. Only WebGPU is supported (verified with the demo). I
 
 ### Does it run on platforms other than Windows?
 
-The main verification environment is the Windows Editor and Player. Direct3D 12 is verified. Direct3D 11, macOS (Metal), Linux and consoles are not verified. Builds are not blocked on these platforms. For the current status, see the [Compatibility matrix](../Compatibility/index.md).
+The main verification environment is the Windows Editor and Player. Direct3D 12 is verified. Direct3D 11 is not supported. macOS (Metal), Linux and consoles are not verified. Builds are not blocked on these platforms. For the current status, see the [Compatibility matrix](../Compatibility/index.md).
 
 ### Can I use a Deferred Renderer?
 

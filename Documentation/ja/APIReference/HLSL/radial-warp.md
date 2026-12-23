@@ -21,7 +21,7 @@ description: "Radial の写像の式を置いた、シェーダーの共通 incl
 ## RadialMapLog2ScaledDistance
 
 ```hlsl
-float RadialMapLog2ScaledDistance(float log2ScaledDistance, float S, float mode, float reserved)
+float RadialMapLog2ScaledDistance(float log2ScaledDistance)
 ```
 
 **写像前の距離の log₂ から、写像後の距離へ**写します。入力の `log2ScaledDistance` は log₂(*d*·*M*) で、View Scale を掛けた後の値です。戻り値は写像後の距離 *F* = log₂(1 + 2^`log2ScaledDistance`)で、普通の `float` です(log₂ ではありません)。`S`、`mode`、`reserved` は読みません。値が大きくても溢れない形で計算します。
@@ -29,7 +29,7 @@ float RadialMapLog2ScaledDistance(float log2ScaledDistance, float S, float mode,
 ## RadialUnmapLog2Distance
 
 ```hlsl
-float RadialUnmapLog2Distance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)
+float RadialUnmapLog2Distance(float mappedDistance, float mode, float log2ViewScale)
 ```
 
 **写像後の距離から、写像前の距離の log₂ へ**戻します。入力の `mappedDistance` は写像後の距離 *F* で、戻り値は Logical の距離 *d* の log₂ です(*M* を取り除いた後の値で、普通の距離ではなく log₂ のまま返します)。
@@ -39,7 +39,7 @@ float RadialUnmapLog2Distance(float mappedDistance, float S, float mode, float r
 ## RadialUnmapDistance
 
 ```hlsl
-float RadialUnmapDistance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)
+float RadialUnmapDistance(float mappedDistance, float mode, float log2ViewScale)
 ```
 
 **写像後の距離から、写像前の距離そのもの**へ戻します。入力は写像後の距離 *F*、戻り値は Logical の距離 *d*(m)で、普通の `float` です。`RadialUnmapLog2Distance` の結果の指数を、−126 から 126 へ収めて 2 の累乗にします。そのため、極端に大きい距離や小さい距離は、有限の `float` の範囲に収まります。
@@ -47,7 +47,11 @@ float RadialUnmapDistance(float mappedDistance, float S, float mode, float reser
 ## RadialMapRelativeExponent
 
 ```hlsl
-float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)
+float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)
+```
+
+```hlsl
+float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float unusedScale, float mode, float unusedRadius, float log2ViewScale)
 ```
 
 **写像前の相対ベクトルを、写像後の相対ベクトルへ**写します。入力は、写像の中心から見た Logical 空間(写像前)の相対ベクトルを、仮数 `relativeMantissa` と指数 `relativeExponent` に分けたものです。戻り値は、描画空間(写像後)の相対ベクトルで、普通の `float3` です。向きは変わらず、長さだけが写像後の距離になります。
@@ -57,7 +61,7 @@ float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent
 ## RadialUnmapRelativeExponent
 
 ```hlsl
-void RadialUnmapRelativeExponent(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)
+void RadialUnmapRelativeExponent(float3 mappedRelative, float mode, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)
 ```
 
 **写像後の相対ベクトルを、写像前の相対ベクトルへ**戻し、仮数と指数の形で返します。入力 `mappedRelative` は、描画空間(写像後)の中心からの相対ベクトルです。出力は、Logical 空間(写像前)の相対ベクトルで、`relativeMantissa`(向きを持つ仮数)と `relativeExponent`(2 の指数、距離の log₂ の切り捨て)に分けます。仮数の長さは、0 でなければ 1 以上 2 未満です。
@@ -67,7 +71,7 @@ void RadialUnmapRelativeExponent(float3 mappedRelative, float S, float mode, flo
 ## RadialUnmapRelative
 
 ```hlsl
-float3 RadialUnmapRelative(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale)
+float3 RadialUnmapRelative(float3 mappedRelative, float mode, float log2ViewScale)
 ```
 
 **写像後の相対ベクトルを、写像前の相対ベクトルそのもの**へ戻します。入力は描画空間(写像後)の相対ベクトル、戻り値は Logical 空間(写像前)の相対ベクトルで、普通の `float3` です(仮数と指数を掛けた結果)。`RadialUnmapRelativeExponent` の結果の指数を、−126 から 126 へ収めて掛けます。2¹²⁶ を超える大きさや、2⁻¹²⁶ より小さい大きさは、その範囲に丸まります。仮数と指数のまま扱える場合は、`RadialUnmapRelativeExponent` を使ってください。
@@ -75,7 +79,7 @@ float3 RadialUnmapRelative(float3 mappedRelative, float S, float mode, float res
 ## RadialSampleRelativeExponent
 
 ```hlsl
-RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)
+RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)
 ```
 
 **写像前の相対ベクトルを写像して、局所の倍率も一緒に返します。** 入力は `RadialMapRelativeExponent` と同じく、写像前の相対ベクトルの仮数と指数です。戻り値の `RadialMapSample` には、次が入ります。

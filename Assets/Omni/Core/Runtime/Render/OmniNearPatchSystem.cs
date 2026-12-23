@@ -190,37 +190,55 @@ namespace Omni
 
         private static bool s_MissingReported;
         private static float s_NextMissingCheck;
+        // 調べている途中の一覧と、そこまでの結果。物が多いシーンで1フレームに集中しないよう、描画のたびに少しずつ進めます。
+        private static MeshFilter[] s_MissingScan;
+        private static int s_MissingScanNext;
+        private static int s_MissingCount;
+        private static MeshFilter s_MissingFirst;
+        private static readonly List<string> s_MissingNames = new();
 
         /// <summary>
         /// Editor と開発用ビルドで、長い三角形を持つのに <see cref="OmniNearPatch"/> の無い物(実行時に大きくした物など)を探し、
         /// 見つけた物をまとめた警告を、起動してから 1 回だけ出します(同じ名前の物が何千個もあるデモで、物ごとに出して Console を埋めないため)。
-        /// 一度出したら探すのをやめます(以降に増えた物は警告しません)。探すのは重いので 2 秒に 1 回。
+        /// 一度出したら探すのをやめます(以降に増えた物は警告しません)。
+        /// 全部を一度に調べると 10 万個で約 0.4 秒止まるので、1 回の呼び出しは約 0.5 ms で切り上げ、一巡したら 2 秒空けます。
         /// </summary>
         private static void WarnMissing()
         {
             if (s_MissingReported || (!Debug.isDebugBuild && !Application.isEditor)) return;
-            float now = Time.realtimeSinceStartup;
-            if (now < s_NextMissingCheck) return;
-            s_NextMissingCheck = now + 2f;
             const int ListedNames = 5;
-            int count = 0;
-            MeshFilter first = null;
-            var names = new List<string>(ListedNames);
-            var listed = new HashSet<string>();
-            foreach (MeshFilter filter in UnityEngine.Object.FindObjectsByType<MeshFilter>())
+            if (s_MissingScan == null)
             {
-                if (filter == null || filter.GetComponent<OmniNearPatch>() != null || filter.GetComponentInParent<Omni.Logical.Transform>() == null) continue;
-                if (!NeedsPatch(filter)) continue;
-                count++;
-                first ??= filter;
-                if (names.Count < ListedNames && listed.Add(filter.name)) names.Add(filter.name);
+                if (Time.realtimeSinceStartup < s_NextMissingCheck) return;
+                s_MissingScan = UnityEngine.Object.FindObjectsByType<MeshFilter>();
+                s_MissingScanNext = 0;
+                s_MissingCount = 0;
+                s_MissingFirst = null;
+                s_MissingNames.Clear();
             }
-            if (count == 0) return;
+            long deadline = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency / 2000;
+            while (s_MissingScanNext < s_MissingScan.Length)
+            {
+                MeshFilter filter = s_MissingScan[s_MissingScanNext++];
+                if (filter != null && filter.GetComponent<OmniNearPatch>() == null &&
+                    filter.GetComponentInParent<Omni.Logical.Transform>() != null && NeedsPatch(filter))
+                {
+                    s_MissingCount++;
+                    s_MissingFirst ??= filter;
+                    if (s_MissingNames.Count < ListedNames && !s_MissingNames.Contains(filter.name)) s_MissingNames.Add(filter.name);
+                }
+                if ((s_MissingScanNext & 15) == 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= deadline) return;
+            }
+            s_MissingScan = null;
+            s_NextMissingCheck = Time.realtimeSinceStartup + 2f;
+            MeshFilter first = s_MissingFirst;
+            s_MissingFirst = null;
+            if (s_MissingCount == 0) return;
             s_MissingReported = true;
             Debug.LogWarning(Omni.Localization.OmniL10n.Tr(
                 "{0} objects have triangles longer than 100 km but no OmniNearPatch, so near the camera they can be partly missing (e.g. {1}). " +
                 "Add the OmniNearPatch component (or tick \"Near cut-out of long triangles\" in its Logical Transform). This is reported once.",
-                count, string.Join(", ", names)), first);
+                s_MissingCount, string.Join(", ", s_MissingNames)), first);
         }
 
         /// <summary>この Camera の視点で、すべての <see cref="OmniNearPatch"/> の Patch を作り直します。</summary>

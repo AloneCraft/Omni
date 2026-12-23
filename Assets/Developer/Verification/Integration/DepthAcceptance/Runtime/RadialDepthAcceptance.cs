@@ -213,7 +213,6 @@ public sealed class RadialDepthAcceptance : MonoBehaviour
             block.SetMatrix("_OmniPickerViewProjection",gpu*view);
             block.SetFloat("_RadialGlobal_UseRadialTransform",exclusion == "native" ? 0 : 1);
             block.SetFloat("_RadialGlobal_Mode",exclusion == "identity" ? -1 : 0);
-            block.SetFloat("_RadialGlobal_RadialScale",1);
             block.SetFloat("_RadialGlobal_Log2ViewScale",Mathf.Log(10,2));
             block.SetVector("_RadialGlobal_RadialTransformRelative",Vector4.zero);
             block.SetVector("_RadialGlobal_RadialTransformExponents",Vector4.zero);

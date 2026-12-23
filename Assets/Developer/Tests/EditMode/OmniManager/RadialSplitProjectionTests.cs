@@ -164,6 +164,26 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(camera.farClipPlane, Is.EqualTo(10f));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectionalShadowFar_TranslatedCameraRespectsCullingOwnership(bool external){
+            var camera=CreateCamera(0.3f,10000f);
+            camera.transform.position=new Vector3(0f,0f,-5.13439465f);
+            var authored=camera.cullingMatrix;
+            var mapped=Matrix4x4.Perspective(camera.fieldOfView,camera.aspect,camera.nearClipPlane,50f);
+            RadialCameraProjectionOverrides.ApplySynchronized(camera,camera.nearClipPlane,50f,mapped);
+            var visibility=camera.cullingMatrix;
+            if(external){
+                visibility.m23=System.BitConverter.Int32BitsToSingle(System.BitConverter.SingleToInt32Bits(visibility.m23)+1);
+                camera.cullingMatrix=visibility;
+            }
+            Assert.That(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(camera,out _,50f),Is.True);
+            Assert.That(camera.farClipPlane,Is.EqualTo(external?50f:10000f));
+            Assert.That(camera.cullingMatrix.Equals(visibility),Is.True);
+            RadialCameraProjectionOverrides.Restore(camera);
+            Assert.That(camera.cullingMatrix.Equals(external?visibility:authored),Is.True);
+        }
+
         [TestCase(50f, 500f)]
         [TestCase(99.13579f, 500f)]
         [TestCase(100f, 99.13579f)]

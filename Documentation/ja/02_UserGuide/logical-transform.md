@@ -24,6 +24,8 @@ Logical Transform は、位置を 192 bit の固定小数点で持ちます。�
 
 形式は固定で、設定では変わりません。
 
+GameObject や Logical Transform を無効にしてから有効に戻しても、論理位置、回転、スケールは保たれます。たとえば 50 km 先にある 2 枚の板の間隔が Unity の単精度座標に収まらなくても、再有効化でその間隔が失われることはありません。
+
 ## 使う場面
 
 - 太陽系や銀河の規模で、物を置くとき。
@@ -127,7 +129,9 @@ Unity の Transform に入る値は、Logical の値の大きさで変わりま�
 
 RadialCamera を持つ Camera が安全域の外にあるときは、Unity の Camera の位置を原点に置き、回転だけを合わせます。描画は、Logical の位置から、カメラ相対で作ります。
 
-Edit Mode で、安全域の中の物の Unity の Transform を、Scene View で動かすと、その値を `float` の精度で取り込みます。安全域の外では取り込まず、Logical の値で書き戻して、Console に警告を出します。
+Edit Mode で安全域の中にある物体の Unity Transform を編集すると、前回の書き込みから変わった位置とスケールの各軸を `float` の精度で取り込みます。回転はクォータニオン全体で扱います。たとえば回転だけを変えたときは、論理位置の細かい桁も残ります。安全域の外では Logical の値を書き戻し、Console に警告を出します。
+
+Play Mode ではこの自動取り込みは行いません。実行中に高精度で移動するには `LocalPosition` または `TranslateWorld` を使います。`CaptureFromTransform` を明示的に呼ぶと、位置、回転、スケールのすべてを Unity のローカル値から読み直します。
 
 ### Logical Transform が無い物体の位置の計算
 

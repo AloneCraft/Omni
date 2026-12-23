@@ -144,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
             var block = new MaterialPropertyBlock();
             target.GetComponent<MeshRenderer>().GetPropertyBlock(block);
             TestContext.WriteLine(
-                $"mpb: mode={block.GetFloat("_RadialGlobal_Mode")} scale={block.GetFloat("_RadialGlobal_RadialScale")} " +
+                $"mpb: mode={block.GetFloat("_RadialGlobal_Mode")} " +
                 $"eye={block.GetVector("_RadialGlobal_EyeRelative")} eyeExp={block.GetFloat("_RadialGlobal_EyeRelativeExponent")} " +
                 $"useTransform={block.GetFloat("_RadialGlobal_UseRadialTransform")} " +
                 $"rel={block.GetVector("_RadialGlobal_RadialTransformRelative")} " +

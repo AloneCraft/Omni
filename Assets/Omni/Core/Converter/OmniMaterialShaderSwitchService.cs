@@ -2734,6 +2734,7 @@ namespace Omni.Converter{
                 string.Equals(Path.GetExtension(AssetDatabase.GetAssetPath(target)),".shadergraph",
                     StringComparison.OrdinalIgnoreCase);
             SwitchShaderPreservingProperties(material,target);
+            RadialMaterialConverter.RemoveRetiredProjectionProperties(material);
             if(preserveQueue){
                 material.SetFloat("_QueueControl",1f);
                 entry.PinnedAutomaticQueue=true;

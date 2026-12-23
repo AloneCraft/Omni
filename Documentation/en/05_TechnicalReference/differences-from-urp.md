@@ -2,7 +2,7 @@
 id: technical.differences-from-urp
 status: draft
 description: A single table of the differences between standard URP rendering and Omni's logarithmic rendering in projection, depth, culling, shadows, Motion Vectors, picking, lighting, shaders, post-processing and supported environments, linked to the detailed pages.
-translationOf: 42c73d8e53b5f06f
+translationOf: bb02cd19b9154a3e
 ---
 # Technical differences from standard Unity rendering
 
@@ -21,7 +21,7 @@ Keep camera and object close to one another far from the origin. Compare roundin
 ## Key points
 
 - The position of a mapped object (render space) differs from the position of the Unity Transform. Standard mechanisms that depend on position (culling, picking, restoring position from depth, `Renderer.bounds`) cannot be used as they are, so Omni replaces them.
-- Depth is written per pixel as a mapped value with `SV_Depth`. It is not the standard depth, which is perspective-projected at the vertices and interpolated.
+- Depth is computed per pixel and written with `SV_Depth`. It is not the standard depth, which is perspective-projected at the vertices and interpolated.
 - Lighting, shadows and Light Probes are computed at the unmapped physical position, not at the mapped position.
 
 ## Symbols
@@ -43,7 +43,7 @@ Keep camera and object close to one another far from the origin. Compare roundin
 | Vertex transform | The Object → World → View → Clip matrices | Receives the camera-relative difference as a mantissa and exponent, maps the distance with $F(d) = \log_2(1 + d\,M)$, and then projects | [The rendering pipeline](rendering-pipeline.md), [Vertex transform and large triangles](vertex-transform.md) |
 | Projection near and far | Uses the Camera's near and far as they are | Sets a hardware near and far only while drawing. The near leans toward the side that does not clip anything behind the logical near (the center of the screen is kept a little nearer), and the far-to-near ratio is at most $2^{20}$ | [View Scale, near and far](view-scale-and-clipping.md) |
 | Orthographic projection | As usual | Not mapped (identity) | [The radial logarithmic mapping](radial-mapping.md) |
-| Depth | The interpolated vertex depth (fixed-function depth) | Writes the per-pixel mapped depth with `SV_Depth`. Every Pass that writes depth (Forward, DepthOnly, DepthNormals, Picking) writes the same value | [Depth buffer and depth precision](depth.md) |
+| Depth | The interpolated vertex depth (fixed-function depth) | Writes the depth computed per pixel with `SV_Depth`. Every Pass that writes depth (Forward, DepthOnly, DepthNormals, Picking) writes the same value | [Depth buffer and depth precision](depth.md) |
 | Depth Priming | Writes depth first, then draws color with ZTest Equal | Uses the same mechanism. It holds because every Pass writes the same depth | [Depth buffer and depth precision](depth.md) |
 | Restoring position from depth (Decal, Soft Particle, Scene Depth in Fullscreen) | Reads depth as a physical distance | Applies the inverse mapping to the mapped depth to return it to a physical distance before use | [Decals](../02_UserGuide/decals.md), [Soft particles](../02_UserGuide/soft-particles.md) |
 | Culling | Removes by the Renderer bounds and the frustum planes | Passes conservative per-camera bounds that always contain the mapped position. Scene BRG does not remove with planes for mapping cameras, shadows and picking | [The rendering pipeline](rendering-pipeline.md) |

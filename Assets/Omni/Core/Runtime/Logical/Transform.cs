@@ -47,8 +47,10 @@ namespace Omni.Logical
         [SerializeField] private ulong[] m_ScaleX = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_ScaleY = new ulong[Omni.Logical.Precision.LimbCount];
         [SerializeField] private ulong[] m_ScaleZ = new ulong[Omni.Logical.Precision.LimbCount];
-        // AddComponentで新規生成された個体と、Scene/Prefabから復元された個体を区別します。
-        [NonSerialized] private bool m_WasDeserialized;
+        // 新規個体の初回だけUnity側を取り込む。再有効化でfloatの表示姿勢を読み戻すと、
+        // 1 ULP未満の論理位置や、安全域外で代理姿勢を使う物体の位置が失われる。
+        [NonSerialized] private bool m_HasInitialPose;
+        [NonSerialized] private bool m_PendingDeserialization;
         [NonSerialized] private bool m_DetachPrepared;
         private static bool s_ApplicationQuitting;
         private static readonly List<PendingDirectRemoval> s_PendingDirectRemovals = new();
@@ -216,7 +218,8 @@ namespace Omni.Logical
         private static ulong s_HierarchyGeneration;
 
         // メモ化したワールド変換のうち、位置・回転・基底（Scaleは含まない）。
-        // 自身のローカルrevisionと、論理親のworld revisionが一致する間だけ有効です。
+        // 姿勢全体はローカル版、親の参照とワールド版が一致する間だけ有効です。
+        // 位置だけを書き換えた場合は、親が同じなら直前に成功した回転と基底を使えます。
         // これにより無関係なツリーの更新で、全LogicalTransformを再合成しません。基底からScaleを取り出す
         // 厳密分解（TryDecomposeBasis、Gram-Schmidt）には一切依存しないため、
         // Scaleを必要としない読み取り（TryGetWorldLogicalAffine等、毎フレーム描画から
@@ -252,7 +255,9 @@ namespace Omni.Logical
         /// 子は次回のワールド読み取りで親のworld revisionを比較して再計算するため、
         /// 無関係なツリーのキャッシュまで失効させる必要はありません。
         /// </summary>
-        private void InvalidateCaches(){
+        private void InvalidateCaches(bool positionOnly=false){
+            // 同じ読み取りまでに回転・拡縮・復元が先行していれば、位置の変更でも無効のままにする。
+            if(!positionOnly) this.m_HasWorldCoreCache=false;
             this.m_LocalRevision++;
             s_Generation++;
             RenderPoseChanged?.Invoke(this);
@@ -367,7 +372,7 @@ namespace Omni.Logical
                 changed|=CopySerializedRaw(ref this.m_PositionY,position.Y.Raw);
                 changed|=CopySerializedRaw(ref this.m_PositionZ,position.Z.Raw);
                 if(changed){
-                    this.InvalidateCaches();
+                    this.InvalidateCaches(positionOnly:true);
                 }
             }
         }
@@ -643,10 +648,12 @@ namespace Omni.Logical
         }
 
         /// <summary>
-        /// Unity Transformの現在のワールド姿勢を取り込み、
-        /// 論理親を考慮してローカル論理値へ変換します。
+        /// Unity Transformのローカル姿勢全体を論理値へ取り込みます。
         /// </summary>
         public bool CaptureFromTransform(global::UnityEngine.Transform source)
+            => CaptureLocalPose(source, changedOnly: false);
+
+        private bool CaptureLocalPose(global::UnityEngine.Transform source, bool changedOnly)
         {
             if (source == null)
             {
@@ -668,6 +675,20 @@ namespace Omni.Logical
                 return false;
             }
 
+#if UNITY_EDITOR
+            // 直前に Unity へ書いた float と同じ軸は、編集前の固定小数点値を保つ。
+            if (changedOnly)
+            {
+                var previous = CaptureRawLocalPose();
+                if (position.x == m_LastWrittenPosition.x) px = previous.Position.X;
+                if (position.y == m_LastWrittenPosition.y) py = previous.Position.Y;
+                if (position.z == m_LastWrittenPosition.z) pz = previous.Position.Z;
+                if (scale.x == m_LastWrittenScale.x) sx = previous.Scale.X;
+                if (scale.y == m_LastWrittenScale.y) sy = previous.Scale.Y;
+                if (scale.z == m_LastWrittenScale.z) sz = previous.Scale.Z;
+                if (rotation.Equals(m_LastWrittenRotation)) logicalRotation = previous.Rotation;
+            }
+#endif
             Position = new Omni.Logical.Position3(new Omni.Logical.Vector3(px, py, pz));
             Rotation = logicalRotation;
             Scale = new Omni.Logical.Vector3(sx, sy, sz);
@@ -693,7 +714,7 @@ namespace Omni.Logical
 
         /// <summary>
         /// <paramref name="checkInvariant"/>にfalseを渡すと、<see cref="CheckSingleWriterInvariant"/>を
-        /// スキップします。Edit Modeでのドラッグをこの直前に<see cref="CaptureFromTransform"/>で
+        /// スキップします。Edit Modeでのドラッグによるローカル姿勢の変更を
         /// 取り込んだ直後の呼び出しなど、差分があることを承知の上で意図的に同期する場合に使います。
         /// </summary>
         private void SyncUnityTransform(bool checkInvariant)
@@ -808,7 +829,7 @@ namespace Omni.Logical
 #if UNITY_EDITOR || UNITY_ENABLE_CHECKS
             // 書き込みを省いた場合も必ず記録します。m_LastWritten*は非シリアライズのためUndoでは
             // 巻き戻らず、古いままだとUpdate()の監視が「Sceneビューでドラッグされた」と誤認して
-            // CaptureFromTransformを呼び、固定小数点の論理値をfloat精度へ落としてしまいます。
+            // 編集していない軸までfloat精度で取り込んでしまいます。
             RecordWrittenPose();
 #endif
 
@@ -1400,6 +1421,7 @@ namespace Omni.Logical
             Rotation = Omni.Logical.Quaternion.Identity;
             Scale = Omni.Logical.Vector3.One;
             CaptureFromTransform(transform);
+            m_HasInitialPose = true;
         }
 
         /// <inheritdoc/>
@@ -1410,7 +1432,8 @@ namespace Omni.Logical
         /// <inheritdoc/>
         public void OnAfterDeserialize()
         {
-            m_WasDeserialized = true;
+            m_HasInitialPose = true;
+            m_PendingDeserialization = true;
             // Hot Reloadはprivateな有効フラグも復元しますが、readonlyなLogical値の
             // 派生キャッシュは復元しません。再計算前の値を安全域判定へ渡さないよう、
             // serialization callbackではUnity APIや通知を呼ばず有効性だけを落とします。
@@ -1421,13 +1444,14 @@ namespace Omni.Logical
 
         private void OnEnable()
         {
-            if (!m_WasDeserialized)
+            if (!m_HasInitialPose)
             {
                 InitializeFromTransform();
             }
-            else
+            else if (m_PendingDeserialization)
             {
                 SanitizeSerializedValues();
+                m_PendingDeserialization = false;
             }
 
             NotifyCollectionsChanged();
@@ -1743,12 +1767,7 @@ namespace Omni.Logical
 
         private void Reset()
         {
-            Position = Omni.Logical.Position3.Zero;
-            Rotation = Omni.Logical.Quaternion.Identity;
-            Scale = Omni.Logical.Vector3.One;
-
-            // Transformの現在値をLogical正本の初期値としてコピーする。
-            CaptureFromTransform(transform);
+            InitializeFromTransform();
 
 #if UNITY_EDITOR
             // 子オブジェクトにアタッチされた場合、ルートまでの親に
@@ -1828,7 +1847,10 @@ namespace Omni.Logical
 
             // 祖先に先に付ける(ルートから順)。付いたあとの Reset は、祖先が揃っているので画面を出さない。
             AttachTransformToAncestors(target.transform);
-            return target.AddComponent<Omni.Logical.Transform>();
+            var created = target.AddComponent<Omni.Logical.Transform>();
+            // 非アクティブな物体では、初回OnEnableより先に呼出側が論理値を書き込める。
+            if (!created.m_HasInitialPose) created.InitializeFromTransform();
+            return created;
         }
 
         /// <summary>
@@ -1945,10 +1967,10 @@ namespace Omni.Logical
                     parentWorldRevision=parent.m_WorldCoreRevision;
                 }
 
-                if(this.m_HasWorldCoreCache&&
-                    this.m_WorldCoreCacheLocalRevision==this.m_LocalRevision&&
+                bool sameParent=this.m_HasWorldCoreCache&&
                     object.ReferenceEquals(this.m_WorldCoreCacheParent,parent)&&
-                    this.m_WorldCoreCacheParentRevision==parentWorldRevision){
+                    this.m_WorldCoreCacheParentRevision==parentWorldRevision;
+                if(sameParent&&this.m_WorldCoreCacheLocalRevision==this.m_LocalRevision){
                     worldPosition=this.m_WorldCoreCachePosition;
                     worldRotation=this.m_WorldCoreCacheRotation;
                     worldBasis=this.m_WorldCoreCacheBasis;
@@ -1960,6 +1982,7 @@ namespace Omni.Logical
                     parentPosition,
                     parentRotation,
                     parentBasis,
+                    sameParent&&this.m_WorldCoreCacheSucceeded,
                     out worldPosition,
                     out worldRotation,
                     out worldBasis);
@@ -2011,6 +2034,7 @@ namespace Omni.Logical
             in Omni.Logical.Position3 parentPosition,
             in Omni.Logical.Quaternion parentRotation,
             in Omni.Logical.Matrix3x3 parentBasis,
+            bool reuseBasis,
             out Omni.Logical.Position3 worldPosition,
             out Omni.Logical.Quaternion worldRotation,
             out Omni.Logical.Matrix3x3 worldBasis){
@@ -2019,6 +2043,18 @@ namespace Omni.Logical
             worldBasis=Omni.Logical.Matrix3x3.Identity;
 
             Omni.Logical.Position3 localPosition=this.Position;
+            if(reuseBasis){
+                worldRotation=this.m_WorldCoreCacheRotation;
+                if(parent==null){
+                    worldPosition=localPosition;
+                }else if(!TryComposePosition(parentPosition,parentBasis,localPosition,out worldPosition)){
+                    // 通常の合成と同じく、位置が範囲外なら基底を設定する前に失敗する。
+                    return false;
+                }
+                worldBasis=this.m_WorldCoreCacheBasis;
+                return true;
+            }
+
             Omni.Logical.Quaternion localRotation=this.Rotation;
             Omni.Logical.Vector3 localScale=this.Scale;
             if(!Omni.Logical.AffineMath.TryCreateBasis(
@@ -2034,14 +2070,22 @@ namespace Omni.Logical
             }
 
             if(!Omni.Logical.Quaternion.TryMultiply(parentRotation,localRotation,out worldRotation)||
-                !Omni.Logical.Matrix3x3.TryMultiplyVector(
-                    parentBasis,localPosition.Value,out Omni.Logical.Vector3 transformedLocal)||
-                !Omni.Logical.Position3.TryAdd(parentPosition,transformedLocal,out worldPosition)||
+                !TryComposePosition(parentPosition,parentBasis,localPosition,out worldPosition)||
                 !Omni.Logical.Matrix3x3.TryMultiply(parentBasis,localBasis,out worldBasis)){
                 return false;
             }
 
             return true;
+        }
+
+        private static bool TryComposePosition(
+            in Omni.Logical.Position3 parentPosition,
+            in Omni.Logical.Matrix3x3 parentBasis,
+            in Omni.Logical.Position3 localPosition,
+            out Omni.Logical.Position3 worldPosition){
+            worldPosition=Omni.Logical.Position3.Zero;
+            return Omni.Logical.Matrix3x3.TryMultiplyVector(parentBasis,localPosition.Value,out var offset)&&
+                Omni.Logical.Position3.TryAdd(parentPosition,offset,out worldPosition);
         }
 
         /// <summary>Unityのfloat回転をLogical正本へ無損失に取り込みます。</summary>
@@ -2187,7 +2231,7 @@ namespace Omni.Logical
                 return;
             }
 
-            CaptureFromTransform(transform);
+            CaptureLocalPose(transform, changedOnly: true);
             SyncUnityTransform(checkInvariant: false);
 #endif
         }

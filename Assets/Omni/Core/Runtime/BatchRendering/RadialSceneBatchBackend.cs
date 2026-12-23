@@ -211,11 +211,12 @@ namespace Omni.BatchRendering
         private readonly List<int> m_HierarchyResidentScratch = new();
         private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
         // residentごとの、交点方式の値を作るための基底の準備(逆行列)。基底と照合して使うので、古い値が残っても誤った値は出ません。
-        private Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis[] m_FacePlaneBasisByResident =
-            Array.Empty<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>();
+        private NativeArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis> m_FacePlaneBasisByResident;
         private MeshRenderer[] m_PreciseRendererByResident = Array.Empty<MeshRenderer>();
-        private Omni.Logical.RenderPose[] m_LogicalPoseByResident =
-            Array.Empty<Omni.Logical.RenderPose>();
+        // カメラ相対の計算(CameraRelativeJob)が直接読むため、姿勢の正本をそのままNativeArrayで持つ。
+        private NativeArray<Omni.Logical.RenderPose> m_LogicalPoseByResident;
+        private NativeArray<int> m_CameraRelativeJobResidents;
+        private NativeArray<byte> m_CameraRelativeJobStatuses;
         private RadialSceneBatchVisibilityRelay[] m_VisibilityRelayByResident =
             Array.Empty<RadialSceneBatchVisibilityRelay>();
         private int[] m_TransformIndexByResident = Array.Empty<int>();
@@ -256,6 +257,8 @@ namespace Omni.BatchRendering
         private readonly long[] m_CameraDiagnosticViewIds =
             new long[CameraDiagnosticCapacity];
         private readonly int[] m_CameraDiagnosticVisibleCounts =
+            new int[CameraDiagnosticCapacity];
+        private readonly int[] m_CameraDiagnosticInstanceCounts =
             new int[CameraDiagnosticCapacity];
         private readonly int[] m_CameraDiagnosticCommandCounts =
             new int[CameraDiagnosticCapacity];
@@ -1105,7 +1108,7 @@ namespace Omni.BatchRendering
 
         internal int RecordCameraCullingDiagnostics(
             RadialBatchViewKey viewKey, int visibleCount, int commandCount,
-            BatchID batchId)
+            BatchID batchId, int visibleInstances = -1)
         {
             int sequence = Interlocked.Increment(ref m_CameraDiagnosticSequence);
             int slot = sequence & (CameraDiagnosticCapacity - 1);
@@ -1114,6 +1117,7 @@ namespace Omni.BatchRendering
                 ref m_CameraDiagnosticViewIds[slot],
                 unchecked((long)viewKey.Value));
             Volatile.Write(ref m_CameraDiagnosticVisibleCounts[slot], visibleCount);
+            Volatile.Write(ref m_CameraDiagnosticInstanceCounts[slot], visibleInstances);
             Volatile.Write(ref m_CameraDiagnosticCommandCounts[slot], commandCount);
             Volatile.Write(ref m_CameraDiagnosticBatchIds[slot], batchId.value);
             // versionを最後に公開し、main threadが半端なpacketを読まないようにします。
@@ -1126,7 +1130,13 @@ namespace Omni.BatchRendering
             out int sequence,
             out int visibleCount,
             out int commandCount)
+            => TryGetCameraCullingCounts(viewKey, out sequence, out visibleCount, out commandCount, out _);
+
+        internal bool TryGetCameraCullingCounts(
+            RadialBatchViewKey viewKey, out int sequence, out int visibleCount,
+            out int commandCount, out int visibleInstances)
         {
+            visibleInstances = -1;
             sequence = 0;
             visibleCount = 0;
             commandCount = 0;
@@ -1142,6 +1152,7 @@ namespace Omni.BatchRendering
 
                 int candidateVisible =
                     Volatile.Read(ref m_CameraDiagnosticVisibleCounts[slot]);
+                int candidateInstances = Volatile.Read(ref m_CameraDiagnosticInstanceCounts[slot]);
                 int candidateCommands =
                     Volatile.Read(ref m_CameraDiagnosticCommandCounts[slot]);
                 int after = Volatile.Read(ref m_CameraDiagnosticVersions[slot]);
@@ -1152,6 +1163,7 @@ namespace Omni.BatchRendering
 
                 sequence = before;
                 visibleCount = candidateVisible;
+                visibleInstances = candidateInstances;
                 commandCount = candidateCommands;
             }
 

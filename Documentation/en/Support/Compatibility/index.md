@@ -2,7 +2,7 @@
 id: support.compatibility
 status: draft
 description: The support status of Unity and URP versions, build targets and graphics APIs, and rendering paths.
-translationOf: f3dbb587ee3473d7
+translationOf: 58eb19fd1c1e3259
 ---
 # Compatibility matrix
 
@@ -25,7 +25,7 @@ Omni is developed and verified with this combination.
 
 | Item | Version |
 | --- | --- |
-| Unity | `6000.6.8f1` |
+| Unity | `6000.6.12f1` |
 | Universal RP | `17.6.0` |
 | Shader Graph | `17.6.0` |
 | Visual Effect Graph | `17.6.0` |
@@ -47,15 +47,15 @@ A converter applies when the contents of the resolved URP and related packages m
 
 | Unity | Universal RP | URP Config | Shader Graph | Conversion targets | Representative rendering |
 | --- | --- | --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
-| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
-| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 | `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 | `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 | `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
+| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 | `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 
 ### Unity and URP series (from Unity)
@@ -91,7 +91,7 @@ The logarithmic rendering shaders require Shader Model 4.5 (equivalent to OpenGL
 | --- | --- | --- |
 | Windows (Direct3D 12) | Supported | Accepted |
 | Web (WebGPU only) | Supported | Accepted with the demos. Turn off Auto Graphics API and remove WebGL 2 from the list |
-| Windows (Direct3D 11) | Not verified | The build is not blocked |
+| Windows (Direct3D 11) | Not supported | The build is not blocked |
 | macOS (Metal) | Not verified | The build is not blocked |
 | Linux (Vulkan, OpenGL Core) | Not verified | The build is not blocked |
 | Consoles | Not verified | The build is not blocked |

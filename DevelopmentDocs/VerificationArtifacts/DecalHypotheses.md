@@ -121,3 +121,12 @@ Projector を切った BRG の床試験とは別に、表示機能を使う `Dec
   - Unity 6000.7.0f1 隔離検証（`f670decalfix4`）にて、`blob-before`（`convert` / `repeat` / `restore` / `reenter`）、`without-blob`、`alone` のすべてで 6/6 個全表示を回復（対数 4 条件すべて対 `formalStandard` 3 画素差・SHA-256 `1e5fc81c...`、復元 0 画素差）。
   - **残件**: 新発見デカール 4 条件の実 GPU 描画比較（`f670decalfix5 --phase suite`）は、ホスト上の `F:\OmniAcceptanceHost\AcceptedBackgroundOps\BackgroundOps.exe` 不在によりブロック・未実行。
 - **証跡**。[f670paintdiag2 比較](../../TestResults/FantasyAcceptance-612-670/formal-signed/runs/f670paintdiag2/paint-splat-scene-order-comparison.json) · [editmode-612-v3 結果](../../TestResults/DecalComprehensive/editmode-612-v3/summary.json) · [f670decalfix4 PaintSplat 検証](../../TestResults/FantasyAcceptance-612-670/formal-signed/runs/f670decalfix4/paint-splat-fix-summary.json)
+
+### 20261221-011305-052・実験1・PaintSplat の投影用 Shader Graph
+
+- 症状。Unity 6000.6.12f1、URP 17.6.0、D3D12、通常 Renderer、Main Camera、Lit → PaintSplat の順。標準 → D24 → D32 の順に設定を複製して撮影。6個の投影器があり、標準画像の青い塗料が H2 D32 では消失した。D24 と D32 で PaintSplat_Graph が未変換。
+- 仮説。撮影時にパッケージ外の投影用 Graph を標準のまま使い、H2 の深度を誤って解釈した。
+- 変更条件。PaintSplat_Graph だけを正規変換器で解決して複製材質に割り当てる。撮影順とカメラを維持。標準で青い画素（B > R + 30 かつ G > R + 20）のうち両形式で回復する割合と投影位置を調べる。改善がなければ反証、変換不能なら判定不能とする。
+- 基準証跡。TestResults/H2Samples/20261221-011305-052/PaintSplat/matched と TestResults/D32Lab/dxSamples3.log。
+- 判定。支持。変換前は標準の青 85,603 画素のうち同位置が青だったのは D24 が 6,717、D32 が 0。正規変換器で複製材質を切り替えると両者とも青は 85,603 画素、同位置は 85,602 画素。ΔE00 が 5 以上の差は各 2 画素。床の実深度自体を原因とする判定はしていない。
+- 再測定。TestResults/H2Samples/20261221-012442-987/PaintSplat/matched、TestResults/D32Lab/dxSamples4.log。原本のマテリアルやシーンを保存せず、生成した Graph を使う処理を撮影ランナーに残した。今回の欠落はここで調査終了。

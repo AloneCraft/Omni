@@ -1,0 +1,197 @@
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
+index 10202d48b..8991fb93b 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs
+@@ -1297,6 +1297,8 @@ private bool TryUploadCameraRelativeTransforms(
+         private NativeArray<Omni.Logical.Position3> jobPosition;
+         private NativeArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis> jobBasis;
+         private NativeArray<byte> jobFlags;
++        // Transform rows include native renderers. Only Logical residents own these outputs.
++        private NativeArray<int> jobResidentIndices;
+         private void UpdateJobPose(int resident)
+         {
+             if(!jobPosition.IsCreated) return;
+@@ -1354,8 +1356,8 @@ private struct ManagedRelativeJob : IJobParallelFor
+         private bool RunCpuStudy(int slot,in Omni.Logical.Position3 center,ref bool uploadExponents)
+         {
+             int n=m_Residents.Count;
+-            if(n!=m_Transforms.length || n>jobFlags.Length) throw new InvalidOperationException("Resident mapping mismatch");
+-            var job=new RelativeJob {Index=m_TransformResidentIndices,Position=jobPosition,Basis=jobBasis,
++            if(n>jobResidentIndices.Length || n>jobFlags.Length) throw new InvalidOperationException("Resident mapping mismatch");
++            var job=new RelativeJob {Index=jobResidentIndices,Position=jobPosition,Basis=jobBasis,
+                 Template=m_RadialTransformExponents,Center=center,Offset=checked(slot*m_Layout.InstanceCapacity),
+                 Relative=m_CameraRelativeTransformRelative,Exponents=m_CameraRelativeTransformExponents,
+                 High=m_CameraRelativeFacePlaneEyeHigh,Low=m_CameraRelativeFacePlaneEyeLow,Flags=jobFlags};
+@@ -1377,7 +1379,7 @@ private bool RunCpuStudy(int slot,in Omni.Logical.Position3 center,ref bool uplo
+                 int status=jobFlags[i]&3;
+                 if(status==0) return false;
+                 uploadExponents|=status==2;
+-                m_CameraRelativeUploadResidentScratch.Add(m_TransformResidentIndices[i]);
++                m_CameraRelativeUploadResidentScratch.Add(jobResidentIndices[i]);
+             }
+             if(t!=0) Cost.Gather+=CostClock()-t;
+             return true;
+@@ -1910,6 +1912,7 @@ private void DisposeResources(bool restoreRenderers)
+             DisposeArray(ref jobPosition);
+             DisposeArray(ref jobBasis);
+             DisposeArray(ref jobFlags);
++            DisposeArray(ref jobResidentIndices);
+             m_Residents.Clear();
+             m_ResidentListIndex.Clear();
+             m_Dependents.Clear();
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
+index 561edf256..29d6a5a67 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs
+@@ -438,6 +438,7 @@ private void AllocateResidentData(
+                 jobPosition=NewArray<Omni.Logical.Position3>(capacity);
+                 jobBasis=NewArray<Omni.Rendering.Radial.FacePlaneEyeObject.PreparedBasis>(capacity);
+                 jobFlags=NewArray<byte>(capacity);
++                jobResidentIndices=NewArray<int>(capacity);
+             }
+             m_DirtyResidents = new HashSet<int>(instances.Count);
+             m_DirtyResidentScratch.Capacity = Math.Max(
+@@ -581,6 +582,8 @@ private void RegisterDependencies(
+ 
+         private void AddResidentEntry(Resident resident)
+         {
++            if (jobResidentIndices.IsCreated)
++                jobResidentIndices[m_Residents.Count] = resident.ResidentIndex;
+             m_ResidentListIndex[resident.Handle] = m_Residents.Count;
+             m_Residents.Add(resident);
+         }
+diff --git a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
+index fd8a7a026..333b23c03 100644
+--- a/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
++++ b/Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Patch.cs
+@@ -813,8 +813,12 @@ private void RemovePreciseResident(RadialSceneResidentHandle handle)
+                     Resident moved = m_Residents[last];
+                     m_Residents[listIndex] = moved;
+                     m_ResidentListIndex[moved.Handle] = listIndex;
++                    if (jobResidentIndices.IsCreated)
++                        jobResidentIndices[listIndex] = moved.ResidentIndex;
+                 }
+ 
++                if (jobResidentIndices.IsCreated)
++                    jobResidentIndices[last] = 0;
+                 m_Residents.RemoveAt(last);
+             }
+ 
+diff --git a/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs b/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
+index bc7c16903..6aade0d9d 100644
+--- a/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
++++ b/Assets/Developer/Tests/EditMode/OmniRuntime/BatchRendering/RadialSceneBatchRendererServiceTests.cs
+@@ -401,6 +401,8 @@ public void CameraRelativeUpload_PreservesPrecisionAndUpdatedBasis()
+         [Test]
+         public void CameraResidentDelta_UpdatesOnlyChangedTargetsForAllActiveCameras()
+         {
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=2$"));
+             CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+             var logical = first.gameObject.AddComponent<Omni.Logical.Transform>();
+             logical.LocalPosition = Vector("1000000000000000000000000.125", "2", "3");
+@@ -445,6 +447,8 @@ public void CameraResidentDelta_UpdatesOnlyChangedTargetsForAllActiveCameras()
+         [Test]
+         public void CameraPacketPublish_LateLogicalPoseChange_CommitsBeforeCameraRelativeEncoding()
+         {
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=1$"));
+             CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+             Omni.Logical.Transform logical =
+                 renderer.gameObject.AddComponent<Omni.Logical.Transform>();
+@@ -497,6 +501,8 @@ public void CameraPacketPublish_LateLogicalPoseChange_CommitsBeforeCameraRelativ
+         [Test]
+         public void CameraResidentDelta_MembershipAdditionRemovalAndReusePreserveExistingData()
+         {
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=2$"));
+             CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+             first.gameObject.AddComponent<Omni.Logical.Transform>().LocalPosition = Vector("100", "2", "3");
+             MeshRenderer second = CreateRendererSharing(first, "Existing Logical");
+@@ -543,6 +549,8 @@ public void CameraResidentDelta_MembershipAdditionRemovalAndReusePreserveExistin
+         [Test]
+         public void CameraResidentDelta_StaleCameraAndChangedOriginRequireFullRefresh()
+         {
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=2$"));
+             CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+             var logical = first.gameObject.AddComponent<Omni.Logical.Transform>();
+             logical.LocalPosition = Vector("100", "2", "3");
+@@ -599,6 +607,8 @@ void AssertGpuExponent()
+         [Test]
+         public void CameraResidentDelta_GpuRangesMatchEveryCameraAndUnchangedGap()
+         {
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=5$"));
+             CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
+             var renderers = new List<MeshRenderer> { first };
+             for (int index = 1; index < 5; index++)
+@@ -1131,6 +1141,68 @@ private static void AssertDrawMaterials(MeshRenderer renderer, Material expected
+             Assert.That(count, Is.EqualTo(expectedCount));
+         }
+ 
++        [Test]
++        public void CameraResidentDelta_MixedSwapAndReuseKeepBothCameraSlots()
++        {
++            CreateRenderer(out MeshRenderer first, out _, out Material source, out Material sidecar);
++            Omni.Logical.Transform.AddTo(first.gameObject).LocalPosition = Vector("100", "2", "3");
++            MeshRenderer native = CreateRendererSharing(first, "Native");
++            SetManifest(CreateManifest(source, sidecar));
++            ProcessBrgRebuild();
++            var backend = CameraTestBackend();
++            Camera a = CreateCameraForResidentTest(), b = CreateCameraForResidentTest();
++            MeshRenderer removed = CreateRendererSharing(first, "Removed");
++            MeshRenderer last = CreateRendererSharing(first, "Retained");
++            Omni.Logical.Transform.AddTo(removed.gameObject).LocalPosition = Vector("300", "-2", "3");
++            Omni.Logical.Transform.AddTo(last.gameObject).LocalPosition = Vector("500", "2", "3");
++            var registration = RadialBatchRendererRegistry.Register(removed);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            var retained = RadialBatchRendererRegistry.Register(last);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(removed, out var old), Is.True);
++            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(native, out _), Is.True);
++            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cpuJob") >= 0)
++                LogAssert.Expect(LogType.Log, new Regex(@"^CpuKernel mode=-cpuJob burst=True workers=\d+ count=3$"));
++            void Check(string originA, string originB, params MeshRenderer[] logical)
++            {
++                Assert.That(CameraTestBackend(), Is.SameAs(backend));
++                Assert.That(backend.ResidentCount, Is.EqualTo(logical.Length));
++                var centerA = new Omni.Logical.Position3(Vector(originA, "2", "3"));
++                var centerB = new Omni.Logical.Position3(Vector(originB, "2", "3"));
++                int slotA = PublishCameraForResidentTest(backend, a, centerA, true);
++                int slotB = PublishCameraForResidentTest(backend, b, centerB, true);
++                Assert.That(slotA, Is.Not.EqualTo(slotB));
++                foreach (int slot in new[] { System.Math.Min(slotA, slotB), System.Math.Max(slotA, slotB) })
++                    LogAssert.Expect(LogType.Log, new Regex(
++                        $@"^SlotAudit step={originA} slot={slot} n={logical.Length} version=\d+ mismatches=0,0,0,0$"));
++                backend.AuditGpuSlot(originA);
++                foreach (var target in logical)
++                {
++                    AssertCameraResidentPosition(backend, target, slotA, centerA);
++                    AssertCameraResidentPosition(backend, target, slotB, centerB);
++                }
++            }
++            Check("90", "155", first, removed, last);
++            Assert.That(RadialBatchRendererRegistry.Unregister(registration), Is.True);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            Check("130", "-170", first, last);
++            var next = CreateRendererSharing(first, "Reused");
++            Omni.Logical.Transform.AddTo(next.gameObject).LocalPosition = Vector("-900", "11", "-8");
++            var replacement = RadialBatchRendererRegistry.Register(next);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(next, out var current), Is.True);
++            Assert.That(current.Slot, Is.EqualTo(old.Slot));
++            Assert.That(current.Generation, Is.Not.EqualTo(old.Generation));
++            Check("-70", "1020", first, last, next);
++            Assert.That(RadialBatchRendererRegistry.Unregister(retained), Is.True);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            Check("-105", "15", first, next);
++            Assert.That(RadialBatchRendererRegistry.Unregister(replacement), Is.True);
++            RadialSceneBatchRendererService.ProcessPendingChanges();
++            Check("250", "99", first);
++            LogAssert.NoUnexpectedReceived();
++        }
++
+         private static RadialSceneBatchBackend CameraTestBackend() =>
+             (RadialSceneBatchBackend)typeof(RadialSceneBatchRendererService)
+                 .GetField("s_Backend", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);

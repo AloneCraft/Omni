@@ -24,6 +24,156 @@ namespace Omni
         internal static bool ForcePerspectiveDepthForTests { get; set; }
 #endif
 
+        // Compare the same scene with the previous distribution in development builds.
+        internal static bool UseH2 => !Debug.isDebugBuild || !s_LegacyDepth;
+        internal static bool ExperimentalH2 { get; set; } = System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(), "-omniH2Experimental") >= 0;
+        internal static long H2UploadBytes { get; private set; }
+        internal static bool SupportsH2Device
+        {
+            get
+            {
+                if (!SystemInfo.usesReversedZBuffer || !SystemInfo.supportsSetConstantBuffer ||
+                    SystemInfo.maxConstantBufferSize < 512 * 16)
+                    return false;
+                return SystemInfo.graphicsDeviceType switch
+                {
+                    GraphicsDeviceType.Direct3D12 => true,
+                    GraphicsDeviceType.Vulkan or
+                    GraphicsDeviceType.WebGPU or GraphicsDeviceType.Metal => Debug.isDebugBuild && ExperimentalH2,
+                    _ => false
+                };
+            }
+        }
+        private static readonly bool s_LegacyDepth = System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(), "-omniLegacyDepth") >= 0;
+        private static readonly int s_H2TableId = Shader.PropertyToID("OmniH2CameraTable");
+        private struct H2Slot
+        {
+            internal GraphicsBuffer Buffer;
+            internal float Near, Far, Format;
+        }
+        private static H2Slot[] s_Tables;
+        private static Vector4[] s_H2Table;
+
+        // Negative identifiers are shared with RadialDepthEncoding.hlsl. Zero is the
+        // reversed-Z background, leaving one fewer interval for UNorm formats.
+        internal static int H2Encoding(GraphicsFormat format) => format switch
+        {
+            GraphicsFormat.D16_UNorm or GraphicsFormat.D16_UNorm_S8_UInt => -3,
+            GraphicsFormat.D24_UNorm or GraphicsFormat.D24_UNorm_S8_UInt => -1,
+            GraphicsFormat.D32_SFloat or GraphicsFormat.D32_SFloat_S8_UInt => -2,
+            _ => 0
+        };
+
+        internal static int H2Intervals(int encoding) => encoding switch
+        {
+            -3 => 65534, -1 => 16777214, -2 => 1056964608, _ => 0
+        };
+
+        internal static bool TryH2Range(float near, float far, float logScale, bool d24, out Vector4 range)
+            => TryH2Range(near, far, logScale, d24 ? GraphicsFormat.D24_UNorm : GraphicsFormat.D32_SFloat, out range);
+
+        internal static bool TryH2Range(float near, float far, float logScale, GraphicsFormat attachment, out Vector4 range)
+        {
+            range = default;
+            int encoding = H2Encoding(attachment);
+            int intervals = H2Intervals(encoding);
+            if (intervals == 0) return false;
+            if (!(near > 0 && far >= 2.0 * near) || !float.IsFinite(far) || !float.IsFinite(logScale))
+                return false;
+
+            double span = System.Math.Log((double)far / near, 2);
+            range = new Vector4((float)(System.Math.Log(near, 2) + logScale),
+                (float)(span / intervals), encoding, 1);
+            return true;
+        }
+
+        // Return the bytes submitted for table data, excluding the constant-buffer binding.
+        internal static int BindH2(CommandBuffer commands, float near, float far, Vector4 range)
+        {
+            if (range.z >= 0 || range.w <= 0)
+                return 0;
+            if (s_Tables == null)
+            {
+                s_Tables = new H2Slot[4];
+                s_H2Table = new Vector4[512];
+                Application.quitting += ReleaseH2;
+#if UNITY_EDITOR
+                UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += ReleaseH2;
+                UnityEditor.EditorApplication.quitting += ReleaseH2;
+#endif
+            }
+
+            // Keep the most recently used settings first. View Scale affects decoding only.
+            int slot = 0;
+            for (; slot < s_Tables.Length; ++slot)
+            {
+                ref var entry = ref s_Tables[slot];
+                if (entry.Near == near && entry.Far == far && entry.Format == range.z)
+                    break;
+            }
+            bool upload = slot == s_Tables.Length;
+            if (upload) slot--;
+            var selected = s_Tables[slot];
+            if (selected.Buffer == null || !selected.Buffer.IsValid())
+            {
+                selected.Buffer?.Dispose();
+                selected.Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Constant, 512, 16);
+                upload = true;
+            }
+            if (upload)
+            {
+                selected.Near = near;
+                selected.Far = far;
+                selected.Format = range.z;
+                FillH2Table(near, far, range);
+                // Order reuse of an evicted slot after the previous camera's draws.
+                commands.SetBufferData(selected.Buffer, s_H2Table);
+                H2UploadBytes += s_H2Table.Length * 16;
+            }
+            for (int i = slot; i > 0; --i)
+                s_Tables[i] = s_Tables[i - 1];
+            s_Tables[0] = selected;
+            int bytes = s_H2Table.Length * 16;
+            commands.SetGlobalConstantBuffer(selected.Buffer, s_H2TableId, 0, bytes);
+            return upload ? bytes : 0;
+        }
+
+        internal static void ReleaseH2()
+        {
+            if (s_Tables == null) return;
+            Application.quitting -= ReleaseH2;
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= ReleaseH2;
+            UnityEditor.EditorApplication.quitting -= ReleaseH2;
+#endif
+            Shader.SetGlobalConstantBuffer(s_H2TableId, (GraphicsBuffer)null, 0, 0);
+            foreach (var entry in s_Tables)
+                entry.Buffer?.Dispose();
+            s_Tables = null;
+            s_H2Table = null;
+        }
+
+        private static void FillH2Table(float near, float far, Vector4 range)
+        {
+            double density = H2Intervals((int)range.z) / System.Math.Log((double)far / near);
+            Vector4 Entry(double value)
+            {
+                // Large integer anchors split at 2^16. Keep both parts exact in float.
+                double high = System.Math.Floor(value / 65536);
+                double whole = System.Math.Floor(value);
+                return new Vector4((float)high, (float)(whole - high * 65536),
+                    (float)(value - whole), (float)density);
+            }
+            double logNear = System.Math.Log(near);
+            for (int i = 0; i < 256; i++)
+            {
+                s_H2Table[i] = Entry(((i - 127) * System.Math.Log(2) - logNear) * density);
+                s_H2Table[256 + i] = Entry(System.Math.Log(1 + i / 256d) * density);
+            }
+        }
+
         private TextureHandle m_Source;
         private TextureHandle m_Perspective;
         private Vector4 m_LinearRange;
@@ -34,6 +184,7 @@ namespace Omni
 
         public override void Reset()
         {
+            RestoreSkybox();
             this.m_Source = TextureHandle.nullHandle;
             this.m_Perspective = TextureHandle.nullHandle;
             this.m_LinearRange = default;
@@ -57,9 +208,54 @@ namespace Omni
             internal int ShaderPass;
         }
 
-        /// <summary>直線深度と標準 URP の読み取りを揃えられる Game カメラの描画経路を選びます。</summary>
-        internal static bool TryPrepareCamera(Camera camera, out ScriptableRenderer renderer, out Vector4 range)
+        // URP は Base の直後に、その重ねる Camera を順に描きます。Overlay 側からは Base を参照できません。
+        private static UniversalAdditionalCameraData s_StackBase;
+
+        /// <summary>重ねる Camera が属する Base を覚えます。各 Camera の描画開始時に呼びます。</summary>
+        internal static void BeginCamera(Camera camera)
         {
+            if (!camera.TryGetComponent(out UniversalAdditionalCameraData data))
+                s_StackBase = null;
+            else if (data.renderType == CameraRenderType.Base)
+                s_StackBase = data;
+        }
+
+        /// <summary>
+        /// この Camera が書く深度を、重なる前後の Camera と比較しない場合に true を返します。
+        /// 深度を消さない Overlay は前の Camera の値と比較するため、片方だけ符号化を変えられません。
+        /// </summary>
+        internal static bool OwnsCameraDepth(Camera camera)
+        {
+            if (!camera.TryGetComponent(out UniversalAdditionalCameraData data))
+                return true;
+
+            bool overlay = data.renderType == CameraRenderType.Overlay;
+            if (overlay && (!data.clearDepth || !s_StackBase))
+                return false;
+
+            var stack = (overlay ? s_StackBase : data).cameraStack;
+            int index = overlay && stack != null ? stack.IndexOf(camera) : -1;
+            if (overlay && index < 0)
+                return false;
+            if (stack == null)
+                return true;
+
+            // URP が途中の Camera を飛ばす場合もあるため、後ろの全 Camera を確認します。
+            for (int i = index + 1; i < stack.Count; ++i)
+            {
+                Camera next = stack[i];
+                if (next && next.isActiveAndEnabled &&
+                    (!next.TryGetComponent(out UniversalAdditionalCameraData nextData) || !nextData.clearDepth))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>直線深度と標準 URP の読み取りを揃えられる Game カメラの描画経路を選びます。</summary>
+        internal static bool TryPrepareCamera(Camera camera, out ScriptableRenderer renderer, out Vector4 range,
+            out GraphicsFormat h2Attachment)
+        {
+            h2Attachment = GraphicsFormat.None;
             renderer = null;
             range = default;
 #if UNITY_EDITOR
@@ -67,16 +263,14 @@ namespace Omni
                 return false;
 #endif
             if (camera.cameraType != CameraType.Game || camera.stereoEnabled ||
-                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 ||
+                (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 && !(UseH2 && SupportsH2Device)) ||
                 !OmniCameraRenderingPath.TryGetUniversalRendererData(camera, out renderer, out var rendererData) ||
                 (rendererData.renderingMode != RenderingMode.Forward && rendererData.renderingMode != RenderingMode.ForwardPlus) ||
                 rendererData.tileOnlyMode ||
                 !SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat, GraphicsFormatUsage.Render))
                 return false;
 
-            // 深度を共有するスタックは所有者を統一するまで既存のエンコードを維持します。
-            if (camera.TryGetComponent(out UniversalAdditionalCameraData additional) &&
-                (additional.renderType == CameraRenderType.Overlay || additional.cameraStack is { Count: > 0 }))
+            if (!OwnsCameraDepth(camera))
                 return false;
 
             RenderTexture target = camera.targetTexture;
@@ -91,7 +285,19 @@ namespace Omni
             DepthFormat configured = rendererData.depthAttachmentFormat;
             GraphicsFormat attachment = configured == DepthFormat.Default
                 ? CoreUtils.GetDefaultDepthStencilFormat() : (GraphicsFormat)configured;
-            if (!IsLinearAttachmentFormat(attachment))
+            if (UseH2 && SupportsH2Device)
+            {
+                DepthFormat requested = rendererData.depthTextureFormat;
+                GraphicsFormat prepass = requested == DepthFormat.Default
+                    ? CoreUtils.GetDefaultDepthStencilFormat() : (GraphicsFormat)requested;
+                if (CanPreserveH2(attachment, prepass) &&
+                    SystemInfo.IsFormatSupported(attachment, GraphicsFormatUsage.Render) &&
+                    SystemInfo.IsFormatSupported(prepass, GraphicsFormatUsage.Render))
+                    h2Attachment = attachment;
+            }
+            if (h2Attachment == GraphicsFormat.None && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12)
+                return false;
+            if (!IsLinearAttachmentFormat(attachment) && h2Attachment == GraphicsFormat.None)
             {
                 // 出力 RT だけが D24 の場合も、描画先は Renderer の形式に統一します。
                 if (target != null && IsLinearAttachmentFormat(target.depthStencilFormat))
@@ -110,11 +316,69 @@ namespace Omni
             return s_CopyMaterial != null && s_CopyMaterial.shader.isSupported;
         }
 
-        internal static void ScheduleCameraCopies(ScriptableRenderer renderer)
+        // A projected sky can be closer than valid H2 float codes. Draw it into color
+        // before opaques, without comparing two different depth encodings.
+        private Camera m_SkyCamera;
+        private static readonly H2SkyPass s_DrawSky = new(false);
+        private static readonly H2SkyPass s_RestoreSky = new(true);
+
+        private void RestoreSkybox()
+        {
+            if (m_SkyCamera && m_SkyCamera.clearFlags == CameraClearFlags.SolidColor)
+                m_SkyCamera.clearFlags = CameraClearFlags.Skybox;
+            m_SkyCamera = null;
+        }
+
+        private sealed class H2SkyPass : ScriptableRenderPass
+        {
+            private sealed class SkyData { internal RendererListHandle List; }
+            private readonly bool restore;
+            internal H2SkyPass(bool restore)
+            {
+                this.restore = restore;
+                renderPassEvent = restore ? RenderPassEvent.AfterRenderingSkybox : RenderPassEvent.BeforeRenderingOpaques;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var state = frame.Get<OmniCameraDepthSampling>();
+                if (restore) { state.RestoreSkybox(); return; }
+                var camera = frame.Get<UniversalCameraData>().camera;
+                if (!state.m_LinearAttachment || camera.clearFlags != CameraClearFlags.Skybox) return;
+                var material = camera.TryGetComponent<Skybox>(out var sky) ? sky.material : RenderSettings.skybox;
+                if (!material) return;
+                using var builder = graph.AddRasterRenderPass<SkyData>("Omni H2 Sky Background", out var data);
+                data.List = graph.CreateSkyboxRendererList(camera);
+                builder.UseRendererList(data.List);
+                builder.SetRenderAttachment(frame.Get<UniversalResourceData>().activeColorTexture, 0, AccessFlags.Write);
+                builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) => ctx.cmd.DrawRendererList(skyData.List));
+                // URP checks clearFlags while recording its own sky pass. Restore on
+                // the same graph and also on context reset if recording is interrupted.
+                state.m_SkyCamera = camera;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+            }
+        }
+
+        internal static void ScheduleCameraCopies(ScriptableRenderer renderer, Camera camera, float encoding)
         {
             renderer.EnqueuePass(s_CheckLinearAttachment);
+            // Overlay は clearFlags が Skybox のままでも空を描かず、前の Camera の色を残します。
+            bool overlay = camera.TryGetComponent(out UniversalAdditionalCameraData data) &&
+                data.renderType == CameraRenderType.Overlay;
+            if (encoding == -2f && !overlay && camera.clearFlags == CameraClearFlags.Skybox)
+            {
+                renderer.EnqueuePass(s_DrawSky);
+                renderer.EnqueuePass(s_RestoreSky);
+            }
             renderer.EnqueuePass(s_PrepassCopy);
             renderer.EnqueuePass(s_PostEffectCopy);
+        }
+
+        // URP may draw a separate depth prepass. Small D32 H2 codes become background in UNorm.
+        internal static bool CanPreserveH2(GraphicsFormat attachment, GraphicsFormat prepass)
+        {
+            int source = H2Intervals(H2Encoding(attachment));
+            return source > 0 && H2Intervals(H2Encoding(prepass)) >= source;
         }
 
         internal static bool IsLinearAttachmentFormat(GraphicsFormat format)
@@ -137,7 +401,14 @@ namespace Omni
                     return;
 
                 var depth = frame.Get<UniversalResourceData>().activeDepthTexture;
-                bool linear = depth.IsValid() && IsLinearAttachmentFormat(graph.GetRenderTargetInfo(depth).format);
+                var format = depth.IsValid() ? graph.GetRenderTargetInfo(depth).format : GraphicsFormat.None;
+                bool linear = IsLinearAttachmentFormat(format);
+                if (UseH2 && RadialGlobalRenderSystem.TryGetSharedCameraPacket(
+                    frame.Get<UniversalCameraData>().camera.GetEntityId(), out var packet))
+                {
+                    if (packet.LinearDepthRange.z < 0)
+                        linear = H2Encoding(format) == packet.LinearDepthRange.z;
+                }
                 frame.GetOrCreate<OmniCameraDepthSampling>().m_LinearAttachment = linear;
                 if (linear)
                     return;

@@ -233,7 +233,7 @@ namespace Omni.Logical
             CreateFarFieldCacheBinding(SceneManager.GetActiveScene(), first, second);
 
             Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
-            int curveKey = RadialFarFieldCache.MakeCurveKey(1f, 0f, 10f, 0f);
+            int curveKey = RadialFarFieldCache.MakeCurveKey(0f, 0f);
 
             Assert.That(
                 RadialFarFieldCache.ShouldSkipUpdate(
@@ -268,7 +268,7 @@ namespace Omni.Logical
             CreateFarFieldCacheBinding(SceneManager.GetActiveScene(), first, second);
 
             Omni.Logical.Position3 cameraPosition = Omni.Logical.Position3.Zero;
-            int curveKey = RadialFarFieldCache.MakeCurveKey(1f, 0f, 10f, 0f);
+            int curveKey = RadialFarFieldCache.MakeCurveKey(0f, 0f);
             Assert.That(
                 RadialFarFieldCache.ShouldSkipUpdate(
                     first, in cameraPosition, camera, driver, curveKey),

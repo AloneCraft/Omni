@@ -66,9 +66,7 @@ namespace Omni
 
         // カメラの位置はGPUへ絶対floatとして渡さない。各RendererのLogical相対姿勢と、
         // このcamera-relative frameだけで、objectMapped - eyeMapped を投影する。
-        private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int s_ModeId = Shader.PropertyToID("_RadialGlobal_Mode");
-        private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int s_Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
         private static readonly int s_EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
         private static readonly int s_EyeRelativeExponentId =
@@ -128,6 +126,7 @@ namespace Omni
         // (RadialScenePhysicalDepth.hlsl。標準の「空はカメラの far」に当たる)。Radial でない Camera では 0。
         private static readonly int s_LogicalFarClipId = Shader.PropertyToID("_RadialGlobal_LogicalFarClip");
         private static readonly int s_PreviousSplitProjectionId = Shader.PropertyToID("_RadialGlobal_PreviousSplitProjection");
+        private static readonly GlobalKeyword s_GraphFacePlane = GlobalKeyword.Create("OMNI_GRAPH_FACE_PLANE");
         private static readonly int s_SharedStateId =
             Shader.PropertyToID("_OmniRadialCamera_State");
         private static readonly int s_SharedCurveId =
@@ -271,8 +270,7 @@ namespace Omni
                     parameters.EyeRelative.w,
                     usesCameraRelativeInstanceData ? 1.0f : 0.0f);
                 this.Curve = new Vector4(
-                    parameters.RadialScale, parameters.Mode,
-                    parameters.LinearRadius, parameters.Log2ViewScale);
+                    0f, parameters.Mode, 0f, parameters.Log2ViewScale);
                 this.EyeRelative = new Vector4(
                     parameters.EyeRelative.x, parameters.EyeRelative.y,
                     parameters.EyeRelative.z, parameters.EyeRelativeExponent);
@@ -3335,9 +3333,8 @@ namespace Omni
         /// GPU Resident Drawer のオクルージョンカリングは、オブジェクトの境界ボックスを
         /// <b>実座標</b>で投影し、前フレームの深度バッファと比較して「隠れている」と判定します。
         /// しかし本手法の深度バッファは<b>ワープ後</b>（カメラ近傍へ圧縮された）値で埋まっているため、
-        /// 実座標の境界ボックスは常により遠い深度へ投影され、<b>見えているはずの物が「隠れている」と
-        /// 誤判定されて消えます</b>。linearRadius の内側へ入ると 1:1 に戻って深度が一致するため、
-        /// 「近づくと突然現れる」という症状になります。
+        /// 境界ボックスと深度バッファを異なる空間で比較するため、見えているはずの物が
+        /// 「隠れている」と誤判定され、消えることがあります。
         /// </para>
         /// <para>
         /// カリング側にワープを教える手段が無いため、Radial を使う場合は無効化してください。
@@ -3361,8 +3358,8 @@ namespace Omni
                 OmniL10n.Tr(
                     "[Omni] GPU occlusion culling is enabled, but it cannot be used together with " +
                     "Radial warping. Culling is judged against real-coordinate bounding boxes, while the " +
-                    "depth buffer holds post-warp values, so objects outside linearRadius are misjudged as " +
-                    "\"hidden\" and disappear (they suddenly appear when you get closer). " +
+                    "depth buffer holds post-warp values, so visible objects can be misjudged as " +
+                    "\"hidden\" and disappear. " +
                     "Disable GPU occlusion culling on the URP asset \"{0}\".", urp.name),
                 urp);
         }
@@ -3616,7 +3613,9 @@ namespace Omni
             RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
             s_ReflectionProbes = null;
-            s_DecalProjectors = null;
+            // 参照を残すと、消した投影体の材質が解放されない。List の容量は使い回す。
+            s_DecalProjectors.Clear();
+            s_DecalProjectorsReady = false;
         }
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
@@ -3661,6 +3660,7 @@ namespace Omni
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             OmniDecalEntityGuard.EnsureRegistered();
+            OmniCameraDepthSampling.BeginCamera(camera);
             RadialCameraPhysicalOrigin.Prepare(camera);
             // 遠い場所の Point／Spot を、この Camera の近くへ置く（Camera の元の位置を決めた後、culling の前）。
             RadialLightPresentation.Prepare(camera, PositionalLights());
@@ -4083,9 +4083,20 @@ namespace Omni
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
             Vector4 linearDepthRange = Vector4.zero;
             UnityEngine.Rendering.Universal.ScriptableRenderer linearDepthRenderer = null;
+            var h2Attachment = UnityEngine.Experimental.Rendering.GraphicsFormat.None;
             bool linearDepthPrepared = useOrderedCommandBuffer && !identity && hasCameraRelativeFrame &&
                 ownDriver != null && source.Driver == ownDriver && OmniCameraDepthSampling.TryPrepareCamera(
-                    camera, out linearDepthRenderer, out linearDepthRange);
+                    camera, out linearDepthRenderer, out linearDepthRange, out h2Attachment);
+            if (linearDepthPrepared && h2Attachment != UnityEngine.Experimental.Rendering.GraphicsFormat.None)
+            {
+                bool d24 = OmniCameraDepthSampling.IsLinearAttachmentFormat(h2Attachment);
+                if (AreCullingCentersAligned(camera, source.Driver) &&
+                    OmniCameraDepthSampling.TryH2Range(parameters.LogicalNearClip, parameters.LogicalFarClip,
+                        parameters.Log2ViewScale, h2Attachment, out var h2Range))
+                    linearDepthRange = h2Range;
+                else if (!d24)
+                    linearDepthPrepared = false;
+            }
             Vector4 splitProjection=Vector4.zero;
             bool nativeGraphTerrainCulling = false;
             if(!identity&&hasCameraRelativeFrame&&source.HasDriver&&
@@ -4117,7 +4128,7 @@ namespace Omni
                     context, useOrderedCommandBuffer, camera, in sharedPacket);
                 sharedPacketWriteCount = 1;
                 if (sharedPacket.LinearDepthRange.w > 0f)
-                    OmniCameraDepthSampling.ScheduleCameraCopies(linearDepthRenderer);
+                    OmniCameraDepthSampling.ScheduleCameraCopies(linearDepthRenderer, camera, sharedPacket.LinearDepthRange.z);
 
                 // 原点から遠い VFX（RadialVfxAnchorTable）の表を、このカメラの写像の中心で配ります。
                 // 下の早期 return より前に置き、写像の無いカメラでも前のカメラの表を残しません。
@@ -4160,8 +4171,7 @@ namespace Omni
             // 遠景キャッシュ用のキー。位置は無効化半径の判定が担当するので、
             // ここでは「どのカメラか」と「カーブ形状」だけを見ます。
             int curveKey = RadialFarFieldCache.MakeCurveKey(
-                parameters.RadialScale, parameters.Mode,
-                parameters.LinearRadius, parameters.Log2ViewScale);
+                parameters.Mode, parameters.Log2ViewScale);
             bool hasCacheCenter = TryResolveWarpCenter(
                 camera, in source, in logicalContext, out Omni.Logical.Position3 logicalCacheCenter);
             bool hasEye = TryResolveEyePosition(
@@ -4242,6 +4252,7 @@ namespace Omni
             // Forward で物理範囲を使える不透明な骨格はカリング前に元の Bounds に戻します。
             if (useConservativeRadialBounds && sharedPacket.Enabled)
             {
+                bool nativeVfxSort = false;
                 for (int i = s_SharedUnityTransformBoundsTargets.Count - 1; i >= 0; i--)
                 {
                     Renderer sharedRenderer = s_SharedUnityTransformBoundsTargets[i];
@@ -4275,12 +4286,21 @@ namespace Omni
 
                     using (OmniPerformanceMarkers.RadialBoundsApply.Auto())
                     {
-                        RadialRendererBoundsRegistry.TryApplyTransientWorld(
+                        bool applied = RadialRendererBoundsRegistry.TryApplyTransientWorld(
                             sharedRenderer,
                             in transientWorldBounds);
+                        // VFX が world Bounds を受け付けないと、ソート中心は物理位置のまま残る。
+                        if (!applied && RadialVfxRendererRegistry.Contains(sharedRenderer) &&
+                            sharedRenderer.enabled && !sharedRenderer.forceRenderingOff &&
+                            sharedRenderer.gameObject.activeInHierarchy)
+                            nativeVfxSort = true;
                     }
                     boundsBuildCount++;
                 }
+
+                if (nativeVfxSort && useOrderedCommandBuffer && !logicalContext.IsActive &&
+                    IsEyeAtWarpCenter(camera, in source) && camera.cameraType == CameraType.Game)
+                    RadialRendererBoundsRegistry.RestorePhysicalMeshBoundsForVfx(camera);
             }
 
             for (int i = s_PreciseTargets.Count - 1; i >= 0; i--)
@@ -4442,7 +4462,7 @@ namespace Omni
                     {
                         WriteCameraScopedRadialTransform(
                             s_Block,r,camera,in logicalCacheCenter,in pose,identity,
-                            s_RigidAnchor.Contains(r));
+                            s_RigidAnchor.Contains(r), linearDepthPrepared && linearDepthRange.z == -2f);
                     }
                     WriteLabelVisibility(
                         s_Block,
@@ -4697,7 +4717,8 @@ namespace Omni
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
         private static ReflectionProbe[] s_ReflectionProbes;
         private static readonly Plane[] s_ReflectionProbeFrustum = new Plane[6];
-        private static DecalProjector[] s_DecalProjectors;
+        private static readonly System.Collections.Generic.List<DecalProjector> s_DecalProjectors = new();
+        private static bool s_DecalProjectorsReady;
         private static readonly Plane[] s_DecalProjectorFrustum = new Plane[6];
 
         /// <summary>
@@ -5241,12 +5262,9 @@ namespace Omni
         /// </summary>
         internal struct WarpParameters
         {
-            /// <summary>常に <see cref="RadialSettings.RadialScale"/>（GPU の packet の x。シェーダーは読みません）。</summary>
-            public float RadialScale;
             /// <summary><see cref="SmoothLogModeValue"/>（写像する）か <see cref="IdentityModeValue"/>（写像しない）。</summary>
             public float Mode;
-            /// <summary>予約（常に 0。旧線形半径の packet の位置。シェーダーは読みません）。</summary>
-            public float LinearRadius;
+            /// <summary>View Scale の 2 を底とする対数です。</summary>
             public float Log2ViewScale;
             public Vector4 AuthoredClipRange;
             public float LogicalNearClip;
@@ -5383,9 +5401,7 @@ namespace Omni
         {
             if (instance == null || !RadialMaterialContract.DeclaresRadialTransform(instance))
                 return;
-            instance.SetFloat(s_ScaleId, parameters.RadialScale);
             instance.SetFloat(s_ModeId, parameters.Mode);
-            instance.SetFloat(s_LinearR, parameters.LinearRadius);
             instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
             instance.SetVector(s_EyeRelativeId, parameters.EyeRelative);
             instance.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
@@ -5814,8 +5830,7 @@ namespace Omni
             logicalNear=Omni.Logical.NearClipMath.ConservativeCullingNear(logicalNear);
 
             var gpuFrame=new Omni.Rendering.Radial.GpuFrame(
-                parameters.RadialScale,parameters.Mode,parameters.LinearRadius,
-                parameters.Log2ViewScale,parameters.EyeRelative,
+                parameters.Mode,parameters.Log2ViewScale,parameters.EyeRelative,
                 parameters.EyeRelativeExponent,parameters.ViewRow0,
                 parameters.ViewRow1,parameters.ViewRow2);
             bool isFailOpen=!hasCameraRelativeFrame||!hasWarpCenter||!hasEye||
@@ -5871,9 +5886,7 @@ namespace Omni
                 camera, out Vector4 viewRow0, out Vector4 viewRow1, out Vector4 viewRow2);
             return new WarpParameters
             {
-                RadialScale = RadialSettings.RadialScale,
                 Mode = IdentityModeValue,
-                LinearRadius = 0f,
                 Log2ViewScale = 0f,
                 EyeRelative = Vector4.zero,
                 EyeRelativeExponent = 0f,
@@ -6120,7 +6133,8 @@ namespace Omni
             in Omni.Logical.Position3 logicalCenter,
             in Omni.Logical.RenderPose pose,
             bool identity,
-            bool rigidAnchor)
+            bool rigidAnchor,
+            bool retainDepthResidual = false)
         {
             if (block == null)
             {
@@ -6137,7 +6151,8 @@ namespace Omni
             if (!TryGetRadialBasisResident(
                     renderer, in drawPose, out Omni.Rendering.Radial.BasisPacket basisPacket) ||
                 !Omni.Rendering.Radial.DrawTransform.TryCreate(
-                    logicalCenter, in drawPose, in basisPacket, out Omni.Rendering.Radial.DrawTransform radialTransform))
+                    logicalCenter, in drawPose, in basisPacket, out Omni.Rendering.Radial.DrawTransform radialTransform,
+                    retainDepthResidual && !identity && !rigidAnchor && renderer is MeshRenderer))
             {
                 ClearRadialTransformParameters(block);
                 return;
@@ -6407,9 +6422,7 @@ namespace Omni
                 return;
             }
 
-            block.SetFloat(s_ScaleId, frame.RadialScale);
             block.SetFloat(s_ModeId, frame.Mode);
-            block.SetFloat(s_LinearR, frame.LinearRadius);
             block.SetFloat(s_Log2ViewScaleId, frame.Log2ViewScale);
             block.SetVector(s_EyeRelativeId, frame.EyeRelative);
             block.SetFloat(s_EyeRelativeExponentId, frame.EyeRelativeExponent);
@@ -6552,9 +6565,7 @@ namespace Omni
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
             PrepareOmniPropertyBlock(block);
-            block.SetFloat(s_ScaleId, parameters.RadialScale);
             block.SetFloat(s_ModeId, parameters.Mode);
-            block.SetFloat(s_LinearR, parameters.LinearRadius);
             block.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
             block.SetVector(s_EyeRelativeId, parameters.EyeRelative);
             block.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
@@ -6592,6 +6603,8 @@ namespace Omni
                 (s_FastUnityTransformTargets.Count > 0 ||
                   s_SharedUnityTransformBoundsTargets.Count > 0 ||
                   s_PreciseTargets.Count > 0 ||
+                  // 地形だけの場面でも、深度の番号をほかの描画と同じ方式にします。
+                  s_TerrainTargets.Count > 0 ||
                   RadialVfxAnchorTable.AssignedCount > 0 ||
                   hasAdditionalTargets);
             if (enabled)
@@ -6653,6 +6666,8 @@ namespace Omni
                 return;
             }
 
+            // Scene Color を同じ面に重ねる Unlit Graph は、対応するカメラだけ Lit と同じ交点深度を使う。
+            bool graphFacePlane = packet.State.x > 0.5f && OmniFacePlaneCapability.Supported;
             if (useOrderedCommandBuffer)
             {
                 s_SharedPacketCommandBuffer ??= new CommandBuffer
@@ -6660,9 +6675,12 @@ namespace Omni
                     name = "Omni Radial Shared Camera Packet",
                 };
                 s_SharedPacketCommandBuffer.Clear();
+                s_SharedPacketCommandBuffer.SetKeyword(s_GraphFacePlane, graphFacePlane);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_LinearDepthRangeId, packet.LinearDepthRange);
+                OmniCameraDepthSampling.BindH2(s_SharedPacketCommandBuffer, packet.LogicalNearClip,
+                    packet.LogicalFarClip, packet.LinearDepthRange);
                 s_SharedPacketCommandBuffer.SetGlobalVector(s_AuthoredClipRangeId, packet.AuthoredClipRange);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalNearClipId, packet.LogicalNearClip);
                 s_SharedPacketCommandBuffer.SetGlobalFloat(s_LogicalFarClipId, packet.LogicalFarClip);
@@ -6695,6 +6713,7 @@ namespace Omni
             else
             {
                 // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
+                Shader.SetKeyword(s_GraphFacePlane, graphFacePlane);
                 Shader.SetGlobalVector(s_SharedStateId, packet.State);
                 Shader.SetGlobalVector(s_SplitProjectionId, packet.SplitProjection);
                 Shader.SetGlobalVector(s_LinearDepthRangeId, packet.LinearDepthRange);
@@ -6730,6 +6749,7 @@ namespace Omni
 
         private static void ReleaseSharedPacketCommandBuffer()
         {
+            Shader.SetKeyword(s_GraphFacePlane, false);
             Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
             Shader.SetGlobalVector(s_SplitProjectionId, Vector4.zero);
             Shader.SetGlobalVector(s_LinearDepthRangeId, Vector4.zero);
@@ -6779,9 +6799,7 @@ namespace Omni
         /// </summary>
         internal static void WriteGlobalWarpParameters(in WarpParameters parameters)
         {
-            Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
             Shader.SetGlobalFloat(s_ModeId, parameters.Mode);
-            Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
             Shader.SetGlobalFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
             Shader.SetGlobalVector(s_EyeRelativeId, parameters.EyeRelative);
             Shader.SetGlobalFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
@@ -7128,9 +7146,14 @@ namespace Omni
 
             // URP の Decal CullingGroup は物理座標の境界球をカメラ投影錐台でカリングします。
             // Far 短縮で画面内の遠距離 DecalProjector が消えないよう、必要な距離だけ戻します。
-            if (newFar < far && driver != null && driver.enabled)
+            if (newFar < far && driver != null && driver.enabled && OmniDecalEntityGuard.DrawsDecals(camera))
             {
-                s_DecalProjectors ??= UnityEngine.Object.FindObjectsByType<DecalProjector>();
+                if (!s_DecalProjectorsReady)
+                {
+                    OmniDecalEntityGuard.CollectProjectors(s_DecalProjectors);
+                    s_DecalProjectorsReady = true;
+                }
+
                 newFar = ResolveDecalProjectorFar(camera, newFar, s_DecalProjectors);
             }
 

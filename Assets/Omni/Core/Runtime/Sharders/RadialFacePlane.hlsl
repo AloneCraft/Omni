@@ -99,6 +99,7 @@ struct OmniFacePlaneHit
     float3 relative;
     // 同じ画素で重なる面の奥行きを、共通の視線で比較する。
     float3 viewRay;
+    float2 eyeDepth;
     // 3 頂点に対する重心座標。
     float3 barycentric;
     // 面の向き(Logical、長さ 1)。
@@ -156,8 +157,12 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     float3 eyeLow;
     OmniRadialFacePlaneEyeObject(eyeHigh, eyeLow);
     precise float3 rayOS = OmniFacePlaneDirectionToObject(ray);
+    // 巨大な基底では有効な方向でも長さの二乗が GPU で 0 になる。
+    // H2 D32 は物体座標の下位成分を使うため、方向成分を直接判定する。
+    bool hasDirection = _RadialGlobal_LinearDepthRange.z == -2.0f
+        ? any(rayOS != 0.0f) : dot(rayOS, rayOS) > 0.0f;
     bool objectSpace = eyeHigh.w > 0.5f && !OmniRadialUsesCameraFacingLabel() &&
-        dot(rayOS, rayOS) > 0.0f && all(isfinite(rayOS));
+        hasDirection && all(isfinite(rayOS));
 #if defined(OMNI_FACE_PLANE_NEAREST_VERTEX)
     // 検証用(D06 の左の列): 物体座標の経路を使わず、最も近い頂点から測る(段階 B の前の製品)。
     objectSpace = false;
@@ -184,6 +189,17 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     precise float3 e0 = p1 - p0;
     precise float3 e1 = p2 - p0;
     precise float3 ex = direction * t - p0;
+    // The Gram determinant is fourth order in edge length. A shared binary
+    // scale cancels in both barycentric ratios without moving the intersection.
+    float3 extent = max(abs(e0), abs(e1));
+    float longest = max(extent.x, max(extent.y, extent.z));
+    if (longest >= 1073741824.0f || longest < 9.313225746e-10f)
+    {
+        float rescale = exp2(clamp(127.0f - float(asuint(longest) >> 23), -126.0f, 126.0f));
+        e0 *= rescale;
+        e1 *= rescale;
+        ex *= rescale;
+    }
     precise float d00 = dot(e0, e0);
     precise float d01 = dot(e0, e1);
     precise float d11 = dot(e1, e1);
@@ -202,6 +218,48 @@ OmniFacePlaneHit OmniFacePlaneIntersect(
     hit.barycentric = float3(1.0f - b1 - b2, b1, b2);
     hit.relative = x;
     hit.viewRay = ray;
+    hit.eyeDepth = float2(t, 0);
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+    {
+        // The view ray has Z=-1. Preserve the quotient remainder for D32.
+        precise float a = asfloat(asuint(t) & 0xfffff000u);
+        precise float b = asfloat(asuint(denominator) & 0xfffff000u);
+        precise float da = t-a, db = denominator-b;
+        precise float rem = (((distance-a*b)-a*db)-da*b)-da*db;
+        if (objectSpace && _RadialGlobal_LinearDepthRange.z == -2.0f)
+        {
+            // Recover both subtraction residuals before projecting onto the plane.
+            precise float3 vertex = d0 <= d1 && d0 <= d2 ? v0.positionOS.xyz :
+                (d1 <= d2 ? v1.positionOS.xyz : v2.positionOS.xyz);
+            precise float3 high = vertex - eyeHigh.xyz;
+            precise float3 virtualVertex = high + eyeHigh.xyz;
+            precise float3 errorHigh = (vertex - virtualVertex) + ((virtualVertex - high) - eyeHigh.xyz);
+            precise float3 virtualHigh = nearest + eyeLow;
+            precise float3 errorLow = (high - virtualHigh) + ((virtualHigh - nearest) - eyeLow);
+            rem += dot(planeNormal, errorHigh + errorLow);
+        }
+#if !defined(UNITY_DOTS_INSTANCING_ENABLED) && !defined(OMNI_BRG_SIDECAR) && !defined(OMNI_RADIAL_SHADERGRAPH_PROPERTIES)
+        else if (!objectSpace && _RadialGlobal_LinearDepthRange.z == -2.0f &&
+            OmniRadialUsesPreciseLogicalTransform() && OmniRadialUseRigidAnchorValue() <= 0.5f &&
+            all(_RadialGlobal_EyeRelative.xyz == 0.0f))
+        {
+            // Preserve the centre's low part and the vertex addition residual.
+            // The position and basis have independent exponents.
+            precise float3 vertex = d0 <= d1 && d0 <= d2 ? v0.positionOS.xyz :
+                (d1 <= d2 ? v1.positionOS.xyz : v2.positionOS.xyz);
+            float2 scales = exp2(OmniRadialTransformExponentsValue().xy);
+            precise float3 center = OmniRadialTransformRelativeValue().xyz * scales.x;
+            precise float3 tail = float3(OmniRadialBasisRow0Value().w, OmniRadialBasisRow1Value().w,
+                OmniRadialBasisRow2Value().w) * scales.x;
+            precise float3 local = mul(OmniRadialBasis(), vertex) * scales.y;
+            precise float3 sum = center + local;
+            precise float3 v = sum - center;
+            precise float3 error = (center - (sum - v)) + (local - v);
+            rem += dot(planeNormal, ((sum - nearest) + error) + tail);
+        }
+#endif
+        hit.eyeDepth.y = rem / denominator;
+    }
     hit.normal = normal;
     hit.valid = true;
     return hit;
@@ -221,10 +279,12 @@ float OmniFacePlaneDepth(OmniFacePlaneHit hit, float4 linearDepthRange)
             clip(_RadialGlobal_LogicalFarClip - logicalViewDepth);
     }
     float4 curve = OmniRadialCurveValue();
-    RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.x, curve.y, curve.z, curve.w);
+    if (OmniH2Active(linearDepthRange))
+        return OmniH2EncodeEye(hit.eyeDepth.x,hit.eyeDepth.y,linearDepthRange);
+    RadialMapSample mapped = RadialSampleRelativeExponent(hit.relative, 0.0f, curve.y, curve.w);
     // 交点ごとに normalize(ray * t) を取ると、t による向きの丸めが薄い面の前後を逆転させる。
     // 透視投影の視線だけを正規化し、交点からは半径だけを使う。非写像時の座標は変えない。
-    precise float radius = RadialMapLog2ScaledDistance(mapped.log2Distance + curve.w, curve.x, curve.y, curve.z);
+    precise float radius = RadialMapLog2ScaledDistance(mapped.log2Distance + curve.w);
     precise float3 unitRay = normalize(hit.viewRay);
     precise float3 aligned = curve.y < -0.5f ? hit.relative : unitRay * radius;
     precise float3 view = OmniRadialCameraRelativeToView(aligned - OmniRadialEyeSample().mappedRelative);
@@ -251,7 +311,8 @@ float3 OmniFacePlanePhysicalPosition(OmniFacePlaneHit hit)
 // 交点から見たカメラの向き(長さ 1)。
 float3 OmniFacePlaneViewDirection(OmniFacePlaneHit hit)
 {
-    return normalize(-hit.relative);
+    // relative = viewRay * t with t > 0. Squaring relative can overflow at astronomical distances.
+    return normalize(-hit.viewRay);
 }
 
 // 3 頂点の値(GetAttributeAtVertex で読んだもの)から交点を求めます。

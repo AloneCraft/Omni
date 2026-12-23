@@ -44,11 +44,13 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniSsaoResourceAdapter.IsConnectedToGenerated(), Is.False);
         }
 
-        [TestCase(-1f, 1f, true)]
-        [TestCase(-1f, 0f, false)]
-        [TestCase(1f, 1f, false)]
-        [TestCase(0f, 1f, false)]
-        public void DepthCurveUsesTheOwnerOfTheGeometryPacket(float transformMode, float cameraActive, bool cameraOwnsCurve)
+        [TestCase(-1f, 1f, true, 2f)]
+        [TestCase(-1f, 0f, false, 2f)]
+        [TestCase(1f, 1f, false, 2f)]
+        [TestCase(0f, 1f, false, 0f)]
+        [TestCase(0f, 1f, false, -1f)]
+        public void DepthCurveUsesTheOwnerOfTheGeometryPacket(
+            float transformMode, float cameraActive, bool cameraOwnsCurve, float objectMode)
         {
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
                 "Assets/Developer/Verification/Core/Shaders/RadialCurveContract.shader");
@@ -59,17 +61,15 @@ namespace Omni.Editor.Manager.Tests
             var pixels = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
             var commands = new UnityEngine.Rendering.CommandBuffer();
             RenderTexture previous = RenderTexture.active;
-            var cameraCurve = new Vector4(.01f, 0f, 10f, 2f);
-            var objectCurve = new Vector4(.75f, 2f, 7f, -3f);
+            var cameraCurve = new Vector4(0f, 0f, 0f, 2f);
+            var objectCurve = new Vector4(0f, objectMode, 0f, -3f);
             try
             {
                 // 二つのpacketを意図的に違える。別Camera・過去MPBへの依存を検出する。
                 material.SetFloat("_RadialGlobal_UseRadialTransform", transformMode);
                 material.SetVector("_OmniRadialCamera_State", new Vector4(cameraActive, 0, 1, 0));
                 material.SetVector("_OmniRadialCamera_Curve", cameraCurve);
-                material.SetFloat("_RadialGlobal_RadialScale", objectCurve.x);
                 material.SetFloat("_RadialGlobal_Mode", objectCurve.y);
-                material.SetFloat("_RadialGlobal_LinearRadius", objectCurve.z);
                 material.SetFloat("_RadialGlobal_Log2ViewScale", objectCurve.w);
                 target.Create();
                 commands.SetRenderTarget(target);
@@ -81,8 +81,16 @@ namespace Omni.Editor.Manager.Tests
                 pixels.Apply();
                 Color actual = pixels.GetPixel(0, 0);
                 Vector4 expected = cameraOwnsCurve ? cameraCurve : objectCurve;
-                for (int channel = 0; channel < 4; channel++)
-                    Assert.That(actual[channel], Is.EqualTo(expected[channel]).Within(1e-6f), "curve channel " + channel);
+                Assert.That(actual.g, Is.EqualTo(expected.y).Within(1e-6f), "mode");
+                Assert.That(actual.a, Is.EqualTo(expected.w).Within(1e-6f), "log2(M)");
+                double scale = System.Math.Pow(2.0, expected.w);
+                const double distance = 1.0 / 1024.0;
+                double atOrigin = expected.y < 0f ? 0.0 :
+                    System.Math.Log(scale / System.Math.Log(2.0), 2.0);
+                double nearOrigin = expected.y < 0f ? 0.0 :
+                    System.Math.Log(System.Math.Log(1.0 + distance * scale, 2.0) / distance, 2.0);
+                Assert.That(actual.r, Is.EqualTo(atOrigin).Within(1e-6), "origin");
+                Assert.That(actual.b, Is.EqualTo(nearOrigin).Within(0.002), "near origin");
             }
             finally
             {

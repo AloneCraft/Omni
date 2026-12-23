@@ -2,7 +2,7 @@
 id: guide.terrain
 status: draft
 description: How Unity Terrain is drawn with Logarithmic Rendering (patches that are not saved), the limit of 4 layers, what is shown with 5 or more layers, how trees and grass (detail) are handled, and how to check when it is not displayed well.
-translationOf: 8d841207c9d598b8
+translationOf: 80720013cc65b853
 ---
 # Terrain and vegetation
 

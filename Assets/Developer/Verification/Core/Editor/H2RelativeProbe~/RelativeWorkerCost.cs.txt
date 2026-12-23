@@ -1,0 +1,616 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using NUnit.Framework;
+using Omni.Rendering.Radial;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Jobs;
+using Unity.Jobs.LowLevel.Unsafe;
+using UnityEngine;
+using Eye = Omni.Rendering.Radial.FacePlaneEyeObject;
+using BigInteger = System.Numerics.BigInteger;
+
+namespace Omni.Logical
+{
+    // Import in an isolated Editor project only. This probe changes the process's worker count.
+    public sealed class RelativeWorkerCost
+    {
+        struct Pose
+        {
+            public Position3 Position;
+            public Eye.PreparedBasis Basis;
+        }
+
+        struct Result
+        {
+            public Vector4 Relative, Exponents, High, Low;
+            public int Status;
+
+            public bool Matches(in Result other) =>
+                Status == other.Status && Equal(Relative, other.Relative) && Equal(Exponents, other.Exponents) &&
+                Equal(High, other.High) && Equal(Low, other.Low);
+
+            static bool Equal(Vector4 a, Vector4 b)
+            {
+                for (int j = 0; j < 4; ++j)
+                    if (BitConverter.SingleToInt32Bits(a[j]) != BitConverter.SingleToInt32Bits(b[j])) return false;
+                return true;
+            }
+        }
+
+        // Only the resident inputs differ. The benchmark writes the same four vectors for each layout.
+        [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
+        struct Relative : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<Position3> Position;
+            [ReadOnly] public NativeArray<Eye.PreparedBasis> Basis;
+            [ReadOnly] public NativeArray<Pose> Packed;
+            [ReadOnly] public NativeArray<Vector4> Template;
+            [WriteOnly] public NativeArray<Result> Output;
+            [WriteOnly] public NativeArray<Vector3> Raw;
+            public int Layout;
+            public bool Audit;
+            public Position3 Camera;
+
+            [BurstDiscard] static void MarkManaged(ref int flag) => flag |= 4;
+
+            public void Execute(int i)
+            {
+                Position3 p;
+                Eye.PreparedBasis basis;
+                if (Layout == 0) { p = Position[i]; basis = Basis[i]; }
+                else { var pose = Packed[i]; p = pose.Position; basis = pose.Basis; }
+                Result res = default;
+                if (Position3.TryDifference(p, Camera, out Vector3 relative))
+                {
+                    res.Status = 1;
+                    if (DrawTransform.TryEncodeRelativeVector(relative, out var m, out float exponent))
+                    {
+                        res.Relative = new Vector4(m.x, m.y, m.z, 0);
+                        res.Exponents = Template[i];
+                        res.Exponents.x = exponent;
+                        res.Status = Eye.TryEncode(in basis, in relative, out res.High, out res.Low) ? 3 : 2;
+                    }
+                }
+                if (Audit) Raw[i] = relative;
+                if (i == 0) MarkManaged(ref res.Status);
+                Output[i] = res;
+            }
+        }
+
+        struct Managed : IJobParallelFor
+        {
+            public Relative Inner;
+            public void Execute(int i) => Inner.Execute(i);
+        }
+
+        enum Kind { Array, ManagedJob, BurstRun, BurstJob }
+
+        static long Now() => Stopwatch.GetTimestamp();
+        static double Ms(long t) => t * (1000.0 / Stopwatch.Frequency);
+        static Scalar Number(double x) => Scalar.TryFromDouble(x, out var s) ? s : throw new OverflowException();
+        static Position3 Add(Position3 p, double x, double y, double z)
+        {
+            var v = new Vector3(Number(x), Number(y), Number(z));
+            if (!Position3.TryAdd(p, v, out var result)) throw new OverflowException();
+            return result;
+        }
+
+        static void Fill(Relative job, Position3 origin)
+        {
+            var z = Scalar.Zero;
+            var matrices = new[] {
+                Matrix3x3.Identity,
+                new Matrix3x3(z, Number(-3), z, Number(2), z, z, z, z, Number(4)),
+                new Matrix3x3(Number(.75), Number(.25), z, z, Number(5), z, z, z, Number(.125)),
+                new Matrix3x3(Number(4096), z, z, z, Number(.25), z, z, z, Number(1.5))
+            };
+            var prepared = Array.ConvertAll(matrices, m => Eye.Prepare(in m));
+            for (int i = 0; i < job.Position.Length; i++)
+            {
+                // Includes near cancellation across a limb boundary and objects far from the camera.
+                var p = Add(origin, (i % 2 == 0 ? 1 : -1) * (i % 503 + .00390625),
+                    (i % 13 - 6) * .03125, 50000.0 + i * .125);
+                if (i % 37 == 0) p = Add(origin, -1e-12, 0, 1e-10);
+                if (i % 97 == 0) p = Add(origin, 149597870700, -9460730472580800, 1e21);
+                if (i % 131 == 0) p = Add(origin, -511.125, 3.625, 0);
+                var basis = prepared[i % prepared.Length];
+                AssertValid(basis.Valid);
+                job.Position[i] = p;
+                job.Basis[i] = basis;
+                job.Packed[i] = new Pose { Position = p, Basis = basis };
+                job.Template[i] = new Vector4(0, i % 5, i % 7, i % 11);
+            }
+        }
+
+        static void AssertValid(bool ok)
+        {
+            if (!ok) throw new InvalidDataException("Invalid prepared basis.");
+        }
+
+        struct Measurement
+        {
+            internal long Submit, Finish, Allocated;
+        }
+
+        static Measurement Invoke(Relative job, Kind kind, int n, int batch)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread(), begin = Now();
+            JobHandle handle = default;
+            switch (kind)
+            {
+                case Kind.Array:
+                    for (int i = 0; i < n; i++) job.Execute(i);
+                    break;
+                case Kind.ManagedJob:
+                    handle = new Managed { Inner = job }.Schedule(n, batch);
+                    break;
+                case Kind.BurstRun: job.Run(n); break;
+                case Kind.BurstJob: handle = job.Schedule(n, batch); break;
+            }
+            long submitted = Now();
+            if (kind == Kind.ManagedJob || kind == Kind.BurstJob) handle.Complete();
+            long end = Now();
+            return new Measurement { Submit = submitted-begin, Finish = end-submitted,
+                Allocated = GC.GetAllocatedBytesForCurrentThread()-bytes };
+        }
+
+        static void CheckMode(Relative job, Kind kind)
+        {
+            bool expectedManaged = kind == Kind.Array || kind == Kind.ManagedJob;
+            if (((job.Output[0].Status & 4) != 0) != expectedManaged)
+                throw new InvalidDataException("Unexpected execution path: " + kind);
+        }
+
+        static void Audit(Relative job, Kind kind, int n, int batch, Result[] reference, Vector3[] raw)
+        {
+            for (int i=0; i<n; ++i)
+            {
+                job.Output[i] = default;
+                job.Raw[i] = default;
+            }
+            job.Audit = true;
+            Invoke(job, kind, n, batch);
+            CheckMode(job, kind);
+            for (int i = 0; i < n; i++)
+            {
+                Result item = job.Output[i];
+                item.Status &= 3;
+                if (!item.Matches(reference[i]) || !job.Raw[i].Equals(raw[i]))
+                    throw new InvalidDataException($"Data mismatch {kind} {job.Layout} {i} {item.Status}");
+            }
+        }
+
+        static void BuildReference(Relative job, Result[] reference, Vector3[] raw)
+        {
+            for (int i = 0; i < reference.Length; i++)
+            {
+                if (!Position3.TryDifference(job.Position[i], job.Camera, out raw[i]) ||
+                    !DrawTransform.TryEncodeRelativeVector(raw[i], out var m, out float exponent))
+                    throw new InvalidDataException("Unencodable reference " + i);
+                Vector4 template = job.Template[i];
+                template.x = exponent;
+                var basis = job.Basis[i].Basis;
+                if (!Eye.TryEncode(in basis, in raw[i], out var high, out var low))
+                    throw new InvalidDataException("Invalid eye " + i);
+                reference[i] = new Result { Relative = new Vector4(m.x, m.y, m.z, 0),
+                    Exponents = template, High = high, Low = low, Status = 3 };
+            }
+        }
+
+        // Test raw subtraction against unbounded integers. Keep the same native buffers
+        // through out-of-range frames and re-entry so stale writes cannot pass unnoticed.
+        [Test]
+        public void RelativeLimitsAndRecovery()
+        {
+            var half = BigInteger.One << 191;
+            var min = -half;
+            var max = half - 1;
+            BigInteger mask = ulong.MaxValue;
+            Scalar Fixed(BigInteger v)
+            {
+                if (v < min || v > max) throw new ArgumentOutOfRangeException(nameof(v));
+                // Extract limbs from a nonnegative two's-complement pattern. Check the
+                // round trip before using a fixture as either an input or an oracle.
+                BigInteger bits = v.Sign < 0 ? v + (BigInteger.One << 192) : v;
+                var result = new Scalar(new IntRaw((ulong)(bits & mask),
+                    (ulong)((bits >> 64) & mask), (ulong)((bits >> 128) & mask)));
+                if (Signed(result)!=v) throw new InvalidDataException($"Fixture conversion {v} -> {Signed(result)}");
+                return result;
+            }
+            bool Fits(BigInteger v) => v >= min && v <= max;
+            BigInteger Signed(Scalar v) => ((BigInteger)(long)v.Raw.Limb2<<128) +
+                ((BigInteger)v.Raw.Limb1<<64) + v.Raw.Limb0;
+            string Show(Vector3 v) => $"({Signed(v.X)}, {Signed(v.Y)}, {Signed(v.Z)})";
+            var values = new List<BigInteger> {min, min+1, -1, 0, 1, max-1, max};
+            foreach (int bit in new[]{ 23, 24, 32, 63, 64, 95, 96, 127, 128, 159, 160, 190 })
+            foreach (int sign in new[]{-1,1})
+            for (int u = -1; u <= 1; u++) values.Add(sign * (BigInteger.One << bit) + u);
+            var z = Scalar.Zero;
+            var basis = new[] {
+                Matrix3x3.Identity,
+                new Matrix3x3(z, Number(-3), z, Number(2), z, z, z, z, Number(4)),
+                new Matrix3x3(Number(.75), Number(.25), z, z, Number(5), z, z, z, Number(.125))
+            };
+            int n = values.Count * 3 * basis.Length;
+            using var positions = new NativeArray<Position3>(n, Allocator.Persistent);
+            using var bases = new NativeArray<Eye.PreparedBasis>(n, Allocator.Persistent);
+            using var packed = new NativeArray<Pose>(n, Allocator.Persistent);
+            using var template = new NativeArray<Vector4>(n, Allocator.Persistent);
+            using var raw = new NativeArray<Vector3>(n, Allocator.Persistent);
+            using var output = new NativeArray<Result>(n, Allocator.Persistent);
+            var job = new Relative { Position=positions, Basis=bases, Packed=packed, Template=template,
+                Output=output, Raw=raw, Audit=true };
+            var points = new (BigInteger x, BigInteger y, BigInteger z)[n];
+            for (int i=0;i<n;i++)
+            {
+                int axis=i/basis.Length%3;
+                var v=values[i/(3*basis.Length)];
+                var p=points[i]=(axis==0?v:0,axis==1?v:0,axis==2?v:0);
+                job.Position[i]=new Position3(new Vector3(Fixed(p.x),Fixed(p.y),Fixed(p.z)));
+                job.Basis[i]=Eye.Prepare(basis[i%basis.Length]);
+                job.Packed[i]=new Pose { Position=job.Position[i], Basis=job.Basis[i] };
+                job.Template[i]=new Vector4(777,i,-i,117);
+            }
+            var counts=new int[4];
+            int recovered=0;
+            var cameras=new BigInteger[] { 0,1,-1,BigInteger.One<<64,-(BigInteger.One<<128),min,max,0 };
+            foreach (var kind in new[]{ Kind.Array, Kind.ManagedJob, Kind.BurstRun, Kind.BurstJob })
+            for (int layout=0;layout<2;layout++)
+            {
+                job.Layout=layout;
+                var invalid=new bool[n];
+                foreach (var c in cameras)
+                {
+                    job.Camera=new Position3(new Vector3(Fixed(c),Fixed(c),Fixed(c)));
+                    Invoke(job,kind,n,17);
+                    CheckMode(job,kind);
+                    for (int i=0;i<n;i++)
+                    {
+                        var p=points[i];
+                        bool valid=Fits(p.x-c) && Fits(p.y-c) && Fits(p.z-c);
+                        Vector3 expectedRaw=valid?new Vector3(Fixed(p.x-c),Fixed(p.y-c),Fixed(p.z-c)):default;
+                        Result expected=default;
+                        if (valid)
+                        {
+                            expected.Status=1;
+                            if (DrawTransform.TryEncodeRelativeVector(expectedRaw,out var m,out float e))
+                            {
+                                expected.Relative=new Vector4(m.x,m.y,m.z,0);
+                                expected.Exponents=job.Template[i];
+                                expected.Exponents.x=e;
+                                expected.Status=Eye.TryEncode(basis[i%basis.Length],expectedRaw,
+                                    out expected.High,out expected.Low)?3:2;
+                            }
+                        }
+                        var actual=job.Output[i];
+                        actual.Status&=3;
+                        if (!job.Raw[i].Equals(expectedRaw) || !actual.Matches(expected))
+                            Assert.Fail($"kind={kind} layout={layout} slot={i} camera={c} position={p} " +
+                                $"input={Show(job.Position[i].Value)} center={Show(job.Camera.Value)} " +
+                                $"raw={Show(job.Raw[i])} expected={Show(expectedRaw)} status={actual.Status}/{expected.Status}");
+                        counts[actual.Status]++;
+                        if (invalid[i] && actual.Status==3) recovered++;
+                        invalid[i]=actual.Status!=3;
+                    }
+                }
+            }
+            Assert.That(counts[0], Is.GreaterThan(0));
+            Assert.That(counts[2], Is.GreaterThan(0));
+            Assert.That(recovered, Is.GreaterThan(0));
+            TestContext.WriteLine($"RelativeLimits slots={n} cameras={cameras.Length} paths=8 differenceOverflow={counts[0]} " +
+                $"vectorFailure={counts[1]} eyeFailure={counts[2]} encoded={counts[3]} recovered={recovered}");
+        }
+
+        // Mirror the four BRG output streams in CpuRelativeJob.patch. Only a validated,
+        // injective resident list is safe for parallel writes into the chosen camera slot.
+        [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict)]
+        struct Indexed : IJobParallelFor
+        {
+            [ReadOnly] public NativeArray<int> Index;
+            [ReadOnly] public NativeArray<Position3> Position;
+            [ReadOnly] public NativeArray<Eye.PreparedBasis> Basis;
+            [ReadOnly] public NativeArray<Vector4> Template;
+            [NativeDisableParallelForRestriction] public NativeArray<Vector4> Relative, Exponents, High, Low;
+            [WriteOnly] public NativeArray<byte> Flags;
+            public Position3 Camera;
+            public int Offset;
+            [BurstDiscard] static void MarkManaged(ref byte flag) => flag |= 4;
+
+            public void Execute(int i)
+            {
+                int r = Index[i], d = Offset + r;
+                if (!Position3.TryDifference(Position[r], Camera, out var v) ||
+                    !DrawTransform.TryEncodeRelativeVector(v, out var m, out var exponent))
+                {
+                    Flags[i] = 0;
+                    return;
+                }
+                var e = Template[r];
+                e.x = exponent;
+                byte status = (byte)(Exponents[d].Equals(e) ? 1 : 2);
+                if (i == 0) MarkManaged(ref status);
+                Flags[i] = status;
+                Relative[d] = new Vector4(m.x, m.y, m.z, 0);
+                Exponents[d] = e;
+                var b = Basis[r];
+                Eye.TryEncode(in b, in v, out var h, out var l);
+                High[d] = h;
+                Low[d] = l;
+            }
+
+            public Result Read(int d) => new Result { Relative = Relative[d], Exponents = Exponents[d],
+                High = High[d], Low = Low[d], Status = 3 };
+        }
+
+        static bool[] ValidateSelection(int[] list, int capacity)
+        {
+            var seen = new bool[capacity];
+            foreach (var r in list)
+            {
+                if (r <= 0 || r >= capacity || seen[r]) throw new InvalidDataException("Resident " + r);
+                seen[r] = true;
+            }
+            return seen;
+        }
+
+        [Test, Timeout(180000)]
+        public void ResidentOrder()
+        {
+            var args = Environment.GetCommandLineArgs();
+            string Arg(string key)
+            {
+                int at = Array.IndexOf(args, key);
+                return at >= 0 && at + 1 < args.Length ? args[at + 1] : throw new ArgumentException(key);
+            }
+            int count = int.Parse(Arg("-worldCount")), rounds = int.Parse(Arg("-relativeRounds"));
+            bool reverse = Array.IndexOf(args, "-reverseStudy") >= 0;
+            if (count < 1000 || count > 100000 || rounds < 4 || rounds % 4 != 0)
+                throw new ArgumentOutOfRangeException();
+            int stride = count + 1, size = 2 * stride;
+            foreach (var bad in new[] { new[] { -1 }, new[] { 0 }, new[] { stride }, new[] { 1, 2, 1 } })
+                Assert.Throws<InvalidDataException>(() => ValidateSelection(bad, stride));
+            var large = new Scalar(new IntRaw(0UL, 0UL, 1UL << 60));
+            var origin = new Position3(new Vector3(large, large, large));
+            var cameras = new[] { origin, Add(origin, .125, -.0625, 65536.5) };
+            using var positions = new NativeArray<Position3>(stride, Allocator.Persistent);
+            using var bases = new NativeArray<Eye.PreparedBasis>(stride, Allocator.Persistent);
+            using var packed = new NativeArray<Pose>(stride, Allocator.Persistent);
+            using var template = new NativeArray<Vector4>(stride, Allocator.Persistent);
+            var source = new Relative { Position = positions, Basis = bases, Packed = packed, Template = template };
+            Fill(source, origin);
+            var expected = new[] { new Result[stride], new Result[stride] };
+            var raw = new Vector3[stride];
+            for (int cam = 0; cam < 2; cam++)
+            {
+                source.Camera = cameras[cam];
+                BuildReference(source, expected[cam], raw);
+            }
+            using var indices = new NativeArray<int>(count, Allocator.Persistent);
+            using var flags = new NativeArray<byte>(count, Allocator.Persistent);
+            using var relative = new NativeArray<Vector4>(size, Allocator.Persistent);
+            using var exponents = new NativeArray<Vector4>(size, Allocator.Persistent);
+            using var high = new NativeArray<Vector4>(size, Allocator.Persistent);
+            using var low = new NativeArray<Vector4>(size, Allocator.Persistent);
+            var job = new Indexed { Index = indices, Position = positions, Basis = bases, Template = template,
+                Flags = flags, Relative = relative, Exponents = exponents, High = high, Low = low };
+            using var csv = new StreamWriter(new FileStream(Arg("-worldOutput"), FileMode.CreateNew, FileAccess.Write));
+            csv.WriteLine("capacity,workers,permille,selected,order,parallel,round,camera,submitMs,completeMs,flagsMs,changed,mainBytes");
+            var rates = new[] { 0, 1, 10, 50, 100, 250, 500, 750, 1000 };
+            var orders = new[] { "prefix", "spread", "shuffled" };
+            if (reverse) { Array.Reverse(rates); Array.Reverse(orders); }
+            long verified = 0, untouched = 0;
+            foreach (int rate in rates)
+            foreach (string order in orders)
+            {
+                int n = count * rate / 1000;
+                var ids = new int[n];
+                for (int i = 0; i < n; ++i)
+                    ids[i] = 1 + (order == "prefix" ? i : (int)((long)i * count / n));
+                if (order == "shuffled")
+                {
+                    var rng = new System.Random(4711);
+                    for (int i = n - 1; i > 0; --i)
+                    {
+                        int j = rng.Next(i + 1);
+                        (ids[i], ids[j]) = (ids[j], ids[i]);
+                    }
+                }
+                var selected = ValidateSelection(ids, stride);
+                for (int i = 0; i < n; i++) job.Index[i] = ids[i];
+                // Check both camera offsets with a sentinel in every untouched element.
+                // Alternate move, same camera, return. Verify flags against the prior reference.
+                for (int method = 0; method < 2; ++method)
+                {
+                    bool parallel = (method == 1) ^ reverse;
+                    job.Offset = method * stride;
+                    var guard = new Vector4(-991, -992, -993, -994);
+                    var sentinel = new Result { Relative = guard, Exponents = guard, High = guard, Low = guard, Status = 3 };
+                    for (int i = 0; i < size; i++)
+                        job.Relative[i] = job.Exponents[i] = job.High[i] = job.Low[i] = guard;
+                    int previous = -1;
+                    int changedOnMove = 0;
+                    foreach (int r in ids)
+                        if (!expected[0][r].Exponents.Equals(expected[1][r].Exponents)) changedOnMove++;
+                    for (int k = 0; k < rounds + 4; ++k)
+                    {
+                        int cam = (k / 2) % 2;
+                        job.Camera = cameras[cam];
+                        long gc = GC.GetAllocatedBytesForCurrentThread();
+                        long start = Now(), submit;
+                        if (n > 0 && parallel)
+                        {
+                            var handle = job.Schedule(n, 64);
+                            submit = Now();
+                            handle.Complete();
+                        }
+                        else
+                        {
+                            if (n > 0) job.Run(n);
+                            submit = Now();
+                        }
+                        long done = Now();
+                        int changed = 0;
+                        for (int i = 0; i < n; ++i)
+                        {
+                            byte flag = job.Flags[i];
+                            if (flag == 2) changed++;
+                            else if (flag != 1) throw new InvalidDataException($"Invalid flag {flag} at {i}");
+                        }
+                        long end = Now();
+                        long bytes = GC.GetAllocatedBytesForCurrentThread() - gc;
+                        int wanted = previous < 0 ? n : previous == cam ? 0 : changedOnMove;
+                        if (changed != wanted) throw new InvalidDataException($"Changed {changed} vs {wanted}");
+                        if (k < 4)
+                        {
+                            for (int i = 0; i < n; ++i)
+                            {
+                                int r = ids[i];
+                                bool dirty = previous < 0 || !expected[previous][r].Exponents.Equals(expected[cam][r].Exponents);
+                                if (job.Flags[i] != (dirty ? 2 : 1)) throw new InvalidDataException($"Exponent {r}");
+                            }
+                            for (int d = 0; d < size; ++d)
+                            {
+                                int r = d - job.Offset;
+                                bool active = r > 0 && r < stride && selected[r];
+                                if (!job.Read(d).Matches(active ? expected[cam][r] : sentinel))
+                                    throw new InvalidDataException($"Slot {method} {order} {rate} destination {d}");
+                                if (active) verified++; else untouched++;
+                            }
+                        }
+                        else
+                        {
+                            if (n > 0 && !job.Read(job.Offset + ids[k % n]).Matches(expected[cam][ids[k % n]]))
+                                throw new InvalidDataException("Sample mismatch");
+                            csv.WriteLine(FormattableString.Invariant($"{count},{JobsUtility.JobWorkerCount},{rate},{n},{order},{parallel},{k-4},{cam},{Ms(submit-start):R},{Ms(done-submit):R},{Ms(end-done):R},{changed},{bytes}"));
+                        }
+                        previous = cam;
+                    }
+                }
+            }
+            UnityEngine.Debug.Log($"ResidentOrder count={count} verified={verified} untouched={untouched} reverse={reverse}");
+        }
+
+        // A complete 8,400-row sweep took 380 s including 200 s in the managed sequential control.
+        [Test, Timeout(900000)]
+        public void Compare()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            string Arg(string name)
+            {
+                int i = Array.IndexOf(args, name);
+                if (i < 0 || i+1 == args.Length) throw new ArgumentException(name);
+                return args[i+1];
+            }
+
+            int max = int.Parse(Arg("-worldCount"));
+            int rounds = int.Parse(Arg("-relativeRounds"));
+            bool reverse = Array.IndexOf(args,"-reverseStudy") >= 0;
+            if (max < 1 || max > 100000 || rounds < 2 || rounds % 4 != 0) throw new ArgumentOutOfRangeException();
+            int initial = JobsUtility.JobWorkerCount;
+            var settings = new List<int> { initial, 1, 2, 4, 8, 16 };
+            if (reverse) settings.Reverse();
+            var modes = new List<(Kind kind, int batch)> {
+                (Kind.Array,0), (Kind.ManagedJob,64), (Kind.BurstRun,0),
+                (Kind.BurstJob,1), (Kind.BurstJob,16), (Kind.BurstJob,64),
+                (Kind.BurstJob,256), (Kind.BurstJob,1024)
+            };
+            var large = new Scalar(new IntRaw(0UL, 0UL, 1UL << 60));
+            var origin = new Position3(new Vector3(large, large, large));
+            var cameras = new [] { origin, Add(origin, .125, -.0625, 65536.5) };
+            long start = Now();
+            using var positions = new NativeArray<Position3>(max,Allocator.Persistent);
+            using var bases = new NativeArray<Eye.PreparedBasis>(max,Allocator.Persistent);
+            using var packed = new NativeArray<Pose>(max,Allocator.Persistent);
+            using var template = new NativeArray<Vector4>(max,Allocator.Persistent);
+            using var raw = new NativeArray<Vector3>(max,Allocator.Persistent);
+            using var output = new NativeArray<Result>(max,Allocator.Persistent);
+            var job = new Relative { Position=positions, Basis=bases, Packed=packed,
+                Template=template, Output=output, Raw=raw };
+            Fill(job,origin);
+            double setupMs = Ms(Now()-start);
+            int separate = UnsafeUtility.SizeOf<Position3>()+UnsafeUtility.SizeOf<Eye.PreparedBasis>();
+            int together = UnsafeUtility.SizeOf<Pose>();
+            int resultBytes = UnsafeUtility.SizeOf<Result>();
+            UnityEngine.Debug.Log(FormattableString.Invariant($"WorkerStudy count={max} default={initial} maxWorkers={JobsUtility.JobWorkerMaximumCount} setupMs={setupMs:R} soa={separate} aos={together} result={resultBytes}"));
+            var expected = new Result[2][];
+            var differences = new Vector3[2][];
+            for (int cam = 0; cam < 2; ++cam)
+            {
+                job.Camera = cameras[cam];
+                expected[cam] = new Result[max];
+                differences[cam] = new Vector3[max];
+                BuildReference(job,expected[cam],differences[cam]);
+            }
+            using var file = new StreamWriter(new FileStream(Arg("-worldOutput"),FileMode.CreateNew,FileAccess.Write,FileShare.Read));
+            file.WriteLine("count,requested,workers,kind,batch,layout,round,order,camera,submitMs,completeMs,totalMs,mainGC,burst,checked");
+            int total = 0;
+            long checkedItems = 0;
+            try
+            {
+                for (int w = 0; w < settings.Count; ++w)
+                {
+                    int workers = settings[w];
+                    bool automatic = w == (reverse ? settings.Count-1 : 0);
+                    if (workers > JobsUtility.JobWorkerMaximumCount) continue;
+                    if (JobsUtility.JobWorkerCount != workers) JobsUtility.JobWorkerCount = workers;
+                    Assert.AreEqual(workers, JobsUtility.JobWorkerCount);
+                    string key = automatic ? "default" : workers.ToString(CultureInfo.InvariantCulture);
+                    foreach (int n in new [] { 1, 95, 1000, 10000, 100000 })
+                    {
+                        if (n > max) continue;
+                        for (int k = 0; k < modes.Count; ++k)
+                        {
+                            var (kind,batch) = modes[reverse ? modes.Count-1-k : k];
+                            // Sequential controls run once, independently of the worker sweep.
+                            if (!automatic && (kind == Kind.Array || kind == Kind.BurstRun)) continue;
+                            if (kind == Kind.ManagedJob && !automatic && workers != 1 && workers != 8) continue;
+                            for (int cam = 0; cam < 2; ++cam)
+                            for (int layout = 0; layout < 2; ++layout)
+                            {
+                                job.Layout = layout;
+                                job.Camera = cameras[cam];
+                                Audit(job,kind,n,batch,expected[cam],differences[cam]);
+                                checkedItems += n;
+                            }
+                            // The order of layouts and the camera are balanced over four rounds.
+                            for (int round = -4; round < rounds; ++round)
+                            {
+                                int cam = (round >> 1) & 1;
+                                job.Camera = cameras[cam];
+                                for (int order = 0; order < 2; ++order)
+                                {
+                                    job.Layout = ((round + order) & 1) ^ (reverse ? 1 : 0);
+                                    var elapsed = Invoke(job,kind,n,batch);
+                                    CheckMode(job,kind);
+                                    if (round < 0) continue;
+                                    int sample = (int)((long)round * 7919 % n);
+                                    var observed = output[sample];
+                                    bool burst = (output[0].Status & 4) == 0;
+                                    observed.Status &= 3;
+                                    if (!observed.Matches(expected[cam][sample]))
+                                        throw new InvalidDataException("Timed output mismatch");
+                                    file.WriteLine(FormattableString.Invariant(
+                                        $"{n},{key},{workers},{kind},{batch},{job.Layout},{round},{order},{cam},{Ms(elapsed.Submit):R},{Ms(elapsed.Finish):R},{Ms(elapsed.Submit+elapsed.Finish):R},{elapsed.Allocated},{burst},{sample}"));
+                                    total++;
+                                }
+                            }
+                        }
+                        file.Flush();
+                    }
+                    UnityEngine.Debug.Log($"WorkerStudy setting={key} actual={workers} rows={total} checks={checkedItems}");
+                }
+            }
+            finally
+            {
+                JobsUtility.JobWorkerCount = initial;
+            }
+            Assert.AreEqual(initial,JobsUtility.JobWorkerCount);
+            UnityEngine.Debug.Log($"WorkerStudy complete rows={total} checks={checkedItems} restored={initial}");
+        }
+    }
+}

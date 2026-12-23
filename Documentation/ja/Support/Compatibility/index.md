@@ -24,7 +24,7 @@ Omni をこの組み合わせで開発し、検証しています。
 
 | 項目 | 版 |
 | --- | --- |
-| Unity | `6000.6.8f1` |
+| Unity | `6000.6.12f1` |
 | Universal RP | `17.6.0` |
 | Shader Graph | `17.6.0` |
 | Visual Effect Graph | `17.6.0` |
@@ -46,15 +46,15 @@ Omni をこの組み合わせで開発し、検証しています。
 
 | Unity | Universal RP | URP Config | Shader Graph | 変換の対象 | 代表描画 |
 | --- | --- | --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
-| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
-| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
+| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 
 ### Unity と URP の系列(Unity 公式)
@@ -90,7 +90,7 @@ Unity の版ごとに、対応する URP の系列が決まっています(2026-
 | --- | --- | --- |
 | Windows(Direct3D 12) | 対応 | 受入済み |
 | Web(WebGPU だけ) | 対応 | デモで受入済み。Auto Graphics API を外し、WebGL 2 を一覧から外す |
-| Windows(Direct3D 11) | 未検証 | ビルドは止めない |
+| Windows(Direct3D 11) | 対応の対象外 | ビルドは止めない |
 | macOS(Metal) | 未検証 | ビルドは止めない |
 | Linux(Vulkan、OpenGL Core) | 未検証 | ビルドは止めない |
 | コンソール | 未検証 | ビルドは止めない |

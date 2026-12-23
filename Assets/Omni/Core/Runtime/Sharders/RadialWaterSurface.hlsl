@@ -57,6 +57,9 @@ float OmniWaterAttachmentDepth(float3 positionWS, float rasterDepth)
     float3 view = OmniRadialScreenPositionVS(0, mapped);
     float4 clip = mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(view, 1));
     if (!(clip.w > 0.0)) discard;
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+        return OmniH2EncodeEye(OmniRadialScreenPhysicalLinearEyeDepth(
+            OmniRadialScreenToPhysicalCameraRelative(mapped),0),0,_RadialGlobal_LinearDepthRange);
     return OmniRadialEncodeCameraDepth(-view.z, OmniRadialProjectedRawDepth(clip), _RadialGlobal_LinearDepthRange);
 }
 #endif

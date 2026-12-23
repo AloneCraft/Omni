@@ -105,8 +105,7 @@ Shader "Hidden/Omni/RadialBoundaryFace"
             {
                 float3 raw = input.rawRelative.xyz / max(input.rawRelative.w, 1.0e-30f);
                 float3 mapped = _BoundaryRadial > 0.5f
-                    ? RadialMapRelativeExponent(raw, 0.0f,
-                        _BoundaryCurve.x, _BoundaryCurve.y, _BoundaryCurve.z, _BoundaryCurve.w)
+                    ? RadialMapRelativeExponent(raw, 0.0f, _BoundaryCurve.y, _BoundaryCurve.w)
                     : raw;
                 precise float4 projected = ProjectBoundaryCameraRelative(mapped, _BoundaryVP);
                 depth = OmniRadialEncodeProjectedDepth(projected);

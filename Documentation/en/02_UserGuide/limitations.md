@@ -2,7 +2,7 @@
 id: guide.limitations
 status: draft
 description: A list that gathers the limits of each logarithmic rendering feature in one place. Each row links to the page that has the detailed explanation.
-translationOf: f26d3c7fe80cfae5
+translationOf: 3a8ec05620666d6e
 ---
 # Limitations
 
@@ -69,7 +69,7 @@ To know in advance what cannot be done and what to be careful about.
 | Limit | In a few words | Detailed page |
 | --- | --- | --- |
 | Android, iOS, tvOS, visionOS, WebGL 2, OpenGL ES 3.0 and OpenGL on macOS are not supported | It stops at the start of the build | [Platform compatibility](platforms.md), [Compatibility table](../Support/Compatibility/index.md) |
-| Direct3D 11, Metal, Linux and consoles are unverified | The build is not stopped | [Compatibility table](../Support/Compatibility/index.md) |
+| Direct3D 11 is not supported. Metal, Linux and consoles are unverified | The build is not stopped | [Compatibility table](../Support/Compatibility/index.md) |
 | DOTS / Entities Graphics is outside logarithmic rendering | It stops before the switch and before the build | [Build](build.md), [Experimental features](experimental-features.md) |
 | It stops with Strip Unused Variants disabled, or with a setting that removes the BRG variants, and so on | Fix the setting | [Render pipeline settings](rendering-pipeline.md), [Build](build.md) |
 

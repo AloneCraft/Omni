@@ -125,7 +125,7 @@ namespace Omni.Editor.Manager.Tests
             material.SetVector("_OmniRadialCamera_State",
                 new Vector4(radial ? 1f : 0f, 0f, 1f, 0f));
             material.SetVector("_OmniRadialCamera_Curve",
-                new Vector4(RadialSettings.RadialScale, 0f, 0f, log2ViewScale));
+                new Vector4(0f, 0f, 0f, log2ViewScale));
             material.SetVector("_OmniRadialCamera_EyeRelative", Vector4.zero);
             material.SetVector("_OmniRadialCamera_ViewRow0", toView.GetRow(0));
             material.SetVector("_OmniRadialCamera_ViewRow1", toView.GetRow(1));
@@ -204,6 +204,7 @@ Shader ""Hidden/OmniTests/RadialSsaoPositionReconstruction""
             #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
             #include ""Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl""
             float4x4 _TestInverseProjection;
             float4x4 _TestViewToWorld;

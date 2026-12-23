@@ -192,7 +192,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(snapshot.ViewId, Is.EqualTo(camera.GetEntityId()));
             Assert.That(snapshot.CameraInstanceId, Is.EqualTo(camera.GetEntityId()));
             {
-                Assert.That(snapshot.GpuFrame.RadialScale, Is.EqualTo(RadialSettings.RadialScale));
                 Assert.That(driver.EffectiveLog2ViewScale, Is.EqualTo(authoredLog2Scale).Within(1e-6f),
                     "一時 hardware near を入力 M へ再入力しています。");
                 Assert.That(snapshot.Settings.Log2ViewScale, Is.EqualTo(authoredLog2Scale).Within(1e-6f), "CPU 設定の入力 M。");

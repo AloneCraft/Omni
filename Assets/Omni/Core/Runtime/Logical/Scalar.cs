@@ -493,19 +493,22 @@ namespace Omni.Logical
         {
             return Omni.Logical.BitUtility.TryBuildPositivePowerOfTwoRaw(rawBitPosition, out Omni.Logical.IntRaw raw)
                 ? new Omni.Logical.Scalar(raw)
-                : Zero;
+                : default;
         }
 
+        // 静的な定数の初期化中は、ほかの静的な定数(Zero を含む)を読まない。
+        // 読むと初期化が循環し、Burst でコンパイルできない(BC1090)。default は Zero と同じ値。
         private static Omni.Logical.Scalar BuildOneAndHalf()
         {
             Omni.Logical.Scalar one = PowerOfTwoScalar(FractionalBits);
             Omni.Logical.Scalar half = PowerOfTwoScalar(FractionalBits - 1);
-            if (one.IsZero || half.IsZero || !TryAdd(one, half, out Omni.Logical.Scalar sum))
+            if (one.IsZero || half.IsZero ||
+                !Omni.Logical.IntRaw.TryAdd(one.Raw, half.Raw, out Omni.Logical.IntRaw sum))
             {
-                return Zero;
+                return default;
             }
 
-            return sum;
+            return new Omni.Logical.Scalar(sum);
         }
 
         /// <summary>

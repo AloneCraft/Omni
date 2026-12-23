@@ -261,17 +261,13 @@ RadialBrgVaryings RadialBrgParticleVertex(RadialBrgAttributes input)
     RadialMapSample sample = RadialSampleRelativeExponent(
         worldLogicalPosition,
         0.0,
-        settings.x,
         settings.y,
-        settings.z,
         settings.w);
     float4 eyeRelative = RadialBrgEyeRelative();
     float3 mappedEye = RadialMapRelativeExponent(
         eyeRelative.xyz,
         eyeRelative.w,
-        settings.x,
         settings.y,
-        settings.z,
         settings.w);
     float3 cameraRelative = sample.mappedRelative - mappedEye +
         RadialApplyJacobianForward(worldLogicalOffset, sample);

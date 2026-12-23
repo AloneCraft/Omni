@@ -31,14 +31,19 @@ namespace Omni.Editor.Manager.Tests
         public void D24StencilWindowSurvivesPerspectiveDepthCopyAndClearsForNextFrame()
         {
             CaptureWindow();
+            if (OmniCameraDepthSampling.UseH2)
+                CaptureFormat(GraphicsFormat.D32_SFloat_S8_UInt);
         }
 
         [MenuItem("Omni/Verification/Capture D24S8 Stencil Window")]
-        private static void CaptureWindow()
+        private static void CaptureWindow() => CaptureFormat(RequiredFormat);
+
+        private static void CaptureFormat(GraphicsFormat format)
         {
-            Assert.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12));
+            bool d24 = format == RequiredFormat;
+            Assert.That(OmniCameraDepthSampling.SupportsH2Device, Is.True, SystemInfo.graphicsDeviceType.ToString());
             Assert.That(SystemInfo.usesReversedZBuffer, Is.True);
-            Assert.That(SystemInfo.IsFormatSupported(RequiredFormat, GraphicsFormatUsage.Render), Is.True);
+            Assert.That(SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render), Is.True);
             var source = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             Assert.That(source, Is.Not.Null, "The demo needs an active URP asset.");
             var sourceRenderer = source.rendererDataList.ToArray().OfType<UniversalRendererData>().FirstOrDefault();
@@ -49,9 +54,12 @@ namespace Omni.Editor.Manager.Tests
 
             var oldDefault = GraphicsSettings.defaultRenderPipeline;
             var oldQuality = QualitySettings.renderPipeline;
+            var qualityPath = AssetDatabase.GetAssetPath(oldQuality);
+            var sourcePath = AssetDatabase.GetAssetPath(source);
             var oldActive = RenderTexture.active;
             var renderer = Object.Instantiate(sourceRenderer);
             var pipeline = Object.Instantiate(source);
+            pipeline.hideFlags = renderer.hideFlags = HideFlags.HideAndDontSave;
             var material = new Material(shader);
             var seedMaterial = new Material(shader);
             var seedMesh = new Mesh { name = "D24S8 Camera Depth Seed" };
@@ -60,7 +68,7 @@ namespace Omni.Editor.Manager.Tests
             var cameraObject = new GameObject("Omni D24S8 Stencil Window") { hideFlags = HideFlags.HideAndDontSave };
             var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear)
             {
-                antiAliasing = 1, depthStencilFormat = RequiredFormat, name = "Omni D24S8 Window Target"
+                antiAliasing = 1, depthStencilFormat = format, name = "Omni D24S8 Window Target"
             };
             var pixels = new Texture2D(Size, Size, TextureFormat.RGBAFloat, false, true);
             var preview = new Texture2D(Size, Size, TextureFormat.RGB24, false, true);
@@ -74,7 +82,7 @@ namespace Omni.Editor.Manager.Tests
                 renderer.renderingMode = RenderingMode.Forward;
                 renderer.depthPrimingMode = DepthPrimingMode.Disabled;
                 renderer.copyDepthMode = CopyDepthMode.ForcePrepass;
-                renderer.depthAttachmentFormat = DepthFormat.Depth_24_Stencil_8;
+                renderer.depthAttachmentFormat = (DepthFormat)format;
                 renderer.depthTextureFormat = DepthFormat.Depth_32;
                 renderer.tileOnlyMode = false;
                 pipeline.msaaSampleCount = 1;
@@ -90,7 +98,6 @@ namespace Omni.Editor.Manager.Tests
                     settings.ApplyModifiedPropertiesWithoutUndo();
                 }
 
-                GraphicsSettings.defaultRenderPipeline = pipeline;
                 QualitySettings.renderPipeline = pipeline;
                 camera.enabled = false;
                 camera.cameraType = CameraType.Game;
@@ -117,12 +124,12 @@ namespace Omni.Editor.Manager.Tests
                 camera.targetTexture = target;
                 cameraObject.AddComponent<RadialCamera>();
                 camera.GetUniversalAdditionalCameraData().requiresDepthTexture = true;
-                Assert.That(target.Create(), Is.True, "Unable to allocate the D24S8 demo target.");
-                Assert.That(target.depthStencilFormat, Is.EqualTo(RequiredFormat));
+                Assert.That(target.Create(), Is.True, $"Unable to allocate the {format} demo target.");
+                Assert.That(target.depthStencilFormat, Is.EqualTo(format));
 
                 var request = new RenderPipeline.StandardRequest { destination = target };
                 Assert.That(RenderPipeline.SupportsRenderRequest(camera, request), Is.True);
-                string directory = Path.Combine("TestResults", "D24StencilWindow", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+                string directory = Path.Combine("TestResults", d24 ? "D24StencilWindow" : "D32StencilWindow", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
                 Directory.CreateDirectory(directory);
                 // The window's procedural passes consume the same camera packet as registered external draw paths.
                 using var packetTarget = RadialGlobalRenderSystem.RegisterAdditionalSharedCameraPacketTargetProvider(
@@ -137,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     RenderPipelineManager.beginCameraRendering -= Enqueue;
                 }
-                Debug.Log($"D24S8 ステンシルと Radial 直線深度: {Path.GetFullPath(directory)}");
+                Debug.Log($"{target.depthStencilFormat} ステンシルと Radial 直線深度: {Path.GetFullPath(directory)}");
 
                 void Enqueue(ScriptableRenderContext context, Camera renderingCamera)
                 {
@@ -181,14 +188,16 @@ namespace Omni.Editor.Manager.Tests
                     };
                     File.WriteAllText(Path.Combine(directory, name + ".json"), JsonUtility.ToJson(receipt, true));
 
-                    Assert.That(observations.BeforeFormat, Is.EqualTo(RequiredFormat), "Stencil writer attachment");
-                    Assert.That(observations.AfterFormat, Is.EqualTo(RequiredFormat), "Stencil reader attachment");
+                    Assert.That(observations.BeforeFormat, Is.EqualTo(format), "Stencil writer attachment");
+                    Assert.That(observations.AfterFormat, Is.EqualTo(format), "Stencil reader attachment");
                     Assert.That(observations.SameAttachment, Is.True, "The copy must keep the same drawing attachment.");
                     Assert.That(observations.CopyFormat, Is.EqualTo(GraphicsFormat.R32_SFloat), "The real URP sampling copy must exist.");
                     Assert.That(observations.CopySourceFormat, Is.EqualTo(GraphicsFormat.D32_SFloat), "A separate depth prepass must feed the copy.");
                     Assert.That(observations.LinearRange.w, Is.GreaterThan(0f), "Depth packet did not select linear encoding.");
                     Assert.That(observations.Mode, Is.EqualTo(0f), "Expected the Smooth Log camera curve.");
 
+                    if (OmniCameraDepthSampling.UseH2)
+                        Assert.That(observations.LinearRange.z, Is.EqualTo(d24 ? -1f : -2f), "Wrong H2 attachment mode");
                     CheckColor(receipt.visibleInWindow, 0f, 1f - WindowFraction, 1f, "visible through the window");
                     CheckColor(receipt.visibleOutsideWindow, 0f, 1f - BackFraction, 0f, "outside, including the previous window");
                     CheckColor(receipt.foregroundInWindow, 1f, 1f - FrontFraction, 0f, "the foreground occluder wins");
@@ -204,8 +213,10 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 RenderTexture.active = oldActive;
+                // Unity can unload the original asset while the temporary pipeline is active.
+                if (!oldQuality && !string.IsNullOrEmpty(qualityPath))
+                    oldQuality = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(qualityPath);
                 QualitySettings.renderPipeline = oldQuality;
-                GraphicsSettings.defaultRenderPipeline = oldDefault;
                 Object.DestroyImmediate(cameraObject);
                 Object.DestroyImmediate(seedObject);
                 Object.DestroyImmediate(seedMesh);
@@ -217,6 +228,9 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(material);
                 Object.DestroyImmediate(pipeline);
                 Object.DestroyImmediate(renderer);
+                Assert.That(GraphicsSettings.defaultRenderPipeline, Is.EqualTo(oldDefault));
+                Assert.That(QualitySettings.renderPipeline, Is.EqualTo(oldQuality));
+                Assert.That(AssetDatabase.GetAssetPath(GraphicsSettings.currentRenderPipeline), Is.EqualTo(sourcePath));
             }
         }
 
@@ -354,7 +368,8 @@ namespace Omni.Editor.Manager.Tests
                         Vector4 row = packet.SplitProjection.x > 0.5f
                             ? new Vector4(0f, 0f, packet.SplitProjection.z, packet.SplitProjection.w)
                             : GL.GetGPUProjectionMatrix(cameraData.GetProjectionMatrix(), true).GetRow(2);
-                        double seedMapped = packet.LinearDepthRange.x + 0.375 * packet.LinearDepthRange.z;
+                        double seedMapped = packet.LinearDepthRange.z < 0 ? 1.0 :
+                            packet.LinearDepthRange.x + 0.375 * packet.LinearDepthRange.z;
                         frame.ExpectedCopyDepth = (float)(row.w / seedMapped - row.z);
                     }
                 }
@@ -394,7 +409,10 @@ namespace Omni.Editor.Manager.Tests
                 {
                     // Independent double-precision inverse of F(d) = log2(1 + d*M).
                     double mapped = packet.LinearDepthRange.x + (double)packet.LinearDepthRange.z * fraction;
-                    float logDistance = (float)(Math.Log(Math.Pow(2, mapped) - 1, 2) - packet.Curve.w);
+                    float logDistance = packet.LinearDepthRange.z < 0
+                        ? (float)(Math.Log(packet.LogicalNearClip,2) +
+                            fraction * Math.Log((double)packet.LogicalFarClip/packet.LogicalNearClip,2))
+                        : (float)(Math.Log(Math.Pow(2, mapped) - 1, 2) - packet.Curve.w);
                     return new Draw(index, rect, packet.Curve, logDistance, color);
                 }
             }

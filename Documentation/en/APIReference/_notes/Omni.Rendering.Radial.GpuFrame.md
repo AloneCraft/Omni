@@ -7,17 +7,9 @@ The eye position is not a huge absolute coordinate. It is the position relative 
 
 <!-- members -->
 
-### RadialScale
-
-The radial scale *S*. There is only one mapping, so it is always 1.
-
 ### Mode
 
 Whether to map. `0` means map (Smooth Log), and `-1` means do not map.
-
-### LinearRadius
-
-A reserved value. It is always 0 and is used neither in the mapping nor in any check.
 
 ### Log2ViewScale
 
@@ -49,8 +41,8 @@ Row 2 of the view matrix without position (rotation only).
 
 ### IsUsable
 
-`true` if the value can be used for the shell check. This means `IsFinite` is `true` and `RadialScale` is greater than 0. A scale of 0 or less is a degenerate value, and the renderer falls back to showing everything.
+A constructed frame with finite values can be used for the shell check. For default or non-finite frames, BRG falls back to showing everything.
 
 ### GpuFrame
 
-Creates a `GpuFrame` from nine values. Normally you use the value Omni created, so you rarely need to create one. Non-finite values are accepted, but then `IsFinite` is `false` and BRG falls back to showing everything.
+Creates a `GpuFrame` from seven values. Normally you use the value Omni created, so you rarely need to create one. Non-finite values are accepted, but then `IsFinite` is `false` and BRG falls back to showing everything.

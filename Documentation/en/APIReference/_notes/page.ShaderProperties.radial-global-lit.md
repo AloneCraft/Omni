@@ -129,17 +129,9 @@ How much the render queue is shifted. Same meaning as Priority in URP Lit. Hidde
 
 Whether the render queue is decided by the Material. Same meaning as in URP Lit. Hidden in the Inspector.
 
-### _RadialGlobal_RadialScale
-
-The overall scale of the Radial mapping. An internal value that Omni sets on every draw. Do not edit it.
-
 ### _RadialGlobal_Mode
 
-A value that selects the kind of Radial mapping. An internal value that Omni sets on every draw. Do not edit it.
-
-### _RadialGlobal_LinearRadius
-
-The radius (logical m) around the camera that is drawn linearly. An internal value that Omni sets on every draw. Do not edit it.
+Omni’s internal switch between Smooth Log (0) and identity mapping (−1).
 
 ### _RadialGlobal_Log2ViewScale
 

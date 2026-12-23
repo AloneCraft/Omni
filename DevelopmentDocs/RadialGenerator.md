@@ -19,6 +19,7 @@ Radial Generatorは、Unity Shader、ShaderGraph、MaterialをOmni Radial描画�
 - generated Shader、sidecar、generated Materialは派生物です。派生物だけを直接修正する前に、generator、manifest、変換規約を確認します。
 - 対数シェーダーの不具合を再現したら、最初の修正実験では対象の生成済み Shader または生成 HLSL を一時的に直接編集します。同じ描画条件で修正前後を比較し、仮説を裏づける結果を得てから、同じ修正を変換器に反映します。正規の生成経路で実験用の編集を置き換え、同じ再現手順で症状の解消を確認します。
 - 再生成後もGUID、Scene・Prefab参照、RenderQueue、Keywords、Pass、Propertiesを保持します。保持できない変換は成功扱いにしません。
+- Smooth Log への移行では、旧線形半径と旧放射スケールの値を現行 Shader の材質プロパティから取り除きます。Shader Graph は注入器が追加した旧設定を差し替えます。旧形式で生成済みの資産は、同梱プロファイルを更新し、生成元から同じ GUID で再生成します。
 - source解決、生成先、manifest、Material適用の責務を別々に扱い、片方の成功だけで全変換成功を主張しません。
 - GUID manifestの正本は`ProjectSettings/Omni/Generated.manifest.json`です。既存の`Assets/Radial/Generated.manifest.json`は新正本が無い初回だけ読み、以後は書き込みません。補助メタデータ保存の保留と、生成トランザクションに必須の保存失敗を区別します。
 
@@ -239,7 +240,8 @@ Color、Depth、Picking、境界の投影は同じ空間契約を満たします
 
 - DepthNormals系の元HLSL（Lit、BakedLit、SimpleLit、Unlit、共通`DepthNormalsPass.hlsl`、`Terrain/TerrainLitDepthNormalsPass.hlsl`）もfork対象にし、Forwardと同じ深度へ写します。
 - URP 17.6のParticle Passが使う`GetParticleVertexPositionInputs`は、Radialの頂点フックより前に定義されるため変換されません。Forwardと同じく、深度・選択のPassでもフック済みの`GetVertexPositionInputs`へ置き換えます。
-- Shader Graphの物体用Pass（ForwardLit、Unlit、DepthOnly、DepthNormals、DepthNormalsOnly）も同じ深度を書きます（`RadialWarpNode.hlsl`がURPのvert/fragを包む）。方向の正規化は`normalize`型で書きます。`v / length(v)`はGPUの最適化でPassごとに別の命令列になり、深度が数ulpずれてDepth Primingで画素が欠けました（`LogDepthGpuTests.GeneratedGraph_*`、`run-shader-graph-module-verification`で検査）。
+- Shader Graphの物体用Pass（ForwardLit、Unlit、DepthOnly、DepthNormals、DepthNormalsOnly）は、`RadialWarpNode.hlsl`がURPのvert/fragを包んで深度を書きます。方向の正規化は`normalize`型で書きます。`v / length(v)`はGPUの最適化でPassごとに別の命令列になり、深度が数ulpずれてDepth Primingで画素が欠けました（`LogDepthGpuTests.GeneratedGraph_*`、`run-shader-graph-module-verification`で検査）。
+- Scene Color を読む不透明な Unlit の色パスでは、同じ面を Lit の後に再描画したときの欠落を防ぐため、頂点変形後の三角形と視線の交点から深度を求めます。`RadialGlobalRenderSystem` がカメラごとに `OMNI_GRAPH_FACE_PLANE` を設定し、交点方式が無効なときは補間した位置から深度を求めます。対象条件は `REQUIRE_OPAQUE_TEXTURE`、`SHADERPASS_UNLIT`、不透明の組み合わせです。通常のマテリアルでもこの条件に該当します。回帰確認では GlitchEffect の効果あり・なしを同じ時刻に撮り、前景の不透明物による遮蔽も検査します。
 - Radialを使わないCamera（RadialCameraが無い、または無効）で描くときも同じです。色Passの`GetVertexPositionInputs`は、深度のPassの`TransformObjectToHClip`と同じ`OmniRadialInvariantObjectClip`（precise）でclip位置を求めます（`RadialVertexHooks.hlsl`）。URP標準の関数（preciseなし）のままだと、同じ式でも命令列が変わってclip zが数ulpずれ、回転や拡大のかかった物体の色が三角形のかけら状に落ちました（材質だけ対数へ切り替わり、SceneのCameraにRadialCameraが無いOasisの岩と敷物。`LogDepthGpuTests.GeneratedLit_DepthPrimingEqualPreservesEveryCoveredPixelWithoutRadial`で検査）。
 - 生成した対数のURP Shaderでこの契約が成り立つことは `LogDepthRegressionTests.ProductShaders_DepthPrepassesWriteFragmentDepthWhenForwardDoes` が検査します。Depth Primingを無効にしたときだけ正しく見えることを、対応済みの根拠にしません。
 - 長い三角形の奥行き（新方式、面と視線の交点）: Lit・SimpleLit・BakedLit・Unlitの色・DepthOnly・DepthNormalsの10個の元HLSLは、`HlslRadialFacePlaneRewrite`が今の写しから新方式の写し（`Assets/Radial/Hlsl/FacePlane/`）も作ります。生成Shaderは、新方式のSubShader（先頭、タグ`"OmniRadialDepth" = "FacePlane"`、`#pragma use_dxc`と`#pragma require barycentrics`）と今の方式のSubShaderを持ちます。3頂点の値を読めない環境（WebGPU、古いGPU）では先頭が使えないので、Unityが今の方式を選びます。選択のPassも同じSubShaderの中で交点から奥行きを作り、OmniのGPUピッカーは目印のタグがある材質にだけ新方式のピッカー（`Hidden/OmniRadialGpuPickerFacePlane`）を使います。設計と確認結果は`DevelopmentDocs/refactoring-designs/20261113-1500-radial-face-plane-depth.md`。

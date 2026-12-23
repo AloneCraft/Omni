@@ -6869,9 +6869,9 @@ namespace Omni.Logical
             global::UnityEngine.Vector3 relative = transform.RelativePositionMantissa;
 
             material.SetVector(ids.Curve, new Vector4(
-                frame.RadialScale,
+                0f,
                 frame.Mode,
-                frame.LinearRadius,
+                0f,
                 frame.Log2ViewScale));
             material.SetVector(ids.EyeRelative, frame.EyeRelative);
             material.SetFloat(ids.EyeRelativeExponent, frame.EyeRelativeExponent);

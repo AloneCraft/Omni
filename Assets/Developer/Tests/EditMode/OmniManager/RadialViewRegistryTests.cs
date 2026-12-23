@@ -190,7 +190,7 @@ namespace Omni.Editor.Manager.Tests{
             Omni.Logical.Scalar near=this.Scalar(0.3f);
             Omni.Logical.Scalar far=this.Scalar(1000.0f);
             var gpuFrame=new Omni.Rendering.Radial.GpuFrame(
-                1.0f,0.0f,10.0f,0.0f,Vector4.zero,0.0f,
+                0.0f,0.0f,Vector4.zero,0.0f,
                 new Vector4(1.0f,0.0f,0.0f,0.0f),new Vector4(0.0f,1.0f,0.0f,0.0f),new Vector4(0.0f,0.0f,1.0f,0.0f));
             RadialSettings settings=RadialSettings.Default;
             return new Omni.Rendering.Radial.ViewSnapshot(

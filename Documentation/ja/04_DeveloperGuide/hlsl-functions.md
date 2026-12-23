@@ -63,14 +63,14 @@ include の指定は、パッケージの場所で書きます。
 
 ## 写像の関数(`RadialWarp.hlsl`)
 
-引数の `S`、`mode`、`reserved` は、呼び出しの形を保つために残してある引数です。`S` と `reserved` は**読まれません**。`mode` は、写像する(`OMNI_RADIAL_MODE_SMOOTHLOG` = 0.0)か、しない(`OMNI_RADIAL_MODE_IDENTITY` = -1.0)かだけを表します。`log2ViewScale` は View Scale $M$ の $\log_2$ で、写像する前の距離に掛かります。
+`mode` は Smooth Log（`OMNI_RADIAL_MODE_SMOOTHLOG`、0）と恒等写像（`OMNI_RADIAL_MODE_IDENTITY`、−1）を切り替えます。 `log2ViewScale` は写像前の距離に掛ける View Scale の 2 を底とする対数です。
 
 | 関数 | 入力(空間) | 出力(空間) |
 | --- | --- | --- |
-| `RadialMapLog2ScaledDistance(log2ScaledDistance, S, mode, reserved)` | $\log_2(d\,M)$。$d$ は論理の距離(写像前) | 写像後の距離 $F$ |
-| `RadialUnmapLog2Distance(mappedDistance, S, mode, reserved, log2ViewScale)` | 写像後の距離 $F$ | 論理の距離 $d$ の $\log_2$(写像前)。$F \le 0$ なら -126 |
+| `RadialMapLog2ScaledDistance(log2ScaledDistance)` | $\log_2(d\,M)$。$d$ は論理の距離(写像前) | 写像後の距離 $F$ |
+| `RadialUnmapLog2Distance(mappedDistance, mode, log2ViewScale)` | 写像後の距離 $F$ | 論理の距離 $d$ の $\log_2$(写像前)。$F \le 0$ なら -126 |
 | `RadialUnmapDistance(…)` | 同上 | 論理の距離 $d$(m、写像前)。指数は ±126 に制限 |
-| `RadialMapRelativeExponent(mantissa, exponent, S, mode, reserved, log2ViewScale)` | 写像の中心からの相対ベクトル(写像前)。`mantissa × 2^exponent` の形 | 写像後の相対ベクトル(float3) |
+| `RadialMapRelativeExponent(mantissa, exponent, mode, log2ViewScale)` | 写像の中心からの相対ベクトル(写像前)。`mantissa × 2^exponent` の形 | 写像後の相対ベクトル(float3) |
 | `RadialUnmapRelativeExponent(mappedRelative, …, out mantissa, out exponent)` | 写像後の相対ベクトル | 論理の相対ベクトル(写像前)を `mantissa × 2^exponent` で返す |
 | `RadialUnmapRelative(mappedRelative, …)` | 写像後の相対ベクトル | 論理の相対ベクトル(写像前)を float3 で返す。巨大な値は float に収まらない |
 | `RadialSampleRelativeExponent(mantissa, exponent, …)` | 論理の相対ベクトル(写像前) | `RadialMapSample`: `mappedRelative`(写像後)、`direction`(向き、無次元)、`log2Distance`(論理の距離の $\log_2$)、`log2TangentialScale` と `log2RadialScale`(局所の倍率の $\log_2$) |
@@ -85,10 +85,10 @@ include の指定は、パッケージの場所で書きます。
 // relativeMantissa × 2^relativeExponent は、写像の中心からの相対位置(m)。
 float3 mapped = RadialMapRelativeExponent(
     relativeMantissa, relativeExponent,
-    1, OMNI_RADIAL_MODE_SMOOTHLOG, 10, log2ViewScale);
+    OMNI_RADIAL_MODE_SMOOTHLOG, log2ViewScale);
 
 // 写像後の相対位置から、論理の距離(m、写像前)へ戻す。
-float d = RadialUnmapDistance(length(mapped), 1, OMNI_RADIAL_MODE_SMOOTHLOG, 10, log2ViewScale);
+float d = RadialUnmapDistance(length(mapped), OMNI_RADIAL_MODE_SMOOTHLOG, log2ViewScale);
 ```
 
 ### 守る規則

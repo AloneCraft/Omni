@@ -81,7 +81,7 @@ namespace Omni
             in Omni.Rendering.Radial.GpuFrame radialFrame)
         {
             return new Omni.Rendering.Radial.GpuFrame(
-                radialFrame.RadialScale, -1f, 0f, 0f,
+                -1f, 0f,
                 UnityEngine.Vector4.zero, 0f,
                 radialFrame.ViewRow0, radialFrame.ViewRow1, radialFrame.ViewRow2);
         }

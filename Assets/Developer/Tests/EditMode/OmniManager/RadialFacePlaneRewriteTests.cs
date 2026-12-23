@@ -22,6 +22,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RewritesEveryTargetSidecar()
         {
+            // Produce the pass sources on a clean checkout as well.
+            foreach (string shader in new[] { "Lit", "SimpleLit", "BakedLit", "Unlit" })
+                RadialTestShaders.Load("Shaders/" + shader + ".shader");
             foreach (string target in HlslRadialFacePlaneRewrite.TargetPassFiles)
             {
                 string source = ReadSidecar(target);
@@ -91,6 +94,7 @@ namespace Omni.Editor.Manager.Tests
                     "    SubShader\n    {\n        Tags { \"RenderPipeline\" = \"UniversalPipeline\" }\n" +
                     "        Pass\n        {\n            Name \"ForwardLit\"\n            HLSLPROGRAM\n            #pragma target 2.0\n" +
                     "            #include \"" + sidecar + "\"\n            ENDHLSL\n        }\n" +
+                    "        Pass\n        {\n            Name \"ShadowCaster\"\n            HLSLPROGRAM\n            ENDHLSL\n        }\n" +
                     "        Pass\n        {\n            Name \"Picking\"\n            HLSLPROGRAM\n" +
                     "            #include \"Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl\"\n            ENDHLSL\n        }\n    }\n" +
                     "    SubShader\n    {\n        Tags { \"RenderPipeline\" = \"UniversalPipeline\" }\n" +
@@ -104,6 +108,10 @@ namespace Omni.Editor.Manager.Tests
             int current = patched.IndexOf(HlslSidecarMaterializer.DestinationPathFor(HlslRadialFacePlaneRewrite.TargetPassFiles[0]), System.StringComparison.Ordinal);
             Assert.That(face, Is.GreaterThan(0));
             Assert.That(face, Is.LessThan(current), "交点方式の SubShader が先");
+            string first = patched.Substring(0, Regex.Matches(patched, @"^\s*SubShader\b", RegexOptions.Multiline)[1].Index);
+            foreach (Match program in Regex.Matches(first, @"(?ms)^[ \t]*HLSLPROGRAM\b.*?^[ \t]*ENDHLSL\b"))
+                Assert.That(Regex.Matches(program.Value, @"(?m)^[ \t]*#pragma require barycentrics\b").Count, Is.EqualTo(1),
+                    "補助 Pass だけが残って補間側の選択を妨げないこと");
             // DXC の指定は、写しを読む Pass と、交点方式で奥行きを作る選択の Pass にだけ付く。
             Assert.That(Regex.Matches(patched, "#pragma use_dxc").Count, Is.EqualTo(
                 Regex.Matches(patched, Regex.Escape(HlslRadialFacePlaneRewrite.FacePlaneRoot)).Count +

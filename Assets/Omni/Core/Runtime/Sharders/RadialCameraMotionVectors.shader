@@ -47,28 +47,22 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 if (currentPresentationEye)
                 {
                     currentEyeSample = RadialSampleRelativeExponent(
-                        float3(0.0f, 0.0f, 0.0f), 0.0f,
-                        currentCurve.x, currentCurve.y,
-                        currentCurve.z, currentCurve.w);
+                        float3(0.0f, 0.0f, 0.0f), 0.0f, currentCurve.y, currentCurve.w);
                 }
                 else
                 {
                     currentEyeSample = RadialSampleRelativeExponent(
                         currentEye.xyz, currentEye.w,
-                        currentFixedComparisonEye ? 1.0f : currentCurve.x,
                         currentFixedComparisonEye
                             ? OMNI_RADIAL_MODE_IDENTITY
                             : currentCurve.y,
-                        currentCurve.z,
                         currentFixedComparisonEye ? 0.0f : currentCurve.w);
                 }
 
                 float3 objectMantissa;
                 float objectExponent;
                 RadialUnmapRelativeExponent(
-                    currentMappedCameraRelative + currentEyeSample.mappedRelative,
-                    currentCurve.x, currentCurve.y,
-                    currentCurve.z, currentCurve.w,
+                    currentMappedCameraRelative + currentEyeSample.mappedRelative, currentCurve.y, currentCurve.w,
                     objectMantissa, objectExponent);
                 if (currentPresentationEye)
                 {
@@ -112,9 +106,7 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
                 }
 
                 float3 previousObjectMapped = RadialMapRelativeExponent(
-                    objectMantissa, objectExponent,
-                    previousCurve.x, previousCurve.y,
-                    previousCurve.z, previousCurve.w);
+                    objectMantissa, objectExponent, previousCurve.y, previousCurve.w);
                 if (previousPresentationEye)
                 {
                     return previousObjectMapped;
@@ -122,11 +114,9 @@ Shader "Hidden/Omni/Radial Camera Motion Vectors"
 
                 float3 previousEyeMapped = RadialMapRelativeExponent(
                     previousEye.xyz, previousEye.w,
-                    previousFixedComparisonEye ? 1.0f : previousCurve.x,
                     previousFixedComparisonEye
                         ? OMNI_RADIAL_MODE_IDENTITY
                         : previousCurve.y,
-                    previousCurve.z,
                     previousFixedComparisonEye ? 0.0f : previousCurve.w);
                 return previousObjectMapped - previousEyeMapped;
             }

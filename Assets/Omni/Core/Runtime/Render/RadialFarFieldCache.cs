@@ -10,8 +10,8 @@ namespace Omni
     /// 遠景（<see cref="Omni.Rendering.Radial.BakeEntry.FarFieldGroup"/> が割り当てられた静的Renderer群）の
     /// ワープパラメータMPB更新を、カメラが十分動くまで省略するキャッシュです。
     /// <para>
-    /// ThresholdLinearLog で <c>d &gt;&gt; R</c> のとき <c>mapped(d) = R + S・log2(d/R)</c> であり、
-    /// カメラが δ 動いたときの写像距離の変化は概ね <c>S・δ/(d・ln2)</c>、角度の変化は概ね <c>δ/d</c> です。
+    /// Smooth Log で <c>d・M &gt;&gt; 1</c> のとき、カメラが δ 動いた場合の写像距離の変化は
+    /// 概ね <c>δ/(d・ln2)</c>、角度の変化は概ね <c>δ/d</c> です。
     /// 十分遠い対象ではワープ後の描画はカメラ移動に対してほぼ不変になるため、<c>RadialBaker</c> が
     /// ベイク時に許容角度誤差εから求めた無効化半径
     /// <c>δmax = ε・dMin</c>（<see cref="Omni.Rendering.Radial.FarFieldGroup.InvalidationDistance"/>）の範囲内であれば、
@@ -287,14 +287,12 @@ namespace Omni
         /// 含めるとキャッシュが常に無効になって存在意義が消えるためです。
         /// </summary>
         public static int MakeCurveKey(
-            float radialScale, float mode, float linearRadius, float log2ViewScale)
+            float mode, float log2ViewScale)
         {
             unchecked
             {
                 int h = 17;
-                h = h * 31 + radialScale.GetHashCode();
                 h = h * 31 + mode.GetHashCode();
-                h = h * 31 + linearRadius.GetHashCode();
                 h = h * 31 + log2ViewScale.GetHashCode();
                 return h;
             }

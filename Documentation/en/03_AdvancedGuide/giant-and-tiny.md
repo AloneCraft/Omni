@@ -2,7 +2,7 @@
 id: advanced.giant-and-tiny
 status: draft
 description: Steps for showing a 30 nm object and a 1 m object on the same screen. It explains, with the mapping formula and the values of a verification Scene, why you make the logical near small and raise the View Scale.
-translationOf: bc6467651e85bc3c
+translationOf: a81ef8fd6c7cffe0
 ---
 # Mix giant and tiny objects
 

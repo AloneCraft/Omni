@@ -47,6 +47,53 @@ namespace Omni.Logical
         }
 
         [Test]
+        public void NativeChild_TranslationPreservesAncestorBasisAndTinyEdits()
+        {
+            var root = new GameObject("Logical root");
+            try
+            {
+                var owner = Omni.Logical.Transform.AddTo(root);
+                owner.LocalPosition = new Omni.Logical.Vector3(Logical("1e20"), Logical("-1e20"), Logical("1e20"));
+                owner.LocalScale = Vector(-2, 3, 4);
+                var parent = new GameObject("Rotated parent").transform;
+                parent.SetParent(root.transform, false);
+                parent.localRotation = global::UnityEngine.Quaternion.Euler(21, -33, 15);
+                var child = new GameObject("Translated child").transform;
+                child.SetParent(parent, false);
+                child.localPosition = new global::UnityEngine.Vector3(1, -2, 3);
+
+                foreach (float x in new[] { -2f, 5f })
+                {
+                    owner.LocalScale = Vector(x, 3, 4);
+                    Assert.That(RenderPose.TryResolve(parent, out var ancestor), Is.True);
+                    Assert.That(ancestor.TryGetWorldPosition(out var origin), Is.True);
+                    Assert.That(Matrix3x3.TryMultiplyVector(ancestor.Basis, Vector(1, -2, 3), out var offset), Is.True);
+                    foreach (float sign in new[] { 1f, -1f })
+                    {
+                        child.localRotation = new global::UnityEngine.Quaternion(0, 0, 0, sign);
+                        child.localScale = global::UnityEngine.Vector3.one;
+                        Assert.That(RenderPose.TryResolve(child, out var pose), Is.True);
+                        Assert.That(pose.PrecisionGuaranteed, Is.True);
+                        Assert.That(pose.Basis, Is.EqualTo(ancestor.Basis));
+                        Assert.That(pose.TryGetRelative(origin, out var delta), Is.True);
+                        Assert.That(delta, Is.EqualTo(offset));
+                        child.localScale = new global::UnityEngine.Vector3(1.0000001192092896f, 1, 1);
+                        Assert.That(RenderPose.TryResolve(child, out var scaled), Is.True);
+                        Assert.That(scaled.Basis, Is.Not.EqualTo(ancestor.Basis));
+                        child.localScale = global::UnityEngine.Vector3.one;
+                        child.localRotation = new global::UnityEngine.Quaternion(0, 0, 1e-6f, sign);
+                        Assert.That(RenderPose.TryResolve(child, out var rotated), Is.True);
+                        Assert.That(rotated.Basis, Is.Not.EqualTo(ancestor.Basis));
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void FloatFallback_ConvertsPositionAndBasisAtBoundary()
         {
             var target = new GameObject("RenderPose Fallback");

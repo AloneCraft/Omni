@@ -15,7 +15,7 @@ description: "HDRP やモバイルで使えるか、既存の Material はどう
 
 ### どの Unity と URP で使えますか
 
-パッケージマニフェストが指定する最低の Unity は `6000.6.0f1` です。開発と検証は Unity `6000.6.8f1`、URP `17.6.0` で行っています。Unity 7.0(URP `17.7.0`)は未対応です。版の一覧は[対応表](../Compatibility/index.md)を見てください。
+パッケージマニフェストが指定する最低の Unity は `6000.6.0f1` です。開発と検証は Unity `6000.6.12f1`、URP `17.6.0` で行っています。Unity 7.0(URP `17.7.0`)は未対応です。版の一覧は[対応表](../Compatibility/index.md)を見てください。
 
 ### モバイル(Android、iOS)で動きますか
 
@@ -27,7 +27,7 @@ WebGL 2 では動きません。WebGPU だけに対応します(デモで受入�
 
 ### Windows 以外では動きますか
 
-主な検証環境は Windows の Editor と Player です。Direct3D 12 が受入済みです。Direct3D 11、macOS(Metal)、Linux、コンソールは未検証で、ビルドは止めません。状態は[対応表](../Compatibility/index.md)を見てください。
+主な検証環境は Windows の Editor と Player です。Direct3D 12 が受入済みです。Direct3D 11 は対応の対象外です。macOS(Metal)、Linux、コンソールは未検証です。どれもビルドは止めません。状態は[対応表](../Compatibility/index.md)を見てください。
 
 ### Deferred の Renderer は使えますか
 

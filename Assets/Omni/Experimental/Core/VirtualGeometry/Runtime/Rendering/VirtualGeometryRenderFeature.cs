@@ -54,9 +54,12 @@ namespace VirtualizedGeometry{
 
         public override void Create(){
             this.ownerData=null;
-            foreach(var data in Resources.FindObjectsOfTypeAll<UniversalRendererData>()){if(data.rendererFeatures.Contains(this)){this.ownerData=data;break;}}
             this.depthCopy?.Dispose();
-            this.depthCopy=null;this.pass=null;this.prepass=null;
+            this.depthCopy=null;this.pass=null;this.prepass=null;this.shadowPass=null;this.motionPass=null;
+            this.selectionShader=null;
+            // 描画しない Editor でも URP は Renderer を生成する。Null デバイスには解決できるカーネルがない。
+            if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null){return;}
+            foreach(var data in Resources.FindObjectsOfTypeAll<UniversalRendererData>()){if(data.rendererFeatures.Contains(this)){this.ownerData=data;break;}}
             this.selectionShader=Resources.Load<ComputeShader>("VirtualGeometryCompute/VirtualGeometrySelect");
             if(this.depthCopyShader==null){this.depthCopyShader=Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");}
             if(this.depthCopyShader!=null){this.depthCopy=new CopyDepthPass(RenderPassEvent.AfterRenderingOpaques,this.depthCopyShader);}
@@ -139,6 +142,7 @@ namespace VirtualizedGeometry{
 
         protected override void Dispose(bool disposing){
             this.depthCopy?.Dispose();this.depthCopy=null;this.pass=null;this.prepass=null;this.shadowPass=null;
+            this.motionPass=null;this.selectionShader=null;
             DrawPass.ReleaseDummyVertexBuffers();DrawPass.ReleaseLateCameraMotion();
         }
 

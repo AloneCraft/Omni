@@ -2,7 +2,7 @@
 id: guide.lighting
 status: draft
 description: "How lighting works in Logarithmic Rendering: light, shadows and reflections are computed at the physical position before the mapping; how point lights and spot lights differ between Forward and Forward+; and that it stops when lighting cannot be produced correctly."
-translationOf: 6b58d18cfeb965c7
+translationOf: 2b9a048697b81727
 ---
 # Lighting
 

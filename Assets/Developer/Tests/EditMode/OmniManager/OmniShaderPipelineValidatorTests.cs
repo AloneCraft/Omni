@@ -143,7 +143,11 @@ fragdata frag(v2f i) {
             Assert.IsNotNull(result);
             StringAssert.Contains("Blend SrcAlpha OneMinusSrcAlpha", result.Text);
             StringAssert.Contains("ZWrite Off", result.Text);
-            StringAssert.Contains("OmniRadialInvariantDepthPosition(input.positionOS).w", result.Text);
+            StringAssert.Contains("output.depthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS)", result.Text);
+            StringAssert.Contains("float weight = output.depthPositionOS.w", result.Text);
+            StringAssert.Contains("UNITY_TRANSFER_INSTANCE_ID(input, output)", result.Text);
+            StringAssert.Contains("out float outputDepth : SV_Depth", result.Text);
+            StringAssert.Contains("outputDepth = OmniRadialResolveFragmentDepth(input.depthPositionOS, input.positionCS.z)", result.Text);
             StringAssert.Contains("float3(input.uv * weight, weight)", result.Text);
             StringAssert.Contains("sampler_MainTex, input.uv.xy / input.uv.z)", result.Text);
             string custom = source.Replace("Cull Back ZWrite Off", "Cull Off ZWrite Off");

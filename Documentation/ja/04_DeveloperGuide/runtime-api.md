@@ -41,6 +41,8 @@ public static class LogicalSetup
 
 Logical Transform の置き方の規則(Logical Transform と通常の Transform を交互に入れ子にしないなど)は、[Logical Transform](../02_UserGuide/logical-transform.md) と [TransformHierarchy](../APIReference/CSharp/Runtime/components/transform-hierarchy.md) を見てください。
 
+`AddTo` は新規作成時に Unity のローカル姿勢を取り込みます。非アクティブな GameObject でも、戻り値に論理位置やスケールを設定できます。初回の有効化やその後の再有効化では、保持した論理値を Unity 側に反映します。
+
 ## 位置を読み書きする
 
 位置・回転・Scale の正本は、Logical Transform の値です。Unity の `Transform` は、そこから作る表示用の写し(Proxy)です。

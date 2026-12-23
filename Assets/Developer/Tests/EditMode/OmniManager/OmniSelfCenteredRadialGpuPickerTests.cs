@@ -405,9 +405,7 @@ namespace Omni.Editor.Manager.Tests
             var frustum = new Omni.Rendering.Radial.Frustum(
                 in origin, Vector3.forward, Vector3.up, 60.0f, 1.0f, false, 1.0f, true);
             var frame = new Omni.Rendering.Radial.GpuFrame(
-                10.0f,
                 0.0f,
-                10.0f,
                 0.0f,
                 Vector4.zero,
                 0.0f,

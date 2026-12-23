@@ -1,0 +1,111 @@
+diff --git a/Assets/Omni/Core/Runtime/Logical/Transform.cs b/Assets/Omni/Core/Runtime/Logical/Transform.cs
+index 6f353a84d..3296c6d74 100644
+--- a/Assets/Omni/Core/Runtime/Logical/Transform.cs
++++ b/Assets/Omni/Core/Runtime/Logical/Transform.cs
+@@ -218,7 +218,8 @@ private void WarnInvalidHierarchyOnce(Omni.Logical.Transform offendingAncestor)
+         private static ulong s_HierarchyGeneration;
+ 
+         // メモ化したワールド変換のうち、位置・回転・基底（Scaleは含まない）。
+-        // 自身のローカルrevisionと、論理親のworld revisionが一致する間だけ有効です。
++        // 姿勢全体はローカル版、親の参照とワールド版が一致する間だけ有効です。
++        // 位置だけを書き換えた場合は、親が同じなら直前に成功した回転と基底を使えます。
+         // これにより無関係なツリーの更新で、全LogicalTransformを再合成しません。基底からScaleを取り出す
+         // 厳密分解（TryDecomposeBasis、Gram-Schmidt）には一切依存しないため、
+         // Scaleを必要としない読み取り（TryGetWorldLogicalAffine等、毎フレーム描画から
+@@ -254,7 +255,9 @@ private void WarnInvalidHierarchyOnce(Omni.Logical.Transform offendingAncestor)
+         /// 子は次回のワールド読み取りで親のworld revisionを比較して再計算するため、
+         /// 無関係なツリーのキャッシュまで失効させる必要はありません。
+         /// </summary>
+-        private void InvalidateCaches(){
++        private void InvalidateCaches(bool positionOnly=false){
++            // 同じ読み取りまでに回転・拡縮・復元が先行していれば、位置の変更でも無効のままにする。
++            if(!positionOnly) this.m_HasWorldCoreCache=false;
+             this.m_LocalRevision++;
+             s_Generation++;
+             RenderPoseChanged?.Invoke(this);
+@@ -369,7 +372,7 @@ private Omni.Logical.Position3 Position
+                 changed|=CopySerializedRaw(ref this.m_PositionY,position.Y.Raw);
+                 changed|=CopySerializedRaw(ref this.m_PositionZ,position.Z.Raw);
+                 if(changed){
+-                    this.InvalidateCaches();
++                    this.InvalidateCaches(positionOnly:true);
+                 }
+             }
+         }
+@@ -1964,10 +1967,10 @@ private bool TryGetWorldCoreInternal(
+                     parentWorldRevision=parent.m_WorldCoreRevision;
+                 }
+ 
+-                if(this.m_HasWorldCoreCache&&
+-                    this.m_WorldCoreCacheLocalRevision==this.m_LocalRevision&&
++                bool sameParent=this.m_HasWorldCoreCache&&
+                     object.ReferenceEquals(this.m_WorldCoreCacheParent,parent)&&
+-                    this.m_WorldCoreCacheParentRevision==parentWorldRevision){
++                    this.m_WorldCoreCacheParentRevision==parentWorldRevision;
++                if(sameParent&&this.m_WorldCoreCacheLocalRevision==this.m_LocalRevision){
+                     worldPosition=this.m_WorldCoreCachePosition;
+                     worldRotation=this.m_WorldCoreCacheRotation;
+                     worldBasis=this.m_WorldCoreCacheBasis;
+@@ -1979,6 +1982,7 @@ private bool TryGetWorldCoreInternal(
+                     parentPosition,
+                     parentRotation,
+                     parentBasis,
++                    sameParent&&this.m_WorldCoreCacheSucceeded,
+                     out worldPosition,
+                     out worldRotation,
+                     out worldBasis);
+@@ -2030,6 +2034,7 @@ private bool ComputeWorldCore(
+             in Omni.Logical.Position3 parentPosition,
+             in Omni.Logical.Quaternion parentRotation,
+             in Omni.Logical.Matrix3x3 parentBasis,
++            bool reuseBasis,
+             out Omni.Logical.Position3 worldPosition,
+             out Omni.Logical.Quaternion worldRotation,
+             out Omni.Logical.Matrix3x3 worldBasis){
+@@ -2038,6 +2043,18 @@ private bool ComputeWorldCore(
+             worldBasis=Omni.Logical.Matrix3x3.Identity;
+ 
+             Omni.Logical.Position3 localPosition=this.Position;
++            if(reuseBasis){
++                worldRotation=this.m_WorldCoreCacheRotation;
++                if(parent==null){
++                    worldPosition=localPosition;
++                }else if(!TryComposePosition(parentPosition,parentBasis,localPosition,out worldPosition)){
++                    // 通常の合成と同じく、位置が範囲外なら基底を設定する前に失敗する。
++                    return false;
++                }
++                worldBasis=this.m_WorldCoreCacheBasis;
++                return true;
++            }
++
+             Omni.Logical.Quaternion localRotation=this.Rotation;
+             Omni.Logical.Vector3 localScale=this.Scale;
+             if(!Omni.Logical.AffineMath.TryCreateBasis(
+@@ -2053,9 +2070,7 @@ private bool ComputeWorldCore(
+             }
+ 
+             if(!Omni.Logical.Quaternion.TryMultiply(parentRotation,localRotation,out worldRotation)||
+-                !Omni.Logical.Matrix3x3.TryMultiplyVector(
+-                    parentBasis,localPosition.Value,out Omni.Logical.Vector3 transformedLocal)||
+-                !Omni.Logical.Position3.TryAdd(parentPosition,transformedLocal,out worldPosition)||
++                !TryComposePosition(parentPosition,parentBasis,localPosition,out worldPosition)||
+                 !Omni.Logical.Matrix3x3.TryMultiply(parentBasis,localBasis,out worldBasis)){
+                 return false;
+             }
+@@ -2063,6 +2078,16 @@ private bool ComputeWorldCore(
+             return true;
+         }
+ 
++        private static bool TryComposePosition(
++            in Omni.Logical.Position3 parentPosition,
++            in Omni.Logical.Matrix3x3 parentBasis,
++            in Omni.Logical.Position3 localPosition,
++            out Omni.Logical.Position3 worldPosition){
++            worldPosition=Omni.Logical.Position3.Zero;
++            return Omni.Logical.Matrix3x3.TryMultiplyVector(parentBasis,localPosition.Value,out var offset)&&
++                Omni.Logical.Position3.TryAdd(parentPosition,offset,out worldPosition);
++        }
++
+         /// <summary>Unityのfloat回転をLogical正本へ無損失に取り込みます。</summary>
+         private static bool TryQuaternionFromNormalizedQuaternion(global::UnityEngine.Quaternion normalized, out Omni.Logical.Quaternion result)
+         {

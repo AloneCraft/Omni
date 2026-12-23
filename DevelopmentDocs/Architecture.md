@@ -110,7 +110,8 @@ Logical 値は必要な境界まで保持します。CameraやViewに依存す�
 | --- | --- |
 | Windows（Direct3D 12） | ビルド対象。配布候補ごとの正式受入は [配布 Core の受入手順](CoreAcceptance.md) に従う |
 | Web（WebGPUだけ） | ビルド対象。Unity 6000.6.8f1／URP 17.6.0 の開発ソース f77f415ce で Chrome WebGPU Smoke の 20 ケースを確認 |
-| Windows（Direct3D 11）、macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めない） |
+| Windows（Direct3D 11） | [対象外。Direct3D は 12 のみ](OmniUniversalInvariants.md#direct3d-の対象) |
+| macOS（Metal）、Linux（Vulkan、OpenGL Core）、コンソール | 未検証（ビルドは止めない） |
 | Android、iOS、tvOS、visionOS | 非対応。RadialCameraを含むPlayer buildをFail Closed |
 | WebGL 2、OpenGL ES 3.0、macOSのOpenGL | 非対応（Shader Model 4.5未満）。RadialCameraを含むPlayer buildをFail Closed |
 

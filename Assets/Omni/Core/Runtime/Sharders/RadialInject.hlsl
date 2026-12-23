@@ -31,9 +31,7 @@ float _RadialGlobal_LogicalFarClip;
     !defined(UNITY_DOTS_INSTANCING_ENABLED) && \
     !defined(OMNI_BRG_SIDECAR)
 CBUFFER_START(RadialGlobalPerMaterial)
-    float  _RadialGlobal_RadialScale;
     float  _RadialGlobal_Mode;
-    float  _RadialGlobal_LinearRadius;
     float  _RadialGlobal_Log2ViewScale;
     float4 _RadialGlobal_EyeRelative;
     float  _RadialGlobal_EyeRelativeExponent;
@@ -64,9 +62,7 @@ CBUFFER_END
 // Playerのshader strippingが検査する非DOTS variantをSRP Batcher互換のまま
 // コンパイルするための定数です。BRG drawは正式なDOTS keyword variantを選択し、
 // 実際のobject値は下のDOTS metadataから取得します。
-static const float  _RadialGlobal_RadialScale = 1.0;
 static const float  _RadialGlobal_Mode = 0.0;
-static const float  _RadialGlobal_LinearRadius = 1.0;
 static const float  _RadialGlobal_Log2ViewScale = 0.0;
 static const float4 _RadialGlobal_EyeRelative = float4(0.0, 0.0, 0.0, 0.0);
 static const float  _RadialGlobal_EyeRelativeExponent = 0.0;
@@ -93,7 +89,7 @@ static const float  _RadialGlobal_LabelVisible = 1.0;
 
 // ordinary Unity Transform fast-path専用のcamera-scoped packetです。既存の
 // _RadialGlobal_* はMaterial CBUFFERにshadowされるため、Propertiesと衝突しない名前を使います。
-// State.xは有効フラグ、Curve=(scale,mode,linearRadius,log2ViewScale)、
+// State.xは有効フラグ、Curve=(0,mode,0,log2ViewScale)、
 // EyeRelative=(mantissa.xyz, exponent)です。SRPではCamera command列へ順序付きで書かれます。
 float4 _OmniRadialCamera_State;
 float4 _OmniRadialCamera_Curve;
@@ -389,8 +385,7 @@ float4 OmniRadialCurveValue()
     // Camera無効時とprecise Logical経路では、従来のオブジェクトpacketを保持する。
     if (OmniRadialUseTransformValue() < -0.5f && OmniRadialCameraStateValue().x > 0.5f)
         return OmniRadialCameraCurveValue();
-    return float4(_RadialGlobal_RadialScale, _RadialGlobal_Mode,
-        _RadialGlobal_LinearRadius, _RadialGlobal_Log2ViewScale);
+    return float4(0.0f, _RadialGlobal_Mode, 0.0f, _RadialGlobal_Log2ViewScale);
 #endif
 }
 
@@ -640,13 +635,13 @@ RadialMapSample OmniRadialEyeSample()
     if (eyeMode < -0.5f)
     {
         result = RadialSampleRelativeExponent(
-            eyeMantissa, eyeExponent, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+            eyeMantissa, eyeExponent, OMNI_RADIAL_MODE_IDENTITY, 0);
     }
     else if (!(eyeMode > 0.5f))
     {
         float4 curve = OmniRadialCurveValue();
         result = RadialSampleRelativeExponent(
-            eyeMantissa, eyeExponent, curve.x, curve.y, curve.z, curve.w);
+            eyeMantissa, eyeExponent, curve.y, curve.w);
     }
     return result;
 }
@@ -670,11 +665,11 @@ RadialMapSample OmniRadialCameraEyeSample()
     }
     if (eyeMode < -0.5f)
         return RadialSampleRelativeExponent(
-            eye.xyz, eye.w, 1, OMNI_RADIAL_MODE_IDENTITY, 10, 0);
+            eye.xyz, eye.w, OMNI_RADIAL_MODE_IDENTITY, 0);
 
     float4 curve = OmniRadialCameraCurveValue();
     return RadialSampleRelativeExponent(
-        eye.xyz, eye.w, curve.x, curve.y, curve.z, curve.w);
+        eye.xyz, eye.w, curve.y, curve.w);
 }
 
 // 目Eが写像中心Cから離れているか（客観の比較表示、またはE≠CのObserver）をpacketだけで判定します。
@@ -784,8 +779,7 @@ float3 OmniRadialReconstructProjectorWorldPosition(
     float3 logicalMantissa;
     float logicalExponent;
     RadialUnmapRelativeExponent(
-        mappedCameraRelative + eyeSample.mappedRelative,
-        curve.x, curve.y, curve.z, curve.w,
+        mappedCameraRelative + eyeSample.mappedRelative, curve.y, curve.w,
         logicalMantissa, logicalExponent);
 
     if (presentationEye)
@@ -871,8 +865,7 @@ RadialMapSample OmniRadialObjectSample(float3 positionOS)
     OmniRadialApplyPresentationEye(relativeMantissa, relativeExponent);
     return RadialSampleRelativeExponent(
         relativeMantissa,
-        relativeExponent,
-        curve.x, curve.y, curve.z, curve.w);
+        relativeExponent, curve.y, curve.w);
 }
 
 // 剛体アンカーは、中心をGPUで写像し、中心での接線倍率だけを局所基底へ掛けます。
@@ -895,7 +888,7 @@ float3 OmniRadialRigidObjectMappedRelative(float3 positionOS)
     float4 exponents = OmniRadialTransformExponentsValue();
     OmniRadialApplyPresentationEye(centerMantissa, centerExponent);
     RadialMapSample center = RadialSampleRelativeExponent(
-        centerMantissa, centerExponent, curve.x, curve.y, curve.z, curve.w);
+        centerMantissa, centerExponent, curve.y, curve.w);
     float3 localMantissa = mul(rigidBasis, positionOS);
     float localExponent = clamp(
         exponents.y +
@@ -1196,9 +1189,7 @@ float OmniRadialDepthInterpolationLog2Scale(
         RadialMapSample sample = RadialSampleRelativeExponent(
             logicalEyeRelativeMantissa,
             logicalEyeRelativeExponent,
-            curve.x,
             curve.y,
-            curve.z,
             curve.w);
         log2Scale = sample.log2TangentialScale;
     }
@@ -1207,14 +1198,9 @@ float OmniRadialDepthInterpolationLog2Scale(
         // Radial無効時は論理空間とラスタ空間が同一です。
         log2Scale = 0.0f;
     }
-    else if (curve.x <= 0.001f || curve.y > 1.5f)
-    {
-        // Identity相当とThresholdLinearLogの原点は、入力View Scaleがそのまま倍率です。
-        log2Scale = curve.w;
-    }
     else
     {
-        // SmoothLinearLogの原点微分: M / ln(2)。視点と完全に重なる頂点でも有限に保ちます。
+        // Smooth Log の原点微分 M / ln(2) を使い、視点と重なる頂点でも倍率を有限に保ちます。
         log2Scale = curve.w - log2(0.69314718055994530942f);
     }
 
@@ -1318,6 +1304,8 @@ float OmniRadialResolveFragmentDepth(
 
         // 変換済みパスで位置の写像を無効にした物も、カメラの深度比較では同じ符号化を使います。
         float eyeDepth = OmniRadialDecodePerspectiveEyeDepth(rasterDepth, UNITY_MATRIX_P[2]);
+        if (OmniH2Active(linearDepthRange))
+            return OmniH2EncodeEye(eyeDepth,0,linearDepthRange);
         return OmniRadialEncodeLinearEyeDepth(eyeDepth, linearDepthRange);
     }
     bool conservative = OmniRadialConservativeDepthActive(optIn) &&
@@ -1325,6 +1313,16 @@ float OmniRadialResolveFragmentDepth(
     if (conservative && (!(depthPositionOS.w > 0.0f) || !all(isfinite(depthPositionOS))))
         clip(-1.0f);
     precise float3 positionOS = depthPositionOS.xyz / max(depthPositionOS.w, 1.0e-30f);
+    if (OmniH2Active(linearDepthRange))
+    {
+        float3 m;
+        float e;
+        OmniRadialObjectToLogicalCameraRelativeExponent(positionOS,m,e);
+        precise float logicalEye = -OmniRadialCameraRelativeToView(m).z * RadialExp2Finite(e);
+        clip(logicalEye - _RadialGlobal_LogicalNearClip);
+        clip(_RadialGlobal_LogicalFarClip - logicalEye);
+        return OmniH2EncodeEye(logicalEye,0,linearDepthRange);
+    }
     if (conservative && logicalNear)
     {
         // 元の面を論理空間で切る。照明用の指数制限では極小の深度が押し上げられる。
@@ -1473,7 +1471,7 @@ float OmniRadialLocalScale()
     }
     float4 curve = OmniRadialCurveValue();
     RadialMapSample center = RadialSampleRelativeExponent(
-        centerMantissa, centerExponent, curve.x, curve.y, curve.z, curve.w);
+        centerMantissa, centerExponent, curve.y, curve.w);
     return RadialDifferentialScale(center.log2TangentialScale);
 }
 

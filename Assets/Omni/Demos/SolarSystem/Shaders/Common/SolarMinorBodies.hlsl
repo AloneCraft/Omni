@@ -48,8 +48,9 @@ float3 SolarMinorWorldAt(SolarMinorBodyGpu body, float anomaly)
 
 // 太陽中心の位置を、Radial の写像後の camera-relative の位置へ（共有カメラの packet、OmniVfxRelativeToCameraRelative と同じ式）。
 // packet が無効（Radial を使っていないカメラ）なら、Unity のカメラ位置からの差を返します。
-float3 SolarMinorCameraRelative(float3 world, out float distanceMeters)
+float3 SolarMinorCameraRelative(float3 world, out float distanceMeters, out float2 depthPair)
 {
+    depthPair = float2(0, 0);
     float4 state = OmniRadialCameraStateValue();
     if (state.x <= 0.5f)
     {
@@ -74,14 +75,34 @@ float3 SolarMinorCameraRelative(float3 world, out float distanceMeters)
         exponent = correctedExponent;
     }
     distanceMeters = length(mantissa) * exp2(exponent);
-    RadialMapSample objectSample = RadialSampleRelativeExponent(mantissa, exponent, curve.x, curve.y, curve.z, curve.w);
+    RadialMapSample objectSample = RadialSampleRelativeExponent(mantissa, exponent, curve.y, curve.w);
     RadialMapSample eyeSample = RadialSampleRelativeExponent(
         presentationEye ? float3(0, 0, 0) : eye.xyz, eye.w,
-        fixedComparisonEye ? 1.0f : curve.x,
         fixedComparisonEye ? OMNI_RADIAL_MODE_IDENTITY : curve.y,
-        curve.z,
         fixedComparisonEye ? 0.0f : curve.w);
-    return objectSample.mappedRelative - eyeSample.mappedRelative;
+    float3 mapped = objectSample.mappedRelative - eyeSample.mappedRelative;
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange))
+    {
+        float3 relative = mantissa;
+        float e = exponent;
+        if (!presentationEye)
+            RadialAddExponentVectors(mantissa, exponent, -eye.xyz, eye.w, relative, e);
+        float eyeDepth = -dot(OmniRadialCameraViewRow2Value().xyz, relative) * RadialExp2Finite(e);
+        // Undo radial scaling in perspective interpolation before encoding the line's depth.
+        float weight = length(mapped) / max(length(relative) * RadialExp2Finite(e), 1e-30f);
+        depthPair = float2(eyeDepth * weight, weight);
+    }
+    return mapped;
+}
+
+float SolarMinorAttachmentDepth(float2 depthPair, float rasterDepth)
+{
+    if (!OmniH2Active(_RadialGlobal_LinearDepthRange) || OmniRadialCameraStateValue().x <= 0.5f)
+        return rasterDepth;
+    float eye = depthPair.x / max(depthPair.y, 1e-30f);
+    clip(eye - _RadialGlobal_LogicalNearClip);
+    clip(_RadialGlobal_LogicalFarClip - eye);
+    return OmniH2EncodeEye(eye, 0, _RadialGlobal_LinearDepthRange);
 }
 
 float4 SolarMinorClip(float3 cameraRelative)

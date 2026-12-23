@@ -212,6 +212,11 @@ namespace Omni.Logical
         internal static bool TryMultiplyToScalar(in Omni.Logical.RotationScalar rotation, in Omni.Logical.Scalar scalar, out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
+            if (rotation.Raw.IsZero || scalar.Raw.IsZero)
+            {
+                return true;
+            }
+
             Omni.Logical.WideInt product = Omni.Logical.WideInt.FromSignedProduct(rotation.Raw.Widen(), scalar.Raw);
             if (!Omni.Logical.WideInt.TryRoundToScaleInt(product, FractionalBits, out Omni.Logical.IntRaw rounded))
             {
@@ -233,8 +238,15 @@ namespace Omni.Logical
             out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
+            bool firstIsZero = a1.Raw.IsZero || b1.Raw.IsZero, secondIsZero = a2.Raw.IsZero || b2.Raw.IsZero;
+            if (firstIsZero && secondIsZero)
+            {
+                return true;
+            }
+
+            // 0の積は計算しない。差と丸めは共通なので、結果は全項を計算した場合と同じになる。
+            Omni.Logical.WideInt p1 = firstIsZero ? default : Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
+            Omni.Logical.WideInt p2 = secondIsZero ? default : Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
             if (!Omni.Logical.WideInt.TrySubtract(p1, p2, out Omni.Logical.WideInt difference))
             {
                 return false;
@@ -259,8 +271,15 @@ namespace Omni.Logical
             out Omni.Logical.Scalar result)
         {
             result = Omni.Logical.Scalar.Zero;
-            Omni.Logical.WideInt p1 = Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
-            Omni.Logical.WideInt p2 = Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
+            bool firstIsZero = a1.Raw.IsZero || b1.Raw.IsZero, secondIsZero = a2.Raw.IsZero || b2.Raw.IsZero;
+            if (firstIsZero && secondIsZero)
+            {
+                return true;
+            }
+
+            // 0の積は計算しない。差と丸めは共通なので、結果は全項を計算した場合と同じになる。
+            Omni.Logical.WideInt p1 = firstIsZero ? default : Omni.Logical.WideInt.FromSignedProduct(a1.Raw.Widen(), b1.Raw);
+            Omni.Logical.WideInt p2 = secondIsZero ? default : Omni.Logical.WideInt.FromSignedProduct(a2.Raw.Widen(), b2.Raw);
             if (!Omni.Logical.WideInt.TrySubtract(p1, p2, out Omni.Logical.WideInt difference))
             {
                 return false;

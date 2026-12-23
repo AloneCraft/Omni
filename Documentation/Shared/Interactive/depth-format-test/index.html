@@ -19,9 +19,9 @@ let ja=(q.get('lang')||locale).startsWith('ja'), test=q.get('view')==='test';
 const l=(a,b)=>ja?a:b, put=(id,s)=>el(id).textContent=s;
 function options(id,items){const old=el(id).value;el(id).replaceChildren(...items.map(([key,label])=>new Option(label,key)));if(items.some(([key])=>key===old))el(id).value=old;}
 function labels(){
- document.documentElement.lang=ja?'ja':'en';document.title=put('title',l('二枚の板の前後を見分ける','Can the depth buffer tell two plates apart?'));put('lang',ja?'English':'日本語');
+ document.documentElement.lang=ja?'ja':'en';document.title=put('title',l('従来方式で二枚の板の前後を見分ける','Separating two plates with legacy depth'));put('lang',ja?'English':'日本語');
  put('theory',l('距離と目盛り','Explore depth spacing'));put('trial',l('GPU の撮影結果','Inspect GPU captures'));
- put('intro',l('薄い板をカメラの前後に動かしてみましょう。横軸は対数圧縮後のカメラ前方の距離、縦軸は深度の目盛り一つに相当する長さです。低い線ほど細かい差を記録できます。','Move a thin plate toward or away from the camera. The horizontal axis is forward distance after compression. The vertical axis shows the length of one depth step. A lower line means finer spacing.'));
+ put('intro',l('ここでは H2 適用前の直線深度と透視深度を比べます。薄い板をカメラの前後に動かしてみましょう。横軸は対数圧縮後のカメラ前方の距離、縦軸は深度の目盛り一つに相当する長さです。低い線ほど細かい差を記録できます。','This compares legacy linear and perspective depth before H2. Move a thin plate toward or away from the camera. The horizontal axis is forward distance after compression. The vertical axis shows the length of one depth step. A lower line means finer spacing.'));
  put('farLabel',l('描画 Far','Render Far'));put('zLabel',l('板の描画奥行き','Plate distance'));put('modeLabel',l('割り当て','Encoding'));put('assign',el('modeLabel').textContent);
  const enc=[['linear',l('直線','Linear')],['perspective',l('透視','Perspective')]];options('encoding',enc);options('testEncoding',[enc[1],enc[0]]);
  put('read',l('Near は 0.1 m。逆 Z では手前に 1、奥に 0 を割り当てます。直線にして板を 11.75 m に置き、Far を 20 m と 100 m で切り替えてみてください。板を動かさなくても目盛りが変わります。','Near is 0.1 m. Reversed Z assigns 1 at Near and 0 at Far. Select Linear, leave the plate at 11.75 m, and switch Far between 20 and 100 m. The spacing changes even though the plate stays still.'));

@@ -22,11 +22,19 @@ description: "RadialWarpNode.hlsl の Shader Graph の Custom Function の、入
 ## RadialKeepObjectPosition
 
 ```hlsl
-void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float S, float Mode, float LinearR, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
+void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float Mode, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
 ```
 
 ```hlsl
-void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half S, half Mode, half LinearR, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
+void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half Mode, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
+```
+
+```hlsl
+void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float unusedScale, float Mode, float unusedRadius, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)
+```
+
+```hlsl
+void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half unusedScale, half Mode, half unusedRadius, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)
 ```
 
 頂点の Position のための関数です。`Out` には、Object 空間の `PositionOS` をそのまま返します。実際の Radial の投影は、頂点のフック（`RadialVertexHooks.hlsl`）が行います。Absolute World を通して Object 空間へ戻すと、大きな Logical 座標で頂点の精度が壊れるため、座標は変換しません。ほかの入力（`EyeRelative`、`EyeRelativeExponent`、`S`、`Mode`、`LinearR`、`Log2ViewScale`、`ViewRow0`〜`ViewRow2`）は Blackboard の `_RadialGlobal_*` のプロパティにつながり、そのプロパティを Graph に保つためだけにあります。値は読みません。変換器は、変換するすべての Lit と Unlit の Graph で、このノードを Vertex の Position のブロックの手前に入れます。元の Position の入力（風や波などの頂点の変形）は `PositionOS` につなぎ直すので失われません。

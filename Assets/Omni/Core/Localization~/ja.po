@@ -1718,8 +1718,8 @@ msgstr "破棄済みのTerrainが収集されています"
 msgid "'{0}''s Terrain material does not support high-precision object-relative coordinates"
 msgstr "'{0}' のTerrainマテリアルが高精度オブジェクト相対座標に未対応です"
 
-msgid "[Omni] GPU occlusion culling is enabled, but it cannot be used together with Radial warping. Culling is judged against real-coordinate bounding boxes, while the depth buffer holds post-warp values, so objects outside linearRadius are misjudged as \"hidden\" and disappear (they suddenly appear when you get closer). Disable GPU occlusion culling on the URP asset \"{0}\"."
-msgstr "[Omni] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、linearRadius の外側にある物が『隠れている』と誤判定されて消えます（近づくと突然現れる症状）。URP アセット \"{0}\" の GPU オクルージョンカリングを無効にしてください。"
+msgid "[Omni] GPU occlusion culling is enabled, but it cannot be used together with Radial warping. Culling is judged against real-coordinate bounding boxes, while the depth buffer holds post-warp values, so visible objects can be misjudged as \"hidden\" and disappear. Disable GPU occlusion culling on the URP asset \"{0}\"."
+msgstr "[Omni] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、見えている物が『隠れている』と誤判定され、消えることがあります。URP アセット \"{0}\" の GPU オクルージョンカリングを無効にしてください。"
 
 msgid "[Omni] '{0}' is a world-space {1}. RadialTransform requires dedicated vertex transformation, so this falls back to the normal float path."
 msgstr "[Omni] '{0}' はworld-spaceの{1}です。RadialTransformには専用頂点変換が必要なため、通常float経路へフォールバックします。"

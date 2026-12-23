@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 460bf021316b9c83
+translationOf: 6f4983423d85ea79
 ---
 # Make your own shaders work
 
@@ -31,7 +31,7 @@ This is a guide to drawing your own shaders correctly with logarithmic rendering
 | Fixed-function that writes color (`SetTexture`, `Lighting`, `Fog`, `GrabPass`) | Create a separate URP HLSL shader with the same Properties and register it as a substitute shader | Rejected |
 | Fixed-function that does not write color (Stencil only, and so on) | Leave it to automatic conversion, and only check | The converter adds a vertex program and a depth program. The conditions are in a later section |
 | Per-pixel depth is needed (ray marching, volumes) | Consider Shader Graph's Fullscreen (Depth Write) | Hand-written conversion does not add the depth that your Pass computes |
-| A hand-written shader that reads the scene depth buffer (`SampleSceneDepth`) | Build it with Shader Graph's Scene Depth node | A hand-written depth read is not corrected. The depth buffer holds mapped depth |
+| Calling `SampleSceneDepth` in a hand-written shader | For physical eye depth, use Scene Depth (Eye) in a converted Shader Graph | With H2 active, the standard sampling copy contains mapped perspective depth. A hand-written read omits the Graph’s conversion to physical depth |
 | Hand-written full-screen (post-processing, Blit) | Move the kind that uses URP's post-processing header to Shader Graph's Fullscreen | A Pass that reaches the post-processing header is not converted and passes through |
 | 2D, Deferred-only, HDRP-only | Cannot be supported | Out of scope |
 | TextMesh Pro ShaderLab (`TextMeshPro/…`) | Use the Lit / Unlit Shader Graph of TMP_SDF-URP, or register a substitute shader | Rejected with guidance |
@@ -154,4 +154,4 @@ The rules in this page are written from a reading of the old document and the co
 - [Ask an AI to convert a shader](ai-shader-conversion.md)
 - [Shader Injection API](../APIReference/ShaderInjection/index.md)
 - [Shader conversion (user guide)](../02_UserGuide/shader-conversion.md)
-- [Depth after mapping](../05_TechnicalReference/depth.md)
+- [Depth storage and the sampling copy](../05_TechnicalReference/depth.md)

@@ -17,6 +17,19 @@ namespace Omni.Verification.Editor
             var root = new VisualElement();
             root.style.paddingLeft = 6;
             root.style.paddingRight = 6;
+            if (((DepthVerificationController)target).SceneId == "D01")
+            {
+                var resolution = new Button(() =>
+                {
+                    if (EditorApplication.isPlayingOrWillChangePlaymode ||
+                        !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                    EditorSceneManager.OpenScene(
+                        "Assets/Developer/Verification/Core/Fixtures/Depth/D08_DepthResolution.unity",
+                        OpenSceneMode.Single);
+                }) { text = "D08 深度分解能を開く" };
+                resolution.SetEnabled(!EditorApplication.isPlayingOrWillChangePlaymode);
+                root.Add(resolution);
+            }
             root.Add(new HelpBox(
                 "Reference Cameraでは深度結果を、Scene Viewを横へ動かして水色=元辺、" +
                 "オレンジ=ラスタ直線、マゼンタ=個別写像曲線、灰色=対応線を確認します。",

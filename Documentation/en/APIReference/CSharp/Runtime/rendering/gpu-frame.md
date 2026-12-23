@@ -24,14 +24,6 @@ The eye position is not a huge absolute coordinate. It is the position relative 
 
 ## Fields
 
-### RadialScale
-
-```csharp
-public readonly float RadialScale
-```
-
-The radial scale *S*. There is only one mapping, so it is always 1.
-
 ### Mode
 
 ```csharp
@@ -39,14 +31,6 @@ public readonly float Mode
 ```
 
 Whether to map. `0` means map (Smooth Log), and `-1` means do not map.
-
-### LinearRadius
-
-```csharp
-public readonly float LinearRadius
-```
-
-A reserved value. It is always 0 and is used neither in the mapping nor in any check.
 
 ### Log2ViewScale
 
@@ -101,10 +85,10 @@ Row 2 of the view matrix without position (rotation only).
 ### GpuFrame
 
 ```csharp
-public GpuFrame(float radialScale, float mode, float linearRadius, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)
+public GpuFrame(float mode, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)
 ```
 
-Creates a `GpuFrame` from nine values. Normally you use the value Omni created, so you rarely need to create one. Non-finite values are accepted, but then `IsFinite` is `false` and BRG falls back to showing everything.
+Creates a `GpuFrame` from seven values. Normally you use the value Omni created, so you rarely need to create one. Non-finite values are accepted, but then `IsFinite` is `false` and BRG falls back to showing everything.
 
 ## Properties
 
@@ -122,7 +106,7 @@ public bool IsFinite { get; }
 public bool IsUsable { get; }
 ```
 
-`true` if the value can be used for the shell check. This means `IsFinite` is `true` and `RadialScale` is greater than 0. A scale of 0 or less is a degenerate value, and the renderer falls back to showing everything.
+A constructed frame with finite values can be used for the shell check. For default or non-finite frames, BRG falls back to showing everything.
 
 ---
 

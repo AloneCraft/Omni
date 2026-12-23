@@ -26,6 +26,7 @@ description: "実験的機能の VirtualGeometry へ、自分の高さの関数�
 - URP の Renderer に、Renderer Feature の `Virtual Geometry` を足し、Depth Copy のシェーダーに `Hidden/Universal Render Pipeline/CopyDepth` を入れます。
 - 地形の Material は、`.vgshader`(元のシェーダーに VG 用の Pass を足したシェーダー)から作ります。`Assets/Virtual Geometry Shaderを作成` のメニューで作れます。
 - 描画は Windows(Direct3D 12)と Web(WebGPU)、URP の Forward と Forward+ が対象です。MSAA、XR、Deferred は対象外です。
+- Unity を `-batchmode -nographics` で起動し、ログに `Renderer: Null Device` と出る場合、VG は GPU 用の描画パスを作りません。高さの関数を CPU 上で試すことはできます。地形の表示や深度を確認するときは `-nographics` を外してください。
 
 ## 高さを返す約束
 

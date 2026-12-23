@@ -2,7 +2,7 @@
 id: overview.limitations
 status: draft
 description: A short list of what Omni 0.1 cannot do and its limits, which you should know before you buy. The details are in Known issues and the Compatibility table.
-translationOf: 3323c3ccb82aeb79
+translationOf: 759010fb6bb5a98a
 ---
 # Limitations
 
@@ -44,7 +44,8 @@ For the list of supported environments, see [Requirements](requirements.md) and 
 
 - **Integration with the physics engine (PhysX).** Under verification in 0.1.
 - **Drawing cost.** No measured values compared with standard rendering have been published. Measure in your own work.
-- **Direct3D 11 on Windows, macOS, Linux, and consoles.** Not verified. The build is not stopped.
+- **Direct3D 11 on Windows.** Not supported. The build is not stopped.
+- **macOS, Linux, and consoles.** Not verified. The build is not stopped.
 
 ## Track record
 

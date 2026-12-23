@@ -79,6 +79,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(0f, true)]
         public void LogicalFarClipsPhysicalHitBeforeDepthCompression(float far, bool visible)
         {
+            Assume.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12));
             Color sample = Render(FacePlane(), 20f, "LogicalFar", occluder: false,
                 stripDistance: 24f, logicalFar: far);
             Assert.That(IsColor(sample, visible ? Strip : Color.black), Is.True, $"far={far} pixel={sample}");
@@ -106,7 +107,37 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>板(赤)を先に、帯(青)を後に描き、画面の中央の色を返します。</summary>
-        private static Color Render(Shader shader, float stripLength, string name, bool occluder = true, float radialScale = 1f, float stripDistance = 24f, float logicalNear = 0.03f, float near = 0.03f, int exponent = 0, float logicalFar = 0f)
+        [TestCase(24, false)]
+        [TestCase(32, false)]
+        [TestCase(24, true)]
+        [TestCase(32, true)]
+        public void H2WritesPhysicalDepthForOccludedLongStrip(int bits, bool converted)
+        {
+            Assume.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12));
+            var sample = Render(converted ? RadialTestShaders.Load("Shaders/Lit.shader") : FacePlane(), 500000, "H2-" + bits + "-" + converted, logicalFar: 1e12f, h2: bits);
+            Assert.That(IsColor(sample, Occluder), Is.True);
+        }
+
+        // Use the front faces of the LargeWorld 50 km plates in camera space.
+        [TestCase(32, 0.05f, false)]
+        [TestCase(32, 0.05f, true)]
+        [TestCase(24, 1f, false)]
+        [TestCase(24, 1f, true)]
+        public void H2ConvertedLitResolvesDistantPlates(int bits, float gap, bool farFirst)
+        {
+            Assume.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12));
+            var shader = RadialTestShaders.Load("Shaders/Lit.shader");
+            float far = Mathf.Pow(2, 95);
+            var name = $"H2-50km-{bits}-{farFirst}";
+            Color back = Render(shader, 1, name + "-back", occluder: false, stripDistance: 50000f + gap,
+                logicalNear: 0.3f, logicalFar: far, h2: bits, pair: true);
+            Assert.That(IsColor(back, Strip), Is.True, "Back plate missing: " + back);
+            Color visible = Render(shader, 1, name, stripDistance: 50000f + gap,
+                logicalNear: 0.3f, logicalFar: far, h2: bits, pair: true, farFirst: farFirst);
+            Assert.That(IsColor(visible, Occluder), Is.True, "Near plate missing: " + visible);
+        }
+
+        private static Color Render(Shader shader, float stripLength, string name, bool occluder = true, float radialScale = 1f, float stripDistance = 24f, float logicalNear = 0.03f, float near = 0.03f, int exponent = 0, float logicalFar = 0f, int h2 = 0, bool pair = false, bool farFirst = false)
         {
             Assert.That(shader, Is.Not.Null);
             bool previousAsync = ShaderUtil.allowAsyncCompilation;
@@ -116,16 +147,29 @@ namespace Omni.Editor.Manager.Tests
             var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             var readback = new Texture2D(Size, Size, TextureFormat.RGBA32, false, true);
             // 帯は 1 m の単位の板を、Logical の基底で長さ方向に伸ばす(EarthToMoon のケーブルと同じ作り)。
-            Mesh strip = Quad(0.6f, 0.5f);
-            Mesh plate = Quad(1f, 1f);
+            const float halfPlate = 5240.778f / 2f;
+            Mesh strip = pair ? Quad(halfPlate, halfPlate) : Quad(0.6f, 0.5f);
+            Mesh plate = pair ? Quad(halfPlate, halfPlate) : Quad(1f, 1f);
+            float front = pair ? 50000f : stripDistance * 0.5f;
             var command = new CommandBuffer();
             RenderTexture previous = RenderTexture.active;
             Vector4 previousOrtho = Shader.GetGlobalVector("unity_OrthoParams");
             Vector4 previousScreen = Shader.GetGlobalVector("_ScaledScreenParams");
             float previousLogicalFar = Shader.GetGlobalFloat("_RadialGlobal_LogicalFarClip");
+            Vector4 previousRange = Shader.GetGlobalVector("_RadialGlobal_LinearDepthRange");
             float previousLogicalNear = Shader.GetGlobalFloat("_RadialGlobal_LogicalNearClip");
             try
             {
+                command.SetGlobalVector("_RadialGlobal_LinearDepthRange",Vector4.zero);
+                if (h2 != 0)
+                {
+                    target.depthStencilFormat = h2 == 24 ?
+                        UnityEngine.Experimental.Rendering.GraphicsFormat.D24_UNorm_S8_UInt :
+                        UnityEngine.Experimental.Rendering.GraphicsFormat.D32_SFloat_S8_UInt;
+                    Assert.That(OmniCameraDepthSampling.TryH2Range(logicalNear,logicalFar,0,h2==24,out var range),Is.True);
+                    OmniCameraDepthSampling.BindH2(command,logicalNear,logicalFar,range);
+                    command.SetGlobalVector("_RadialGlobal_LinearDepthRange",range);
+                }
                 target.Create();
                 Matrix4x4 projection = Matrix4x4.Perspective(60, 1, near, 1000);
                 Matrix4x4 view = Matrix4x4.Scale(new Vector3(1, 1, -1));
@@ -137,22 +181,44 @@ namespace Omni.Editor.Manager.Tests
                 command.SetGlobalVector("_ScaledScreenParams", new Vector4(Size, Size, 1f + 1f / Size, 1f + 1f / Size));
                 command.SetGlobalFloat("_RadialGlobal_LogicalFarClip", logicalFar);
                 command.SetGlobalFloat("_RadialGlobal_LogicalNearClip", logicalNear);
-                if (occluder)
-                {
-                    Draw(command, plate, material, Occluder, stripDistance * 0.5f, 1f, radialScale, exponent);
-                }
+                if (occluder && !farFirst)
+                    Draw(command, plate, material, Occluder, front, 1f, radialScale, exponent);
                 Draw(command, strip, material, Strip, stripDistance, stripLength, radialScale, exponent);
+                if (occluder && farFirst)
+                    Draw(command, plate, material, Occluder, front, 1f, radialScale, exponent);
                 Graphics.ExecuteCommandBuffer(command);
                 RenderTexture.active = target;
                 readback.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
                 readback.Apply();
                 System.IO.Directory.CreateDirectory("Temp/OmniFacePlaneDepth");
                 System.IO.File.WriteAllBytes("Temp/OmniFacePlaneDepth/" + name + ".png", readback.EncodeToPNG());
+                if (h2 != 0)
+                {
+                    var copy = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGBFloat);
+                    var reader = new Material(Shader.Find("Hidden/Omni/Verification/DepthDistribution"));
+                    try
+                    {
+                        reader.SetTexture("_Depth",target,RenderTextureSubElement.Depth);
+                        int pass = reader.FindPass("ReadAttachment");
+                        Assert.That(pass,Is.GreaterThanOrEqualTo(0));
+                        Graphics.Blit(null,copy,reader,pass);
+                        var request = AsyncGPUReadback.Request(copy);
+                        request.WaitForCompletion();
+                        Assert.That(request.hasError,Is.False);
+                        float raw = request.GetData<Vector4>()[Size/2*(Size+1)].x;
+                        double fraction = System.Math.Log((double)(occluder ? front : stripDistance)/logicalNear)/System.Math.Log((double)logicalFar/logicalNear);
+                        double index = h2==24 ? 16777215-System.Math.Round(raw*16777215d) :
+                            0x3f800000-System.BitConverter.SingleToInt32Bits(raw);
+                        Assert.That(index,Is.EqualTo(fraction*(h2==24?16777214:1056964608)).Within(8));
+                    }
+                    finally { RenderTexture.ReleaseTemporary(copy); Object.DestroyImmediate(reader); }
+                }
                 return readback.GetPixel(Size / 2, Size / 2);
             }
             finally
             {
                 ShaderUtil.allowAsyncCompilation = previousAsync;
+                Shader.SetGlobalVector("_RadialGlobal_LinearDepthRange",previousRange);
                 Shader.SetGlobalVector("unity_OrthoParams", previousOrtho);
                 Shader.SetGlobalVector("_ScaledScreenParams", previousScreen);
                 Shader.SetGlobalFloat("_RadialGlobal_LogicalFarClip", previousLogicalFar);
@@ -175,8 +241,6 @@ namespace Omni.Editor.Manager.Tests
             block.SetColor("_EmissionColor", color);
             block.SetFloat("_RadialGlobal_UseRadialTransform", 1);
             block.SetFloat("_RadialGlobal_Mode", 0);
-            block.SetFloat("_RadialGlobal_LinearRadius", 10f);
-            block.SetFloat("_RadialGlobal_RadialScale", radialScale);
             block.SetFloat("_RadialGlobal_Log2ViewScale", 0f);
             // 位置と基底は「仮数 × 2^指数」で渡す(EarthToMoon などの Logical の物体と同じ形)。
             float packetScale = Mathf.Pow(2f, exponent);

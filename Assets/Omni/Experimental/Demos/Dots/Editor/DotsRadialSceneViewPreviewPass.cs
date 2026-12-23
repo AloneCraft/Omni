@@ -121,9 +121,7 @@ namespace Omni.Development.DotsRadial.Editor
                 internal Vector4[] CameraPacket;
             }
 
-            private static readonly int RadialScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
             private static readonly int ModeId = Shader.PropertyToID("_RadialGlobal_Mode");
-            private static readonly int LinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
             private static readonly int Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
             private static readonly int EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
             private static readonly int EyeRelativeExponentId = Shader.PropertyToID("_RadialGlobal_EyeRelativeExponent");
@@ -276,9 +274,7 @@ namespace Omni.Development.DotsRadial.Editor
                         {
                             Vector4 curve = packet[1];
                             Vector4 eye = packet[2];
-                            graphContext.cmd.SetGlobalFloat(RadialScaleId, curve.x);
                             graphContext.cmd.SetGlobalFloat(ModeId, curve.y);
-                            graphContext.cmd.SetGlobalFloat(LinearRadiusId, curve.z);
                             graphContext.cmd.SetGlobalFloat(Log2ViewScaleId, curve.w);
                             graphContext.cmd.SetGlobalVector(EyeRelativeId,
                                 new Vector4(eye.x, eye.y, eye.z, packet[0].z));

@@ -125,6 +125,70 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
         }
 
+        [TestCase(1f, 0f)]
+        [TestCase(2f, 0f)]
+        [TestCase(-1f, -1f)]
+        public void RetiredProjectionProperties_MigrateSavedValuesAndKeepMaterialState(
+            float oldMode, float expectedMode)
+        {
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader");
+            Assert.That(shader, Is.Not.Null);
+            Material material = CreateMaterial("RetiredProjectionValues", shader);
+            string path = AssetDatabase.GetAssetPath(material);
+            string guid = AssetDatabase.AssetPathToGUID(path);
+            Color baseColor = new Color(0.2f, 0.4f, 0.6f, 1f);
+            material.SetColor("_BaseColor", baseColor);
+            material.SetFloat("_RadialGlobal_Log2ViewScale", 5f);
+            material.renderQueue = 2048;
+            material.SetShaderPassEnabled("MotionVectors", false);
+            var alphaTest = new LocalKeyword(shader, "_ALPHATEST_ON");
+            Assert.That(alphaTest.isValid, Is.True);
+            material.SetKeyword(alphaTest, true);
+            string[] keywords = material.shaderKeywords;
+
+            // 旧 Shader で保存され、現行 Shader に宣言のない値を再現します。
+            var serialized = new SerializedObject(material);
+            SerializedProperty floats = serialized.FindProperty("m_SavedProperties.m_Floats");
+            AddSavedFloat("_RadialGlobal_LinearRadius", 10f);
+            AddSavedFloat("_RadialGlobal_RadialScale", 3f);
+            AddSavedFloat("_RadialGlobal_Mode", oldMode);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(SavedPropertyNames(material), Does.Contain("_RadialGlobal_LinearRadius"));
+            Assert.That(SavedPropertyNames(material), Does.Contain("_RadialGlobal_RadialScale"));
+            Assert.That(material.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(oldMode));
+
+            RadialMaterialConverter.RemoveRetiredProjectionProperties(material);
+
+            Assert.That(SavedPropertyNames(material), Does.Not.Contain("_RadialGlobal_LinearRadius"));
+            Assert.That(SavedPropertyNames(material), Does.Not.Contain("_RadialGlobal_RadialScale"));
+            Assert.That(material.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(expectedMode));
+            Assert.That(material.GetFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(5f));
+            Assert.That(material.shader, Is.SameAs(shader));
+            Assert.That(material.rawRenderQueue, Is.EqualTo(2048));
+            Assert.That(material.shaderKeywords, Is.EquivalentTo(keywords));
+            Assert.That(material.GetShaderPassEnabled("MotionVectors"), Is.False);
+            AssertColor(material.GetColor("_BaseColor"), baseColor);
+            Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo(guid));
+            string migrated = EditorJsonUtility.ToJson(material);
+
+            RadialMaterialConverter.RemoveRetiredProjectionProperties(material);
+
+            Assert.That(EditorJsonUtility.ToJson(material), Is.EqualTo(migrated));
+
+            void AddSavedFloat(string name, float value)
+            {
+                int index = 0;
+                while (index < floats.arraySize &&
+                       floats.GetArrayElementAtIndex(index).FindPropertyRelative("first").stringValue != name)
+                    index++;
+                if (index == floats.arraySize) floats.InsertArrayElementAtIndex(index);
+                SerializedProperty entry = floats.GetArrayElementAtIndex(index);
+                entry.FindPropertyRelative("first").stringValue = name;
+                entry.FindPropertyRelative("second").floatValue = value;
+            }
+        }
+
         /// <summary>
         /// Shader Graph の材質は QueueControl が自動（0）だと、保存のたびに Queue を「基準＋オフセット」へ
         /// 計算し直します。元の Queue が1950（基準3000−50ではない）の材質を標準へ戻した後も、実行中の

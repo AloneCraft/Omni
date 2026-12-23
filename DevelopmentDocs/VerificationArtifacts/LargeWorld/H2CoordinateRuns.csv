@@ -1,0 +1,34 @@
+kind,name,label,run
+update,sDirtyA01,対照,
+update,sDirtyB01,走査を統合,
+update,sDirtyB02,走査を統合,
+update,sDirtyA02,対照,
+update,sDirty10k01,対照,
+update,sWork1k01,対照,
+update,sRange1k01,連続転送の試作,
+update,sRange1k02,連続転送の試作,
+update,sRange10k02,連続転送の試作,
+update,sRange100k02,連続転送の試作,
+update,sList1k01,連続転送＋変更番号の収集,
+update,sList10k01,連続転送＋変更番号の収集,
+update,sList100k01,連続転送＋変更番号の収集,
+update,sListRoots01,連続転送＋変更番号の収集（ワーカー4）,
+update,sRangeRoots01,連続転送（ワーカー4）,
+update,sBasisA01,親基底の共用前＋連続転送,
+update,sBasisB01,親基底の共用後＋連続転送,
+update,sBasisB10k,親基底の共用後＋連続転送,
+update,sBasisB100k,親基底の共用後＋連続転送,
+timing,sControlTimeR,修正前,20261221-204607-913
+timing,sControlTimeB,修正前,20261221-204714-095
+timing,sFinalTimeR,修正後 1,20261221-204014-323
+timing,sFinalTimeB,修正後 1,20261221-204116-785
+timing,sFinalTimeB2,修正後 2,20261221-204245-529
+timing,sFinalTimeR2,修正後 2,20261221-204346-311
+timing,sBasisTimeB,親基底の共用後,20261221-213755-551
+timing,sBasisTimeR,親基底の共用後,20261221-213901-980
+phase,sFinalPhaseR,修正後 1,20261221-203708-878
+phase,sFinalPhaseB,修正後 1,20261221-203313-179
+phase,sBasisPhaseR,親基底の共用後,20261221-213146-425
+phase,sBasisPhaseB,親基底の共用後,20261221-213429-248
+stages,sCpu1k01,カメラのみ移動の対照 1千,20261221-193918-537
+stages,sCpu100k01,カメラのみ移動の対照 10万,20261221-193950-006

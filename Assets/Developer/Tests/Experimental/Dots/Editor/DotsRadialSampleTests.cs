@@ -248,9 +248,7 @@ namespace Omni.Development.DotsRadial.Tests
             Assert.That(relative.y * scale, Is.EqualTo(-6.6f).Within(1.0e-4f));
             Assert.That(relative.z * scale, Is.EqualTo(40f).Within(1.0e-4f));
             Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(1f));
-            Assert.That(block.GetFloat("_RadialGlobal_RadialScale"), Is.EqualTo(curve.x));
             Assert.That(block.GetFloat("_RadialGlobal_Mode"), Is.EqualTo(curve.y));
-            Assert.That(block.GetFloat("_RadialGlobal_LinearRadius"), Is.EqualTo(curve.z));
             Assert.That(block.GetFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(curve.w));
             Assert.That(block.GetVector("_RadialGlobal_EyeRelative"),
                 Is.EqualTo(new Vector4(eye.x, eye.y, eye.z, state.z)));

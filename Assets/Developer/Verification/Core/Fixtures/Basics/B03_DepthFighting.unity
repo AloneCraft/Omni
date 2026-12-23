@@ -1223,6 +1223,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1420861507}
   - component: {fileID: 1420861508}
+  - component: {fileID: 1420861509}
   m_Layer: 0
   m_Name: B03_DepthFighting Root
   m_TagString: Untagged
@@ -1247,6 +1248,17 @@ Transform:
   - {fileID: 1548581404}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1420861509
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 1420861506}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 659006cbfa0e43ef9b433ea6740b16d1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  standardFrame: {fileID: 1277108188}
+  omniFrame: {fileID: 1184077078}
+  gap: 0
 --- !u!114 &1420861508
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1342,16 +1354,16 @@ MonoBehaviour:
   - text: "\u5DE6: \u6A19\u6E96\u306E Unity"
     anchor: {fileID: 195869605}
     english: 'Left: standard Unity'
-    detail: "\u6A19\u6E96\u306E Unity: near 1 cm\u30FBfar 200 km\u30021 km \u5148(20 cm \u5DEE)\u3068 100 km \u5148(20 m \u5DEE)\u306E\u8D64\u3068\u9752\u306E\u677F\u3002DX12 \u306E\u6A19\u6E96\u306E\u6DF1\u5EA6(\u9006 Z \u306E float)\u3067\u306F\u7E1E\u306B\u306A\u3089\u305A\u3001\u624B\u524D\u306E\u8D64\u3060\u3051\u304C\u898B\u3048\u308B(2026-11-14 \u306E\u64AE\u5F71)\u300224 \u30D3\u30C3\u30C8\u306E\u6574\u6570\u306E\u6DF1\u5EA6\u3084 OpenGL \u7CFB\u3067\u306F\u7E1E\u306B\u306A\u308B"
-    detailEnglish: 'Standard Unity: near 1 cm, far 200 km. Red and blue plates 1 km away (20 cm apart) and 100 km away (20 m apart). DX12''s reversed-Z float depth shows only the red plate (captured 2026-11-14); 24-bit integer depth or OpenGL-style depth would stripe'
+    detail: "標準の Unity では 1 km 先に 20 cm 差、100 km 先に 20 m 差の板を置きます。手前が赤、奥が青です。"
+    detailEnglish: 'Standard Unity starts with a 20 cm gap at 1 km and a 20 m gap at 100 km. Red is in front of blue.'
     camera: {fileID: 657507664}
     width: 400
     placement: 1
   - text: "\u4E2D: Omni(\u6700\u65B0)"
     anchor: {fileID: 997448387}
     english: 'Middle: Omni (newest)'
-    detail: "Omni: \u5BFE\u6570\u306E\u5965\u884C\u304D\u306A\u306E\u3067\u3001\u3069\u306E\u8DDD\u96E2\u3067\u3082\u624B\u524D\u306E\u8D64\u3060\u3051\u304C\u898B\u3048\u308B"
-    detailEnglish: 'Omni: logarithmic depth, so only the red plate in front shows at any distance'
+    detail: "Omni では手前の赤い板に青が混じる位置を調べます。B03 の再生中はルートの Depth Fighting Demo で間隔比を変更できます。"
+    detailEnglish: 'Look for blue pixels on the front red plate. In B03 Play mode, change Gap on the root Depth Fighting Demo component.'
     camera: {fileID: 1497770551}
     width: 400
     placement: 1

@@ -1,0 +1,31 @@
+#pragma kernel Prepare
+#pragma kernel PrepareLargeWorld
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "DepthDistributionTable.hlsl"
+
+RWStructuredBuffer<Plate> _Prepared;
+uint _Count;
+[numthreads(64,1,1)]
+void Prepare(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    Plate p = _Rows[id];
+    float3 parameters;
+    p.code = TableCode(p,_CameraPhase,false,parameters);
+    p.anchor.yzw = parameters;
+    _Prepared[id] = p;
+}
+
+float _PlateCameraX;
+[numthreads(64,1,1)]
+void PrepareLargeWorld(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    Plate p = _Rows[id];
+    // The two X-facing planes stay inside the 2^15 bin during this sweep.
+    p.scale.w -= _PlateCameraX * (1.0/32768);
+    float3 parameters;
+    p.code = TableCode(p,0,false,parameters);
+    p.anchor.yzw = parameters;
+    _Prepared[id] = p;
+}

@@ -1,17 +1,18 @@
 <!doctype html>
 <!--
-  深度バッファの刻みから、区別できる最小の距離の差を、標準の透視投影と Omni の写像で比べる図。
+  標準と従来の透視深度の局所的な刻みを H2 の等比配分と比べる。
   単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
   式:
     深度の値(0〜1)  逆 Z: raw = n (f − z) / (z (f − n))   標準の Z: raw = f (z − n) / (z (f − n))
       z は視線の向きの奥行き、n と f はハードウェアの Near と Far。Unity の透視投影の深度を 0〜1 に直したもの
       (RadialDepthEncoding.hlsl の OmniRadialProjectedRawDepth と同じ値)。
-    深度の刻み Δraw  保存の刻み(float32 なら raw の隣の float との差、24 bit 整数なら 2⁻²⁴)と、
+    深度の刻み Δraw は保存の刻み（float32 なら隣との差、固定小数点は 1 / (2^bit − 1)）と、
       深度の値を float で 1 回計算するときの丸め(式の大きい方の項 × 2⁻²⁴)の、大きい方。
     奥行きの刻み Δz = Δraw ÷ |d raw / d z| = Δraw · z² (f − n) / (n f)
     標準: Δd = Δz(z = d)。Omni: z = F(d)、Δd = Δz ÷ F′(d)、F′(d) = M / (ln 2 · (1 + d M))。
     Omni の n と f は view-scale-explorer と同じ式(NearClipMath と RadialGlobalRenderSystem)で求める。
-  画面の中央の視線(z = F(d))だけを扱う。GPU の計算の丸め、深度を作る計算の誤差は含まない(説明用)。
+  画面中央の視線だけを扱う。標準と従来の透視深度では float の丸め 1 回分を近似する。
+  H2 は理想的な配分を使う。いずれも GPU の各演算や座標変換による誤差の累積は再現しない。
 -->
 <html lang="en">
 <head>
@@ -34,6 +35,7 @@
 	select { font: inherit; margin-top: 4px; width: 100%; }
 	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
 	svg { width: 100%; height: auto; display: block; margin-top: 12px; }
+	.table-wrap { overflow-x: auto; }
 	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 	th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 	th { font-weight: 600; color: var(--muted); font-size: 12px; }
@@ -69,6 +71,7 @@
 			<option value="f32rev" data-t="fF32Rev"></option>
 			<option value="f32std" data-t="fF32Std"></option>
 			<option value="u24std" data-t="fU24Std"></option>
+			<option value="u16std" data-t="fU16Std"></option>
 		</select>
 		<small data-t="formatHelp"></small>
 	</div>
@@ -83,17 +86,24 @@
 	</div>
 	<div>
 		<label for="d"><span data-t="d"></span> <output id="dOut"></output></label>
-		<input id="d" type="range" min="-6" max="28.59" step="0.01" value="2">
+		<input id="d" type="range" min="-12" max="28.598" step="0.01" value="2">
 	</div>
 </div>
 
 <svg id="chart" viewBox="0 0 880 380" role="img" aria-label="depth precision"></svg>
 
 <h2 data-t="hTable"></h2>
-<table>
+<div class="table-wrap"><table>
 	<thead><tr><th></th><th class="num" data-t="hNearFar"></th><th class="num" data-t="hZ"></th><th class="num" data-t="hRaw"></th><th class="num" data-t="hDd"></th><th class="num" data-t="hRel"></th></tr></thead>
 	<tbody id="rows"></tbody>
-</table>
+</table></div>
+<h2 data-t="hH2"></h2>
+<div class="table-wrap"><table>
+	<thead><tr><th data-t="hMethod"></th><th class="num" data-t="hDd"></th><th class="num" data-t="hRel"></th><th class="num" data-t="hE25"></th></tr></thead>
+	<tbody id="h2Rows"></tbody>
+</table></div>
+<p class="note" id="rangeNotice" role="status"></p>
+<p class="note" data-t="h2Note"></p>
 <p class="note" data-t="note1"></p>
 <p class="note" data-t="note2"></p>
 
@@ -102,36 +112,42 @@
 const TEXT = {
 	ja: {
 		title: '深度の精度を比べる',
-		sub: '同じ深度バッファの形式で、標準の透視投影と Omni の写像が、距離ごとにどれだけ細かく前後を区別できるかを比べます(画面の中央の視線)。',
+		sub: '標準の透視投影、従来 Omni の透視深度の目安と H2 D16・D24・D32 の理論値を比較します（画面中央の視線）。縦軸は相対的な 1 刻みです。',
 		nc: 'Camera の Near n_c', ncHelp: '標準の投影の Near。Omni では View Scale の分子。',
 		cf: 'Camera の Far f_c', cfHelp: '標準の投影の Far。Omni では Far の下限。',
 		format: '深度バッファの形式', formatHelp: 'どれを使うかは、Graphics API と URP の設定で決まります。',
-		fF32Rev: 'float32、逆 Z(UNITY_REVERSED_Z)', fF32Std: 'float32、標準の Z', fU24Std: '24 bit 整数、標準の Z',
+		fF32Rev: 'float32、逆 Z(UNITY_REVERSED_Z)', fF32Std: 'float32、標準の Z', fU24Std: '24 bit 整数、標準の Z', fU16Std: '16 bit 整数、標準の Z',
 		ln: '論理 Near N', lnHelp: 'M = n_c ÷ N。',
 		lf: '論理 Far L',
 		d: '調べる距離 d',
-		hTable: '調べる距離での値', hNearFar: 'ハードウェアの Near / Far', hZ: '奥行き z', hRaw: '深度の値', hDd: '区別できる最小の差 Δd', hRel: 'Δd ÷ d',
-		std: '標準の透視投影', omni: 'Omni の写像', clipped: '範囲外(描かれない)',
+		hTable: '調べる距離での値', hNearFar: 'ハードウェアの Near / Far', hZ: '奥行き z', hRaw: '深度の値', hDd: '1 刻み Δd', hRel: 'Δd ÷ d',
+		std: '標準の透視投影', omni: '従来 Omni の透視深度', clipped: '範囲外(描かれない)',
 		yAxis: 'Δd ÷ d',
 		note1: '刻みは、深度の値の保存の刻みと、深度の値を float で 1 回計算するときの丸めの大きい方から求めた目安です(説明用)。写像の計算の丸めと、画面の端の視線(z = F(d)·cos θ)は含みません。',
-		note2: 'Omni の深度は、写像後の距離 F(d) をハードウェアの投影で深度にしたものです。どの距離でも Δd ÷ d がほぼ一定にそろいます。',
+		note2: '従来の透視深度は、写像後の距離 F(d) をハードウェアで投影します。H2 では、同じ論理 Near・Far と形式なら相対値 Δd ÷ d が一定です。',
+		hH2: 'H2 の理論値', hMethod: '方式', hE25: '理論 E25 すき間',
+		h2Note: 'H2 は理想的な等比配分の計算値です。1 刻み = d × expm1(ln(L/N)/K)、理論 E25 ≈ 0.5 × 1 刻み（局所近似）。E25 は量子化位相が一様で逆転がなく、同値で後描きの面が勝つ場合の両描画順平均 25% の境界であり、実測値や常に識別できる間隔ではありません。端点では局所式を表示します。GPU・座標・交点の誤差は含みません。',
+		invalid: 'Near は Far より小さくしてください。無効な範囲の結果は表示しません。', outside: '調べる距離は論理 Near〜Far の範囲外です。',
 		other: 'English',
 	},
 	en: {
 		title: 'Depth precision compared',
-		sub: 'With the same depth-buffer format, compares how finely the standard perspective projection and Omni\'s mapping can separate front from back at each distance (center of the screen).',
+		sub: 'Compare estimates for standard perspective and legacy Omni perspective depth with theoretical H2 D16, D24 and D32 (center ray). The vertical axis is the relative one-step size.',
 		nc: 'Camera near n_c', ncHelp: 'Near of the standard projection. In Omni, the numerator of the View Scale.',
 		cf: 'Camera far f_c', cfHelp: 'Far of the standard projection. In Omni, the lower bound of the far.',
 		format: 'Depth-buffer format', formatHelp: 'Which one applies depends on the graphics API and the URP settings.',
-		fF32Rev: 'float32, reversed Z (UNITY_REVERSED_Z)', fF32Std: 'float32, standard Z', fU24Std: '24-bit integer, standard Z',
+		fF32Rev: 'float32, reversed Z (UNITY_REVERSED_Z)', fF32Std: 'float32, standard Z', fU24Std: '24-bit integer, standard Z', fU16Std: '16-bit integer, standard Z',
 		ln: 'Logical near N', lnHelp: 'M = n_c ÷ N.',
 		lf: 'Logical far L',
 		d: 'Distance d to inspect',
-		hTable: 'Values at the inspected distance', hNearFar: 'Hardware near / far', hZ: 'View depth z', hRaw: 'Depth value', hDd: 'Smallest separable Δd', hRel: 'Δd ÷ d',
-		std: 'Standard perspective', omni: 'Omni mapping', clipped: 'outside (not drawn)',
+		hTable: 'Values at the inspected distance', hNearFar: 'Hardware near / far', hZ: 'View depth z', hRaw: 'Depth value', hDd: 'One step Δd', hRel: 'Δd ÷ d',
+		std: 'Standard perspective', omni: 'Legacy Omni perspective depth', clipped: 'outside (not drawn)',
 		yAxis: 'Δd ÷ d',
 		note1: 'The step is an estimate from the larger of the depth storage step and the rounding of one float computation of the depth value (for explanation). Rounding in the mapping and off-center rays (z = F(d)·cos θ) are not included.',
-		note2: 'Omni\'s depth is the mapped distance F(d) turned into depth by the hardware projection. Δd ÷ d stays nearly constant at every distance.',
+		note2: 'Legacy perspective depth projects the mapped distance F(d). H2 keeps Δd ÷ d constant for a given format and logical Near and Far.',
+		hH2: 'H2 theoretical values', hMethod: 'Method', hE25: 'Theoretical E25 gap',
+		h2Note: 'The ideal H2 step is d × expm1(ln(L/N)/K). The theoretical E25 gap is about half a step for uniform phase, no inversions and the last draw winning ties. This local estimate also appears at the endpoints. It excludes GPU, coordinate and intersection errors and cannot guarantee separation.',
+		invalid: 'Near must be less than Far. Results for an invalid range are hidden.', outside: 'The inspected distance is outside the logical Near–Far range.',
 		other: '日本語',
 	},
 };
@@ -139,6 +155,7 @@ const TEXT = {
 let lang = 'en';
 try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
 if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
+lang = new URLSearchParams(location.search).get('lang') || lang;
 lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 
 const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
@@ -164,14 +181,14 @@ function depthStep(z, n, f, format) {
 	const raw = reversed ? (n * (f - z)) / (z * (f - n)) : (f * (z - n)) / (z * (f - n));
 	// 保存の刻みと、深度の値を float で 1 回計算するときの丸め(大きい方の項 × 2⁻²⁴)の、大きい方。
 	const term = reversed ? (n * f) / (z * (f - n)) : f / (f - n);
-	const store = format === 'u24std' ? 2 ** -24 : ulp32(Math.max(raw, 2 ** -149));
+	const store = format === 'u16std' ? 1 / 65535 : format === 'u24std' ? 1 / 16777215 : ulp32(Math.max(raw, 2 ** -149));
 	const dRaw = Math.max(store, term * 2 ** -24);
 	const slope = (n * f) / (z * z * (f - n));
 	return { raw, dz: dRaw / slope };
 }
-function standard(d, nc, cf, format) { const s = depthStep(d, nc, cf, format); return s ? { z: d, raw: s.raw, dd: s.dz } : null; }
+function standard(d, nc, cf, format) { if (!(nc < cf)) return null; const s = depthStep(d, nc, cf, format); return s ? { z: d, raw: s.raw, dd: s.dz } : null; }
 function omni(d, hw, L, format) {
-	if (d > L) return null;
+	if (!(hw.n < hw.f) || d > L) return null;
 	const z = F(d, hw.log2M);
 	const s = depthStep(z, hw.n, hw.f, format);
 	return s ? { z, raw: s.raw, dd: s.dz / dF(d, hw.log2M) } : null;
@@ -187,6 +204,12 @@ function fmt(value) {
 }
 const $ = (id) => document.getElementById(id);
 const COLORS = { std: '#c2410c', omni: '#1b6c99' };
+const H2 = [ { name: 'H2 D16', k: 65534, color: '#9b3a80' }, { name: 'H2 D24', k: 16777214, color: '#278044' }, { name: 'H2 D32', k: 1056964608, color: '#6b4dc2' } ];
+function h2(d, N, L, k) {
+	if (!(N < L) || d < N || d > L) return null;
+	const ratio = Math.log1p((L - N) / N) / k;
+	return { dd: d * Math.expm1(ratio), e25: 0.5 * d * Math.expm1(ratio) };
+}
 
 function render() {
 	const t = TEXT[lang];
@@ -195,14 +218,14 @@ function render() {
 	$('lang').textContent = t.other;
 	const nc = 10 ** Number($('nc').value), cf = 10 ** Number($('cf').value), N = 10 ** Number($('ln').value);
 	const lfv = Number($('lf').value), L = lfv >= 28.59 ? 2 ** 95 : 10 ** lfv;
-	const d = 10 ** Number($('d').value);
+	const d = Math.min(2 ** 95, 10 ** Number($('d').value));
 	const format = $('fmt').value;
 	$('ncOut').textContent = fmt(nc); $('cfOut').textContent = fmt(cf); $('lnOut').textContent = `${fmt(N)} m`; $('lfOut').textContent = `${fmt(L)} m`; $('dOut').textContent = `${fmt(d)} m`;
 	const hw = hardware(nc, N, cf, L);
 
 	// グラフ: 横は d、縦は Δd ÷ d(どちらも log10)
 	const W = 880, H = 380, Lm = 64, R = 16, T = 14, B = 40;
-	const xMin = -6, xMax = 30, yMin = -10, yMax = 2;
+	const xMin = -12, xMax = 30, yMin = -10, yMax = 2;
 	const px = (lx) => Lm + ((lx - xMin) / (xMax - xMin)) * (W - Lm - R);
 	const py = (ly) => H - B - ((Math.max(yMin, Math.min(yMax, ly)) - yMin) / (yMax - yMin)) * (H - T - B);
 	const p = [];
@@ -225,11 +248,13 @@ function render() {
 		flush();
 	};
 	curve((x) => standard(x, nc, cf, format), COLORS.std);
-	curve((x) => omni(x, hw, L, format), COLORS.omni);
+	curve((x) => N < L && x >= N ? omni(x, hw, L, format) : null, COLORS.omni);
+	for (const item of H2) curve((x) => h2(x, N, L, item.k), item.color);
 	const ld = Math.log10(d);
 	p.push(`<line x1="${px(ld)}" y1="${py(yMin)}" x2="${px(ld)}" y2="${py(yMax)}" stroke="#10151b" stroke-opacity="0.35"/>`);
-	const s = standard(d, nc, cf, format), o = omni(d, hw, L, format);
+	const s = standard(d, nc, cf, format), o = N < L && d >= N ? omni(d, hw, L, format) : null;
 	if (s) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(s.dd / d))}" r="5.5" fill="${COLORS.std}" stroke="#fff" stroke-width="1.5"/>`);
+	for (const item of H2) { const r = h2(d, N, L, item.k); if (r) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(r.dd / d))}" r="5.5" fill="${item.color}" stroke="#fff" stroke-width="1.5"/>`); }
 	if (o) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(o.dd / d))}" r="5.5" fill="${COLORS.omni}" stroke="#fff" stroke-width="1.5"/>`);
 	p.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#10151b">d [m]</text>`);
 	p.push(`<text x="14" y="${(py(yMin) + py(yMax)) / 2}" text-anchor="middle" font-size="12" fill="#10151b" transform="rotate(-90 14 ${(py(yMin) + py(yMax)) / 2})">${t.yAxis}</text>`);
@@ -247,6 +272,12 @@ function render() {
 		else { tr.children[2].textContent = t.clipped; }
 		body.appendChild(tr);
 	}
+	$('h2Rows').innerHTML = H2.map((item) => {
+		const r = h2(d, N, L, item.k);
+		return `<tr><td><span class="sw" style="background:${item.color}"></span>${item.name}</td><td class="num">${r ? fmt(r.dd) + ' m' : t.clipped}</td><td class="num">${r ? fmt(r.dd / d) : '—'}</td><td class="num">${r ? fmt(r.e25) + ' m' : '—'}</td></tr>`;
+	}).join('');
+	$('rangeNotice').textContent = !(N < L) || !(nc < cf) ? t.invalid : d < N || d > L ? t.outside : '';
+	fitFrame();
 }
 
 function fitFrame() {

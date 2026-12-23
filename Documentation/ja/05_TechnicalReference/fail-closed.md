@@ -86,7 +86,7 @@ Camera MotionVectors と SSAO は、対数への切替が自動でつなぎま�
 | 比較用の Scene | 比較用の Scene が開いている | 触れる前に止まる。閉じてから適用する |
 | VFX の準備の失敗 | VFX のパッチを用意できない | Scene を変える前に止まる |
 | Material の準備が通らない | 生成やコンパイルの失敗で、準備の計画が成り立たない | Camera と Material を変える前に止まる |
-| Decal Projector の Material を変換できない | 変換前の Decal は、対数の深度では位置のずれた絵を出す | Scene を変える前に止まる |
+| Decal Projector の Material を変換できない | 変換前の Decal は、Omni の深度では位置のずれた絵を出す | Scene を変える前に止まる |
 | ほかの Material を変換できない | 対数のシェーダーが無い、生成やコンパイルに失敗した | そのスロットだけを診断表示にして、切替は「変換エラー・診断表示中」で完了する |
 
 診断表示は、黄色と黒の斜めの縞に赤い × の模様です。元の Material の参照は残り、「標準レンダリング」で元に戻せます。物理の照明データを注入できない Lit の経路は、変換の失敗として扱います。
@@ -126,7 +126,7 @@ Scene View の Picking は、結果を `Hit`、`Miss`、`Unavailable` の 3 つ�
 
 ## 限界
 
-- 対応を確かめていない環境(Windows の Direct3D 11、macOS の Metal、Linux の Vulkan など)では、ビルドは止めません。描画が正しいことは確かめていません([対応環境](../00_Overview/requirements.md))。
+- 対応の対象外の Windows の Direct3D 11 と、対応を確かめていない環境(macOS の Metal、Linux の Vulkan など)では、ビルドは止めません。描画が正しいことは確かめていません([対応環境](../00_Overview/requirements.md))。
 - Fail Closed は、確かめられる条件だけを止めます。検査をすべて通っても、すべての Scene で見た目が正しいことの証明にはなりません。
 - 止まった理由は、ビルドのエラー、Console、Omni Manager の上部に出ます。Scene View で選べない理由は、今は画面に出ません。
 

@@ -2,7 +2,7 @@
 id: guide.logical-transform
 status: draft
 description: "How to use Logical Transform: editing position, rotation and scale, the rules for entering numbers, the rules for parent and child, the fact that the Unity Transform is a display copy (proxy), and how to add it from code."
-translationOf: 3a62deb3a208c87c
+translationOf: c59b133787a64c86
 ---
 # Logical Transform
 
@@ -24,6 +24,8 @@ Logical Transform keeps position as a 192-bit fixed-point number. The resolution
 | Rotation | A Quaternion in Q1.126 (128-bit fixed point) | The error that rotation rounding adds to position is about 2×10⁻³⁸ times the distance |
 
 The format is fixed and does not change with settings.
+
+Disabling and re-enabling the GameObject or Logical Transform preserves its logical position, rotation and scale. For example, two plates 50 km away retain their logical separation even when the single-precision coordinates in Unity cannot represent the gap.
 
 ## When to use it
 
@@ -128,7 +130,9 @@ The safe range is fixed, and there is no setting for users to change it. Outside
 
 When a Camera with a RadialCamera is outside the safe range, the position of the Unity Camera is put at the origin and only the rotation is matched. Drawing is built camera-relative from the Logical position.
 
-In Edit Mode, when you move the Unity Transform of an object inside the safe range in the Scene View, that value is taken in with `float` precision. Outside the safe range it is not taken in; it is written back with the Logical value, and a warning appears in the Console.
+In Edit Mode, inside the safe range, Omni imports each position and scale axis that changed since it last wrote the Unity Transform, at `float` precision. It treats rotation as a single quaternion. Changing only the rotation preserves the full logical position. Outside the safe range, Omni writes the logical pose back and logs a warning.
+
+This automatic import is disabled in Play Mode. Use `LocalPosition` or `TranslateWorld` for high-precision movement at runtime. Calling `CaptureFromTransform` explicitly imports the entire local position, rotation and scale from Unity.
 
 ### How positions are computed for objects without a Logical Transform
 

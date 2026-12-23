@@ -832,6 +832,67 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
         }
 
+        [TestCase(5.2f, 10f, false, true)]
+        [TestCase(0.6f, 10f, false, false)]
+        [TestCase(9.8f, 10f, false, false)]
+        [TestCase(5.2f, 10f, true, false)]
+        [TestCase(20000f, 40000f, false, false)]
+        public void NativeVfxSort_UsesWholePhysicalBoxOnlyInsideTheFrustumDepthRange(
+            float distance, float far, bool orthographic, bool restore)
+        {
+            var material = CreateRadialMaterial();
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            var mesh = CreateMeshRenderer("TransparentCover", CreateMesh(), material);
+            mesh.localBounds = new Bounds(Vector3.zero, Vector3.one);
+            mesh.transform.position = Vector3.forward * distance;
+            var camera = CreateOwnerCamera("NativeVfxSort");
+            var physical = mesh.bounds;
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var mapped = mesh.bounds;
+            Assert.That(mapped.center, Is.Not.EqualTo(physical.center));
+            camera.farClipPlane = far;
+            camera.orthographic = orthographic;
+            RadialRendererBoundsRegistry.RestorePhysicalMeshBoundsForVfx(camera);
+
+            Assert.That(mesh.bounds, Is.EqualTo(restore ? physical : mapped));
+            if (restore)
+                Assert.That(mesh.bounds.center.z, Is.GreaterThan(4.7f), "VFX より奥にあるカバーのソート中心");
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            if (distance > Omni.Logical.PhysicalSafety.Limit)
+            {
+                // 安全域外の precise 対象は標準カメラへの切り替えで物理 Bounds に戻る。
+                Assert.That(RadialGlobalRenderSystem.IsPreciseTarget(mesh), Is.True);
+                var owner = new GameObject("StandardAfterNativeVfxSort");
+                m_Objects.Add(owner);
+                var standard = owner.AddComponent<Camera>();
+                standard.farClipPlane = far;
+                RadialGlobalRenderSystem.ApplyForCamera(standard);
+                Assert.That(mesh.bounds, Is.EqualTo(physical));
+                RadialGlobalRenderSystem.RestoreCameraOverrides(standard);
+            }
+            Assert.That(mesh.bounds, Is.EqualTo(physical));
+        }
+
+        [Test]
+        public void NativeVfxSort_PreservesBoundsReplacedByAnExternalOwner()
+        {
+            var material = CreateRadialMaterial();
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            var mesh = CreateMeshRenderer("ExternalCover", CreateMesh(), material);
+            mesh.bounds = new Bounds(Vector3.forward * 5f, Vector3.one);
+            var camera = CreateOwnerCamera("ExternalVfxSort");
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var external = new Bounds(Vector3.forward * 7f, Vector3.one * 2f);
+            mesh.bounds = external;
+            RadialRendererBoundsRegistry.RestorePhysicalMeshBoundsForVfx(camera);
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(mesh.bounds, Is.EqualTo(external));
+        }
+
+
         [Test]
         public void TransparentOrdinaryMesh_UsesSharedPacket_WithoutSteadyMpbRewrite()
         {

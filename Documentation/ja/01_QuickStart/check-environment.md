@@ -11,8 +11,8 @@ Omni を入れる前に、Unity、URP、Input System の版と、描画の設定
 
 | 項目 | 必要な版 | 開発と検証に使った版 |
 | --- | --- | --- |
-| Unity | `6000.6.0f1` 以上 | `6000.6.8f1` |
-| Universal Render Pipeline(URP) | `17.6.x` | `17.6.0` |
+| Unity | `6000.6.0f1` 以上 | `6000.6.12f1` |
+| Universal Render Pipeline(URP) | `17.6.0` | `17.6.0` |
 | Input System | `1.20.1` 以上 | `1.20.1` |
 | 主な検証環境 | Windows の Editor と Windows の Player | |
 
@@ -33,7 +33,7 @@ Unity Hub の Installs の一覧でも、プロジェクトの Unity の版を�
 
 1. `Window > Package Manager` を開きます。
 2. 左上の一覧を `In Project` にします。
-3. 一覧から `Universal RP` を選び、右側の版が `17.6.x` であることを確かめます。
+3. 一覧から `Universal RP` を選び、右側の版が `17.6.0` であることを確かめます。
 
 `Universal RP` が一覧に無いときは、プロジェクトが URP を使っていません。URP のテンプレートでプロジェクトを作り直すか、Package Manager で `Universal RP` を入れてください。
 

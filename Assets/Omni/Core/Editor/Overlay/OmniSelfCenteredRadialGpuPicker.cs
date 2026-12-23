@@ -101,9 +101,7 @@ namespace Omni.Editor.Overlay
         private static readonly int SelectionId = Shader.PropertyToID("_SelectionID");
         private static readonly int PickerZTestId = Shader.PropertyToID("_OmniPickerZTest");
         private static readonly int PickerCullId = Shader.PropertyToID("_OmniPickerCull");
-        private static readonly int RadialScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int RadialModeId = Shader.PropertyToID("_RadialGlobal_Mode");
-        private static readonly int LinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
         private static readonly int EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
         private static readonly int EyeRelativeExponentId =
@@ -526,9 +524,7 @@ namespace Omni.Editor.Overlay
                 in Omni.Rendering.Radial.GpuFrame a,
                 in Omni.Rendering.Radial.GpuFrame b)
             {
-                return a.RadialScale == b.RadialScale &&
-                    a.Mode == b.Mode &&
-                    a.LinearRadius == b.LinearRadius &&
+                return a.IsUsable == b.IsUsable && a.Mode == b.Mode &&
                     a.Log2ViewScale == b.Log2ViewScale &&
                     a.EyeRelative == b.EyeRelative &&
                     a.EyeRelativeExponent == b.EyeRelativeExponent &&
@@ -1984,9 +1980,7 @@ namespace Omni.Editor.Overlay
 
         private static void WriteGpuFrame(MaterialPropertyBlock block, in Omni.Rendering.Radial.GpuFrame frame)
         {
-            block.SetFloat(RadialScaleId, frame.RadialScale);
             block.SetFloat(RadialModeId, frame.Mode);
-            block.SetFloat(LinearRadiusId, frame.LinearRadius);
             block.SetFloat(Log2ViewScaleId, frame.Log2ViewScale);
             block.SetVector(EyeRelativeId, frame.EyeRelative);
             block.SetFloat(EyeRelativeExponentId, frame.EyeRelativeExponent);

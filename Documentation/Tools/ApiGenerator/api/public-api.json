@@ -3723,22 +3723,10 @@
 			"stability": "stable",
 			"members": [
 				{
-					"id": "RadialScale",
-					"name": "RadialScale",
-					"kind": "field",
-					"signature": "public readonly float RadialScale"
-				},
-				{
 					"id": "Mode",
 					"name": "Mode",
 					"kind": "field",
 					"signature": "public readonly float Mode"
-				},
-				{
-					"id": "LinearRadius",
-					"name": "LinearRadius",
-					"kind": "field",
-					"signature": "public readonly float LinearRadius"
 				},
 				{
 					"id": "Log2ViewScale",
@@ -3792,7 +3780,7 @@
 					"id": "GpuFrame",
 					"name": "GpuFrame",
 					"kind": "constructor",
-					"signature": "public GpuFrame(float radialScale, float mode, float linearRadius, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)"
+					"signature": "public GpuFrame(float mode, float log2ViewScale, Vector4 eyeRelative, float eyeRelativeExponent, Vector4 viewRow0, Vector4 viewRow1, Vector4 viewRow2)"
 				}
 			]
 		},
@@ -5559,43 +5547,44 @@
 				{
 					"name": "RadialMapLog2ScaledDistance",
 					"signatures": [
-						"float RadialMapLog2ScaledDistance(float log2ScaledDistance, float S, float mode, float reserved)"
+						"float RadialMapLog2ScaledDistance(float log2ScaledDistance)"
 					]
 				},
 				{
 					"name": "RadialUnmapLog2Distance",
 					"signatures": [
-						"float RadialUnmapLog2Distance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)"
+						"float RadialUnmapLog2Distance(float mappedDistance, float mode, float log2ViewScale)"
 					]
 				},
 				{
 					"name": "RadialUnmapDistance",
 					"signatures": [
-						"float RadialUnmapDistance(float mappedDistance, float S, float mode, float reserved, float log2ViewScale)"
+						"float RadialUnmapDistance(float mappedDistance, float mode, float log2ViewScale)"
 					]
 				},
 				{
 					"name": "RadialMapRelativeExponent",
 					"signatures": [
-						"float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)"
+						"float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)",
+						"float3 RadialMapRelativeExponent(float3 relativeMantissa, float relativeExponent, float unusedScale, float mode, float unusedRadius, float log2ViewScale)"
 					]
 				},
 				{
 					"name": "RadialUnmapRelativeExponent",
 					"signatures": [
-						"void RadialUnmapRelativeExponent(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)"
+						"void RadialUnmapRelativeExponent(float3 mappedRelative, float mode, float log2ViewScale, out float3 relativeMantissa, out float relativeExponent)"
 					]
 				},
 				{
 					"name": "RadialUnmapRelative",
 					"signatures": [
-						"float3 RadialUnmapRelative(float3 mappedRelative, float S, float mode, float reserved, float log2ViewScale)"
+						"float3 RadialUnmapRelative(float3 mappedRelative, float mode, float log2ViewScale)"
 					]
 				},
 				{
 					"name": "RadialSampleRelativeExponent",
 					"signatures": [
-						"RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float S, float mode, float reserved, float log2ViewScale)"
+						"RadialMapSample RadialSampleRelativeExponent(float3 relativeMantissa, float relativeExponent, float mode, float log2ViewScale)"
 					]
 				},
 				{
@@ -5625,8 +5614,10 @@
 				{
 					"name": "RadialKeepObjectPosition",
 					"signatures": [
-						"void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float S, float Mode, float LinearR, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)",
-						"void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half S, half Mode, half LinearR, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)"
+						"void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float Mode, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)",
+						"void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half Mode, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)",
+						"void RadialKeepObjectPosition_float(float3 PositionOS, float3 EyeRelative, float EyeRelativeExponent, float unusedScale, float Mode, float unusedRadius, float Log2ViewScale, float3 ViewRow0, float3 ViewRow1, float3 ViewRow2, out float3 Out)",
+						"void RadialKeepObjectPosition_half(half3 PositionOS, half3 EyeRelative, half EyeRelativeExponent, half unusedScale, half Mode, half unusedRadius, half Log2ViewScale, half3 ViewRow0, half3 ViewRow1, half3 ViewRow2, out half3 Out)"
 					]
 				},
 				{
@@ -5855,19 +5846,9 @@
 					"default": "0.0"
 				},
 				{
-					"name": "_RadialGlobal_RadialScale",
-					"type": "Float",
-					"default": "1"
-				},
-				{
 					"name": "_RadialGlobal_Mode",
 					"type": "Float",
-					"default": "2"
-				},
-				{
-					"name": "_RadialGlobal_LinearRadius",
-					"type": "Float",
-					"default": "10"
+					"default": "0"
 				},
 				{
 					"name": "_RadialGlobal_Log2ViewScale",

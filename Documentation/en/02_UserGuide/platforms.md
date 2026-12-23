@@ -2,7 +2,7 @@
 id: guide.platforms
 status: draft
 description: How Omni handles each build target and Graphics API (stop or not stop), and the Player Settings needed for Web (WebGPU). The support status table is in the compatibility table.
-translationOf: d8bb9e3073fee75f
+translationOf: 848250bab9066876
 ---
 # Platform compatibility
 
@@ -57,7 +57,7 @@ The Graphics API uses Metal. If you include OpenGL for macOS, the build stops. M
 
 ### Build for Windows
 
-Direct3D 12 is the accepted path. Direct3D 11 is unverified (the build is not stopped).
+Direct3D 12 is the accepted path. Direct3D 11 is not supported (the build is not stopped).
 
 ## Settings
 

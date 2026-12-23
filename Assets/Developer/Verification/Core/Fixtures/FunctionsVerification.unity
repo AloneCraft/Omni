@@ -177,6 +177,8 @@ MonoBehaviour:
     m_ScenePath: Assets/Developer/Verification/Core/Fixtures/Depth/D06_FacePlanePrecisionLimit.unity
   - m_Group: Depth
     m_ScenePath: Assets/Developer/Verification/Core/Fixtures/Depth/D07_NearPatchSelection.unity
+  - m_Group: Depth
+    m_ScenePath: Assets/Developer/Verification/Core/Fixtures/Depth/D08_DepthResolution.unity
   - m_Group: Diagnostics
     m_ScenePath: Assets/Developer/Verification/Core/Fixtures/Diagnostics/Omni_EditorSceneView.unity
   - m_Group: Isolation

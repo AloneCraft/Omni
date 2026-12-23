@@ -137,9 +137,9 @@ float3 OmniEcsEvaluateRelativeWithState(
         localMantissa, row0.w,
         relative, exponent);
     float3 mapped = RadialMapRelativeExponent(
-        relative, exponent, settings.x, settings.y, settings.z, settings.w);
+        relative, exponent, settings.y, settings.w);
     float3 mappedEye = RadialMapRelativeExponent(
-        eye.xyz, eye.w, settings.x, settings.y, settings.z, settings.w);
+        eye.xyz, eye.w, settings.y, settings.w);
     return mapped - mappedEye;
 }
 
@@ -177,9 +177,9 @@ float3 OmniEcsEvaluatePreviousRelative(float3 positionOS)
     float4 settings = _OmniRadialCamera_PreviousCurve;
     float4 eye = _OmniRadialCamera_PreviousEyeRelative;
     float3 mapped = RadialMapRelativeExponent(
-        relative, exponent, settings.x, settings.y, settings.z, settings.w);
+        relative, exponent, settings.y, settings.w);
     float3 mappedEye = RadialMapRelativeExponent(
-        eye.xyz, eye.w, settings.x, settings.y, settings.z, settings.w);
+        eye.xyz, eye.w, settings.y, settings.w);
     return mapped - mappedEye;
 }
 

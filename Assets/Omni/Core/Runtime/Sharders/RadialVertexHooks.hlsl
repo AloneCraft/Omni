@@ -65,6 +65,9 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     if (OmniRadialGraphPhysicalPerspectiveRaster())
         depthPositionOS = float4(positionOS, 1.0f);
     _OmniRadialGraphDepthPositionOS = depthPositionOS;
+#if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
+    _OmniGraphSurfacePositionOS = positionOS;
+#endif
 #endif
 
     if (!OmniRadialUsesAnyTransform())

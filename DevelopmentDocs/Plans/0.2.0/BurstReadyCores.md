@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | 岩の区画の形 | `EarthGroundScatterModel.BuildRockMesh(Frame, List<Rock>, MeshData)` | 値だけの静的関数。別スレッドで動く。入れ物と作業用の配列は使い回し(`EarthRockMeshReuseTests`)。 | 出力を `NativeList<float3>` などへ、球の表を `NativeArray` へ。`Mathf`→`math`。 |
 | 遠くの木・近くの木の区画の形 | `BuildImpostorTile`、`Trees(key, List<Rock>)` | 入れ物は使い回し。置き場所を決める所(地面の高さ・水の量)は主スレッド。 | 高さの読み出し(`IThreadSafePlanetHeightProvider`)を別スレッドで読めるので、置き場所も核へ移せる。 |
-| BRG のカメラ相対の送り直し | `RadialSceneBatchBackend.TryWriteCameraRelativePosition` | 基底の逆行列は使い回し(`FacePlaneEyeObject.PreparedBasis`)。Logical の引き算と符号化は、常駐物が 256 個以上なら `Parallel.For` で並行(C# のまま)。 | 常駐物の姿勢(`RenderPose`)と準備を配列に並べ、物ごとの計算を `IJobParallelFor` へ。Logical の型(`Scalar`・`IntRaw`)が Burst で使えるか先に確かめる。 |
+| BRG のカメラ相対の送り直し | `RadialSceneBatchBackend.CameraRelativeJob` | 移した(2026-12-22)。姿勢と準備した基底を `NativeArray` に置き、`IJobParallelFor` と Burst で計算する。256 個未満は主スレッドで実行。基底の逆行列の準備だけは、丸めの差を避けるため C# のまま(256 個以上は `Parallel.For`)。 | なし。 |
 | VG の選択と配置 | `VirtualGeometryGeometryCut.Select`、`CollectConnected` の配置 | インターフェイス越しの呼び出しが多い。 | 入力(区画の木・常駐の答え・見え方)と出力(選んだ区画の番号)を配列にする境界を先に決める。 |
 | VG のつなぎ目の公開 | `VirtualGeometryConnectedPool`、`PlanetMeshConnections.TryRegion` | 公開ごとの辞書・登録の配列・共有の座標の置き場は使い回し。頂点は共有の入れ物で 1 回だけ持つ。region は区画ごとに作り、手放す時期は GC に任せている(弱い参照)。 | 頂点の入れ物(class)を、source の頂点の表(struct の配列)の番号へ置き換え、region を常駐の枠(slot)ごとの配列の置き場にする。 |
 
@@ -30,8 +30,7 @@
 ## 移す順(効果と作業の大きさから)
 
 1. VG のつなぎ目の公開(GC の残りの大半、主スレッドの時間も大きい)。
-2. BRG のカメラ相対の送り直し(物の数に比例。並行にした後は降りる区間で 1 フレーム約 1 ms)。
-3. 岩・木の区画の形(すでに別スレッド。主スレッドの時間は小さい)。
+2. 岩・木の区画の形(すでに別スレッド。主スレッドの時間は小さい)。
 
 ## 確かめ方
 

@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static System.Math;
+
+namespace Omni.Editor.Manager.Tests
+{
+    // Generated into an isolated project only. Measures shader arithmetic, not depth attachment conversion.
+    public static class KnotGpuProbe
+    {
+        static readonly Vector4[] s_H2Table = new Vector4[512];
+        static int H2Intervals(int tag) => OmniCameraDepthSampling.H2Intervals(tag);
+        /*methods*/
+        delegate void Fill(float near,float far,Vector4 range);
+        static readonly (string name,Fill fill)[] Variants = { /*variants*/ };
+        struct Output { public uint raw; public int index; public float log; public int clear; }
+
+        static double Piece(double x,int bins)
+        {
+            if (bins==0) return Log(x);
+            int e=(int)Floor(Log(x,2));
+            double u=(x/Pow(2,e)-1)*bins;
+            int j=Max(0,Min(bins-1,(int)Floor(u)));
+            return e*Log(2)+Log(1+j/(double)bins)+(u-j)*Log(1+1d/(bins+j));
+        }
+
+        static double InverseLog(double y,int bins)
+        {
+            double z=y/Log(2);
+            if (bins==0) return z;
+            double e=Floor(z), fraction=z-e;
+            int j=Max(0,Min(bins-1,(int)Floor((Pow(2,fraction)-1)*bins)));
+            double knot=1+j/(double)bins;
+            return e+Log(knot+(fraction*Log(2)-Log(knot))/(bins*Log(1+1d/(bins+j))),2);
+        }
+
+        static List<double> Grid(float near,float far)
+        {
+            var points=new List<double>{near};
+            for (int e=(int)Floor(Log(near,2));e<=95;e++)
+            for (int j=0;j<256;j++)
+            {
+                float m=(float)((1+j/256d)*Pow(2,e));
+                int bits=BitConverter.SingleToInt32Bits(m);
+                double h=Pow(2,e-26);
+                void Add(double x) { if (x>points[points.Count-1] && x<=far) points.Add(x); }
+                Add(BitConverter.Int32BitsToSingle(bits-1)); Add(m-h); Add(m);
+                Add(m+h); Add(BitConverter.Int32BitsToSingle(bits+1));
+            }
+            if (points.Count<100000 || points[points.Count-1]!=far)
+                throw new InvalidDataException("Incomplete shader grid");
+            return points;
+        }
+
+        public static void Run()
+        {
+            if (SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12)
+                throw new InvalidOperationException("Expected D3D12");
+            string dir="TestResults/KnotGpu/"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff",CultureInfo.InvariantCulture);
+            Directory.CreateDirectory(dir);
+            Debug.Log("Knot GPU recording "+dir);
+            File.WriteAllText(dir+"/device.txt",Application.unityVersion+" "+SystemInfo.graphicsDeviceVersion+" "+SystemInfo.graphicsDeviceName);
+            int rows=0;
+            using (var writer=new StreamWriter(dir+"/results.csv"))
+            using (var table=new GraphicsBuffer(GraphicsBuffer.Target.Constant,512,16))
+            {
+                writer.WriteLine("variant,tag,near,far,logScale,count,wrong,maxCodeError,worstM,reversed,firstReversalM,ties,zeroRaw,clearFailures,firstIndex,lastIndex,maxDecodedLogError,maxRelativeError,worstDecodeM");
+                float far=(float)Pow(2,95);
+                foreach (float near in new[]{(float)Pow(2,-96),.1f})
+                {
+                    var grid=Grid(near,far);
+                    var input=new Vector4[grid.Count];
+                    var output=new Output[grid.Count];
+                    using var src=new ComputeBuffer(grid.Count,16);
+                    using var dest=new ComputeBuffer(grid.Count,16);
+                    foreach (int tag in new[]{-3,-1,-2})
+                    foreach (int scale in new[]{0,-16,16})
+                    {
+                        int count=H2Intervals(tag);
+                        float logNear=(float)(Log(near,2)+scale);
+                        float step=(float)(Log((double)far/near,2)/count);
+                        var range=new Vector4(logNear,step,tag,1);
+                        for (int i=0;i<grid.Count;i++)
+                        {
+                            float hi=(float)grid[i];
+                            input[i]=new Vector4(hi,(float)(grid[i]-hi),tag,logNear);
+                        }
+                        src.SetData(input);
+                        foreach (var item in Variants)
+                        {
+                            string name=item.name;
+                            int bins=name=="linear8"?8:name=="linear16"?16:0;
+                            var shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/KnotGpu/"+name+".compute");
+                            if (!shader || !shader.IsSupported(0)) throw new InvalidOperationException("Missing kernel "+name);
+                            item.fill(near,far,range);
+                            table.SetData(s_H2Table);
+                            shader.SetConstantBuffer("OmniH2CameraTable",table,0,512*16);
+                            shader.SetBuffer(0,"StudyInput",src);
+                            shader.SetBuffer(0,"StudyOutput",dest);
+                            shader.SetFloat("StudyLogStep",step);
+                            shader.SetInt("StudyCount",grid.Count);
+                            shader.Dispatch(0,(grid.Count+63)/64,1,1);
+                            dest.GetData(output);
+                            int wrong=0,maxError=-1,reversed=0,ties=0,zero=0,clear=0;
+                            double worst=0,first=double.NaN,maxLog=-1,worstDecode=0,maxRelative=0;
+                            double start=Piece(near,bins),span=Piece(far,bins)-start;
+                            for (int i=0;i<grid.Count;i++)
+                            {
+                                var v=output[i];
+                                if (!float.IsFinite(v.log) || v.index<0 || v.index>count)
+                                    throw new InvalidDataException($"{name} invalid code at {i}");
+                                if (v.raw==0) zero++;
+                                if (v.clear!=-1) clear++;
+                                int ideal=(int)Floor((Piece(grid[i],bins)-start)*count/span+.5);
+                                int error=Abs(v.index-ideal);
+                                if (error>0) wrong++;
+                                if (error>maxError) {maxError=error;worst=grid[i];}
+                                if (i>0 && v.index<output[i-1].index)
+                                {
+                                    if (reversed==0) first=grid[i];
+                                    reversed++;
+                                }
+                                if (i>0 && v.index==output[i-1].index) ties++;
+                                double expected=InverseLog(start+span*(v.index/(double)count),bins)+scale;
+                                double delta=v.log-expected;
+                                maxLog=Max(maxLog,Abs(delta));
+                                double relative=Abs(Pow(2,delta)-1);
+                                if (relative>maxRelative) {maxRelative=relative;worstDecode=grid[i];}
+                            }
+                            writer.WriteLine(FormattableString.Invariant($"{name},{tag},{near:R},{far:R},{scale},{grid.Count},{wrong},{maxError},{worst:R},{reversed},{first:R},{ties},{zero},{clear},{output[0].index},{output[grid.Count-1].index},{maxLog:R},{maxRelative:R},{worstDecode:R}"));
+                            writer.Flush();
+                            rows++;
+                        }
+                    }
+                }
+            }
+            if (rows!=Variants.Length*18) throw new InvalidDataException("Missing GPU results");
+            Debug.Log($"Knot GPU saved {dir} rows={rows}");
+        }
+    }
+}

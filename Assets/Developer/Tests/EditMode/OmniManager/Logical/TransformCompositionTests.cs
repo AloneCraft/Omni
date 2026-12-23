@@ -285,6 +285,84 @@ namespace Omni.Logical
             Assert.That(GetWorldCoreRevision(child),Is.GreaterThan(failureRevision));
         }
 
+        [Test]
+        public void WorldCache_TranslationAfterBasisOrHierarchyChangeUsesLatestPose(){
+            m_Root=new GameObject("Root");
+            var root=Omni.Logical.Transform.AddTo(m_Root);
+            root.LocalPosition=Vector("100","0","0");
+            root.LocalScale=Vector("2","3","4");
+            var pivot=new GameObject("Pivot");
+            pivot.transform.SetParent(m_Root.transform,false);
+            var parent=Omni.Logical.Transform.AddTo(pivot);
+            parent.LocalPosition=Vector("1","2","3");
+            parent.LocalRotation=RotationZ180();
+            parent.LocalScale=Vector("2","1","2");
+            var leaf=new GameObject("Leaf");
+            leaf.transform.SetParent(pivot.transform,false);
+            var child=Omni.Logical.Transform.AddTo(leaf);
+            AssertPose(Vector("102","6","12"),Vector("-4","-3","8"));
+            child.LocalPosition=Vector("3","4","5");
+            AssertPose(Vector("90","-6","52"),Vector("-4","-3","8"));
+
+            // 読み取り前の最後の変更が位置でも、それ以前の回転や拡縮を反映する。
+            child.LocalRotation=RotationX180();
+            child.LocalScale=Vector("2","4","1");
+            child.LocalPosition=Vector("2","2","3");
+            AssertPose(Vector("94","0","36"),Vector("-8","12","-8"));
+            root.LocalScale=Vector("1","2","4");
+            root.LocalPosition=Vector("200","0","0");
+            parent.LocalRotation=Omni.Logical.Quaternion.Identity;
+            AssertPose(Vector("205","8","36"),Vector("4","-8","-8"));
+            leaf.transform.SetParent(m_Root.transform,false);
+            child.LocalPosition=Vector("1","2","3");
+            AssertPose(Vector("201","4","12"),Vector("2","-8","-4"));
+            Assert.That(child.TryGetWorldTrs(out _,out var rotation,out var scale),Is.True);
+            Assert.That(rotation,Is.EqualTo(RotationX180()));
+            Assert.That(scale,Is.EqualTo(Vector("2","8","4")));
+
+            void AssertPose(Omni.Logical.Vector3 expected,Omni.Logical.Vector3 diagonal){
+                Assert.That(child.TryGetWorldAffine(out var position,out var basis),Is.True);
+                Assert.That(position.Value,Is.EqualTo(expected));
+                var zero=Scalar.Zero;
+                Assert.That(basis,Is.EqualTo(new Matrix3x3(
+                    diagonal.X,zero,zero,zero,diagonal.Y,zero,zero,zero,diagonal.Z)));
+            }
+        }
+
+        [Test]
+        public void WorldCache_PositionOnlyPreservesLastBitAndRecoversFromOverflow(){
+            m_Root=new GameObject("Limit parent");
+            var parent=Omni.Logical.Transform.AddTo(m_Root);
+            var leaf=new GameObject("Limit child");
+            leaf.transform.SetParent(m_Root.transform,false);
+            var child=Omni.Logical.Transform.AddTo(leaf);
+            var zero=Omni.Logical.Vector3.Zero;
+            var limit=new Omni.Logical.Vector3(Scalar.MaxValue,Scalar.Zero,Scalar.Zero);
+            Assert.That(Scalar.TryFromDouble(System.Math.Pow(2,-96),out var unit),Is.True);
+            Assert.That(unit,Is.Not.EqualTo(Scalar.Zero));
+            var step=new Omni.Logical.Vector3(unit,Scalar.Zero,Scalar.Zero);
+
+            parent.LocalPosition=limit;
+            Assert.That(child.TryGetWorldAffine(out var position,out _),Is.True);
+            Assert.That(position.Value,Is.EqualTo(limit));
+            child.LocalPosition=step;
+            Assert.That(child.TryGetWorldAffine(out _,out _),Is.False);
+            Assert.That(child.TryGetWorldAffine(out _,out _),Is.False);
+            child.LocalPosition=zero;
+            Assert.That(child.TryGetWorldAffine(out position,out _),Is.True);
+            Assert.That(position.Value,Is.EqualTo(limit));
+
+            parent.LocalPosition=zero;
+            parent.LocalScale=Vector("2","1","1");
+            Assert.That(child.TryGetWorldAffine(out _,out _),Is.True);
+            child.LocalPosition=limit;
+            Assert.That(child.TryGetWorldAffine(out _,out _),Is.False);
+            child.LocalPosition=step;
+            Assert.That(child.TryGetWorldAffine(out position,out _),Is.True);
+            Assert.That(Scalar.TryFromDouble(System.Math.Pow(2,-95),out var twice),Is.True);
+            Assert.That(position.Value,Is.EqualTo(new Omni.Logical.Vector3(twice,Scalar.Zero,Scalar.Zero)));
+        }
+
         private static Omni.Logical.Scalar MakeScalar(string value){
             Assert.That(Omni.Logical.Scalar.TryParse(value,out Omni.Logical.Scalar result),Is.True);
             return result;

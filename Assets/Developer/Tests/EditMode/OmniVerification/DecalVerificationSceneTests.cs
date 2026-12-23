@@ -772,7 +772,7 @@ namespace Omni.Verification.Tests
                 hasCulling = hasCulling, cullingSequence = (int)culling[1], visible = (int)culling[2], commands = (int)culling[3],
                 packets = (string)ReadBrgDiagnostic("CameraPacketDiagnosticsForBackend"),
                 drawCommands = (string)InvokeBrgDiagnostic("DrawCommandDiagnosticsForBackend", new object[] { RadialBatchViewKey.FromCamera(camera) }),
-                octaveStep = capture.RadialGpuFrame.RadialScale, log2ViewScale = capture.RadialGpuFrame.Log2ViewScale,
+                octaveStep = Omni.RadialSettings.RadialScale, log2ViewScale = capture.RadialGpuFrame.Log2ViewScale,
                 imageSignal = MeasureBrgImageSignal(capture)
             };
         }
@@ -1185,8 +1185,6 @@ namespace Omni.Verification.Tests
                     "Both main draws must be BRG-owned.");
                 Assert.That(before.ViewMatrix, Is.EqualTo(after.ViewMatrix));
                 Assert.That(before.ProjectionMatrix, Is.EqualTo(after.ProjectionMatrix));
-                Assert.That(before.RadialGpuFrame.RadialScale, Is.EqualTo(1f).Within(1e-6f));
-                Assert.That(after.RadialGpuFrame.RadialScale, Is.EqualTo(1f).Within(1e-6f));
                 Assert.That(report.redBefore, Is.GreaterThan(1024), "Initial BRG red cells are not drawn.");
                 Assert.That(report.greenBefore, Is.GreaterThan(1024), "Initial BRG green cells are not drawn.");
                 Assert.That(report.redAfter, Is.GreaterThan(1024), "Rebuilt BRG red cells disappeared.");
@@ -2350,7 +2348,7 @@ namespace Omni.Verification.Tests
                     runId = runId, renderer = mode.ToString(), technique = technique,
                     rendererDataPath = rendererDataPath, techniqueValue = techniqueValue,
                     terminalOffset = terminalOffset, cameraPosition = one.CameraPosition,
-                    radialScale = one.RadialGpuFrame.RadialScale,
+                    radialScale = Omni.RadialSettings.RadialScale,
                     log2ViewScale = one.RadialGpuFrame.Log2ViewScale,
                     log2ViewScaleTenth = tenth.RadialGpuFrame.Log2ViewScale,
                     log2ViewScaleSmall = small.RadialGpuFrame.Log2ViewScale,
@@ -2399,8 +2397,6 @@ namespace Omni.Verification.Tests
         /// </summary>
         private static void AssertStepCurve(LightingVerificationCaptureService.Capture capture, float step)
         {
-            Assert.That(capture.RadialGpuFrame.RadialScale, Is.EqualTo(RadialSettings.RadialScale),
-                "The Radial curve is the single Smooth Log with S = 1.");
             Assert.That(capture.RadialGpuFrame.Log2ViewScale, Is.EqualTo(Mathf.Log(1f / step, 2f)).Within(1e-4f),
                 $"The step {step} must reach the GPU packet as the view scale M = 1/{step}.");
         }

@@ -68,7 +68,7 @@ description: "対数レンダリングの機能ごとの制限を 1 か所に集
 | 制限 | 一言で | 詳しいページ |
 | --- | --- | --- |
 | Android、iOS、tvOS、visionOS、WebGL 2、OpenGL ES 3.0、macOS の OpenGL は未対応 | ビルドの開始で止まる | [プラットフォームの互換性](platforms.md)、[対応表](../Support/Compatibility/index.md) |
-| Direct3D 11、Metal、Linux、コンソールは未検証 | ビルドは止めない | [対応表](../Support/Compatibility/index.md) |
+| Direct3D 11 は対応の対象外。Metal、Linux、コンソールは未検証 | ビルドは止めない | [対応表](../Support/Compatibility/index.md) |
 | DOTS / Entities Graphics は対数の対象外 | 切替とビルドの前に止まる | [ビルド](build.md)、[実験的機能](experimental-features.md) |
 | Strip Unused Variants が無効、BRG の variant が除かれる設定などで止まる | 設定を直す | [レンダリングパイプラインの設定](rendering-pipeline.md)、[ビルド](build.md) |
 

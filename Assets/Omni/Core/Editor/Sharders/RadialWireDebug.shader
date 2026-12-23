@@ -86,18 +86,14 @@ Shader "Hidden/Omni/RadialWireDebug"
                     return RadialSampleRelativeExponent(
                         correctedMantissa,
                         correctedExponent,
-                        _ComparisonCurve.x,
                         _ComparisonCurve.y,
-                        _ComparisonCurve.z,
                         _ComparisonCurve.w).mappedRelative;
                 }
 
                 RadialMapSample objectSample = RadialSampleRelativeExponent(
                     objectMantissa,
                     objectExponent,
-                    _ComparisonCurve.x,
                     _ComparisonCurve.y,
-                    _ComparisonCurve.z,
                     _ComparisonCurve.w);
                 if (_ComparisonEyeRelative.w < -0.5f)
                 {
@@ -110,9 +106,7 @@ Shader "Hidden/Omni/RadialWireDebug"
                 RadialMapSample eyeSample = RadialSampleRelativeExponent(
                     _ComparisonEyeRelative.xyz,
                     _ComparisonEyeRelativeExponent,
-                    _ComparisonCurve.x,
                     _ComparisonCurve.y,
-                    _ComparisonCurve.z,
                     _ComparisonCurve.w);
                 return objectSample.mappedRelative - eyeSample.mappedRelative;
             }

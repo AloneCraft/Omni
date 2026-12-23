@@ -1,0 +1,95 @@
+diff --git a/Assets/Developer/Tests/EditMode/OmniManager/Logical/WorldPositionCost.cs b/Assets/Developer/Tests/EditMode/OmniManager/Logical/WorldPositionCost.cs
+new file mode 100644
+--- /dev/null
++++ b/Assets/Developer/Tests/EditMode/OmniManager/Logical/WorldPositionCost.cs
+@@ -0,0 +1,90 @@
++using System;
++using System.Diagnostics;
++using System.Globalization;
++using System.IO;
++using NUnit.Framework;
++using Omni.Editor.Manager.Tests;
++using UnityEngine;
++
++namespace Omni.Logical
++{
++    // Standalone EditMode probe. Import only in a disposable copy of the project.
++    public sealed class WorldPositionCost
++    {
++        [Test]
++        public void TranslateChildren()
++        {
++            string[] args = Environment.GetCommandLineArgs();
++            string Arg(string name)
++            {
++                int i = Array.IndexOf(args, name);
++                if (i < 0) throw new ArgumentException(name);
++                return args[i + 1];
++            }
++            int max = int.Parse(Arg("-worldCount"), CultureInfo.InvariantCulture);
++            if (max != 10000 && max != 100000) throw new ArgumentException("worldCount");
++            using var stream = new FileStream(Arg("-worldOutput"), FileMode.CreateNew, FileAccess.Write);
++            using var csv = new StreamWriter(stream) { AutoFlush = true };
++            csv.WriteLine("count,iteration,hz,buildTicks,assignTicks,syncTicks,assignGc,syncGc,verified");
++            foreach (int n in new[] { 1, 95, 1000, 10000, 100000 })
++                if ((n == 100000) == (max == 100000)) Run(n, csv);
++        }
++
++        static void Run(int count, StreamWriter csv)
++        {
++            var root = new GameObject("Fixed parent");
++            try
++            {
++                var first = LogicalTestValues.Vector("1.125", "2", "3");
++                var second = LogicalTestValues.Vector("1.375", "2", "3");
++                var expectedFirst = LogicalTestValues.Vector("97.75", "-6", "12");
++                var expectedSecond = LogicalTestValues.Vector("97.25", "-6", "12");
++                var scale = LogicalTestValues.Vector("2", "3", "4");
++                var rotation = new Quaternion(RotationScalar.Zero, RotationScalar.Zero, RotationScalar.One, RotationScalar.Zero);
++                var diagonal = LogicalTestValues.Vector("-2", "-3", "4");
++                var z = Scalar.Zero;
++                var expectedBasis = new Matrix3x3(diagonal.X,z,z,z,diagonal.Y,z,z,z,diagonal.Z);
++                var children = new Transform[count];
++                long start = Stopwatch.GetTimestamp();
++                var parent = Transform.AddTo(root);
++                parent.LocalPosition = LogicalTestValues.Vector("100", "0", "0");
++                parent.LocalScale = scale;
++                parent.LocalRotation = rotation;
++                parent.SyncUnityTransform();
++                for (int i = 0; i < count; ++i)
++                {
++                    var go = new GameObject("Probe");
++                    go.transform.SetParent(root.transform, false);
++                    children[i] = Transform.AddTo(go);
++                    children[i].LocalPosition = second;
++                    children[i].SyncUnityTransform();
++                }
++                long build = Stopwatch.GetTimestamp() - start;
++                int repeats = count == 100000 ? 12 : 60;
++                for (int sample = -2; sample < repeats; ++sample)
++                {
++                    bool even = (sample & 1) == 0;
++                    var local = even ? first : second;
++                    var expected = even ? expectedFirst : expectedSecond;
++                    long g0 = GC.GetAllocatedBytesForCurrentThread();
++                    long t0 = Stopwatch.GetTimestamp();
++                    for (int i = 0; i < count; ++i) children[i].LocalPosition = local;
++                    long t1 = Stopwatch.GetTimestamp();
++                    long g1 = GC.GetAllocatedBytesForCurrentThread();
++                    long t2 = Stopwatch.GetTimestamp();
++                    for (int i = 0; i < count; ++i) children[i].SyncUnityTransform();
++                    long t3 = Stopwatch.GetTimestamp();
++                    long g2 = GC.GetAllocatedBytesForCurrentThread();
++                    for (int i = 0; i < count; ++i)
++                    {
++                        if (!children[i].TryGetWorldAffine(out var world, out var basis) ||
++                            !world.Value.Equals(expected) || !basis.Equals(expectedBasis))
++                            Assert.Fail($"pose mismatch at {count}/{sample}/{i}");
++                    }
++                    csv.WriteLine(FormattableString.Invariant($"{count},{sample},{Stopwatch.Frequency},{build},{t1-t0},{t3-t2},{g1-g0},{g2-g1},{count}"));
++                }
++            }
++            finally { UnityEngine.Object.DestroyImmediate(root); }
++        }
++    }
++}

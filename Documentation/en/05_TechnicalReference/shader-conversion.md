@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 76c498103c01dc01
+translationOf: 5f7938f0972a7dd7
 ---
 # Shader analysis, conversion and injection
 
@@ -75,7 +75,7 @@ When switching open scenes, Omni also checks serialized references on MonoBehavi
 | Target | Content |
 | --- | --- |
 | Vertex | Connects the processing that moves from object space to camera-relative, mapped clip space to the URP vertex entry point (`RadialVertexHooks.hlsl`) |
-| Depth | In the Forward, DepthOnly and DepthNormals Passes and the selection and picking Passes, writes the per-pixel mapped depth to `SV_Depth`. Every Pass that writes depth writes the same depth ([Depth buffer and depth precision](depth.md)) |
+| Depth | In the Forward, DepthOnly and DepthNormals Passes and the selection and picking Passes, writes the depth computed per pixel to `SV_Depth`. Every Pass that writes depth writes the same depth ([Depth buffer and depth precision](depth.md)) |
 | Lighting | Makes the position and normal used for lighting the unmapped physical values. A Lit path that cannot receive physical lighting data is not converted |
 | Shadows and Meta | The ShadowCaster and Meta Passes are not mapped and are drawn in physical space ([How shadows are handled](shadows.md)) |
 | Surface patterns | Returns values that vary over a surface, such as UVs, to physical perspective interpolation |

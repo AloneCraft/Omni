@@ -15,6 +15,12 @@ namespace VirtualizedGeometry
         internal static void Retire(Action release)
         {
             if (release == null) { return; }
+            // 描画デバイスが無ければ、この資源を参照する GPU コマンドも完了通知も存在しない。
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                release();
+                return;
+            }
             if (!registered)
             {
                 registered = true;

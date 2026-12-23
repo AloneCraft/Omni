@@ -2,7 +2,7 @@
 id: technical.vertex-transform
 status: draft
 description: The properties of mapping at the vertices (silhouettes match standard rendering, depth inside a face is off), the error that appears on large triangles, and how it is handled (the face-plane method, logarithmic depth interpolation, near-patch extraction).
-translationOf: 82414ffe952eb00d
+translationOf: 45057d3ac4462669
 ---
 # Vertex transform and large triangles
 
@@ -108,6 +108,7 @@ The face-plane method and the converted URP shaders that clip at the logical nea
 - Mapping of the vertices is done by `OmniGetVertexPositionInputs`, which replaces URP's `GetVertexPositionInputs` and `TransformObjectToHClip` with macros. The `positionWS` it returns is the mapped difference from the Camera (not absolute world coordinates).
 - The weight for logarithmic depth interpolation is built from a difference of $\log_2$ values, clamped to $\pm 100$, and then turned into a power of $2$.
 - When the face-plane method solves for the object-coordinate direction, it divides each column of the basis by its largest component and then solves the inverse. This keeps the determinant from falling below the `float` lower limit for an object such as one $10^{27}$ m long and 1 m wide.
+- H2 D32 checks the components of the object-space view ray directly. For a very large object, the squared length may round to zero on the GPU even when the ray has finite, nonzero components. Checking the components preserves the intersection calculation that uses the high and low parts of the object-space coordinates.
 
 ## Limits
 

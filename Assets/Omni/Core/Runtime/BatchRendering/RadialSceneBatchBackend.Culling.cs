@@ -68,6 +68,9 @@ namespace Omni.BatchRendering
         {
             System.Threading.Interlocked.Increment(
                 ref m_ActiveCullingCallbacks);
+#if UNITY_EDITOR
+            long cullStart = MeasureRelativeCost && context.viewType == BatchCullingViewType.Camera ? CostClock() : 0;
+#endif
             try
             {
                 using var viewScope = ResolveCullViewMarker(context.viewType).Auto();
@@ -76,6 +79,13 @@ namespace Omni.BatchRendering
             }
             finally
             {
+#if UNITY_EDITOR
+                if (cullStart != 0)
+                {
+                    Interlocked.Add(ref Cost.Cull, CostClock() - cullStart);
+                    Interlocked.Increment(ref Cost.CullCalls);
+                }
+#endif
                 System.Threading.Interlocked.Decrement(
                     ref m_ActiveCullingCallbacks);
             }
@@ -186,6 +196,7 @@ namespace Omni.BatchRendering
                     return default;
                 }
                 int visibleCount;
+                int visibleInstances;
                 int commandCount;
                 byte* visibilityMask;
                 using (s_CullCountMarker.Auto())
@@ -195,7 +206,7 @@ namespace Omni.BatchRendering
                         context.cullingPlanes, failOpen, reflectionStaticMask);
                     CountOutput(visibilityMask, perInstanceCommands,
                         context.cullingLayerMask,
-                        out visibleCount, out commandCount);
+                        out visibleCount, out commandCount, out visibleInstances);
                 }
                 if (context.viewType == BatchCullingViewType.Camera)
                 {
@@ -214,7 +225,7 @@ namespace Omni.BatchRendering
                         ref m_CameraCullingInvocationCount);
                     RecordCameraCullingDiagnostics(
                         cameraViewKey, visibleCount, commandCount,
-                        cameraBatchId);
+                        cameraBatchId, visibleInstances);
                 }
                 System.Threading.Volatile.Write(
                     ref m_LastVisibleCount,
@@ -298,7 +309,7 @@ namespace Omni.BatchRendering
                 new RadialBatchViewKey(viewId),
                 visibleCount: 0,
                 commandCount: 0,
-                cameraBatchId);
+                cameraBatchId, visibleInstances: 0);
         }
 
         /// <summary>
@@ -339,8 +350,10 @@ namespace Omni.BatchRendering
             bool forcePerInstance,
             uint cullingLayerMask,
             out int visibleCount,
-            out int commandCount)
+            out int commandCount,
+            out int visibleInstances)
         {
+            visibleInstances = 0;
             visibleCount = 0;
             commandCount = 0;
             for (int batchIndex = 0; batchIndex < m_Batches.Length; batchIndex++)
@@ -355,6 +368,8 @@ namespace Omni.BatchRendering
                 }
 
                 if (batchVisible == 0) continue;
+                // Count instances before adding zero-filled slots for singleton draws.
+                visibleInstances += batchVisible;
                 bool oneCommandPerInstance = batch.Transparent != 0 || forcePerInstance;
                 commandCount += oneCommandPerInstance ? batchVisible : 1;
                 visibleCount += RequiredVisibleSlotCount(

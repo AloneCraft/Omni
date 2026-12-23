@@ -2047,9 +2047,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var parameters = new RadialGlobalRenderSystem.WarpParameters
             {
-                RadialScale = RadialSettings.RadialScale,
                 Mode = 0.0f,
-                LinearRadius = 0.0f,
                 Log2ViewScale = log2ViewScale,
                 EyeRelative = new Vector4(eyeMantissa.x, eyeMantissa.y, eyeMantissa.z, eyeMode),
                 EyeRelativeExponent = eyeExponent,

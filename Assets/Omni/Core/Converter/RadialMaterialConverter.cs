@@ -207,6 +207,7 @@ namespace Omni.Converter
             if (targetShader != null && !radialMat.isVariant)
             {
                 radialMat.shader = targetShader;
+                RemoveRetiredProjectionProperties(radialMat);
             }
             else if (targetShader == null && !radialMat.isVariant)
             {
@@ -240,6 +241,42 @@ namespace Omni.Converter
 
             return persisted;
         }
+        /// <summary>
+        /// 現行 Shader が使用しない旧 Radial の保存値を、材質の適用処理中に除きます。
+        /// </summary>
+        internal static void RemoveRetiredProjectionProperties(Material material)
+        {
+            if (material.shader == null) return;
+
+            var serialized = new SerializedObject(material);
+            SerializedProperty floats = serialized.FindProperty("m_SavedProperties.m_Floats");
+            if (floats == null || !floats.isArray) return;
+
+            bool changed = false;
+            for (int index = floats.arraySize - 1; index >= 0; index--)
+            {
+                SerializedProperty item = floats.GetArrayElementAtIndex(index);
+                string name = item.FindPropertyRelative("first")?.stringValue;
+                if (name == "_RadialGlobal_Mode" &&
+                    material.shader.FindPropertyIndex("_RadialGlobal_LinearRadius") < 0)
+                {
+                    SerializedProperty value = item.FindPropertyRelative("second");
+                    if (value != null && (value.floatValue == 1f || value.floatValue == 2f))
+                    {
+                        value.floatValue = 0f;
+                        changed = true;
+                    }
+                }
+                else if ((name == "_RadialGlobal_LinearRadius" || name == "_RadialGlobal_RadialScale") &&
+                    material.shader.FindPropertyIndex(name) < 0)
+                {
+                    floats.DeleteArrayElementAtIndex(index);
+                    changed = true;
+                }
+            }
+            if (changed) serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         /// <summary>
         /// 指定 ShaderGraph を複製し、<c>_RadialGlobal_*</c> プロパティを注入します。
         /// </summary>
@@ -306,6 +343,7 @@ namespace Omni.Converter
             if (graphConverter != null)
             {
                 byte[] versionedGraph = graphConverter.ConvertGraph(sourceBytes, dstPath, graphCategory);
+                versionedGraph = OmniShaderGraphInjector.CreateInjectedGraphBytes(versionedGraph, dstPath);
                 return OmniShaderGraphInjector.NormalizeFullscreenLinearSceneDepth(versionedGraph, dstPath);
             }
             byte[] generatedBytes=OmniShaderGraphInjector.CreateInjectedGraphBytes(sourceBytes,dstPath);
