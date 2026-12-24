@@ -71,6 +71,36 @@ namespace Omni.Editor.Manager.Tests
             AssertPixel(pixels, 64, 4, Color.gray, "base background");
         }
 
+        // 影を描く Camera だけが投影の Far を影の距離まで広げると、共有する深度の値がずれて前後が入れ替わります。
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void SharedDepthKeepsOrderWhenOnlyOneCameraRendersShadows(bool baseShadows, bool overlayShadows)
+        {
+            UsePipeline(GraphicsFormat.D32_SFloat_S8_UInt);
+            using (var settings = new SerializedObject(QualitySettings.renderPipeline))
+            {
+                settings.FindProperty("m_MainLightShadowsSupported").boolValue = true;
+                settings.FindProperty("m_ShadowDistance").floatValue = 50;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var main = CreateCamera("Base", BaseLayer, true);
+            var overlay = CreateCamera("Overlay", OverlayLayer, true);
+            foreach (var camera in new[] { main, overlay })
+                camera.GetComponent<RadialCamera>().farClip = LogicalTestValues.Scalar("1000");
+            main.GetUniversalAdditionalCameraData().renderShadows = baseShadows;
+            overlay.GetUniversalAdditionalCameraData().renderShadows = overlayShadows;
+            Stack(main, (overlay, false));
+            CreatePlate(BaseLayer, 20, -6, Color.red);
+            CreatePlate(BaseLayer, 20, 6, Color.red);
+            CreatePlate(OverlayLayer, 19, -5.7f, Color.blue);
+            CreatePlate(OverlayLayer, 21, 6.3f, Color.green);
+
+            var pixels = Render(main);
+
+            AssertPixel(pixels, 31, 64, Color.blue, "nearer overlay plate");
+            AssertPixel(pixels, 97, 64, Color.red, "farther overlay plate");
+        }
+
         [Test]
         public void LaterSharedOverlayKeepsWholeStackOnTheExistingEncoding()
         {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -249,6 +250,40 @@ namespace Omni
                     return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// 深度を消さずに引き継ぐため、<paramref name="camera"/> と同じ深度の値を比べる、前後の Camera を集めます。
+        /// </summary>
+        internal static void CollectDepthSharingCameras(Camera camera, List<Camera> results)
+        {
+            results.Clear();
+            if (!camera.TryGetComponent(out UniversalAdditionalCameraData data))
+                return;
+
+            bool overlay = data.renderType == CameraRenderType.Overlay;
+            UniversalAdditionalCameraData stackBase = overlay ? s_StackBase : data;
+            List<Camera> stack = stackBase ? stackBase.cameraStack : null;
+            if (stack == null || (overlay && !stack.Contains(camera)))
+                return;
+
+            // 深度を消す Overlay ごとに区切り、camera を含む区間だけを残します。
+            bool found = !overlay;
+            results.Add(stackBase.GetComponent<Camera>());
+            foreach (Camera next in stack)
+            {
+                if (!next || !next.isActiveAndEnabled)
+                    continue;
+                if (next.TryGetComponent(out UniversalAdditionalCameraData nextData) && nextData.clearDepth)
+                {
+                    if (found)
+                        break;
+                    results.Clear();
+                }
+                results.Add(next);
+                found |= next == camera;
+            }
+            results.Remove(camera);
         }
 
         /// <summary>直線深度と標準 URP の読み取りを揃えられる Game カメラの描画経路を選びます。</summary>

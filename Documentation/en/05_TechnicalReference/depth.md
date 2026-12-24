@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: Compare H2 D16, D24 and D32 with standard and legacy depth. Measure two-plate error and E25, and learn how passes write and recover the same depth.
-translationOf: 40394706e132ee76
+translationOf: 9e019084fe63acaa
 ---
 # Depth buffer and depth precision
 
@@ -31,6 +31,7 @@ In a Camera Stack, each camera is decided by whether it shares depth with anothe
 
 - An Overlay camera with Clear Depth enabled does not use the depth of earlier cameras. It uses H2 when the other conditions are met.
 - An Overlay camera with Clear Depth disabled compares against the depth of earlier cameras. That camera and every camera drawn before it use the previous encoding, so that the compared values have the same form. Cameras after it can use H2 if every later camera has Clear Depth enabled.
+- Cameras that share depth use the same rendering Far, the farthest value any of them needs. Depth comparisons therefore stay correct when only some of the stacked cameras render shadows. Each camera still clips at its own logical Far.
 - Disabled Overlay cameras are ignored.
 
 Other cameras use the previous encoding for the entire camera. Eligible D24 cameras retain uniform render-space depth steps. Other configurations use projected depth. Identity and observer views do not use H2. To compare the previous encoding, launch the Editor or a Development Build with `-omniLegacyDepth`. Release builds ignore this argument.

@@ -4714,6 +4714,7 @@ namespace Omni
         private static readonly System.Collections.Generic.List<Light> s_ShadowedAdditionalLights = new();
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
         private static ReflectionProbe[] s_ReflectionProbes;
+        private static readonly System.Collections.Generic.List<Camera> s_DepthSharingCameras = new();
         private static readonly Plane[] s_ReflectionProbeFrustum = new Plane[6];
         private static readonly Plane[] s_DecalProjectorFrustum = new Plane[6];
 
@@ -7116,36 +7117,10 @@ namespace Omni
             }
 
             float far = camera.farClipPlane;
+            float newFar = ResolvePerspectiveRenderFar(camera, driver, neededFar, useLogicalFar && hasLogicalFar);
             if (useLogicalFar && hasLogicalFar)
             {
-                // URP は投影の錐台を使って影を描く範囲を決めるため、写像後の論理 Far だけでは影が途切れます。
-                neededFar = Mathf.Max(neededFar, ResolveUrpShadowFarRequirement(camera));
-            }
-            float newFar = far;
-            if (neededFar>0f&&!float.IsNaN(neededFar)&&!float.IsInfinity(neededFar))
-            {
-                float requiredFar = Mathf.Min(neededFar, MaxFarClipPlane);
-                newFar = useLogicalFar && hasLogicalFar ? requiredFar : Mathf.Max(far, requiredFar);
-            }
-
-            // URP は写像前の反射範囲をカメラの錐台で選び、クラスタに登録します。
-            // Far の短縮で登録から外れるプローブだけを取り戻します。既に登録される
-            // プローブの奥端まで広げると、Oasis のように主光源の影の計算も変わり得ます。
-            if (newFar < far && driver != null && driver.enabled &&
-                GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline &&
-                pipeline.reflectionProbeBlending && pipeline.reflectionProbeAtlas &&
-                OmniCameraRenderingPath.TryGetUniversalRenderer(camera, out _, out RenderingMode mode) &&
-                mode == RenderingMode.ForwardPlus)
-            {
-                s_ReflectionProbes ??= UnityEngine.Object.FindObjectsByType<ReflectionProbe>();
-                newFar = ResolveReflectionProbeFar(camera, newFar, s_ReflectionProbes);
-            }
-
-            // URP の Decal CullingGroup は物理座標の境界球をカメラ投影錐台でカリングします。
-            // Far 短縮で画面内の遠距離 DecalProjector が消えないよう、必要な距離だけ戻します。
-            if (newFar < far && driver != null && driver.enabled && OmniDecalEntityGuard.DrawsDecals(camera))
-            {
-                newFar = ResolveDecalProjectorFar(camera, newFar, OmniDecalEntityGuard.CollectProjectors());
+                newFar = ResolveDepthSharingFar(camera, newFar);
             }
 
             float newNear;
@@ -7216,6 +7191,66 @@ namespace Omni
                     RadialCameraProjectionOverrides.ApplyMatrixOnly(camera,projection);
                 }
             }
+        }
+
+        /// <summary>1 台の Camera が必要とする、描画用の Far を返します。</summary>
+        private static float ResolvePerspectiveRenderFar(
+            Camera camera, RadialCamera driver, float neededFar, bool replaceAuthoredFar)
+        {
+            float far = camera.farClipPlane;
+            if (replaceAuthoredFar)
+            {
+                // URP は投影の錐台を使って影を描く範囲を決めるため、写像後の論理 Far だけでは影が途切れます。
+                neededFar = Mathf.Max(neededFar, ResolveUrpShadowFarRequirement(camera));
+            }
+            float newFar = far;
+            if (neededFar>0f&&!float.IsNaN(neededFar)&&!float.IsInfinity(neededFar))
+            {
+                float requiredFar = Mathf.Min(neededFar, MaxFarClipPlane);
+                newFar = replaceAuthoredFar ? requiredFar : Mathf.Max(far, requiredFar);
+            }
+
+            // URP は写像前の反射範囲をカメラの錐台で選び、クラスタに登録します。
+            // Far の短縮で登録から外れるプローブだけを取り戻します。既に登録される
+            // プローブの奥端まで広げると、Oasis のように主光源の影の計算も変わり得ます。
+            if (newFar < far && driver != null && driver.enabled &&
+                GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline &&
+                pipeline.reflectionProbeBlending && pipeline.reflectionProbeAtlas &&
+                OmniCameraRenderingPath.TryGetUniversalRenderer(camera, out _, out RenderingMode mode) &&
+                mode == RenderingMode.ForwardPlus)
+            {
+                s_ReflectionProbes ??= UnityEngine.Object.FindObjectsByType<ReflectionProbe>();
+                newFar = ResolveReflectionProbeFar(camera, newFar, s_ReflectionProbes);
+            }
+
+            // URP の Decal CullingGroup は物理座標の境界球をカメラ投影錐台でカリングします。
+            // Far 短縮で画面内の遠距離 DecalProjector が消えないよう、必要な距離だけ戻します。
+            if (newFar < far && driver != null && driver.enabled && OmniDecalEntityGuard.DrawsDecals(camera))
+            {
+                newFar = ResolveDecalProjectorFar(camera, newFar, OmniDecalEntityGuard.CollectProjectors());
+            }
+
+            return newFar;
+        }
+
+        /// <summary>
+        /// 深度を引き継いで比べる Camera どうしで、Far をいちばん遠い値へそろえます。
+        /// 深度の値は Far で変わるため、影を描く Camera だけが Far を広げると、同じ位置の面でも前後が入れ替わります。
+        /// </summary>
+        private static float ResolveDepthSharingFar(Camera camera, float renderFar)
+        {
+            OmniCameraDepthSampling.CollectDepthSharingCameras(camera, s_DepthSharingCameras);
+            foreach (Camera other in s_DepthSharingCameras)
+            {
+                if (other.orthographic || !other.TryGetComponent(out RadialCamera driver) || !driver.isActiveAndEnabled)
+                    continue;
+
+                float neededFar = ResolveProjectionFarRequirement(other, driver, false, true, out bool hasLogicalFar);
+                if (hasLogicalFar)
+                    renderFar = Mathf.Max(renderFar, ResolvePerspectiveRenderFar(other, driver, neededFar, true));
+            }
+            s_DepthSharingCameras.Clear();
+            return renderFar;
         }
 
         private static float ResolveUrpShadowFarRequirement(Camera camera)

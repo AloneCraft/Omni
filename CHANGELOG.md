@@ -9,6 +9,7 @@ All notable changes to Omni are listed here. The release workflow copies the sec
 - Omni Core: Scene View flight is now driven entirely by Omni. It follows the `3D Viewport/Fly Mode` shortcut bindings, stops when the window loses focus or Esc is pressed, and moves toward the key pressed last when opposite keys are held.
 - Omni Core: A Scene View selection is now revealed only in the Hierarchy window used last, even when that window is locked.
 - Omni Core: Shader Graphs saved before Shader Graph 10 (Master Node format) are no longer upgraded automatically. Open the Graph in the Shader Graph window and save it again before converting it.
+- Omni Core: Stacked cameras that share depth now use the same depth range. Previously, objects in an Overlay camera could be hidden incorrectly when only one of the cameras rendered shadows.
 - Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
 
 ## [0.1.0]
