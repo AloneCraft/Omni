@@ -71,6 +71,7 @@ MonoBehaviour:
       - rid: 2186242905093177347
       - rid: 2186242905093177348
       - rid: 2186242905093177349
+      - rid: 8047376591618572288
     m_RuntimeSettings:
       m_List: []
   m_AssetVersion: 11
@@ -317,6 +318,10 @@ MonoBehaviour:
         m_version: 0
         m_EnableCompilationCaching: 1
         m_EnableValidityChecks: 1
+    - rid: 8047376591618572288
+      type: {class: AlphaUpscaler/RuntimeResources, ns: UnityEngine.Rendering, asm: Unity.RenderPipelines.Core.Runtime}
+      data:
+        m_AlphaUpscaleCS: {fileID: 7200000, guid: f10c23179af641eea368ee165b2e97cf, type: 3}
     - rid: 8192678964755693568
       type: {class: RayTracingRenderPipelineResources, ns: UnityEngine.Rendering.UnifiedRayTracing, asm: Unity.UnifiedRayTracing.Runtime}
       data:
