@@ -15,6 +15,17 @@ PROFILE = re.compile(
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)")
 LAYERS = {"Converter": "converter", "Shaders/URP": "shaders"}
 MARKER = ".delete"
+URP_PACKAGE_FOLDER = "/Packages/com.unity.render-pipelines.universal/"
+URP_DISK_FOLDER = "/Urp/"
+
+
+def disk_path(path):
+    """Asset Store のパス長の上限(150 文字未満)に収める、保存先の短い名前。manifest の名前は変えない。"""
+    return ("/" + path).replace(URP_PACKAGE_FOLDER, URP_DISK_FOLDER)[1:]
+
+
+def manifest_path(path):
+    return ("/" + path).replace(URP_DISK_FOLDER, URP_PACKAGE_FOLDER)[1:]
 
 
 def digest(data):
@@ -125,7 +136,11 @@ def inventories(files):
                 profile_key(profile)
                 if not separator:
                     raise ValueError(f"Expected a URP profile folder: {path}")
-                result[prefix].setdefault(profile, {})[relative] = data
+                layer = result[prefix].setdefault(profile, {})
+                relative = manifest_path(relative)
+                if relative in layer:
+                    raise ValueError(f"Conflicting URP payload path: {path}")
+                layer[relative] = data
                 break
     left, right = (set(group) for group in result.values())
     if left != right:
@@ -251,7 +266,7 @@ def build_layers(files):
                     manifest, layer = rebase_payload(profile, kind, complete, physical[profile], baseline, parent)
             location = f"{prefix}/{profile}/manifest.json"
             output[location] = json_bytes(manifest)
-            output.update({f"{prefix}/{profile}/{path}": data for path, data in layer.items()})
+            output.update({f"{prefix}/{profile}/{disk_path(path)}": data for path, data in layer.items()})
             hashes[location] = manifest["resolvedHash"]
 
     described = set()

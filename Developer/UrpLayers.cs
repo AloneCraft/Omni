@@ -15,6 +15,11 @@ internal static partial class UrpLayers
         WriteIndented = true, IndentSize = 4, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private const string Marker = ".delete";
+    private const string UrpPackageFolder = "Packages/com.unity.render-pipelines.universal/";
+    private const string UrpDiskFolder = "Urp/";
+    // Asset Store のパス長の上限(150 文字未満)に収めるため、保存先のフォルダー名だけを短くします。manifest の名前とハッシュは元のままです。
+    internal static string DiskPath(string path) => ("/" + path).Replace("/" + UrpPackageFolder, "/" + UrpDiskFolder, StringComparison.Ordinal)[1..];
+    internal static string ManifestPath(string path) => ("/" + path).Replace("/" + UrpDiskFolder, "/" + UrpPackageFolder, StringComparison.Ordinal)[1..];
 
     internal sealed record Layer(string Profile, string Kind, string Mode, string Parent,
         Dictionary<string, byte[]> Files, JsonObject Manifest)
@@ -63,7 +68,7 @@ internal static partial class UrpLayers
                     _ = ParseVersion(profile);
                     layers.Add(profile, files = new(StringComparer.Ordinal));
                 }
-                files.Add(tail[(slash + 1)..], data);
+                Require(files.TryAdd(ManifestPath(tail[(slash + 1)..]), data), $"Conflicting URP payload path: {path}");
             }
             result.Add(layers.ToDictionary(pair => pair.Key, pair => ReadLayer(pair.Key, kind, pair.Value), StringComparer.Ordinal));
         }
@@ -173,7 +178,7 @@ internal static partial class UrpLayers
                 string directory = $"{prefix}/{profile}/";
                 output.Add(directory + "manifest.json", JsonBytes(next.Manifest));
                 foreach ((string path, byte[] data) in next.Payload)
-                    output.Add(directory + path, data);
+                    output.Add(directory + DiskPath(path), data);
             }
         }
         var descriptors = new HashSet<string>(StringComparer.Ordinal);

@@ -184,8 +184,10 @@ def validate_package_json(data, expected_name, expected_version, config, report,
         report.error('%s: unity %r != %r (packages.json minimumUnity)' % (label, package.get('unity'), expected_unity[1]))
     if expected_unity and package.get('unityRelease') != expected_unity[2]:
         report.error('%s: unityRelease %r != %r (packages.json minimumUnity)' % (label, package.get('unityRelease'), expected_unity[2]))
-    if 'author' in package:
-        report.error('%s: package.json must not name an individual (author)' % label)
+    # Asset Store は author を必須とし、発行者名と同じにするよう求める。個人名などの別の値は通さない。
+    if package.get('author') != {'name': config['publisherName']}:
+        report.error('%s: package.json author %r must be exactly the publisher name %r (packages.json publisherName)'
+                     % (label, package.get('author'), config['publisherName']))
     if config.get('license') and package.get('license') != config['license']:
         report.error('%s: package.json license %r != %r (packages.json license)' % (label, package.get('license'), config['license']))
     return package

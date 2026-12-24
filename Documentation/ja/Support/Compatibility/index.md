@@ -56,6 +56,7 @@ Omni をこの組み合わせで開発し、検証しています。
 | `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
+| `6000.7.1f1` | `17.7.0` | `17.7.0` | `17.7.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
 
 ### Unity と URP の系列(Unity 公式)
 

@@ -27,6 +27,8 @@ namespace Omni.Editor.Manager
     public static class OmniDistributionPackageBuilder
     {
         internal const string ProductVersion = "0.1.0";
+        /// <summary>package.json の author。Packaging/packages.json の publisherName と同じ（Asset Store の発行者名。個人名は入れません）。</summary>
+        internal const string PublisherName = "AloneCraft";
         internal const string DemoSourceRoot = "Assets/Omni/Demos";
         private const string QuickStartSourceRoot = "Assets/Omni/Samples/QuickStart";
         private const string TimelineSourceRoot = "Assets/Omni/Core/Runtime/Sequencer";
@@ -1634,6 +1636,7 @@ namespace Omni.Editor.Manager
             builder.Append("  \"version\": \"").Append(ProductVersion).Append("\",\n");
             builder.Append("  \"unity\": \"6000.6\",\n");
             builder.Append("  \"unityRelease\": \"0f1\",\n");
+            builder.Append("  \"author\": {\"name\": \"").Append(PublisherName).Append("\"},\n");
             // Packaging/packages.json の license と同じ（LICENSE.md はパッケージの直下へ入れます）。
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");
             builder.Append("  \"description\": \"Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.\",\n");
@@ -1680,8 +1683,8 @@ namespace Omni.Editor.Manager
             {
                 new[]{"DEMO-LICENSE.md","Packaging/DEMO-LICENSE.md"},
                 new[]{"CORE-LICENSE.md","LICENSE.md"},
-                new[]{"Third-Party Notices.md","Assets/Omni/Core/Documentation/Third-Party Notices.md"},
-                new[]{"Third-Party Notices.txt","Assets/Omni/Core/Third-Party Notices.txt"},
+                new[]{"Third-Party Notices.md","Packaging/demo-notices/Third-Party Notices.md"},
+                new[]{"Third-Party Notices.txt","Packaging/demo-notices/Third-Party Notices.txt"},
             };
             var result=new Dictionary<string,byte[]>(StringComparer.Ordinal);
             foreach(string[] item in sources)

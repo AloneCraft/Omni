@@ -1,0 +1,47 @@
+{
+    "schemaVersion": 1,
+    "profileId": "6000.7.1f1-URP17.7.0",
+    "unityVersion": "6000.7.1f1",
+    "converterManifest": "Converter/6000.7.1f1-URP17.7.0/manifest.json",
+    "shadersManifest": "Shaders/URP/6000.7.1f1-URP17.7.0/manifest.json",
+    "converterResolvedHash": "ccc2f1ccee6a3be54926700ca076226471305cb99fa6f84f0807c1e51383c4b5",
+    "shadersResolvedHash": "f98cd59e120e1640ad947db0637acc35865a97b62fbd4cf709f3427c21eee51e",
+    "dependencyHashSpecification": "package-tree-sha256-v1",
+    "dependencies": [
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "version": "17.7.0",
+            "contentSha256": "a92fce2c04c957a213f63e6320759db4b955edcac5d52d31d04d9c5771317943"
+        },
+        {
+            "name": "com.unity.render-pipelines.core",
+            "version": "17.7.0",
+            "contentSha256": "05b85b08b4d5e77fe409ef571433fc7d35f3a2b6cde4357b7688720e116d5c6c"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal-config",
+            "version": "17.7.0",
+            "contentSha256": "244493c9f083b8ec9268bdf70711e082ffaefffcbf23d043369d40d9a1aab8a2"
+        },
+        {
+            "name": "com.unity.shadergraph",
+            "version": "17.7.0",
+            "contentSha256": "46a8be896023146c3e0dee37b586374859e8ad998c0b3cb799fb25a83ced9877"
+        }
+    ],
+    "runtimeContract": "omni-radial/1",
+    "controllerInterfaceVersion": 1,
+    "requiredCapabilities": [],
+    "incompatibleFacts": [],
+    "features": [
+        "ShaderLab",
+        "Shader Graph",
+        "Terrain",
+        "SSAO",
+        "Screen Space Shadows"
+    ],
+    "injectionSha256": "3a6c75a96a48054472d67e66c70956e2e8a8641fec331717ea878026e114f13c",
+    "converterSettings": "Generated with the development converter. Shader paths target the Omni UPM package. No rendering qualification.",
+    "sourceCommit": "",
+    "verification": []
+}

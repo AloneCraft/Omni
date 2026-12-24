@@ -177,7 +177,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("com.unity.cinemachine", json);
             StringAssert.DoesNotContain("com.unity.timeline", json);
             StringAssert.DoesNotContain("com.unity.entities", json);
-            StringAssert.DoesNotContain("author", json);
+            StringAssert.Contains("\"author\": {\"name\": \"" + OmniDistributionPackageBuilder.PublisherName + "\"}", json);
+            StringAssert.Contains("\"publisherName\": \"" + OmniDistributionPackageBuilder.PublisherName + "\"",
+                System.IO.File.ReadAllText("Packaging/packages.json"));
             StringAssert.DoesNotContain("kazuh", json);
         }
 

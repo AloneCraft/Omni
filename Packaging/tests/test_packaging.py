@@ -624,11 +624,16 @@ class ValidatorTests(unittest.TestCase):
         vp.validate_package_json(data, 'com.omni.rendering', '0.1.0', self.CONFIG, report, 'core')
         self.assertTrue(any('version' in e for e in report.errors))
 
-    def test_author_is_rejected(self):
-        report = vp.Report()
-        data = b'{"name": "com.omni.rendering", "version": "0.1.0", "author": {"name": "x"}}'
-        vp.validate_package_json(data, 'com.omni.rendering', '0.1.0', self.CONFIG, report, 'core')
-        self.assertTrue(any('author' in e for e in report.errors))
+    def test_author_must_be_the_publisher_name(self):
+        publisher = self.CONFIG['publisherName']
+        for author, accepted in (({'name': publisher}, True), ({'name': 'x'}, False), (publisher, False), (None, False),
+                                 ({'name': publisher, 'email': 'x@example.com'}, False)):
+            report = vp.Report()
+            package = {'name': 'com.omni.rendering', 'version': '0.1.0'}
+            if author is not None:
+                package['author'] = author
+            vp.validate_package_json(json.dumps(package).encode('utf-8'), 'com.omni.rendering', '0.1.0', self.CONFIG, report, 'core')
+            self.assertEqual(accepted, not any('author' in e for e in report.errors), author)
 
     def test_forbidden_paths_lfs_pointers_and_missing_meta(self):
         report = vp.Report()

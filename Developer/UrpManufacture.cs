@@ -334,7 +334,7 @@ internal static class UrpManufacture
             int slash = name.IndexOf('/', prefix.Length);
             if (slash < 0) continue;
             _ = ParseVersion(name[prefix.Length..slash]);
-            string path = name[(slash + 1)..];
+            string path = ManifestPath(name[(slash + 1)..]);
             Match match = ShaderGuid.Match(Encoding.UTF8.GetString(data));
             Require(match.Success, $"No GUID for published shader metadata: {path}");
             string guid = match.Groups[1].Value.ToLowerInvariant();

@@ -294,6 +294,48 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>保存先のフォルダー名だけを短くし、manifest の名前とハッシュは変えません。</summary>
+        [Test]
+        public void Store_KeepsManifestNamesWhileShorteningTheUrpFolderOnDisk()
+        {
+            const string Name = "Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/Lit.hlsl";
+            const string Id = "6000.6.2f1-URP17.0.2";
+            const string Manifest = "Shaders/URP/" + Id + "/manifest.json";
+            Assert.That(UrpProfileStore.ToDiskPath(Name), Is.EqualTo("Hlsl/FacePlane/Urp/Shaders/Lit.hlsl"));
+            Assert.That(UrpProfileStore.ToDiskPath("Packages/com.unity.render-pipelines.universal.other/a"),
+                Is.EqualTo("Packages/com.unity.render-pipelines.universal.other/a"));
+            string root = Path.Combine("Temp", "UrpProfileTests-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                string hash = WriteLayer(root, Manifest, Id, "shaders", Name);
+                string folder = Path.Combine(root, "Shaders/URP", Id);
+                string shortened = Path.Combine(folder, "Hlsl/FacePlane/Urp/Shaders/Lit.hlsl");
+                Directory.CreateDirectory(Path.GetDirectoryName(shortened));
+                File.Move(Path.Combine(folder, Name), shortened);
+
+                var files = new UrpProfileStore(root).Resolve(Manifest, "shaders");
+
+                Assert.That(files.Paths, Is.EqualTo(new[] { Name }));
+                Assert.That(files.Hash, Is.EqualTo(hash));
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        /// <summary>同梱の版別ファイルは、Asset Store のパス長の上限（150 文字未満）に収めます。</summary>
+        [Test]
+        public void BundledProfiles_StayBelowTheAssetStorePathLimit()
+        {
+            string core = Omni.OmniProductPaths.AbsoluteRoot;
+            string profiles = Path.GetFullPath(Path.Combine(core, "VersionedUrp~"));
+            var names = Directory.EnumerateFiles(profiles, "*", SearchOption.AllDirectories)
+                .Select(path => "com.omni.rendering/VersionedUrp~" + path.Substring(profiles.Length).Replace('\\', '/')).ToArray();
+            Assert.That(names, Is.Not.Empty);
+            Assert.That(names.Where(name => name.Length >= 150), Is.Empty);
+        }
+
         private static string WriteLayer(string root, string relativeManifest, string id, string kind, string relativePath)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(kind);

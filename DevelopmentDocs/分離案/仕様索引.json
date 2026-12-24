@@ -803,7 +803,7 @@
         "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileDeployment.cs",
         "Assets/Developer/Editor/ShaderManufacturing/OmniUrpProfileCandidateBuilder.cs",
         "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.8f1-URP17.6.0/Omni.ActiveShaderConverter.asmdef",
-        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.8f1-URP17.6.0/Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader",
+        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.8f1-URP17.6.0/Urp/Shaders/BakedLit.shader",
         "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json",
         "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.11f1-URP17.6.0.json",
         "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.11f1-URP17.6.0/manifest.json",

@@ -223,6 +223,7 @@ internal static partial class CompanionPackageBuild
             ["unityRelease"] = minimum.Groups[2].Value, ["description"] = Required(package, "description"),
             ["keywords"] = package["keywords"]?.DeepClone(), ["dependencies"] = dependencies
         };
+        manifest["author"] = new JsonObject { ["name"] = Required(config, "publisherName") };
         if (Text(config["license"]) is { Length: > 0 } license) manifest["license"] = license;
         string repository = Text(config["repository"]) ?? "";
         if (repository.Length > 0)

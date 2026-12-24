@@ -192,6 +192,8 @@ Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpComp
 
 同じ Unity 系列・同じ URP 版の中で、`Converter/<版ID>/` と `Shaders/URP/<版ID>/` がそろった最古の Unity を完全版とし、後続版は直接継承する。親と同じファイルは子に置かない。子で削除する場合は対象と同じ階層に空の `OldPass.hlsl.delete` または `OldFolder.delete` を置く。対応する `.meta` と、フォルダー内の全ファイルも削除対象になる。
 
+保存先では、`Packages/com.unity.render-pipelines.universal/` を `Urp/` と短く書く。Asset Store のパス長の上限(150 文字未満)に収めるため。`manifest.json` の中の名前とハッシュは、元の長い名前のまま。
+
 **Omni Developer → 同梱用シェーダー** で対象 Unity を選び、「選んだ Unity 用のシェーダーを作る」を実行する。実行結果は `TestResults/UrpDistribution/` に残る。生成したフォルダーは自動で引き継がれる。「配布するファイルの変更を確認する」で追加・変更・削除されるファイルを確認する。「この変更を Omni の配布物に反映する」は、差分確認時と候補・現在の同梱内容が一致する場合に更新する。控えは更新時の実行フォルダーに残る。同梱済みプロファイルの更新では、同じプロファイルの既存の環境 ID を全て含む候補を使う。
 
 端末から同じ処理を実行する入口は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp` の各サブコマンド。たとえば `generate --unity 6000.6.8f1` で指定版、`generate` でインストール済みの全版の完全版候補を作る。追加の依存パッケージの場所は `--package-root` で指定する。候補を `plan --candidate <フォルダー>` で確認し、同じ候補を `apply --candidate <フォルダー> --require-plan <planToken>` で反映する。既存プロファイルの更新は両方に `--replace` を付ける。描画確認は同梱対象を確定してから行い、完成版ハッシュが変わった組では検証記録を取り直す。

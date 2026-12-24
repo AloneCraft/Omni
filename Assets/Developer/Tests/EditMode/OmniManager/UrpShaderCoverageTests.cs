@@ -31,6 +31,7 @@ namespace Omni.Editor.Manager.Tests
             UrpShaders + "/2D/Light2D.shader",
             UrpShaders + "/2D/RenderAs2D-Flattening.shader",
             UrpShaders + "/2D/RenderingLayerMask.shader",
+            UrpShaders + "/2D/Shadow2D.shader", // URP 17.7
             UrpShaders + "/2D/Shadow2D-Projected.shader",
             UrpShaders + "/2D/Shadow2D-Shadow-Geometry.shader",
             UrpShaders + "/2D/Shadow2D-Shadow-Sprite.shader",
@@ -39,6 +40,7 @@ namespace Omni.Editor.Manager.Tests
             UrpShaders + "/BRGPicking.shader",
             UrpShaders + "/CameraMotionVectors.shader",
             UrpShaders + "/ObjectMotionVectorFallback.shader",
+            UrpShaders + "/Debug/BatchingTypeDebug.shader", // URP 17.7
             UrpShaders + "/Debug/DebugReplacement.shader",
             UrpShaders + "/Debug/HDRDebugView.shader",
         };

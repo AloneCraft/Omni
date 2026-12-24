@@ -101,8 +101,7 @@ namespace Omni.Development.ShaderManufacturing
 
             string converter = Path.Combine(root, "Converter");
             var graphSources = Directory.GetFiles(converter, "OmniShaderGraphInjector*.cs")
-                .Concat(new[] { Path.Combine(converter, "OmniShaderGraphLegacyUpgrader.cs"),
-                    Path.Combine(converter, "OmniShaderGraphViewDirection.cs") });
+                .Concat(new[] { Path.Combine(converter, "OmniShaderGraphViewDirection.cs") });
             foreach (string path in graphSources)
                 AddConverterFile(payload, "Graph/" + Path.GetFileName(path),
                     "using Omni.Converter;\n" + File.ReadAllText(path).Replace("namespace Omni.Converter", "namespace Omni.ActiveGraph"));
@@ -280,7 +279,7 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
                     .Select(p => new UrpProfileManifest.Override { path = p.Key, hash = UrpProfileManifestResolver.FileHash(p.Value) }).ToArray(),
                 resolvedHash = UrpProfileManifestResolver.ComputeHash(payload)
             };
-            foreach (var file in payload) Write(root, prefix + file.Key, file.Value);
+            foreach (var file in payload) Write(root, prefix + UrpProfileStore.ToDiskPath(file.Key), file.Value);
             Write(root, path, Utf8.GetBytes(JsonUtility.ToJson(manifest, true)));
             return manifest.resolvedHash;
         }

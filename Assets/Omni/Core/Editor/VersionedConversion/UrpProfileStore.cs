@@ -9,12 +9,21 @@ namespace Omni.VersionedConversion
     /// <summary>インポート対象外の版別ファイルを、Unityの資産登録を行わずに読み取ります。</summary>
     public sealed class UrpProfileStore
     {
+        private const string UrpPackageFolder = "/Packages/com.unity.render-pipelines.universal/";
+        private const string UrpDiskFolder = "/Urp/";
         private readonly string root;
 
         public UrpProfileStore(string root)
         {
             this.root = PackageContentDigest.ToLongPath(Path.GetFullPath(root));
         }
+
+        /// <summary>保存先だけで使う短い名前です。Asset Store のパス長の上限（150 文字未満）に収めます。manifest の名前とハッシュは元のままです。</summary>
+        public static string ToDiskPath(string path) =>
+            ("/" + path).Replace(UrpPackageFolder, UrpDiskFolder, StringComparison.Ordinal).Substring(1);
+
+        private static string ToManifestPath(string path) =>
+            ("/" + path).Replace(UrpDiskFolder, UrpPackageFolder, StringComparison.Ordinal).Substring(1);
 
         public IEnumerable<UrpProfileSelection.Candidate> ReadCandidates()
         {
@@ -55,7 +64,7 @@ namespace Omni.VersionedConversion
             string id = manifest.Substring(prefix.Length, manifest.Length - prefix.Length - suffix.Length);
             return UrpProfileManifestResolver.Resolve(kind, id,
                 (_, profileId) => ReadJson<UrpProfileManifest>(prefix + profileId + suffix),
-                (_, profileId, path) => File.ReadAllBytes(GetPath(prefix + profileId + "/" + path)));
+                (_, profileId, path) => File.ReadAllBytes(GetPath(prefix + profileId + "/" + ToDiskPath(path))));
         }
 
         /// <summary>Checks the physical distribution layer against its manifest and the shared baseline.</summary>
@@ -74,10 +83,13 @@ namespace Omni.VersionedConversion
                 throw new InvalidDataException("Invalid URP distribution ancestry: " + reference);
 
             string rootPath = GetPath(folder.TrimEnd('/'));
-            var files = Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories)
+            var diskPaths = Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories)
                 .Select(path => path.Substring(rootPath.Length + 1).Replace('\\', '/'))
                 .Where(path => path != "manifest.json")
-                .ToHashSet(StringComparer.Ordinal);
+                .ToArray();
+            var files = diskPaths.Select(ToManifestPath).ToHashSet(StringComparer.Ordinal);
+            if (!files.Select(ToDiskPath).ToHashSet(StringComparer.Ordinal).SetEquals(diskPaths))
+                throw new InvalidDataException("URP distribution uses an unshortened folder: " + reference);
             var markers = files.Where(path => path.EndsWith(".delete", StringComparison.OrdinalIgnoreCase)).ToArray();
             var ordinary = files.Except(markers, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
             if (!ordinary.SetEquals(manifest.overrides.Select(entry => entry.path)))
@@ -104,7 +116,7 @@ namespace Omni.VersionedConversion
                 string target = marker.Substring(0, marker.Length - ".delete".Length);
                 if (target.Length == 0 || target.EndsWith("/", StringComparison.Ordinal) ||
                     !marker.EndsWith(".delete", StringComparison.Ordinal) ||
-                    new FileInfo(GetPath(folder + marker)).Length != 0)
+                    new FileInfo(GetPath(folder + ToDiskPath(marker))).Length != 0)
                     throw new InvalidDataException("Invalid URP deletion marker: " + marker);
                 var matched = parentPaths.Where(path => IsAtOrBelow(path, target)).ToArray();
                 if (matched.Length == 0)
