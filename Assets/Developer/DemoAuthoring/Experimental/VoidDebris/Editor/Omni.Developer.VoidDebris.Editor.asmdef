@@ -1,0 +1,42 @@
+{
+    "name": "Omni.Developer.VoidDebris.Editor",
+    "rootNamespace": "Omni.PcgWfc.Dots.Editor",
+    "references": [
+        "Omni.PcgWfc.Dots",
+        "Omni.PcgWfc.VirtualObject",
+        "Radial.Runtime",
+        "Omni.Editor",
+        "Omni.Converter",
+        "PcgWfc.Core",
+        "PcgWfc.Pcg",
+        "Unity.Mathematics",
+        "Omni.Experimental.DemoCamera",
+        "Omni.PcgWfc.Dots.Editor",
+        "Omni.Developer.Diagnostics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "OMNI_EXP_ENTITIES",
+        "OMNI_EXP_PHYSICS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.entities",
+            "expression": "",
+            "define": "OMNI_EXP_ENTITIES"
+        },
+        {
+            "name": "com.unity.physics",
+            "expression": "",
+            "define": "OMNI_EXP_PHYSICS"
+        }
+    ],
+    "noEngineReferences": false
+}

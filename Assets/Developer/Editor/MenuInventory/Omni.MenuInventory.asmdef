@@ -1,7 +1,7 @@
 {
     "name": "Omni.MenuInventory",
     "rootNamespace": "Omni.Development.MenuInventory",
-    "references": ["Omni.SolarSystem.Editor"],
+    "references": ["Omni.SolarSystem.Editor", "Omni.Developer.DemoTools"],
     "includePlatforms": [
         "Editor"
     ],

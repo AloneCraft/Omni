@@ -373,7 +373,9 @@ namespace Omni.Editor.Manager.Tests
                         var copy = Current().overrideMaterial;
                         Assert.AreSame(first, copy.shader);
                         Assert.AreSame(material, feature.settings.overrideMaterial);
+                        feature.settings.filterSettings.LayerMask = 1 << 3;
                         feature.Create();
+                        Assert.AreSame(material, Current().overrideMaterial);
                         Assert.True(plan.TryApply(scope, false, out reason), reason);
                         Assert.AreSame(copy, Current().overrideMaterial);
                     }
@@ -457,7 +459,9 @@ namespace Omni.Editor.Manager.Tests
                 Assert.True(scope.TryBind(first, a, original, standard, 0, out var copy));
                 Assert.True(scope.TryBind(second, a, original, standard, 0, out var shared));
                 Assert.True(scope.TryBind(third, b, original, standard, 0, out var independent));
-                Assert.AreSame(copy, oldPass.overrideMaterial);
+                Assert.AreSame(a, oldPass.overrideMaterial);
+                Assert.AreSame(copy, Current(first).overrideMaterial);
+                Assert.AreSame(a, first.settings.overrideMaterial);
                 Assert.AreSame(copy, shared);
                 Assert.AreNotSame(copy, independent);
                 Assert.AreEqual(Color.green, copy.color);
@@ -468,14 +472,20 @@ namespace Omni.Editor.Manager.Tests
                 Assert.AreEqual(HideFlags.HideAndDontSave, copy.hideFlags);
                 Assert.AreEqual(before, EditorJsonUtility.ToJson(first));
                 Assert.AreEqual(dirty, EditorUtility.IsDirty(first));
+                Assert.True(scope.IsCurrent(first, a, original, standard, 0));
+                // 利用者のコードが設定を変えて Create を呼ぶと、Pass は元の材質へ戻る。
+                first.settings.filterSettings.LayerMask = 1 << 3;
                 first.Create();
                 Assert.AreSame(a, Current(first).overrideMaterial);
+                Assert.False(scope.IsCurrent(first, a, original, standard, 0));
                 Assert.True(scope.TryBind(first, a, original, standard, 0, out var rebound));
                 Assert.AreSame(copy, rebound);
-                Assert.AreSame(a, oldPass.overrideMaterial);
                 Assert.AreSame(copy, Current(first).overrideMaterial);
-                Current(second).overrideMaterial = b;
-                Assert.False(scope.TryBind(second, a, original, standard, 0, out _));
+                Assert.True(scope.IsCurrent(first, a, original, standard, 0));
+                first.settings.filterSettings.LayerMask = 0;
+                second.settings.overrideMaterial = b;
+                Assert.False(scope.IsCurrent(second, a, original, standard, 0));
+                Assert.False(scope.TryBind(second, b, original, standard, 0, out _));
                 scope.Dispose();
                 Assert.AreSame(a, Current(first).overrideMaterial);
                 Assert.AreSame(b, Current(second).overrideMaterial);
@@ -488,6 +498,53 @@ namespace Omni.Editor.Manager.Tests
             {
                 for (int i = owned.Count - 1; i >= 0; --i)
                     if (owned[i] != null) Object.DestroyImmediate(owned[i]);
+            }
+        }
+
+        [Test]
+        public void StandardOverride_RendererRecreationIsDetectedAndRebound()
+        {
+            var created = new List<Object>();
+            var previous = QualitySettings.renderPipeline;
+            try
+            {
+                var original = ShaderUtil.CreateShaderAsset(FixedFunctionStencilSource, true);
+                created.Add(original);
+                Assert.IsTrue(Omni.Editor.Manager.Radial.OmniFixedFunctionShaderConversion.TryBuildStandardBrgShader(
+                    FixedFunctionStencilSource, "Hidden/OmniTests/StandardOverrideRenderer", out var text, out var reason), reason);
+                var standard = ShaderUtil.CreateShaderAsset(text, true);
+                created.Add(standard);
+                var material = new Material(original);
+                created.Add(material);
+                var data = CreateRendererData(created, material, "Primary");
+                var pipeline = UniversalRenderPipelineAsset.Create(data);
+                created.Add(pipeline);
+                QualitySettings.renderPipeline = pipeline;
+                Assert.AreSame(pipeline, GraphicsSettings.currentRenderPipeline);
+
+                var feature = (RenderObjects)data.rendererFeatures[0];
+                var field = typeof(RenderObjects).GetField("renderObjectsPass",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Material Current() => ((RenderObjectsPass)field.GetValue(feature)).overrideMaterial;
+                using var scope = new StandardBrgOverrideScope();
+                Assert.True(scope.TryBind(feature, material, original, standard, 0, out var copy));
+                Assert.AreSame(copy, Current());
+                pipeline.GetRenderer(0);
+                Assert.AreSame(copy, Current(), "差し替えの後に描画器が作られ、元の材質へ戻った");
+                Assert.True(scope.IsCurrent(feature, material, original, standard, 0));
+
+                data.SetDirty();
+                Assert.False(scope.IsCurrent(feature, material, original, standard, 0));
+                Assert.AreSame(material, Current());
+                Assert.True(scope.TryBind(feature, material, original, standard, 0, out _));
+                Assert.AreSame(copy, Current());
+                Assert.True(scope.IsCurrent(feature, material, original, standard, 0));
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = previous;
+                for (int i = created.Count - 1; i >= 0; i--)
+                    if (created[i] != null) Object.DestroyImmediate(created[i]);
             }
         }
 

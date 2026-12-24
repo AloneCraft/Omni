@@ -134,19 +134,6 @@ namespace Omni.Development.DotsRadial.Editor
         private static readonly Quaternion ReportedRotation =
             Quaternion.Euler(14.241244f, 345.17703f, 6.8821263f);
 
-        public static string SetNativeSelectionOutlineForProbe(bool visible)
-        {
-            bool applied = Omni.Logical.SceneViewViewportController
-                .TrySetSelectionOutlineSettingForTesting(visible);
-            if (applied)
-            {
-                SceneView.RepaintAll();
-            }
-
-            return "dots-radial-outline-probe: requested=" + (visible ? 1 : 0) +
-                   ", applied=" + (applied ? 1 : 0);
-        }
-
         public static string ApplyReportedPose()
         {
             SceneView sceneView = SceneView.lastActiveSceneView;
@@ -279,11 +266,6 @@ namespace Omni.Development.DotsRadial.Editor
                     Omni.Editor.Viewport.OmniSelectionOutline.CurrentRoute)
                 .Append(", focusKey=")
                 .Append(Omni.Logical.SceneViewViewportController.LastFocusKeyDiagnostic);
-            if (Omni.Logical.SceneViewViewportController.TryGetSelectionOutlineSettingForTesting(
-                    out bool nativeOutline))
-            {
-                text.Append(", nativeOutline=").Append(nativeOutline ? 1 : 0);
-            }
             if (selected != null)
             {
                 if (selected.GetType().FullName ==

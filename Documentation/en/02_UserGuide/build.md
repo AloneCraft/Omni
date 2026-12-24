@@ -2,7 +2,7 @@
 id: guide.build
 status: draft
 description: The preparation done automatically before a Player build that uses Logarithmic Rendering, the preparation needed when you call BuildPipeline.BuildPlayer directly, the conditions under which a build stops, and how to read the messages.
-translationOf: 000a4dcde3a2e2de
+translationOf: 80807201fc21cbad
 ---
 # Building a player
 
@@ -84,7 +84,7 @@ If you start a build without calling the preparation, and the logarithmic shader
 | BRG Materials are missing or outdated | "Open Omni Manager > Scene BRG, press "Generate Scene BRG sidecars" ..." | In the "Batched rendering (BRG)" tab of the Omni Manager, press "Generate Scene BRG sidecars", then build again |
 | A logarithmic Scene and a DOTS SubScene are in the same build | "cannot build logarithmic rendering together with DOTS SubScenes" | Separate the Scenes, or treat it as out of scope ([Limitations](limitations.md)) |
 
-Messages appear in the Editor's display language. The English clues above are the wording shown when the display language is English.
+Messages appear in [the display language of Omni](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay). The English clues above are the wording shown when the display language is English.
 
 ## Settings
 

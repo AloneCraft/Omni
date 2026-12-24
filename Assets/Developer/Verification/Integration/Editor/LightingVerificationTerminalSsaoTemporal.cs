@@ -472,21 +472,17 @@ namespace Omni.Verification.Editor
             ScriptableRendererFeature feature = features?.Single(item =>
                 item != null && item.GetType().Name == "ScreenSpaceAmbientOcclusion");
             if (feature == null) throw new InvalidOperationException("Runtime SSAO Feature is unavailable.");
-            FieldInfo shaderField = feature.GetType().GetField("m_RasterizationShader",
-                BindingFlags.Instance | BindingFlags.NonPublic);
             FieldInfo passField = feature.GetType().GetField("m_AAOPass",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            if (shaderField == null || passField == null)
-                throw new InvalidOperationException("URP SSAO cache/pass shape changed.");
-            Shader shader = shaderField.GetValue(feature) as Shader;
+            if (passField == null)
+                throw new InvalidOperationException("URP SSAO pass shape changed.");
             object pass = passField.GetValue(feature);
             FieldInfo materialField = pass?.GetType().GetField("m_Material",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Material material = materialField?.GetValue(pass) as Material;
-            if (shader == null || material == null || material.shader != shader)
-                throw new InvalidOperationException("Production SSAO shader cache and AAO Pass Material disagree.");
-            return "active=" + feature.isActive + "; shader=" + AssetDatabase.GetAssetPath(shader) +
-                "; passMaterialShader=" + AssetDatabase.GetAssetPath(material.shader) +
+            if (material == null)
+                throw new InvalidOperationException("Production SSAO AAO Pass Material is unavailable.");
+            return "active=" + feature.isActive + "; passMaterialShader=" + AssetDatabase.GetAssetPath(material.shader) +
                 "; featureId=" + RuntimeHelpers.GetHashCode(feature);
         }
 

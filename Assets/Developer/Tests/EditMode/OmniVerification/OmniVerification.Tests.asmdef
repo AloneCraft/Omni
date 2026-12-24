@@ -24,7 +24,9 @@
         "UnityEditor.TestRunner",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
-        "Omni.Experimental.DemoCamera"
+        "Omni.Experimental.DemoCamera",
+        "Omni.Developer.Diagnostics",
+        "Omni.Developer.VfxAuthoring"
     ],
     "includePlatforms": [
         "Editor"

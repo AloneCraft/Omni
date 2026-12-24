@@ -283,8 +283,16 @@ namespace Omni.SolarSystem.Editor{
             GameObject owner=RootObject(scene,"SolarSystem Surface");
             var surface=owner.GetComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();if(surface==null){surface=owner.AddComponent<Omni.SolarSystem.Surface.SolarSurfaceController>();}
             surface.Configure(director,shading,g,material);EditorUtility.SetDirty(surface);
-            var dustAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(SolarMarsDustAuthoring.AssetPath);
-            if(dustAsset!=null){SolarMarsDustAuthoring.Install(director,surface,dustAsset);}
+            var dustAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(MarsDustPath);
+            if(dustAsset!=null){InstallMarsDust(director,surface,dustAsset);}
+        }
+
+        public const string MarsDustPath="Assets/Omni/Demos/SolarSystem/VFX/SolarMarsDust.vfx";
+        /// <summary>火星の砂塵の参照だけを Scene へ足します。砂塵の VFX を作る道具(SolarMarsDustAuthoring)からも呼びます。</summary>
+        public static void InstallMarsDust(SolarSystemDirector director,Omni.SolarSystem.Surface.SolarSurfaceController surface,UnityEngine.VFX.VisualEffectAsset asset){
+            if(director==null||surface==null||asset==null){throw new InvalidOperationException("Mars dust scene references missing");}
+            var dust=surface.GetComponent<Omni.SolarSystem.Surface.SolarMarsDust>();if(dust==null){dust=surface.gameObject.AddComponent<Omni.SolarSystem.Surface.SolarMarsDust>();}
+            dust.Configure(director,surface,asset);EditorUtility.SetDirty(dust);
         }
 
         /// <summary>撤去した生成物（役割 ID が id のルート）を Scene から削除します。</summary>

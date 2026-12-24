@@ -2,7 +2,7 @@
 id: guide.shader-graph
 status: draft
 description: "How to use Materials made with Shader Graph in Logarithmic Rendering: the kinds of Graph that can be converted, the sample Scenes, the limits on depth, and the meaning of view-direction warnings and Marked as Handled."
-translationOf: 6fd02090f8303677
+translationOf: 52338eee2fecc879
 ---
 # Shader Graph
 
@@ -41,7 +41,7 @@ It lets Materials made with Shader Graph be drawn correctly in Logarithmic Rende
 | Fullscreen | Possible |
 | Decal | Possible |
 | TextMesh Pro Graphs (TMP_SDF-URP Lit, Unlit) | Possible |
-| Formats older than Shader Graph 10 (Master Node) | Upgrade to the current format first, then convert. If it cannot be upgraded, it stops |
+| Formats older than Shader Graph 10 (Master Node) | Not possible. Open the Graph in the Shader Graph window and save it again, then convert it. For a Graph inside a package, copy it to `Assets` first. On Unity versions that Omni bundles shaders for, the three `AutodeskInteractive` Graphs of URP are available already converted |
 | Six-Way, Terrain Lit | Possible |
 | Canvas, UI, 2D Sprite, Graphs for non-URP only | Not possible. It gets the diagnostic display, with a reason |
 

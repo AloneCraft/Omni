@@ -11,3 +11,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.Development.PomSpike.Editor")]
 [assembly: InternalsVisibleTo("Omni.DotsRadial.Sample")]
 [assembly: InternalsVisibleTo("Assembly-CSharp")]
+[assembly: InternalsVisibleTo("Omni.Developer.Diagnostics")]

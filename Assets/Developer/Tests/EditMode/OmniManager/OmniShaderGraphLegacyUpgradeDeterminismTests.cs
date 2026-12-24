@@ -70,8 +70,8 @@ namespace Omni.Editor.Manager.Tests
             string b = Graph(idsB[0], idsB[1], idsB[2], idsB[3], new[] { 0, 3, 1, 2 });
             Assert.That(a, Is.Not.EqualTo(b), "前提: 入力は文字列として違う");
 
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(a, out string canonicalA, out string reason), Is.True, reason);
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(b, out string canonicalB, out reason), Is.True, reason);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(a, out string canonicalA, out string reason), Is.True, reason);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(b, out string canonicalB, out reason), Is.True, reason);
             Assert.That(canonicalB, Is.EqualTo(canonicalA));
             foreach (string id in idsA.Concat(idsB))
                 StringAssert.DoesNotContain(id, canonicalA);
@@ -91,8 +91,8 @@ namespace Omni.Editor.Manager.Tests
             string a = Graph("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4", new[] { 0, 1, 2, 3 });
             string changed = a.Replace("\"m_Name\": \"Third\"", "\"m_Name\": \"Other\"");
             Assert.That(changed, Is.Not.EqualTo(a));
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(a, out string canonicalA, out string reason), Is.True, reason);
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(changed, out string canonicalChanged, out reason), Is.True, reason);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(a, out string canonicalA, out string reason), Is.True, reason);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(changed, out string canonicalChanged, out reason), Is.True, reason);
             Assert.That(canonicalChanged, Is.Not.EqualTo(canonicalA));
         }
 
@@ -101,24 +101,24 @@ namespace Omni.Editor.Manager.Tests
         {
             string valid = Graph("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4", new[] { 0, 1, 2, 3 });
 
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds("", out string canonical, out string reason), Is.False);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds("", out string canonical, out string reason), Is.False);
             Assert.That(canonical, Is.Null);
             Assert.That(reason, Is.Not.Empty);
 
             // 根から参照されない Object。
             string orphan = valid + Node("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1", "Orphan", null) + "\n\n";
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(orphan, out canonical, out reason), Is.False);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(orphan, out canonical, out reason), Is.False);
             Assert.That(canonical, Is.Null);
             StringAssert.Contains("参照されない", reason);
 
             // 同じ Id の Object。
             string duplicate = valid + Node("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2", "Again", null) + "\n\n";
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(duplicate, out canonical, out reason), Is.False);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(duplicate, out canonical, out reason), Is.False);
             StringAssert.Contains("同じ m_ObjectId", reason);
 
             // Id の無い Object。
             string noId = valid + "{\n    \"m_Type\": \"X\"\n}\n\n";
-            Assert.That(OmniShaderGraphLegacyUpgrader.TryCanonicalizeObjectIds(noId, out canonical, out reason), Is.False);
+            Assert.That(OmniShaderGraphManufacturingUpgrader.TryCanonicalizeObjectIds(noId, out canonical, out reason), Is.False);
             StringAssert.Contains("m_ObjectId の無い", reason);
         }
 
@@ -144,6 +144,27 @@ namespace Omni.Editor.Manager.Tests
                 : ",\n    \"m_Slots\": [\n        {\n            \"m_Id\": \"" + childId + "\"\n        }\n    ]";
             return "{\n    \"m_SGVersion\": 1,\n    \"m_Type\": \"UnityEditor.ShaderGraph.Node\",\n    \"m_ObjectId\": \"" + id +
                 "\",\n    \"m_Name\": \"" + name + "\",\n    \"m_Id\": 7" + child + "\n}";
+        }
+
+        /// <summary>製品（開発用の道具が登録されていない状態）では、直し方を示して止めます。</summary>
+        [Test]
+        public void LegacyGraph_WithoutTheManufacturingUpgrade_StopsWithTheFix()
+        {
+            string text = ReadSource("AutodeskInteractive.shadergraph");
+            OmniShaderGraphLegacyUpgrader.UpgradeHandler registered = OmniShaderGraphLegacyUpgrader.ManufacturingUpgrade;
+            Assert.That(registered, Is.Not.Null, "前提: 開発環境では、開発用の道具が登録されている");
+            try
+            {
+                OmniShaderGraphLegacyUpgrader.ManufacturingUpgrade = null;
+                var error = Assert.Throws<InvalidDataException>(() => OmniShaderGraphInjector.CreateInjectedGraphBytes(
+                    System.Text.Encoding.UTF8.GetBytes(text), "Assets/Radial/LegacyProbe.shadergraph"));
+                StringAssert.Contains("保存し直して", error.Message);
+                StringAssert.Contains("LegacyProbe.shadergraph", error.Message);
+            }
+            finally
+            {
+                OmniShaderGraphLegacyUpgrader.ManufacturingUpgrade = registered;
+            }
         }
 
         private static string Upgrade(string text)

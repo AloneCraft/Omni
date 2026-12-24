@@ -4,7 +4,8 @@
     "references": [
         "Omni.Manager",
         "Omni.Converter",
-        "Omni.Editor"
+        "Omni.Editor",
+        "Omni.Developer.Diagnostics"
     ],
     "includePlatforms": [
         "Editor"

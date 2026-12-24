@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
-using System.Reflection;
 using Omni.Converter;
 using UnityEditor;
 using UnityEngine;
@@ -27,9 +25,9 @@ namespace Omni.Editor.Manager
             var original = AssetDatabase.LoadAssetAtPath<Shader>(graph);
             if (original == null) return;
             string generatedPath = RadialMaterialConverter.GetOmniOutputPath(graph);
-            string physicalPath = Path.ChangeExtension(generatedPath, ".OmniPhysical.shader");
-            Shader legacy = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
-            Shader physical = AssetDatabase.LoadAssetAtPath<Shader>(physicalPath);
+            Shader converted = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            // Projects converted by earlier development versions still reference this shader.
+            Shader previous = AssetDatabase.LoadAssetAtPath<Shader>(Path.ChangeExtension(generatedPath, ".OmniPhysical.shader"));
             bool generated = false;
             string overlayPath = AssetDatabase.GUIDToAssetPath(OverlayRendererGuid);
             string overlayCopyPath = string.IsNullOrEmpty(overlayPath) ? null : RadialMaterialConverter.GetOmniOutputPath(overlayPath);
@@ -37,14 +35,14 @@ namespace Omni.Editor.Manager
             {
                 if (!generated)
                 {
-                    physical = Generate(graph, generatedPath, physicalPath);
+                    converted = Generate(graph, generatedPath);
                     generated = true;
                 }
-                return physical;
+                return converted;
             }
 
             bool IsKnownShader(Object shader) => shader != null &&
-                (shader == original || shader == legacy || shader == physical);
+                (shader == original || shader == converted || shader == previous);
 
             foreach (var guid in AssetDatabase.FindAssets("t:UniversalRendererData", new[] { "Assets" }))
             {
@@ -126,51 +124,15 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static Shader Generate(string graph, string generatedPath, string physicalPath)
+        private static Shader Generate(string graph, string generatedPath)
         {
+            // The converter already restores the physical scene depth and the empty-pixel position of fullscreen graphs.
             if (OmniShaderGenerator.Generate(graph) != generatedPath)
                 throw new InvalidOperationException("Could not generate the FullScreenFog shader graph.");
-
-            var importer = AssetImporter.GetAtPath(generatedPath);
-            var emit = importer?.GetType().GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-                .SingleOrDefault(method =>
-                {
-                    var parameters = method.GetParameters();
-                    return method.Name == "GetShaderText" && method.ReturnType == typeof(string) &&
-                        parameters.Length == 4 && parameters[0].ParameterType == typeof(string) &&
-                        parameters[1].IsOut && parameters[2].ParameterType.Name == "AssetCollection" && parameters[3].IsOut;
-                });
-            if (emit == null) throw new InvalidOperationException("FullScreenFog requires the supported Shader Graph exporter.");
-            var collection = Activator.CreateInstance(emit.GetParameters()[2].ParameterType, nonPublic: true);
-            string text = (string)emit.Invoke(null, new object[] { generatedPath, null, collection, null });
-            const string position = "float3 positionWS = viewDirWS * camearDistance + GetCameraPositionWS();";
-            if (string.IsNullOrEmpty(text) || text.Split(new[] { position }, StringSplitOptions.None).Length != 3)
-                throw new InvalidDataException("The two FullScreenFog passes did not use the expected world-position reconstruction.");
-            int opening = text.IndexOf('"');
-            int closing = opening < 0 ? -1 : text.IndexOf('"', opening + 1);
-            if (closing < 0) throw new InvalidDataException("The generated FullScreenFog shader has no name.");
-            text = text.Substring(0, opening + 1) + "Hidden/Omni/Meryuhi FullScreenFog" + text.Substring(closing);
-            string physicalPosition = File.ReadAllText(OmniProductPaths.CombineAbsolute("Editor/Manager/FullScreenFogWorldPosition.hlsl.txt"));
-            text = text.Replace(position, position + "\n" + physicalPosition);
-
-            string previous = File.Exists(physicalPath) ? File.ReadAllText(physicalPath) : null;
-            if (previous != text)
-            {
-                File.WriteAllText(physicalPath, text);
-                AssetDatabase.ImportAsset(physicalPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-            }
-            var shader = AssetDatabase.LoadAssetAtPath<Shader>(physicalPath);
-            if (shader != null && !ShaderUtil.ShaderHasError(shader)) return shader;
-            if (previous != text)
-            {
-                if (previous == null) AssetDatabase.DeleteAsset(physicalPath);
-                else
-                {
-                    File.WriteAllText(physicalPath, previous);
-                    AssetDatabase.ImportAsset(physicalPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
-                }
-            }
-            throw new InvalidDataException("Could not compile the physical FullScreenFog shader.");
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(generatedPath);
+            if (shader == null || ShaderUtil.ShaderHasError(shader))
+                throw new InvalidDataException("Could not compile the generated FullScreenFog shader graph.");
+            return shader;
         }
     }
 }

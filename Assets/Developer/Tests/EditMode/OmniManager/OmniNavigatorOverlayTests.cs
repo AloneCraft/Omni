@@ -123,6 +123,29 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void CreateContent_OffersLanguageChoiceWithAutoFirst()
+        {
+            string original = Omni.Editor.State.OmniEditorSettings.instance.UiLanguage;
+            SceneView sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                Omni.Editor.State.OmniEditorSettings.instance.UiLanguage = "en";
+                DropdownField language = OmniSceneOverlay.CreateContent(sceneView, () => { })
+                    .Q<DropdownField>(OmniSettingsOverlay.LanguageFieldName);
+                Assert.That(language, Is.Not.Null);
+                Assert.That(language.choices, Has.Count.EqualTo(OmniL10n.AvailableLocales.Count + 1));
+                Assert.That(language.choices[0], Is.EqualTo("Auto (OS language)"));
+                Assert.That(language.index, Is.EqualTo(1 + new System.Collections.Generic.List<string>(
+                    OmniL10n.AvailableLocales).IndexOf("en")));
+            }
+            finally
+            {
+                Omni.Editor.State.OmniEditorSettings.instance.UiLanguage = original;
+                Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
         public void ManagerFrame_ClickDoesNotOpenManager()
         {
             Action originalHandler = OmniManagerOverlayBridge.ManagerOpenHandlerForTests;
@@ -297,31 +320,6 @@ namespace Omni.Editor.Manager.Tests
             {
                 Object.DestroyImmediate(sceneView);
             }
-        }
-
-        [Test]
-        public void ResolveIntendedDisplay_UsesSerializedUserChoiceInsteadOfTemporaryForceHiddenState()
-        {
-            Assert.That(
-                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
-                    publicDisplayed: false,
-                    hasSerializedDisplayed: true,
-                    serializedDisplayed: true),
-                Is.True,
-                "Unity 6.6のforce hiddenを、ユーザーがOverlayを閉じた状態として扱わないこと。");
-            Assert.That(
-                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
-                    publicDisplayed: false,
-                    hasSerializedDisplayed: true,
-                    serializedDisplayed: false),
-                Is.False);
-            Assert.That(
-                OmniSceneOverlay.ResolveIntendedDisplayForTesting(
-                    publicDisplayed: false,
-                    hasSerializedDisplayed: false,
-                    serializedDisplayed: true),
-                Is.False,
-                "m_Displayedを持たないUnityでは公開displayedへフォールバックすること。");
         }
 
         [Test]

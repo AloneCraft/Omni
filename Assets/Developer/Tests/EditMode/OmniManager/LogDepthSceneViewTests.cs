@@ -2145,7 +2145,6 @@ namespace Omni.Editor.Manager.Tests
                 Send(view,EventType.MouseDown,1,point,Vector2.zero);
                 Assert.That(OmniSpaceLookDriver.ShouldSuppressContextMenu(view),Is.False,"next stationary click remains allowed");
                 view.SendEvent(new Event{type=EventType.KeyDown,keyCode=KeyCode.Escape});
-                OmniSceneMenuShortcut.CancelPendingMenu(view);
                 Send(view,EventType.MouseUp,1,point,Vector2.zero);
                 File.WriteAllText("Temp/OmniLogDepthVerification/"+(orthographic?"ortho-":"")+"rmb-events.txt",dragReport+"\n"+look.Diagnostic+
                     "\nRound trip suppresses menu; next stationary RMB clears suppression; Escape releases capture.");

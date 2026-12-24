@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using static Omni.Editor.Overlay.OmniSelfCenteredRadialGpuPicker;
@@ -12,9 +11,6 @@ namespace Omni.Editor.Overlay
     internal static class OmniPickCycle
     {
         private static readonly Dictionary<SceneView, Cursor> Cursors = new();
-        private static readonly MethodInfo FindBase = typeof(HandleUtility).GetMethod(
-            "FindSelectionBaseForPicking", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-            null, new[] { typeof(Transform) }, null);
         private static GameObject s_ExpectedSelection;
         private static bool s_RetainSelection;
 
@@ -61,11 +57,43 @@ namespace Omni.Editor.Overlay
             return result;
         }
 
-        private static GameObject ResolveBase(GameObject hit)
+        /// <summary>
+        /// クリックした物の代わりに選ぶ親（PrefabのルートやSelectionBase属性を持つ親）を返します。無ければnullです。
+        /// Unity標準のScene Viewのクリックと同じ規則を、公開APIだけで書いたものです。
+        /// </summary>
+        internal static GameObject ResolveBase(GameObject hit)
         {
-            if (FindBase == null || hit == null) return null;
-            var found = FindBase.Invoke(null, new object[] { hit.transform });
-            return found is GameObject go ? go : (found as Component)?.gameObject;
+            if (hit == null) return null;
+            Transform outermost = null;
+            bool isPrefab = PrefabUtility.IsPartOfNonAssetPrefabInstance(hit);
+            if (isPrefab)
+            {
+                outermost = PrefabUtility.GetOutermostPrefabInstanceRoot(hit).transform;
+                Transform parent = hit.transform.parent;
+                if (parent == null) return null;
+                if (PrefabUtility.IsPartOfNonAssetPrefabInstance(parent.gameObject) &&
+                    outermost != PrefabUtility.GetOutermostPrefabInstanceRoot(parent.gameObject).transform)
+                    return null;
+            }
+
+            GameObject nearestBase = null;
+            GameObject prefabRoot = null;
+            for (Transform current = hit.transform; current != null; current = current.parent)
+            {
+                GameObject candidate = current.gameObject;
+                if (SceneVisibilityManager.instance.IsPickingDisabled(candidate)) continue;
+                if (current == outermost) prefabRoot = candidate;
+                if (isPrefab && PrefabUtility.GetNearestPrefabInstanceRoot(current) == candidate) nearestBase = candidate;
+                if (HasSelectionBase(candidate)) return candidate;
+            }
+            return prefabRoot != null ? prefabRoot : nearestBase;
+        }
+
+        private static bool HasSelectionBase(GameObject candidate)
+        {
+            foreach (Component component in candidate.GetComponents<Component>())
+                if (component != null && component.GetType().IsDefined(typeof(SelectionBaseAttribute), true)) return true;
+            return false;
         }
 
         /// <summary>候補順だけを保持します。GPU失敗時は直前の循環位置を変更しません。</summary>

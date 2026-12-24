@@ -2,7 +2,7 @@
 id: guide.verification-hub
 status: draft
 description: "How to use the Verification Hub (Hub.unity) to check rendering in your environment: switching Case, Preset and Execution Path, A/B comparison, where Captures are saved, and how to read the per-feature Scenes."
-translationOf: 5688785d2d67358d
+translationOf: 9b8c73746c0db86f
 ---
 # Verify rendering with the Verification Hub
 
@@ -38,7 +38,7 @@ Do not judge from the image alone. Also check the result's `status` and `reason`
 
 ## Settings
 
-The words on the screen appear in Japanese or English to match the Editor language. The panel title is "Omni Rendering Regression" (in Japanese, "Omni 描画回帰テスト").
+The words on the screen appear in Japanese or English to match [the display language of Omni](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay). The panel title is "Omni Rendering Regression" (in Japanese, "Omni 描画回帰テスト").
 
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |

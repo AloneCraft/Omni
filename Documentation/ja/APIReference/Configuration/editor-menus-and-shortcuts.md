@@ -28,7 +28,9 @@ Omni Overlay には、次の欄があります。
 | --- | --- |
 | Omni Manager | チェックを入れると、Omni Manager のウィンドウを開く(外すと閉じる) |
 | デバッグ(Debug) | 描画範囲、Near、写像の状態などの診断を、Scene View ごとに確かめる。折りたたまれている |
-| 操作・表示設定(Controls and Display) | 飛行、近づく操作、右ボタンの見回しの基準、グリッドなどの設定。折りたたまれている |
+| 操作・表示設定(Controls and Display) | Omni の表示言語、飛行、近づく操作、右ボタンの見回しの基準、グリッドなどの設定。折りたたまれている |
+
+Omni の表示言語は、「操作・表示設定」のいちばん上の「言語」(Language)で選びます。既定の「自動」は、OS の言語に合わせます。Unity Editor の言語には従いません。Editor と OS の言語が違うときは、ここで選んでください。
 
 「操作・表示設定」の値は、`ProjectSettings/OmniEditorSettings.asset` に保存されます([プロジェクトに作られるファイル](project-files.md))。
 
@@ -73,7 +75,7 @@ Edit メニューの Shortcuts(Shortcut Manager)に出る項目です。キー�
 - Scene View にキーボードのフォーカスが無いとき。
 - 文字を入力している欄があるとき。
 - マウスのドラッグの途中のとき。
-- Unity 標準の飛行の操作の途中のとき。
+- 飛行の操作の途中のとき。
 
 `Omni/Frame Logical Selection` は、Scene View の文脈のショートカットなので、同じ F を使う Unity 全体のショートカットより優先されます。
 

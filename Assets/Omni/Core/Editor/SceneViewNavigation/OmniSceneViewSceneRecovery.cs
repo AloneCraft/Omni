@@ -177,7 +177,7 @@ namespace Omni.Editor.SceneViewNavigation
             bool navigationActive =
                 GUIUtility.hotControl != 0 ||
                 OmniSceneNavigationGestureRouter.IsGestureActive(sceneView) ||
-                Omni.Logical.SceneViewViewportController.IsNativeFlying(sceneView);
+                Omni.Logical.SceneViewViewportController.IsFlying(sceneView);
             bool anyVisible = HasVisibleSceneBounds(sceneView.camera, renderers);
             float distance = Mathf.Sqrt(sceneBounds.SqrDistance(sceneView.pivot));
             float radius = sceneBounds.extents.magnitude;

@@ -233,14 +233,13 @@ namespace Omni.Editor.Diagnostics
 
         private static readonly string[] SourcePaths =
         {
-            OmniProductPaths.Combine("Editor/Diagnostics/ProductSceneInteractionSmoke.cs"),
-            OmniProductPaths.Combine("Editor/Diagnostics/SceneViewInputLifecycleProbe.cs"),
-            OmniProductPaths.Combine("Editor/Diagnostics/SceneViewRenderingEvidence.cs"),
-            OmniProductPaths.Combine("Editor/Diagnostics/OmniExternalInputBridge.cs"),
+            "Assets/Developer/Editor/Diagnostics/ProductSceneInteractionSmoke.cs",
+            "Assets/Developer/Editor/Diagnostics/SceneViewInputLifecycleProbe.cs",
+            "Assets/Developer/Editor/Diagnostics/SceneViewRenderingEvidence.cs",
+            "Assets/Developer/Editor/Diagnostics/OmniExternalInputBridge.cs",
             OmniProductPaths.Combine("Editor/Viewport/Logical/SceneViewViewportController.cs"),
-            OmniProductPaths.Combine("Editor/Viewport/Logical/SceneViewViewportController.NativeFlight.cs"),
-            OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniCameraFlyModeContextGuard.cs"),
-            OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniNativeFlightStepBridge.cs"),
+            OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniFreeFlightDriver.cs"),
+            "Assets/Developer/Editor/Diagnostics/OmniNativeFlightStepBridge.cs",
             OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniSpaceLookDriver.cs"),
             OmniProductPaths.Combine("Editor/SceneViewNavigation/OmniSceneNavigationGestureRouter.cs"),
             "Assets/Developer/Tests/EditMode/OmniManager/SceneViewRotationContractTests.cs",

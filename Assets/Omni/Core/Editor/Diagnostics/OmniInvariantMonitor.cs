@@ -428,7 +428,7 @@ namespace Omni.Editor.Diagnostics
     /// </para>
     /// <para>
     /// <b>意図的に不変条件が緩む区間はスキップします。</b>ネイティブ飛行中
-    /// （<see cref="Omni.Logical.SceneViewViewportController.IsNativeFlying"/>）は
+    /// （<see cref="Omni.Logical.SceneViewViewportController.IsFlying"/>）は
     /// 物理ピボットの再構築自体を止めてUnity純正のFPS Lookへ委ねる設計なので、
     /// そこで座標の一致を要求すると警告が出っぱなしになります。
     /// </para>
@@ -553,7 +553,7 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            bool flying = Omni.Logical.SceneViewViewportController.IsNativeFlying(sceneView);
+            bool flying = Omni.Logical.SceneViewViewportController.IsFlying(sceneView);
             bool nativeInputRevisionAdvanced = TryResolveNativeInputRevisionAdvanced(
                 sceneView, frameState);
             OmniInvariantCameraConvergenceStatus cameraConvergence =

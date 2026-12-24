@@ -2,7 +2,7 @@
 id: developer.shader-graph
 status: draft
 description: "The rules for converting a Shader Graph for Omni's logarithmic rendering: the Custom Function entry points, the nodes the converter replaces automatically, the nodes it cannot replace and the warnings, and the limits on depth."
-translationOf: f0bdaafb75bdde9e
+translationOf: f5fd163014c26b41
 ---
 # Working with Shader Graph
 
@@ -17,7 +17,7 @@ When you switch to logarithmic rendering, the converter makes a **copy of the Gr
 | URP Lit, URP Unlit | Possible | A node is inserted that passes the vertex position to the mapping |
 | URP Fullscreen | Possible (a dedicated path) | Vertices are not converted. Scene Depth is turned back into physical depth |
 | URP Decal | Possible (a dedicated path) | The Projector Pass does not map vertices |
-| A Graph in the old format (Master Node) | Possible | It is upgraded to the current format and then converted. If it cannot be upgraded, it stops |
+| A Graph in the old format (Master Node) | Not possible | It stops and shows the reason and the fix. Open the Graph in the Shader Graph window and save it again, then convert it |
 | Six-Way, Terrain Lit | Possible | |
 | Canvas / UI, 2D Sprite | Not possible | Stops with a reason |
 | A Graph with no URP SubTarget (HDRP, Built-in, VFX only) | Not possible | Stops with a reason |

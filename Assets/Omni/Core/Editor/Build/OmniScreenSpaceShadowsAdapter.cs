@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -11,7 +10,7 @@ namespace Omni.Editor.Build
     /// URP の ScreenSpaceShadows Renderer Feature を、Omni が利用者の環境に生成した Radial / Standard 両対応の Shader へ接続します。
     /// 元の Shader は深度バッファからワールド位置を復元して物理座標のシャドウマップを引きますが、Radial の深度は歪めた位置の深度なので、
     /// 接続しないと対数の描画で影が消えます。SSAO と違い、この Feature の Shader は共有 resource ではなく、Renderer の資産の中の
-    /// Feature ごとの保存済み参照（<c>m_Shader</c>）です。Feature の型は URP の internal なので、型名と field 名で反射し、
+    /// Feature ごとの保存済み参照（<c>m_Shader</c>）です。Feature の型は公開されていないので、型名と保存された項目名で見分け、
     /// 形が違えば何も変えず Fail Closed します。生成物（<c>Assets/Radial</c>）は追跡しないため、無い環境では URP 原本のまま使い、
     /// 対数への切替で生成して接続します。別の所有者が設定した Shader は上書きしません。
     /// </summary>
@@ -36,22 +35,40 @@ namespace Omni.Editor.Build
         internal static string GeneratedShaderPath =>
             Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(SourceShaderPath);
 
-        /// <summary>URP の ScreenSpaceShadows Feature の形（型名と <c>m_Shader</c> field）が、想定どおりかを確かめます。</summary>
+        /// <summary>URP の ScreenSpaceShadows Feature を、公開の名前指定の作り方で作ります。型が無ければ null です。</summary>
+        internal static ScriptableRendererFeature CreateFeature()
+        {
+            // 型が無いとき、CreateInstance は警告を出して null を返す。
+            var feature = ScriptableObject.CreateInstance(FeatureTypeName) as ScriptableRendererFeature;
+            return IsScreenSpaceShadows(feature) ? feature : null;
+        }
+
+        /// <summary>URP の ScreenSpaceShadows Feature の形（型名と、Shader を持つ <c>m_Shader</c> の項目）が、想定どおりかを確かめます。</summary>
         internal static bool TryValidateContract(out string error)
         {
-            Type type = typeof(UniversalRendererData).Assembly.GetType(FeatureTypeName);
-            if (type == null)
+            ScriptableRendererFeature feature = CreateFeature();
+            if (feature == null)
             {
                 error = "URP の ScreenSpaceShadows Feature の型が見つかりません（" + FeatureTypeName + "）。接続しません。";
                 return false;
             }
 
-            FieldInfo field = type.GetField(ShaderFieldName, BindingFlags.NonPublic | BindingFlags.Instance);
-            if (field == null || field.FieldType != typeof(Shader))
+            try
             {
-                error = "URP の ScreenSpaceShadows Feature に Shader 型の " + ShaderFieldName +
-                    " が見つかりません。URP の形が変わったため、接続しません。";
-                return false;
+                using var serialized = new SerializedObject(feature);
+                SerializedProperty property = serialized.FindProperty(ShaderFieldName);
+                if (property == null || property.propertyType != SerializedPropertyType.ObjectReference ||
+                    property.type != "PPtr<$Shader>" && property.type != "PPtr<Shader>")
+                {
+                    error = "URP の ScreenSpaceShadows Feature に Shader 型の " + ShaderFieldName +
+                        " が見つかりません。URP の形が変わったため、接続しません。";
+                    return false;
+                }
+            }
+            finally
+            {
+                feature.Dispose();
+                UnityEngine.Object.DestroyImmediate(feature);
             }
 
             error = string.Empty;

@@ -61,7 +61,7 @@ namespace Omni.Localization {
             }
         }
 
-        /// <summary>表示言語を明示的に上書きします。空文字は「自動(Editor言語に追従)」を意味します。</summary>
+        /// <summary>表示言語を明示的に上書きします。空文字は「自動(OSの言語に追従)」を意味します。</summary>
         public static void SetLocale(string locale) {
             string normalized=locale??string.Empty;
             if(s_Catalog!=null&&s_OverrideLocale==normalized) {
@@ -99,36 +99,8 @@ namespace Omni.Localization {
                 return overrideLocale;
             }
 
-            string mapped=MapSystemLanguage(GetEditorLanguage());
-            if(!string.IsNullOrEmpty(mapped)) {
-                return mapped;
-            }
-
+            // Editorの表示言語を読む公開APIは無いため、OSの言語を既定にします。違う言語で使う人はOmniの設定で選びます。
             return MapSystemLanguage(Application.systemLanguage);
-        }
-
-        /// <summary>
-        /// Unity Editorの表示言語です。<c>UnityEditor.LocalizationDatabase</c>は型自体がinternalで
-        /// コンパイル時参照できないため、リフレクションで読みます
-        /// （<c>com.unity.learn.iet-framework</c>パッケージの<c>Localization.cs</c>と同じ手法）。
-        /// メンバー(<c>currentEditorLanguage</c>)自体はpublicなので、型がinternalでも
-        /// デフォルトのBindingFlags(Public)で取得できます。将来のUnityバージョンでシグネチャが
-        /// 変わっても表示言語解決自体は失敗させたくないため、例外は握りつぶしてフォールバックします。
-        /// </summary>
-        private static SystemLanguage GetEditorLanguage() {
-            try {
-                Type type=Type.GetType(
-                    "UnityEditor.LocalizationDatabase, UnityEditor.CoreModule, " +
-                    "Version=0.0.0.0, Culture=neutral, PublicKeyToken=null");
-                System.Reflection.PropertyInfo property=type?.GetProperty("currentEditorLanguage");
-                if(property!=null) {
-                    return (SystemLanguage)property.GetValue(null);
-                }
-            } catch {
-                // リフレクション経路が壊れてもフォールバックへ委ねる。
-            }
-
-            return Application.systemLanguage;
         }
 
         private static string MapSystemLanguage(SystemLanguage language) {

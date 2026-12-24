@@ -197,7 +197,7 @@ namespace Omni.Development.DotsRadial.Editor
             return GUIUtility.hotControl != 0 ||
                    Omni.Editor.SceneViewNavigation.OmniSceneNavigationGestureRouter
                        .IsGestureActive(view) ||
-                   Omni.Logical.SceneViewViewportController.IsNativeFlying(view);
+                   Omni.Logical.SceneViewViewportController.IsFlying(view);
         }
 
         private static bool TryCollectSampleExhibits(

@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Omni.Converter.Guarantees;
 using Omni.Localization;
 using UnityEditor;
@@ -12,10 +12,17 @@ namespace Omni.Editor.Build
 {
     /// <summary>
     /// URPのSSAO core resourceを、Omniが利用者の環境に生成したRadial/Standard両対応shaderへ
-    /// 接続します。内部APIの型、field/property形状が変わった場合はFail Closedします（Unity／URPの版の一致は求めません）。
+    /// 接続します。参照は、URPの全体設定の資産に保存された項目を、公開の<see cref="SerializedObject"/>で読み書きします。
+    /// 保存の形が変わった場合はFail Closedします（Unity／URPの版の一致は求めません）。
     /// 生成物（<c>Assets/Radial</c>）は追跡しないため、無い環境ではURP原本のまま使い、対数への切替で生成して接続します。
     /// 接続後に生成物が失われても、起動時と切替の前にURP原本へ戻します（自己修復）。
     /// </summary>
+    /// <remarks>
+    /// SSAO featureは、最初に読んだshaderを保存しない項目に持ち続け、共有resourceを替えても読み直しません。その項目は
+    /// 公開されていないので、featureが描画に使う隠しMaterialのshaderを替えます。どのMaterialがどのfeatureの物かは、
+    /// 公開の<c>Dispose</c>と<c>Create</c>の前後で増えたMaterialから分かります。featureが作り直されるとshaderが元へ戻るため、
+    /// 描画器の実体が変わったとき、Materialが破棄されたとき、featureが編集されたとき、Projectが変わったときに揃え直します。
+    /// </remarks>
     [InitializeOnLoad]
     internal static class OmniSsaoResourceAdapter
     {
@@ -41,25 +48,22 @@ namespace Omni.Editor.Build
         /// </summary>
         internal static bool IsConnectedToGenerated()
         {
-            if (!TryGetResources(out object resources, out _))
-                return false;
-            Shader current = s_Field.GetValue(resources) as Shader;
-            return current != null && AssetDatabase.GetAssetPath(current) == GeneratedShaderPath;
+            return TryReadSharedShader(out Shader current, out _) &&
+                current != null && AssetDatabase.GetAssetPath(current) == GeneratedShaderPath;
         }
 
         private const string ResourceTypeName =
             "UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusionCoreResources";
         private const string FieldName = "m_RasterizationShader";
-        private const string PropertyName = "RasterizationShader";
+        // このEditorの起動中に接続または復元したか。featureが古いshaderを持つのは、その後だけです。
+        private const string TouchedKey = "Omni.Ssao.SharedShaderChanged";
 
-        private static Type s_Type;
-        private static FieldInfo s_Field;
-        private static PropertyInfo s_Property;
-        private static MethodInfo s_Getter;
-        private static FieldInfo s_FeatureShader;
-        private static FieldInfo s_FeaturePass;
-        private static FieldInfo s_PassMaterial;
+        private static readonly Dictionary<ScreenSpaceAmbientOcclusion, Material[]> s_FeatureMaterials = new();
+        private static readonly List<ScriptableRenderer> s_Renderers = new();
+        private static ScreenSpaceAmbientOcclusion s_VerificationFeature;
+        private static string s_PropertyPath;
         private static bool s_BindingDirty = true;
+        private static bool s_WatchMaterials;
 
         static OmniSsaoResourceAdapter()
         {
@@ -68,9 +72,26 @@ namespace Omni.Editor.Build
                 TryHealMissingGenerated(out _);
                 SynchronizeInstalledFeatures();
             };
-            EditorApplication.projectChanged += MarkBindingDirty;
+            EditorApplication.projectChanged += ForgetFeatureMaterials;
             RenderPipelineManager.activeRenderPipelineTypeChanged += MarkBindingDirty;
             RenderPipelineManager.beginContextRendering += (_, _) => SynchronizeInstalledFeatures();
+            Undo.undoRedoPerformed += ForgetFeatureMaterials;
+            ObjectChangeEvents.changesPublished += (ref ObjectChangeEventStream stream) =>
+            {
+                for (int i = 0; i < stream.length; i++)
+                {
+                    // featureの項目を変えると、URPは古いMaterialを残したままCreateだけを呼ぶ。
+                    if (stream.GetEventType(i) != ObjectChangeKind.ChangeAssetObjectProperties) continue;
+                    ForgetFeatureMaterials();
+                    return;
+                }
+            };
+        }
+
+        private static void ForgetFeatureMaterials()
+        {
+            s_FeatureMaterials.Clear();
+            MarkBindingDirty();
         }
 
         private static void MarkBindingDirty() => s_BindingDirty = true;
@@ -106,19 +127,55 @@ namespace Omni.Editor.Build
 
         private static void SynchronizeDirtyFeatures()
         {
-            if (!s_BindingDirty) return;
-            if (!TryGetResources(out object resources, out _)) return;
-            Shader expected = s_Field.GetValue(resources) as Shader;
-            // 未導入のプロジェクトや、別所有者のresourceへ自動インストールしない。
-            if (expected == null || AssetDatabase.GetAssetPath(expected) != GeneratedShaderPath)
-                return;
+            if (!s_BindingDirty && !s_WatchMaterials) return;
+            // 描画器は、この後の描画で作られるとfeatureを作り直す。先に作ってから揃える。
+            ForgetMaterialsOfNewRenderers(create: true);
+            if (!s_BindingDirty && !HasDestroyedMaterial()) return;
+            // 接続していなければ、設定が変わるまで調べ直さない。
             s_BindingDirty = false;
+            s_WatchMaterials = false;
+            if (!TryReadSharedShader(out Shader expected, out _)) return;
+            // 未導入のプロジェクトや、別所有者のresourceへ自動インストールしない。
+            string path = AssetDatabase.GetAssetPath(expected);
+            if (path != GeneratedShaderPath && (path != SourceShaderPath || !SessionState.GetBool(TouchedKey, false)))
+                return;
+            s_WatchMaterials = true;
             foreach (ScreenSpaceAmbientOcclusion feature in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>())
             {
-                if (!EditorUtility.IsPersistent(feature)) continue;
+                if (!EditorUtility.IsPersistent(feature) || feature == s_VerificationFeature) continue;
                 if (!TrySynchronizeFeature(feature, expected, out string error))
                     Debug.LogError("[Omni SSAO] " + error, feature);
             }
+        }
+
+        /// <summary>描画器が作られると、URPは古いMaterialを残したままfeatureを作り直すことがあります。</summary>
+        private static void ForgetMaterialsOfNewRenderers(bool create)
+        {
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset pipeline) return;
+            bool changed = false;
+            for (int i = 0; i < pipeline.rendererDataList.Length; i++)
+            {
+                if (pipeline.rendererDataList[i] == null) continue;
+                ScriptableRenderer renderer = create ? pipeline.GetRenderer(i)
+                    : i < pipeline.renderers.Length ? pipeline.renderers[i] : null;
+                changed |= renderer != null && !s_Renderers.Contains(renderer);
+            }
+            if (!changed) return;
+
+            s_Renderers.Clear();
+            foreach (ScriptableRenderer renderer in pipeline.renderers)
+                if (renderer != null) s_Renderers.Add(renderer);
+            ForgetFeatureMaterials();
+        }
+
+        private static bool HasDestroyedMaterial()
+        {
+            foreach (KeyValuePair<ScreenSpaceAmbientOcclusion, Material[]> pair in s_FeatureMaterials)
+            {
+                foreach (Material material in pair.Value)
+                    if (material == null) return true;
+            }
+            return false;
         }
 
         /// <summary>利用者の環境に生成したSSAO shaderの資産パスです。</summary>
@@ -132,98 +189,37 @@ namespace Omni.Editor.Build
         internal static bool TryHealMissingGenerated(out string message)
         {
             message = string.Empty;
-            if (!TryGetResources(out object resources, out _))
-                return false;
-            if (s_Field.GetValue(resources) is Shader current && current != null)
+            if (!TryReadSharedShader(out Shader current, out _) || current != null)
                 return false;
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
-            if (source == null)
+            if (source == null || !TryWriteSharedShader(source, out _))
                 return false;
-            s_Property.SetValue(resources, source);
-            SaveAndReinitialize();
             message = "The Omni SSAO shader was missing (Assets/Radial is not tracked); restored the URP SSAO shader.";
             Debug.LogWarning("[Omni SSAO] " + message);
             return true;
         }
 
+        /// <summary>URPの全体設定に、SSAO shaderの保存項目が想定どおりの形であるかを確かめます。</summary>
         internal static bool TryValidateContract(out string error)
         {
-            s_Type ??= typeof(UniversalRenderPipelineAsset).Assembly.GetType(
-                ResourceTypeName, false);
-            if (s_Type == null)
-            {
-                error = ResourceTypeName + " is unavailable.";
-                return false;
-            }
-
-            s_Field ??= s_Type.GetField(
-                FieldName, BindingFlags.Instance | BindingFlags.NonPublic);
-            s_Property ??= s_Type.GetProperty(
-                PropertyName,
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (s_Field == null || s_Field.FieldType != typeof(Shader) ||
-                s_Property == null || s_Property.PropertyType != typeof(Shader) ||
-                s_Property.SetMethod == null)
-            {
-                error = OmniL10n.Tr(
-                    "The SSAO resource contract of rule {0} changed at {1}/{2}.",
-                    OmniConversionRuleRegistry.UrpRuleId, FieldName, PropertyName);
-                return false;
-            }
-
-            s_FeatureShader ??= typeof(ScreenSpaceAmbientOcclusion).GetField(
-                FieldName, BindingFlags.Instance | BindingFlags.NonPublic);
-            s_FeaturePass ??= typeof(ScreenSpaceAmbientOcclusion).GetField(
-                "m_AAOPass", BindingFlags.Instance | BindingFlags.NonPublic);
-            s_PassMaterial ??= s_FeaturePass?.FieldType.GetField(
-                "m_Material", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (s_FeatureShader?.FieldType != typeof(Shader) ||
-                s_PassMaterial?.FieldType != typeof(Material))
-            {
-                error = OmniL10n.Tr(
-                    "The SSAO feature/pass cache contract of rule {0} changed.",
-                    OmniConversionRuleRegistry.UrpRuleId);
-                return false;
-            }
-
-            if (s_Getter == null)
-            {
-                MethodInfo definition = typeof(GraphicsSettings).GetMethods(
-                        BindingFlags.Public | BindingFlags.Static)
-                    .FirstOrDefault(method =>
-                        method.Name == "TryGetRenderPipelineSettings" &&
-                        method.IsGenericMethodDefinition &&
-                        method.GetGenericArguments().Length == 1 &&
-                        method.GetParameters().Length == 1);
-                if (definition == null)
-                {
-                    error =
-                        "GraphicsSettings.TryGetRenderPipelineSettings<T> is unavailable.";
-                    return false;
-                }
-                s_Getter = definition.MakeGenericMethod(s_Type);
-            }
-
-            error = string.Empty;
+            if (!TryFindSharedShader(out SerializedObject settings, out _, out error)) return false;
+            settings.Dispose();
             return true;
         }
 
         internal static bool TryInstall(out string error)
         {
-            if (!TryGetResources(out object resources, out error))
+            if (!TryValidateContract(out error))
                 return false;
 
             TryHealMissingGenerated(out _);
-            if (!TryPrepareGeneratedShader(out Shader product, out error))
-                return false;
-
-            return TryConnect(resources, product, out error);
+            return TryPrepareGeneratedShader(out Shader product, out error) && TryConnect(product, out error);
         }
 
-        private static bool TryConnect(object resources, Shader product, out string error)
+        private static bool TryConnect(Shader product, out string error)
         {
+            if (!TryReadSharedShader(out Shader current, out error)) return false;
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
-            Shader current = (Shader)s_Field.GetValue(resources);
             if (current != source && current != product)
             {
                 error =
@@ -232,18 +228,15 @@ namespace Omni.Editor.Build
                 return false;
             }
 
-            s_Property.SetValue(resources, product);
-            SaveAndReinitialize();
-            return TryValidateInstalled(out error);
+            return TryWriteSharedShader(product, out error) && TryValidateInstalled(out error);
         }
 
         /// <summary>確認画面用に、共有SSAОの参照を自動設定できる所有状態かだけを調べます。</summary>
         internal static bool CanInstallFromCurrentResource(out string error)
         {
-            if (!TryGetResources(out object resources, out error))
+            if (!TryReadSharedShader(out Shader current, out error))
                 return false;
 
-            Shader current = (Shader)s_Field.GetValue(resources);
             string path = AssetDatabase.GetAssetPath(current);
             if (string.IsNullOrEmpty(path) || path == SourceShaderPath || path == GeneratedShaderPath)
             {
@@ -257,8 +250,7 @@ namespace Omni.Editor.Build
 
         internal static Shader ReadCustomOverride()
         {
-            if (!TryGetResources(out object resources, out _)) return null;
-            var current = (Shader)s_Field.GetValue(resources);
+            if (!TryReadSharedShader(out Shader current, out _)) return null;
             string path = AssetDatabase.GetAssetPath(current);
             return !string.IsNullOrEmpty(path) && path != SourceShaderPath && path != GeneratedShaderPath
                 ? current : null;
@@ -296,9 +288,8 @@ namespace Omni.Editor.Build
             ScreenSpaceAmbientOcclusion feature, out Action restore, out string error)
         {
             restore = null;
-            if (!TryGetResources(out object resources, out error))
+            if (!TryReadSharedShader(out Shader shared, out error))
                 return false;
-            Shader shared = s_Field.GetValue(resources) as Shader;
             if (shared != null && AssetDatabase.GetAssetPath(shared) == GeneratedShaderPath)
                 return true;
 
@@ -311,7 +302,10 @@ namespace Omni.Editor.Build
             if (!TryPrepareGeneratedShader(out Shader product, out error))
                 return false;
 
-            Shader previous = s_FeatureShader.GetValue(feature) as Shader;
+            if (!TryGetFeatureMaterials(feature, out Material[] materials, out error))
+                return false;
+            Shader previous = materials[0].shader;
+            s_VerificationFeature = feature;
             if (!TrySynchronizeFeature(feature, product, out error))
             {
                 RestoreIfOwned();
@@ -322,12 +316,10 @@ namespace Omni.Editor.Build
 
             void RestoreIfOwned()
             {
-                if (feature == null || s_FeatureShader.GetValue(feature) as Shader != product ||
-                    IsConnectedToGenerated())
-                {
+                s_VerificationFeature = null;
+                if (feature == null || IsConnectedToGenerated())
                     return;
-                }
-                if (!TrySynchronizeFeature(feature, previous != null ? previous : source, out string restoreError))
+                if (!TrySynchronizeFeature(feature, previous, out string restoreError))
                     Debug.LogError("[Omni SSAO] " + restoreError, feature);
             }
         }
@@ -413,15 +405,14 @@ namespace Omni.Editor.Build
         /// <summary>
         /// 共有 resource が Omni の SSAO shader を指し、指定された Renderer
         /// （指定がなければ読み込み済み）の有効な feature の cache もそれに揃っているかを調べ、
-        /// 揃っていなければ理由の種類を返します（変更はしません）。
+        /// 揃っていなければ理由の種類を返します（shaderは替えません。まだ見ていない feature は、Material を知るために作り直します）。
         /// </summary>
         internal static InstallProblem DiagnoseInstalled(out string error, UniversalRendererData renderer = null)
         {
-            if (!TryGetResources(out object resources, out error))
+            if (!TryReadSharedShader(out Shader actual, out error))
                 return InstallProblem.Unavailable;
 
             Shader expected = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
-            Shader actual = (Shader)s_Field.GetValue(resources);
             if (expected == null || ShaderUtil.ShaderHasError(expected) ||
                 actual != expected)
             {
@@ -432,16 +423,15 @@ namespace Omni.Editor.Build
                 return InstallProblem.NotConnected;
             }
 
+            ForgetMaterialsOfNewRenderers(create: false);
             var features = renderer == null
                 ? Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>()
                 : renderer.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>();
             foreach (ScreenSpaceAmbientOcclusion feature in features)
             {
                 if ((renderer == null && !EditorUtility.IsPersistent(feature)) || !feature.isActive) continue;
-                object pass = s_FeaturePass.GetValue(feature);
-                Material material = pass == null ? null : s_PassMaterial.GetValue(pass) as Material;
-                if (s_FeatureShader.GetValue(feature) as Shader != expected ||
-                    (pass != null && (material == null || material.shader != expected)))
+                if (!TryGetFeatureMaterials(feature, out Material[] materials, out _) ||
+                    materials.Any(material => material.shader != expected))
                 {
                     error = "SSAO runtime shader cache is stale: " + AssetDatabase.GetAssetPath(feature);
                     return InstallProblem.StaleFeatureCache;
@@ -474,12 +464,11 @@ namespace Omni.Editor.Build
 
         internal static bool TryRestore(out string error)
         {
-            if (!TryGetResources(out object resources, out error))
+            if (!TryReadSharedShader(out Shader current, out error))
                 return false;
 
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
             Shader product = AssetDatabase.LoadAssetAtPath<Shader>(GeneratedShaderPath);
-            Shader current = (Shader)s_Field.GetValue(resources);
             if (current != product && current != source)
             {
                 error =
@@ -493,8 +482,7 @@ namespace Omni.Editor.Build
                 error = "Standard URP SSAO shader is missing: " + SourceShaderPath;
                 return false;
             }
-            s_Property.SetValue(resources, source);
-            SaveAndReinitialize();
+            if (!TryWriteSharedShader(source, out error)) return false;
             foreach (ScreenSpaceAmbientOcclusion feature in Resources.FindObjectsOfTypeAll<ScreenSpaceAmbientOcclusion>())
             {
                 if (EditorUtility.IsPersistent(feature) &&
@@ -504,86 +492,145 @@ namespace Omni.Editor.Build
             return true;
         }
 
-        /// <summary>共有resourceとFeature内部のshader/Materialを揃え、設定と有効状態は保持する。</summary>
+        /// <summary>featureが描画に使うMaterialのshaderを揃えます。設定と有効状態は変えません。</summary>
         internal static bool TrySynchronizeFeature(ScreenSpaceAmbientOcclusion feature, Shader expected, out string error)
         {
-            if (!TryValidateContract(out error)) return false;
             if (feature == null || expected == null)
             {
                 error = "SSAO feature or expected shader is missing.";
                 return false;
             }
-            Shader current = s_FeatureShader.GetValue(feature) as Shader;
-            string currentPath = AssetDatabase.GetAssetPath(current);
-            string expectedPath = AssetDatabase.GetAssetPath(expected);
-            if ((expectedPath != SourceShaderPath && expectedPath != GeneratedShaderPath) ||
-                (current != null && currentPath != SourceShaderPath && currentPath != GeneratedShaderPath))
+            if (!IsOwnedShader(expected))
             {
                 error = "SSAO feature shader belongs to another owner; cache was not replaced.";
                 return false;
             }
-            object pass = s_FeaturePass.GetValue(feature);
-            Material material = pass == null ? null : s_PassMaterial.GetValue(pass) as Material;
-            if (current == expected && material != null && material.shader == expected)
+            if (!TryGetFeatureMaterials(feature, out Material[] materials, out error)) return false;
+            foreach (Material material in materials)
             {
-                error = string.Empty;
-                return true;
+                if (!IsOwnedShader(material.shader))
+                {
+                    error = "SSAO feature shader belongs to another owner; cache was not replaced.";
+                    return false;
+                }
             }
-            // URP Create()はshaderが非nullなら共有resourceを再取得しない。
-            // Rendererを破棄するだけではこのFeatureの非serialized cacheが残る。
+            foreach (Material material in materials)
+                if (material.shader != expected) material.shader = expected;
+            return true;
+        }
+
+        private static bool IsOwnedShader(Shader shader)
+        {
+            string path = AssetDatabase.GetAssetPath(shader);
+            return path == SourceShaderPath || path == GeneratedShaderPath;
+        }
+
+        /// <summary>featureが描画に使う隠しMaterialを返します。知らないfeatureは作り直し、増えたMaterialを控えます。</summary>
+        private static bool TryGetFeatureMaterials(
+            ScreenSpaceAmbientOcclusion feature, out Material[] materials, out string error)
+        {
+            error = string.Empty;
+            if (s_FeatureMaterials.TryGetValue(feature, out materials) && materials.All(material => material != null))
+                return true;
+
+            foreach (ScreenSpaceAmbientOcclusion destroyed in s_FeatureMaterials.Keys.Where(key => key == null).ToArray())
+                s_FeatureMaterials.Remove(destroyed);
             feature.Dispose();
-            s_FeatureShader.SetValue(feature, expected);
+            var before = new HashSet<Material>(Resources.FindObjectsOfTypeAll<Material>());
             feature.Create();
-            pass = s_FeaturePass.GetValue(feature);
-            material = pass == null ? null : s_PassMaterial.GetValue(pass) as Material;
-            if (material == null || material.shader != expected)
+            materials = Resources.FindObjectsOfTypeAll<Material>()
+                .Where(material => material.hideFlags == HideFlags.HideAndDontSave && !before.Contains(material))
+                .ToArray();
+            if (materials.Length == 0)
             {
+                s_FeatureMaterials.Remove(feature);
                 error = "SSAO pass did not bind the requested shader.";
                 return false;
             }
+            s_FeatureMaterials[feature] = materials;
+            return true;
+        }
+
+        private static bool TryReadSharedShader(out Shader shader, out string error)
+        {
+            shader = null;
+            if (!TryFindSharedShader(out SerializedObject settings, out SerializedProperty property, out error))
+                return false;
+            using (settings) shader = property.objectReferenceValue as Shader;
+            return true;
+        }
+
+        private static bool TryWriteSharedShader(Shader shader, out string error)
+        {
+            if (!TryFindSharedShader(out SerializedObject settings, out SerializedProperty property, out error))
+                return false;
+            using (settings)
+            {
+                property.objectReferenceValue = shader;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(settings.targetObject);
+                AssetDatabase.SaveAssetIfDirty(settings.targetObject);
+            }
+            SessionState.SetBool(TouchedKey, true);
+            MarkBindingDirty();
+            SynchronizeInstalledFeatures();
+            return true;
+        }
+
+        private static bool TryFindSharedShader(
+            out SerializedObject settings, out SerializedProperty property, out string error)
+        {
+            settings = null;
+            property = null;
+            RenderPipelineGlobalSettings asset =
+                GraphicsSettings.GetSettingsForRenderPipeline(typeof(UniversalRenderPipeline));
+            if (asset == null)
+            {
+                error = "ScreenSpaceAmbientOcclusionCoreResources is unavailable in GraphicsSettings.";
+                return false;
+            }
+
+            settings = new SerializedObject(asset);
+            property = s_PropertyPath == null ? null : settings.FindProperty(s_PropertyPath);
+            if (!IsSharedShader(settings, property))
+            {
+                property = null;
+                SerializedProperty iterator = settings.GetIterator();
+                while (iterator.Next(true))
+                {
+                    if (iterator.propertyType != SerializedPropertyType.ManagedReference || !IsResourceType(iterator))
+                        continue;
+                    property = iterator.FindPropertyRelative(FieldName);
+                    break;
+                }
+            }
+
+            if (!IsSharedShader(settings, property))
+            {
+                error = OmniL10n.Tr(
+                    "The SSAO resource contract of rule {0} changed at {1}/{2}.",
+                    OmniConversionRuleRegistry.UrpRuleId, ResourceTypeName, FieldName);
+                settings.Dispose();
+                settings = null;
+                property = null;
+                return false;
+            }
+
+            s_PropertyPath = property.propertyPath;
             error = string.Empty;
             return true;
         }
 
-        private static bool TryGetResources(out object resources, out string error)
+        private static bool IsSharedShader(SerializedObject settings, SerializedProperty property)
         {
-            resources = null;
-            if (!TryValidateContract(out error))
-                return false;
-            object[] arguments = { null };
-            try
-            {
-                bool found = (bool)s_Getter.Invoke(null, arguments);
-                resources = arguments[0];
-                if (!found || resources == null)
-                {
-                    error =
-                        "ScreenSpaceAmbientOcclusionCoreResources is unavailable in " +
-                        "GraphicsSettings.";
-                    return false;
-                }
-                return true;
-            }
-            catch (Exception exception)
-            {
-                error = "Could not query SSAO core resources: " +
-                    (exception.InnerException ?? exception).Message;
-                return false;
-            }
+            if (property == null || property.propertyType != SerializedPropertyType.ObjectReference ||
+                property.type != "PPtr<$Shader>" && property.type != "PPtr<Shader>") return false;
+            string path = property.propertyPath;
+            return IsResourceType(settings.FindProperty(path.Substring(0, path.LastIndexOf('.'))));
         }
 
-        private static void SaveAndReinitialize()
-        {
-            RenderPipelineGlobalSettings settings =
-                GraphicsSettings.GetSettingsForRenderPipeline(
-                    typeof(UniversalRenderPipeline));
-            if (settings != null)
-            {
-                EditorUtility.SetDirty(settings);
-                AssetDatabase.SaveAssetIfDirty(settings);
-            }
-            MarkBindingDirty();
-            SynchronizeInstalledFeatures();
-        }
+        private static bool IsResourceType(SerializedProperty reference) =>
+            reference != null && reference.propertyType == SerializedPropertyType.ManagedReference &&
+            reference.managedReferenceFullTypename.EndsWith(" " + ResourceTypeName, StringComparison.Ordinal);
     }
 }

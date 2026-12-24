@@ -13,6 +13,11 @@ For the steps to take when upgrading, see the [Migration guide](../Migration/ind
 <!-- BEGIN GENERATED:changelog (generated; do not edit) -->
 ## [Unreleased]
 
+- Omni Core: The display language of Omni now follows the operating system instead of the Unity Editor. Choose another language in "Language" under "Controls and Display" in the Omni Overlay.
+- Omni Core: Long Profiler captures now stop with a message when the Profiler keeps too few frames. Increase Frame Count in Preferences > Analysis > Profiler.
+- Omni Core: Scene View flight is now driven entirely by Omni. It follows the `3D Viewport/Fly Mode` shortcut bindings, stops when the window loses focus or Esc is pressed, and moves toward the key pressed last when opposite keys are held.
+- Omni Core: A Scene View selection is now revealed only in the Hierarchy window used last, even when that window is locked.
+- Omni Core: Shader Graphs saved before Shader Graph 10 (Master Node format) are no longer upgraded automatically. Open the Graph in the Shader Graph window and save it again before converting it.
 - Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
 
 ## [0.1.0]

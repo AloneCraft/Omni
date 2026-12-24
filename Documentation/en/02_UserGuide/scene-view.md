@@ -2,7 +2,7 @@
 id: guide.scene-view
 status: draft
 description: "The Omni Overlay in the Scene View: moving and focusing (the F key), selection and Picking, and comparison display of Standard and Logarithmic (objective and subjective, before and after the warp)."
-translationOf: c0b0478555de3a52
+translationOf: 37934aeda169a964
 ---
 # Working in the Scene View
 
@@ -46,6 +46,8 @@ F moves to the object Unity currently has selected in any of the standard displa
 - **When nothing is selected.** Flight is at the same speed as standard Unity (the Speed of the Scene View's Camera settings; change it with right button + wheel). The wheel approaches by a fixed proportion of the distance to the surface under the cursor. When there is nothing under the cursor, it uses the point of interest as the basis.
 - **When something is selected.** The flight speed matches the distance to the surface of the selected object. It is slower the nearer you are and faster the farther you are. With right button + wheel you can double or halve it one step at a time. You do not pass through the mesh faces of the selected object. You stop in front of the face, and the rest slides along the face. The reason for stopping appears in the speed gauge.
 - **A Scene as large as space.** If you fly with nothing selected, you may not move enough for the coordinates to visibly change. When it takes an hour or more to reach a nearby object, the Overlay shows a hint that selecting an object makes the speed match the distance.
+- **Key bindings.** The flight keys follow the `3D Viewport/Fly Mode …` bindings in Unity's Shortcuts. When you hold two opposite keys, you move toward the key pressed last. If you bind `Scene View/FPS Look` to something other than the right button, Unity's standard flight is used.
+- **Stop midway.** While flying or looking around, pressing Esc or moving the focus to another window stops you on the spot. Press the right button again to continue.
 
 ### Select
 
@@ -143,6 +145,7 @@ Check the default value on the screen.
 ## Notes
 
 - Several Scene Views do not share the selection state.
+- An object selected in the Scene View is shown in the Hierarchy window you used last. Even a locked Hierarchy window moves its display if it is the one used last.
 - Right after you switch Scenes, only when none of the new Scene's objects is on screen and they are far away, it frames once automatically. It does not move automatically in the middle of an input operation.
 - In the comparison display, the objects that can be shown at the same time with Standard shading (Shading) are up to 256, nearest first. This is because showing thousands at once stops the GPU. For what was cut off, the Overlay shows "N items are not rendered due to the load limit".
 - The lines connecting corresponding points are limited to a number that can be read. At most 12 per object (96 while selected), and up to 1,500 per frame.

@@ -193,7 +193,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string diagnostics = Path.Combine(
-                projectRoot, "Assets", "Omni", "Core", "Editor", "Diagnostics");
+                projectRoot, "Assets", "Developer", "Editor", "Diagnostics");
             string focusSource = File.ReadAllText(Path.Combine(
                 diagnostics, "InteractionStageFocusGpu.cs"));
             string wheelSource = File.ReadAllText(Path.Combine(
@@ -212,7 +212,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "InteractionStageFocusGpu.cs"));
 
@@ -297,7 +297,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "InteractionStageGizmoGpu.cs"));
 
@@ -469,7 +469,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "OmniSceneViewVerification.cs"));
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
@@ -78,10 +77,6 @@ namespace Omni.Editor.Overlay
         internal const string SettingsFoldoutName = "omni-settings-foldout";
         internal const string CompactToggleClassName = "omni-compact-toggle";
         internal const string CompactToggleInputClassName = "omni-compact-toggle-input";
-        private static readonly FieldInfo SerializedDisplayedField =
-            typeof(UnityEditor.Overlays.Overlay).GetField(
-                "m_Displayed",
-                BindingFlags.Instance | BindingFlags.NonPublic);
 
         /// <summary>
         /// 一つのScene Viewにだけ属する、自然なSceneGUI駆動のOverlay更新状態です。
@@ -481,17 +476,20 @@ namespace Omni.Editor.Overlay
             base.OnCreated();
             collapsed = false;
             displayedChanged += OnDisplayedChanged;
+            OmniL10n.Changed += OnLanguageChanged;
             m_StartupRollPending = true;
             EditorApplication.delayCall += ResetRestoredWorldRoll;
             if (containerWindow is SceneView sceneView)
             {
-                SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(displayed));
+                SynchronizeDisplayState(sceneView, displayed);
             }
         }
 
         /// <inheritdoc />
         public override void OnWillBeDestroyed()
         {
+            OmniL10n.Changed -= OnLanguageChanged;
+            EditorApplication.delayCall -= RebuildForLanguage;
             EditorApplication.delayCall -= ResetRestoredWorldRoll;
             m_StartupRollPending = false;
             if (containerWindow is SceneView sceneView)
@@ -518,7 +516,7 @@ namespace Omni.Editor.Overlay
 
             m_StartupRollPending = false;
             if (containerWindow is SceneView sceneView &&
-                ResolveIntendedDisplay(displayed) &&
+                displayed &&
                 OmniEditorSettings.instance.LookRotationBasis == OmniLookRotationBasis.World &&
                 !Omni.Logical.SceneViewViewportController.TryResetWorldLookRoll(sceneView))
             {
@@ -542,7 +540,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is SceneView sceneView)
             {
-                SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(isDisplayed));
+                SynchronizeDisplayState(sceneView, isDisplayed);
             }
         }
 
@@ -555,9 +553,30 @@ namespace Omni.Editor.Overlay
             }
 
             // OnCreatedより先にPanel生成が走るUnityバージョンでも、可視状態を必ず同期する。
-            SynchronizeDisplayState(sceneView, ResolveIntendedDisplay(displayed));
+            SynchronizeDisplayState(sceneView, displayed);
             m_PanelContent = CreateContent(sceneView, () => sceneView.Repaint());
             return m_PanelContent;
+        }
+
+        /// <summary>文言は作成時に決まるため、言語を変えたら中身を作り直します。折りたたみの状態は引き継ぎます。</summary>
+        private void OnLanguageChanged()
+        {
+            // 選択欄自身の通知の途中で親から外さないよう、次の更新で差し替えます。
+            EditorApplication.delayCall -= RebuildForLanguage;
+            EditorApplication.delayCall += RebuildForLanguage;
+        }
+
+        private void RebuildForLanguage()
+        {
+            VisualElement previous = m_PanelContent;
+            VisualElement parent = previous?.parent;
+            if (parent == null || containerWindow is not SceneView sceneView) return;
+            VisualElement next = CreateContent(sceneView, () => sceneView.Repaint());
+            foreach (string name in new[] { SettingsFoldoutName, DebugFoldoutName })
+                next.Q<Foldout>(name).value = previous.Q<Foldout>(name).value;
+            m_PanelContent = next;
+            parent.Insert(parent.IndexOf(previous), next);
+            previous.RemoveFromHierarchy();
         }
 
         /// <summary>
@@ -570,8 +589,9 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            // displayedChangedは既にUnity側の表示状態が変わった後に届きます。ここでdisplayedへ
-            // 書き戻すと、6.6のm_ForceHiddenをユーザー選択へ逆流させるため、操作ゲートだけを同期します。
+            // displayedChangedは、Unity側の表示状態が変わった後に届きます。ここでdisplayedへ書き戻さず、
+            // 操作ゲートだけを同期します。Unityが重ね表示を一時的に隠す仕組みは方位の表示だけが使うので、
+            // displayedは利用者の選択と同じです。
             OmniSceneNavigationGestureRouter.SetNavigatorGateVisibleWithoutPersisting(
                 sceneView, isDisplayed);
             if (!Omni.Logical.SceneViewViewportController.
@@ -587,46 +607,6 @@ namespace Omni.Editor.Overlay
             }
 
             MarkPanelExternalStateDirty(sceneView);
-        }
-
-        /// <summary>
-        /// Unity 6.6では公開displayedが一時的なm_ForceHiddenも含むため、利用可能なら
-        /// 永続化対象のm_Displayedをユーザーの表示選択として使います。
-        /// </summary>
-        private bool ResolveIntendedDisplay(bool publicDisplayed)
-        {
-            bool hasSerializedDisplayed = false;
-            bool serializedDisplayed = false;
-            if (SerializedDisplayedField != null)
-            {
-                try
-                {
-                    object value = SerializedDisplayedField.GetValue(this);
-                    if (value is bool boolValue)
-                    {
-                        hasSerializedDisplayed = true;
-                        serializedDisplayed = boolValue;
-                    }
-                }
-                catch (Exception)
-                {
-                    // Unity内部契約が変わった場合は公開APIへフォールバックします。
-                }
-            }
-
-            return ResolveIntendedDisplayForTesting(
-                publicDisplayed,
-                hasSerializedDisplayed,
-                serializedDisplayed);
-        }
-
-        /// <summary>Unityの公開表示状態と永続表示選択から、Omniが採用する表示意図を返します。</summary>
-        internal static bool ResolveIntendedDisplayForTesting(
-            bool publicDisplayed,
-            bool hasSerializedDisplayed,
-            bool serializedDisplayed)
-        {
-            return hasSerializedDisplayed ? serializedDisplayed : publicDisplayed;
         }
 
         /// <summary>

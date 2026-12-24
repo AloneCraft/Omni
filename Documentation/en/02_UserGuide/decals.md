@@ -2,7 +2,7 @@
 id: guide.decals
 status: draft
 description: How to use the URP Decal Projector with Logarithmic Rendering, the supported uses (verification Scenes Decal_*), the conditions for your own Decal Shader Graph, and how to check when nothing is drawn.
-translationOf: 0bdb6c9cb0dc7aa2
+translationOf: 8e295d05c871af32
 ---
 # Decals
 
@@ -103,6 +103,7 @@ In past verification, an event was recorded in which the floor or the Decal was 
 
 - A Decal restores the position from the Scene depth. It may not be applied to a surface that does not write depth (such as a semi-transparent one). This is the same property as standard URP.
 - Decals on 2D (Sprite and so on) rendering are out of scope.
+- During Play, a Decal Projector newly placed far away can take up to about 0.25 seconds to appear.
 
 ## Related
 

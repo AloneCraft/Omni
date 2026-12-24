@@ -57,7 +57,7 @@ namespace Omni.Editor.State
         private static readonly Omni.Logical.Scalar DefaultApproachMinimumSurfaceDistance =
             Omni.Logical.ScalarField.FromString("0.000001");
 
-        // 表示言語。空文字は「自動(Unity Editorの言語に追従)」を意味する。
+        // 表示言語。空文字は「自動(OSの言語に追従)」を意味する。
         // OmniL10n.AvailableLocalesが返すロケールコード("ja"/"en"等)をそのまま持つ。
         // enumにしないのは、新しい言語の追加が.poファイルを置くだけで済むようにするため。
         [SerializeField]
@@ -152,7 +152,7 @@ namespace Omni.Editor.State
         private float m_GridMinorLineOpacity = 0.45f;
 
         /// <summary>
-        /// UI表示言語です。空文字は「自動」（Unity Editorの言語に追従）を意味します。
+        /// UI表示言語です。空文字は「自動」（OSの言語に追従）を意味します。
         /// <see cref="Omni.Localization.OmniL10n.AvailableLocales"/>が返すロケールコードのいずれかです。
         /// </summary>
         internal string UiLanguage

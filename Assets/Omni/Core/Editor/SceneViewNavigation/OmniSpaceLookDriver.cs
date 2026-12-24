@@ -8,12 +8,12 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
-    /// Unity標準RMBクラッチを維持したまま、姿勢計算を選択済みの回転基準へ置き換えます。
+    /// RMBドラッグの視線の回転を、選択済みの回転基準で行います。
     /// </summary>
     /// <remarks>
-    /// 押下と解放はUnity標準RMBクラッチへ渡し、姿勢は開始時の軸と累積deltaから求めます。
-    /// 所有済みドラッグはhotControlとMouseJumpingでビュー外へ継続します。
-    /// 移動を検出したら、Unityの保留中のScene View/Menuだけを解除します。
+    /// 押下はUnityへ渡し、ドラッグはbeforeSceneGuiで使い切ります。姿勢は開始時の軸と累積deltaから求めます。
+    /// 入力の所有権（hotControl）とRMBを離す操作は<see cref="OmniFreeFlightDriver"/>が扱い、ビュー外へも継続します。
+    /// Omniの重ね表示を隠している間は、標準と同じ回転（世界の上向きを軸にし、反転なし。正投影では注視点を中心に回る）です。
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniSpaceLookDriver
@@ -36,22 +36,15 @@ namespace Omni.Editor.SceneViewNavigation
             EditorApplication.focusChanged += OnEditorFocusChanged;
         }
 
-        /// <summary>Unity標準処理より前にRMB gestureのMouseDownだけを記録します。</summary>
+        /// <summary>Unity標準処理より前に、RMB gestureの開始と終了を記録します。</summary>
         /// <remarks>
-        /// ここでEventを消費するとUnityはMouseDownを観測できず、hotControlやMouseJumpingの
-        /// 初期化が行われないため、姿勢の適用はduringSceneGuiへ分離します。
+        /// MouseDownは使い切りません。使い切ると、クリックだけのときに標準のメニューが開きません。
         /// </remarks>
         internal static void ObserveBeforeSceneGui(SceneView sceneView, OmniViewState viewState)
         {
             Event current = Event.current;
             if (sceneView?.camera == null || viewState == null || current == null)
             {
-                return;
-            }
-
-            if (!OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
-            {
-                Cancel(sceneView, "cancelled:overlay-hidden");
                 return;
             }
 
@@ -64,7 +57,6 @@ namespace Omni.Editor.SceneViewNavigation
                     current.button == 1 && current.delta.sqrMagnitude > 0f)
                 {
                     observed.SuppressContextMenu = true;
-                    OmniSceneMenuShortcut.CancelPendingMenu(sceneView);
                 }
                 if (current.type == EventType.ContextClick && observed.SuppressContextMenu)
                 {
@@ -115,18 +107,10 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            int inputControlId = GUIUtility.GetControlID("OmniSpaceLook".GetHashCode(), FocusType.Passive);
-
-            if (!OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
-            {
-                Cancel(sceneView, "cancelled:overlay-hidden");
-                return false;
-            }
-
             if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
             {
                 Cancel(sceneView, "cancelled:escape");
-                return false; // native clutchにもEscapeを渡してMouseJumpingを解除します。
+                return false;
             }
             if (current.type == EventType.ContextClick && ShouldSuppressContextMenu(sceneView))
             {
@@ -207,7 +191,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             // UnityはMouseJumpingや入力境界の都合で、delta=0のMouseDragを配送することがあります。
-            // これは回転を変えないため、論理カメラの再構築・Repaintを発生させず標準処理へ戻します。
+            // これは回転を変えないため、論理カメラの再構築・Repaintを発生させません。
             if (current.delta == Vector2.zero)
             {
                 state.LastDiagnostic = "observed:zero-delta-drag";
@@ -228,35 +212,44 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            // RMB は投影に依存せず eye 固定の Look。pivot 周回は Alt+LMB の Router が所有します。
+            // 重ね表示を出しているときの RMB は、投影に依存せず eye 固定の Look です。pivot 周回は Alt+LMB の Router が所有します。
             // 飛行キー併用時は NotifyTranslation 済みの eye を使い、正当な並進を巻き戻しません。
-            bool applied = Omni.Logical.SceneViewViewportController.TryMoveCamera(
-                sceneView, state.RotationOriginEye, rotation);
+            OmniFreeFlightDriver.Engage(sceneView);
+            Omni.Logical.Position3 eye = state.RotationOriginEye;
+            bool applied = (!state.OrbitsPivot || TryResolveOrbitEye(sceneView, rotation, out eye)) &&
+                Omni.Logical.SceneViewViewportController.TryMoveCamera(sceneView, eye, rotation);
             if (!applied)
             {
                 Cancel(sceneView, "cancelled:apply-failed");
                 return false;
             }
 
-            // このMouseDragはOmniが消費するため、native側だけに無限ドラッグ設定を任せません。
-            if (GUIUtility.hotControl == 0)
-            {
-                GUIUtility.hotControl = inputControlId;
-                state.OwnedControlId = inputControlId;
-            }
             EditorGUIUtility.SetWantsMouseJumping(1);
             state.WantsMouseJumping = true;
             state.CumulativeDelta = nextCumulativeDelta;
             state.AppliedDragEventCount++;
             state.LastAppliedRotation = rotation;
             state.HasLastAppliedRotation = true;
-            state.LastDiagnostic = "applied:immediate-during-scene-gui";
+            state.LastDiagnostic = "applied:before-scene-gui";
 
-            OmniSceneViewMotionBridge.TryClearViewLockedToObject(sceneView);
-            OmniSceneViewMotionBridge.TryUpdateOrientationGizmos(sceneView);
+            OmniSceneViewMotionBridge.RefreshOrientationGizmo(sceneView);
 
             if (current.type != EventType.Used) current.Use();
             return true;
+        }
+
+        /// <summary>標準の正投影と同じく、注視点を動かさずに回したときの目の位置を求めます。</summary>
+        private static bool TryResolveOrbitEye(
+            SceneView sceneView, Quaternion rotation, out Omni.Logical.Position3 eye)
+        {
+            eye = Omni.Logical.Position3.Zero;
+            Vector3 toEye = rotation * (Vector3.back * sceneView.cameraDistance);
+            return Omni.Logical.SceneViewViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out Omni.Logical.SceneViewViewportController.ViewportStateSnapshot snapshot) &&
+                Omni.Logical.Vector3.TryFromFloat3(
+                    new Unity.Mathematics.float3(toEye.x, toEye.y, toEye.z), out Omni.Logical.Vector3 offset) &&
+                Omni.Logical.Position3.TryAdd(snapshot.Pivot, offset, out eye);
         }
 
         /// <summary>指定Scene Viewの未完了RMB Lookを破棄します。</summary>
@@ -514,9 +507,11 @@ namespace Omni.Editor.SceneViewNavigation
             state.StartEye = logicalEye;
             state.RotationOriginEye = logicalEye;
             state.RotationOriginFocusPivot = snapshot.FocusPivot;
-            state.RotationBasis = settings.LookRotationBasis;
-            state.InvertHorizontal = settings.LookInvertHorizontal;
-            state.InvertVertical = settings.LookInvertVertical;
+            bool overlayVisible = OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
+            state.RotationBasis = overlayVisible ? settings.LookRotationBasis : OmniLookRotationBasis.World;
+            state.InvertHorizontal = overlayVisible && settings.LookInvertHorizontal;
+            state.InvertVertical = overlayVisible && settings.LookInvertVertical;
+            state.OrbitsPivot = !overlayVisible && sceneView.orthographic;
             state.CumulativeDelta = Vector2.zero;
             state.AppliedDragEventCount = 0;
             state.LastAppliedRotation = Quaternion.identity;
@@ -595,9 +590,6 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void ReleaseMouseJumping(DragState state)
         {
-            if (state.OwnedControlId != 0 && GUIUtility.hotControl == state.OwnedControlId)
-                GUIUtility.hotControl = 0;
-            state.OwnedControlId = 0;
             if (!state.WantsMouseJumping) return;
             state.WantsMouseJumping = false;
             EditorGUIUtility.SetWantsMouseJumping(0);
@@ -615,7 +607,6 @@ namespace Omni.Editor.SceneViewNavigation
 
         private sealed class DragState
         {
-            internal int OwnedControlId;
             internal bool WantsMouseJumping;
             internal bool SuppressContextMenu;
             internal bool Active;
@@ -627,6 +618,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal OmniLookRotationBasis RotationBasis;
             internal bool InvertHorizontal;
             internal bool InvertVertical;
+            internal bool OrbitsPivot;
             internal Vector2 CumulativeDelta;
             internal int AppliedDragEventCount;
             internal Quaternion LastAppliedRotation;

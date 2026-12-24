@@ -388,8 +388,7 @@ namespace Omni.Editor.Diagnostics
             {
                 if (m_Cleanup || !ReferenceEquals(view, m_Owned) || m_Transitioned ||
                     !m_Down || m_Drags < 3 || m_Up ||
-                    OmniSceneNavigationInputBridge.GetInputState(out _) !=
-                        OmniSceneNavigationInputBridge.SceneNavigationInputState.Active)
+                    !OmniFreeFlightDriver.TryGetHeldDirection(view, out _))
                 {
                     return;
                 }
@@ -473,11 +472,10 @@ namespace Omni.Editor.Diagnostics
                 bool completed = false;
                 try
                 {
-                    var guard = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
                     var nativeState = OmniSceneNavigationInputBridge.GetInputState(out var nativeInput);
                     bool inputReleased = nativeState ==
                         OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle &&
-                        !guard.HasPendingUnityFlyClutch && guard.GuardedSceneViewEntityId == 0;
+                        GUIUtility.hotControl == 0 && Tools.viewTool != ViewTool.FPS;
                     bool existingAlive = m_Existing.TrueForAll(x => x.View != null && x.View.camera == x.Camera);
                     Scene scene = SceneManager.GetActiveScene();
                     bool clean = scene.IsValid() && scene.path == m_ScenePath && !scene.isDirty;
@@ -502,7 +500,7 @@ namespace Omni.Editor.Diagnostics
                         $"bridge={m_BridgeSucceeded}; down={m_Down}; drags={m_Drags}; upOnOwned={m_Up}; " +
                         $"repaints={m_Repaints}; existingAlive={existingAlive}; inputReleased={inputReleased}; " +
                         $"sceneClean={clean}; nativeState={nativeState}; direction={nativeInput.LocalDirection}; " +
-                        $"guard={guard.Phase}/{guard.GuardedSceneViewEntityId}/{guard.HasPendingUnityFlyClutch}; " +
+                        $"hotControl={GUIUtility.hotControl}; viewTool={Tools.viewTool}; " +
                         $"failures={string.Join("; ", m_Failures)}; evidence={m_Directory}";
                     if (m_Evidence != null)
                     {

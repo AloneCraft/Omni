@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace Omni
@@ -166,36 +166,94 @@ namespace Omni
     /// 検査済みの標準 BRG 用 Shader を Render Objects の実行用 Pass だけに適用します。
     /// 同じ準備単位で使う Renderer Data を一緒に扱い、解除時は複製を破棄する前に参照を戻します。
     /// </summary>
+    /// <remarks>
+    /// 実行用 Pass は公開されておらず、公開の <see cref="RenderObjects.Create"/> が設定から作ります。設定の材質を作る間だけ
+    /// 複製へ替え、すぐ元へ戻すので、保存対象の設定は変わりません。後から Pass が作り直されると元の材質へ戻るため、
+    /// 作り直しの原因になる描画器の実体と設定の値を、カメラごとに見比べます。設定を変えずに外部が
+    /// <see cref="RenderObjects.Create"/> だけを呼んだ場合は見つけられません。
+    /// </remarks>
     internal sealed class StandardBrgOverrideScope : IDisposable
     {
-        // URP 17.6 / 17.7 は Create 時に設定を非公開の Pass へコピーする。
-        // 未知のレイアウトでは保存対象の設定を代わりに変更しない。
-        private readonly FieldInfo passField = typeof(RenderObjects).GetField(
-            "renderObjectsPass", BindingFlags.Instance | BindingFlags.NonPublic);
         private readonly Dictionary<Material, Material> copies = new();
         private readonly Dictionary<RenderObjects, Binding> bindings = new();
         private bool disposed;
 
-        private readonly struct Binding
+        private sealed class Binding
         {
-            internal readonly RenderObjectsPass Pass;
-            internal readonly Material Source;
-            internal readonly Material Copy;
-            internal readonly int Index;
+            internal Material Source;
+            internal Material Copy;
+            internal int Index;
+            internal PassInputs Inputs;
+            internal readonly List<(int Index, ScriptableRenderer Renderer)> Renderers = new();
 
-            internal Binding(RenderObjectsPass pass, Material source, Material copy, int index)
+            /// <summary>この機能を使う描画器を作り、実体を控えます。描画器は作られる時に機能の Create を呼びます。</summary>
+            internal void CaptureRenderers(RenderObjects feature)
             {
-                Pass = pass;
-                Source = source;
-                Copy = copy;
-                Index = index;
+                Renderers.Clear();
+                if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset pipeline) return;
+                for (int i = 0; i < pipeline.rendererDataList.Length; i++)
+                {
+                    ScriptableRendererData data = pipeline.rendererDataList[i];
+                    if (data != null && data.rendererFeatures.Contains(feature))
+                        Renderers.Add((i, pipeline.GetRenderer(i)));
+                }
             }
 
-            internal void Restore()
+            internal bool HasSameRenderers()
             {
-                if (ReferenceEquals(Pass.overrideMaterial, Copy))
-                    Pass.overrideMaterial = Source;
+                if (Renderers.Count == 0) return true;
+                if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset pipeline) return false;
+                for (int i = 0; i < Renderers.Count; i++)
+                {
+                    (int index, ScriptableRenderer renderer) = Renderers[i];
+                    if (index >= pipeline.rendererDataList.Length || pipeline.rendererDataList[index] == null ||
+                        !ReferenceEquals(pipeline.GetRenderer(index), renderer)) return false;
+                }
+                return true;
             }
+        }
+
+        /// <summary>Create が Pass へ写す設定の値です。材質と番号は別に確かめます。</summary>
+        private readonly struct PassInputs
+        {
+            private readonly RenderObjects.RenderObjectsSettings settings;
+            private readonly string passTag;
+            private readonly RenderPassEvent passEvent;
+            private readonly RenderQueueType queue;
+            private readonly int layers;
+            private readonly string[] passNames;
+            private readonly RenderObjects.CustomCameraSettings camera;
+            private readonly (bool Override, bool Write, CompareFunction Compare) depth;
+            private readonly (bool Override, int Reference, CompareFunction Compare) stencil;
+            private readonly (StencilOp Pass, StencilOp Fail, StencilOp DepthFail) stencilOperations;
+            private readonly (int Read, int Write) stencilMasks;
+
+            internal PassInputs(RenderObjects.RenderObjectsSettings source)
+            {
+                settings = source;
+                passTag = source.passTag;
+                passEvent = source.Event;
+                queue = source.filterSettings.RenderQueueType;
+                layers = source.filterSettings.LayerMask;
+                passNames = source.filterSettings.PassNames;
+                camera = source.cameraSettings;
+                depth = (source.overrideDepthState, source.enableWrite, source.depthCompareFunction);
+                StencilStateData state = source.stencilSettings;
+                stencil = (state.overrideStencilState, state.stencilReference, state.stencilCompareFunction);
+                stencilOperations = (state.passOperation, state.failOperation, state.zFailOperation);
+#if UNITY_6000_7_OR_NEWER
+                stencilMasks = (state.stencilReadMask, state.stencilWriteMask);
+#else
+                stencilMasks = default;
+#endif
+            }
+
+            internal bool Matches(in PassInputs other) =>
+                ReferenceEquals(settings, other.settings) && passTag == other.passTag &&
+                passEvent == other.passEvent && queue == other.queue && layers == other.layers &&
+                ReferenceEquals(passNames, other.passNames) && ReferenceEquals(camera, other.camera) &&
+                depth == other.depth && stencil == other.stencil &&
+                stencilOperations == other.stencilOperations && stencilMasks == other.stencilMasks;
         }
 
         internal bool TryBind(RenderObjects feature, Material source, Shader expectedSource,
@@ -205,29 +263,18 @@ namespace Omni
             effective = null;
             if (feature == null || !feature.isActive || source == null || expectedSource == null ||
                 source.shader != expectedSource || verifiedStandard == null || verifiedStandard == expectedSource ||
-                !verifiedStandard.isSupported || index < 0 || index >= source.passCount ||
-                passField?.FieldType != typeof(RenderObjectsPass))
+                !verifiedStandard.isSupported || index < 0 || index >= source.passCount)
                 return false;
 
+            // Create は早すぎる Event を補正して設定へ書き戻す。保存対象の設定は変えない。
             var settings = feature.settings;
             if (settings == null || settings.overrideMode != RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material ||
-                settings.overrideMaterial != source || settings.overrideMaterialPassIndex != index)
+                settings.overrideMaterial != source || settings.overrideMaterialPassIndex != index ||
+                settings.Event < RenderPassEvent.BeforeRenderingPrePasses)
                 return false;
 
-            // 未使用の Renderer Data では URP がまだ Create を呼んでいない場合がある。
-            // Create が Event を補正する入力や独自派生型には触れない。
-            if (passField.GetValue(feature) == null && feature.GetType() == typeof(RenderObjects) &&
-                settings.Event >= RenderPassEvent.BeforeRenderingPrePasses)
-                feature.Create();
-            if (passField.GetValue(feature) is not RenderObjectsPass pass ||
-                pass.overrideMaterialPassIndex != index || pass.overrideShader != null)
-                return false;
-
-            bool bound = bindings.TryGetValue(feature, out var previous);
-            if (bound && (previous.Source != source || previous.Index != index))
-                return false;
-            bool samePass = bound && ReferenceEquals(previous.Pass, pass);
-            if (pass.overrideMaterial != (samePass ? previous.Copy : source))
+            if (bindings.TryGetValue(feature, out var binding) &&
+                (binding.Source != source || binding.Index != index))
                 return false;
 
             if (!copies.TryGetValue(source, out Material copy))
@@ -254,9 +301,23 @@ namespace Omni
                     copy.SetShaderPassEnabled(name, source.GetShaderPassEnabled(name));
             }
 
-            if (bound && !samePass) previous.Restore();
-            bindings[feature] = new Binding(pass, source, copy, index);
-            pass.overrideMaterial = copy;
+            if (binding == null)
+            {
+                binding = new Binding { Source = source, Copy = copy, Index = index };
+                bindings.Add(feature, binding);
+            }
+            // 描画器が後から作られると Pass が元の材質へ戻るので、先に作ってから差し替える。
+            binding.CaptureRenderers(feature);
+            settings.overrideMaterial = copy;
+            try
+            {
+                feature.Create();
+            }
+            finally
+            {
+                settings.overrideMaterial = source;
+            }
+            binding.Inputs = new PassInputs(settings);
             effective = copy;
             return true;
         }
@@ -270,16 +331,16 @@ namespace Omni
             return settings != null && settings.overrideMode == RenderObjects.RenderObjectsSettings.OverrideMaterialMode.Material &&
                 settings.overrideMaterial == source && settings.overrideMaterialPassIndex == index &&
                 binding.Source == source && binding.Copy != null && binding.Copy.shader == generated &&
-                ReferenceEquals(passField.GetValue(feature), binding.Pass) &&
-                binding.Pass.overrideMaterial == binding.Copy && binding.Pass.overrideMaterialPassIndex == index &&
-                binding.Pass.overrideShader == null;
+                binding.Inputs.Matches(new PassInputs(settings)) && binding.HasSameRenderers();
         }
 
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
-            foreach (var binding in bindings.Values) binding.Restore();
+            // 今の設定から Pass を作り直し、破棄する複製への参照を残さない。
+            foreach (var feature in bindings.Keys)
+                if (feature != null && feature.settings != null) feature.Create();
             bindings.Clear();
             foreach (var copy in copies.Values)
             {

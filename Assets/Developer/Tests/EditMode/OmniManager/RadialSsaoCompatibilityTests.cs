@@ -6,6 +6,7 @@ using Omni.Editor.Build;
 using Omni.Editor.Manager;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager.Tests
@@ -107,13 +108,63 @@ namespace Omni.Editor.Manager.Tests
         {
             var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RadialRendererPath);
             ScriptableRendererFeature feature = FindSsao(renderer);
-            FieldInfo field = feature.GetType().GetField("m_RasterizationShader",
+            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.GeneratedShaderPath);
+            Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(
+                (ScreenSpaceAmbientOcclusion)feature, product, out string error), Is.True, error);
+            Assert.That(BoundMaterial(feature).shader, Is.SameAs(product),
+                "共有resourceだけを更新しても、URP SSAOが既に持つMaterialのshaderは更新されません。");
+        }
+
+        /// <summary>URPを描画器の作り直しで元のshaderへ戻し、次の描画で揃い直すことを、実際のカメラの描画で確かめる。</summary>
+        [Test]
+        public void 描画器を作り直しても次の描画で対数用のShaderへ揃う()
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RadialRendererPath);
+            var feature = (ScreenSpaceAmbientOcclusion)FindSsao(renderer);
+            Shader source = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.SourceShaderPath);
+            Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.GeneratedShaderPath);
+            FieldInfo cached = typeof(ScreenSpaceAmbientOcclusion).GetField("m_RasterizationShader",
                 BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            if (field.GetValue(feature) == null) feature.Create();
-            Assert.That(AssetDatabase.GetAssetPath(field.GetValue(feature) as Shader),
-                Is.EqualTo(OmniSsaoResourceAdapter.GeneratedShaderPath),
-                "共有resourceだけを更新しても、URP SSAO内部の旧shader cacheは更新されません。");
+            RenderPipelineAsset previous = QualitySettings.renderPipeline;
+            var pipelines = new[] { UniversalRenderPipelineAsset.Create(renderer), UniversalRenderPipelineAsset.Create(renderer) };
+            var target = new RenderTexture(32, 32, 24);
+            var camera = new GameObject("SSAO Camera", typeof(Camera)).GetComponent<Camera>();
+            try
+            {
+                camera.targetTexture = target;
+                cached.SetValue(feature, source);
+                for (int step = 0; step < 6; step++)
+                {
+                    // 資産の切り替え、描画器の破棄、古いMaterialを残した作り直し。
+                    QualitySettings.renderPipeline = pipelines[step % 2];
+                    camera.Render();
+                    Assert.That(BoundMaterial(feature).shader, Is.SameAs(product), "資産の切り替え " + step);
+                    renderer.SetDirty();
+                    camera.Render();
+                    Assert.That(BoundMaterial(feature).shader, Is.SameAs(product), "描画器の作り直し " + step);
+                }
+
+                Assert.That(OmniSsaoResourceAdapter.TryRestore(out string error), Is.True, error);
+                cached.SetValue(feature, product);
+                renderer.SetDirty();
+                camera.Render();
+                Assert.That(BoundMaterial(feature).shader, Is.SameAs(source), "標準へ戻した後の作り直し");
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = previous;
+                Object.DestroyImmediate(camera.gameObject);
+                Object.DestroyImmediate(target);
+                foreach (UniversalRenderPipelineAsset pipeline in pipelines) Object.DestroyImmediate(pipeline);
+                OmniSsaoResourceAdapter.TryInstall(out _);
+            }
+        }
+
+        private static Material BoundMaterial(ScriptableRendererFeature feature)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            object pass = typeof(ScreenSpaceAmbientOcclusion).GetField("m_AAOPass", flags).GetValue(feature);
+            return pass?.GetType().GetField("m_Material", flags).GetValue(pass) as Material;
         }
 
         [Test]
@@ -134,7 +185,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(feature, product, out string error), Is.True, error);
                 Assert.That(EditorJsonUtility.ToJson(feature), Is.EqualTo(before));
                 Assert.That(feature.isActive, Is.False);
-                Assert.That(shaderField.GetValue(feature), Is.SameAs(product));
+                Assert.That(BoundMaterial(feature).shader, Is.SameAs(product));
                 // 二度目の同期でMaterialを再生成しないことも確認する。
                 FieldInfo passField = typeof(ScreenSpaceAmbientOcclusion).GetField("m_AAOPass",
                     BindingFlags.Instance | BindingFlags.NonPublic);
@@ -164,7 +215,7 @@ namespace Omni.Editor.Manager.Tests
                 Shader product = AssetDatabase.LoadAssetAtPath<Shader>(OmniSsaoResourceAdapter.GeneratedShaderPath);
                 Assert.That(OmniSsaoResourceAdapter.TrySynchronizeFeature(feature, product, out string error), Is.False);
                 Assert.That(error, Does.Contain("another owner"));
-                Assert.That(field.GetValue(feature), Is.SameAs(custom));
+                Assert.That(BoundMaterial(feature).shader, Is.SameAs(custom));
             }
             finally
             {

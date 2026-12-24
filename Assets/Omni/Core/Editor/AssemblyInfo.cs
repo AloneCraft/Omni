@@ -13,3 +13,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.ProjectMaintenance")]
 [assembly: InternalsVisibleTo("Omni.Galaxy.Editor")]
 [assembly: InternalsVisibleTo("Omni.DotsRadial.Sample.Editor")]
+[assembly: InternalsVisibleTo("Omni.Developer.Diagnostics")]

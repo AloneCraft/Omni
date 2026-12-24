@@ -1511,7 +1511,7 @@ namespace Omni.Logical
             }
 
             var found = new List<Type>();
-            foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (System.Reflection.Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
             {
                 // 全アセンブリの型を調べると最初の 1 回が重いので、Cinemachine のアセンブリ(Unity.Cinemachine など)だけを調べる。
                 if (assembly.GetName().Name.IndexOf("Cinemachine", StringComparison.OrdinalIgnoreCase) < 0)

@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
@@ -65,6 +64,11 @@ namespace Omni.Editor.Performance
         internal bool IsComplete => m_CapturedFrameCount >= m_TargetFrameCount;
 
         /// <summary>
+        /// 目標に届く前に古いフレームが捨てられ、履歴がこれ以上増えない状態です。待っても完了しません。
+        /// </summary>
+        internal bool IsHistoryFull { get; private set; }
+
+        /// <summary>
         /// 現在のProfiler履歴を観測し、前回末尾からの増分だけを数えます。
         /// </summary>
         /// <param name="firstFrameIndex">ProfilerDriver.firstFrameIndexです。</param>
@@ -88,6 +92,8 @@ namespace Omni.Editor.Performance
                 return false;
             }
 
+            bool droppedOldest = m_HasHistorySnapshot && firstFrameIndex > m_FirstFrameIndex;
+            int previousCapturedFrameCount = m_CapturedFrameCount;
             bool requiresRebuild = !m_HasHistorySnapshot ||
                 firstFrameIndex != m_FirstFrameIndex ||
                 lastFrameIndex < m_LastFrameIndex;
@@ -127,6 +133,8 @@ namespace Omni.Editor.Performance
             m_FirstFrameIndex = firstFrameIndex;
             m_LastFrameIndex = lastFrameIndex;
             m_HasObservedValidFrameIndex = true;
+            IsHistoryFull = droppedOldest && m_HasHistorySnapshot && !IsComplete &&
+                m_CapturedFrameCount <= previousCapturedFrameCount;
 
             bool advanced = !hadObservedValidFrameIndex ||
                 lastFrameIndex != previousLastFrameIndex;
@@ -396,7 +404,6 @@ namespace Omni.Editor.Performance
         private const double CaptureTimeoutSeconds = 900.0;
         private const double StallThresholdSeconds = 30.0;
         private const int StatusQuiescenceWarmupFrameCount = 10;
-        private static readonly MethodInfo SetMaxFrameHistoryLengthMethod;
         private static readonly string DefaultStatusFilePath = Path.GetFullPath(
             Path.Combine(
                 Application.dataPath,
@@ -446,9 +453,6 @@ namespace Omni.Editor.Performance
 
         static OmniProfilerCaptureSession()
         {
-            SetMaxFrameHistoryLengthMethod = typeof(ProfilerDriver).GetMethod(
-                "SetMaxFrameHistoryLength",
-                BindingFlags.Static | BindingFlags.NonPublic);
             EditorApplication.update += Tick;
             AssemblyReloadEvents.beforeAssemblyReload += AbortForAssemblyReload;
             EditorApplication.quitting += AbortForEditorQuit;
@@ -557,7 +561,6 @@ namespace Omni.Editor.Performance
 
                 Directory.CreateDirectory(Path.GetDirectoryName(fullOutputPath));
                 ProfilerDriver.ClearAllFrames();
-                SetMaxFrameHistoryLength(MaximumHistoryFrameCount);
                 // GardenSceneのD3D12調査では、GPU Profilerを長時間有効化すると
                 // device errorでEditorごと終了する場合があります。CPU-only計測は
                 // 呼び出し側が明示し、開始前の設定は完了時に必ず復元します。
@@ -789,6 +792,15 @@ namespace Omni.Editor.Performance
                 if (s_FramePump.IsComplete)
                 {
                     TrySaveCompletedCapture(ProfilerDriver.SaveProfile);
+                    return;
+                }
+
+                if (s_FramePump.IsHistoryFull)
+                {
+                    s_TerminalPhaseOverride = "Failed";
+                    Finish(false, OmniL10n.Tr(
+                        "The Profiler keeps only {0} frames, but this capture needs {1}. Increase Frame Count in Preferences > Analysis > Profiler, then try again.",
+                        s_FramePump.CapturedFrameCount, s_TargetFrameCount));
                     return;
                 }
 
@@ -1086,16 +1098,6 @@ namespace Omni.Editor.Performance
             return string.Equals(phase, "Sampling", StringComparison.Ordinal) &&
                 capturedFrameCount >= Math.Max(0, warmupFrameCount) &&
                 capturedFrameCount < Math.Max(1, targetFrameCount);
-        }
-
-        private static void SetMaxFrameHistoryLength(int frameCount)
-        {
-            if (SetMaxFrameHistoryLengthMethod == null)
-            {
-                return;
-            }
-
-            SetMaxFrameHistoryLengthMethod.Invoke(null, new object[] { frameCount });
         }
 
         private static string ValidateOutputPath(string outputPath)

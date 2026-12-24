@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using Unity.Hierarchy;
 using Unity.Hierarchy.Editor;
 using UnityEditor;
@@ -28,17 +27,15 @@ namespace Omni.Editor.SceneViewNavigation
     /// <remarks>
     /// 選択状態の正本は常に<see cref="Selection"/>です。この型はHierarchyの表示状態だけを
     /// 補完し、選択Objectを生成・置換しません。Unity標準同期が行を選択済みなら何もしません。
+    /// 窓が固定されているかは公開されていないため、最後に使った窓だけを同期します。固定した別の窓は動かしません。
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniHierarchySelectionSynchronizer
     {
-        private const string LockPropertyName = "IsLocked";
-
         private static UnityEngine.Object s_PendingSelection;
         private static int s_PendingRevision;
         private static bool s_SynchronizationScheduled;
-        private static PropertyInfo s_LockProperty;
-        private static bool s_LockContractUnavailableReported;
+        private static HierarchyWindow s_LastUsedWindow;
         private static bool s_UnexpectedFailureReported;
 
         internal static string LastSyncDiagnostic { get; private set; } = "not-observed";
@@ -51,7 +48,15 @@ namespace Omni.Editor.SceneViewNavigation
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting -= Dispose;
             EditorApplication.quitting += Dispose;
+            EditorWindow.windowFocusChanged -= RememberUsedWindow;
+            EditorWindow.windowFocusChanged += RememberUsedWindow;
+            RememberUsedWindow();
             OnSelectionChanged();
+        }
+
+        private static void RememberUsedWindow()
+        {
+            if (EditorWindow.focusedWindow is HierarchyWindow window) s_LastUsedWindow = window;
         }
 
         private static void OnSelectionChanged()
@@ -91,57 +96,33 @@ namespace Omni.Editor.SceneViewNavigation
 
             HierarchyWindow[] windows = Resources.FindObjectsOfTypeAll<HierarchyWindow>();
             LastSyncDiagnostic = $"windows={windows.Length}";
-            foreach (HierarchyWindow window in windows)
+            HierarchyWindow window = s_LastUsedWindow != null ? s_LastUsedWindow
+                : windows.Length == 1 ? windows[0] : null;
+            if (window == null)
             {
-                if (!IsCurrentSelection(selected, revision))
-                {
-                    return;
-                }
+                LastSyncDiagnostic += "; no-used-window";
+                return;
+            }
 
-                if (window == null)
-                {
-                    LastSyncDiagnostic = "window-destroyed";
-                    continue;
-                }
-
-                if (!TryGetWindowLocked(window, out bool locked))
-                {
-                    LastSyncDiagnostic = "lock-unavailable";
-                    continue;
-                }
-
-                if (locked)
-                {
-                    LastSyncDiagnostic = "window-locked";
-                    continue;
-                }
-
-                try
-                {
-                    OmniHierarchySelectionSyncResult result =
-                        SynchronizeView(window.View, selected);
-                    LastSyncDiagnostic = result.ToString();
-                    if (result == OmniHierarchySelectionSyncResult.SelectionChanged)
-                    {
-                        return;
-                    }
-                }
-                catch (MissingReferenceException)
-                {
-                    // Hierarchy Windowを閉じたEditor更新と重なった場合は次の選択変更に委ねます。
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Viewの破棄と重なった場合は選択正本を変更せずFail Closedします。
-                }
-                catch (InvalidOperationException)
-                {
-                    // Hierarchy更新中やDomain Reload境界ではView操作を行いません。
-                }
-                catch (Exception exception)
-                {
-                    ReportUnexpectedFailure(exception);
-                }
+            try
+            {
+                LastSyncDiagnostic = SynchronizeView(window.View, selected).ToString();
+            }
+            catch (MissingReferenceException)
+            {
+                // Hierarchy Windowを閉じたEditor更新と重なった場合は次の選択変更に委ねます。
+            }
+            catch (ObjectDisposedException)
+            {
+                // Viewの破棄と重なった場合は選択正本を変更せずFail Closedします。
+            }
+            catch (InvalidOperationException)
+            {
+                // Hierarchy更新中やDomain Reload境界ではView操作を行いません。
+            }
+            catch (Exception exception)
+            {
+                ReportUnexpectedFailure(exception);
             }
         }
 
@@ -215,68 +196,6 @@ namespace Omni.Editor.SceneViewNavigation
                    ReferenceEquals(Selection.activeObject, selected);
         }
 
-        private static bool TryGetWindowLocked(HierarchyWindow window, out bool locked)
-        {
-            locked = true;
-            try
-            {
-                s_LockProperty ??= typeof(HierarchyWindow).GetProperty(
-                    LockPropertyName,
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                MethodInfo getter = s_LockProperty?.GetGetMethod(nonPublic: true);
-                if (s_LockProperty == null ||
-                    s_LockProperty.DeclaringType != typeof(HierarchyWindow) ||
-                    s_LockProperty.PropertyType != typeof(bool) ||
-                    s_LockProperty.GetIndexParameters().Length != 0 ||
-                    getter == null || getter.IsStatic ||
-                    getter.ReturnType != typeof(bool) ||
-                    getter.GetParameters().Length != 0)
-                {
-                    ReportLockContractUnavailable();
-                    return false;
-                }
-
-                if (s_LockProperty.GetValue(window) is not bool resolved)
-                {
-                    ReportLockContractUnavailable();
-                    return false;
-                }
-
-                locked = resolved;
-                return true;
-            }
-            catch (TargetInvocationException)
-            {
-                return false;
-            }
-            catch (MissingReferenceException)
-            {
-                return false;
-            }
-            catch (ObjectDisposedException)
-            {
-                return false;
-            }
-            catch (Exception exception)
-            {
-                ReportUnexpectedFailure(exception);
-                return false;
-            }
-        }
-
-        private static void ReportLockContractUnavailable()
-        {
-            if (s_LockContractUnavailableReported)
-            {
-                return;
-            }
-
-            s_LockContractUnavailableReported = true;
-            Debug.LogWarning(
-                "[Omni] Unity 6.6 HierarchyWindow.IsLocked契約を確認できないため、" +
-                "Entity選択のHierarchy表示同期をFail Closedしました。");
-        }
-
         private static void ReportUnexpectedFailure(Exception exception)
         {
             if (s_UnexpectedFailureReported)
@@ -291,6 +210,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static void Dispose()
         {
             Selection.selectionChanged -= OnSelectionChanged;
+            EditorWindow.windowFocusChanged -= RememberUsedWindow;
             AssemblyReloadEvents.beforeAssemblyReload -= Dispose;
             EditorApplication.quitting -= Dispose;
             EditorApplication.delayCall -= ArmSynchronizationAfterUnityUpdate;

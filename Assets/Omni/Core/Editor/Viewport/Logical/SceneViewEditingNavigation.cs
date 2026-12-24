@@ -70,7 +70,7 @@ namespace Omni.Logical
                 view.in2DMode || !OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive)
                 return false;
             bool projectionChanged = state.EditingOrthographic != view.orthographic;
-            if (IsNativeFlying(view)) state.EditingRotation = view.rotation;
+            if (IsFlying(view)) state.EditingRotation = view.rotation;
             bool rotationChanged = !state.EditingRotation.Equals(view.rotation);
             if (!projectionChanged && !rotationChanged) return false;
             // 現在のcameraDistanceは既に新しい投影の値です。最後にコミットした基準からEyeを復元します。

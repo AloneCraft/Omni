@@ -27,8 +27,6 @@ namespace Omni.Editor.Build
     /// </summary>
     public sealed class OmniVirtualShadowVariantsBuildScope : IDisposable
     {
-        private const string ScreenSpaceShadowsTypeName =
-            "UnityEngine.Rendering.Universal.ScreenSpaceShadows, Unity.RenderPipelines.Universal.Runtime";
         private const string Folder = "Assets/Radial/VirtualShadows";
         private const string RendererListProperty = "m_RendererDataList";
 
@@ -63,24 +61,14 @@ namespace Omni.Editor.Build
         internal static OmniVirtualShadowVariantsBuildScope Begin(IReadOnlyList<UniversalRenderPipelineAsset> assets)
         {
             var scope = new OmniVirtualShadowVariantsBuildScope();
-            Type featureType = Type.GetType(ScreenSpaceShadowsTypeName);
             try
             {
                 foreach (UniversalRenderPipelineAsset asset in assets)
                 {
-                    if (asset == null || !NeedsVariants(asset, featureType))
+                    if (asset != null && NeedsVariants(asset))
                     {
-                        continue;
+                        scope.Patch(asset);
                     }
-
-                    if (featureType == null)
-                    {
-                        throw new BuildFailedException(
-                            "URP の ScreenSpaceShadows Feature の型が見つかりません（" + ScreenSpaceShadowsTypeName +
-                            "）。仮想シャドウマップの影を受ける Shader の組合せを Player に残せません。");
-                    }
-
-                    scope.Patch(asset, featureType);
                 }
             }
             catch
@@ -93,7 +81,7 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>有効な仮想シャドウマップの Feature があり、有効な ScreenSpaceShadows Feature が無い URP 資産か。</summary>
-        internal static bool NeedsVariants(UniversalRenderPipelineAsset asset, Type screenSpaceShadowsType)
+        internal static bool NeedsVariants(UniversalRenderPipelineAsset asset)
         {
             bool usesVirtualShadows = false;
             foreach (ScriptableRendererData data in asset.rendererDataList)
@@ -114,7 +102,7 @@ namespace Omni.Editor.Build
                     {
                         usesVirtualShadows = true;
                     }
-                    else if (screenSpaceShadowsType != null && screenSpaceShadowsType.IsInstanceOfType(feature))
+                    else if (OmniScreenSpaceShadowsAdapter.IsScreenSpaceShadows(feature))
                     {
                         return false;
                     }
@@ -124,12 +112,19 @@ namespace Omni.Editor.Build
             return usesVirtualShadows;
         }
 
-        private void Patch(UniversalRenderPipelineAsset asset, Type featureType)
+        private void Patch(UniversalRenderPipelineAsset asset)
         {
             string assetPath = AssetDatabase.GetAssetPath(asset);
             if (string.IsNullOrEmpty(assetPath))
             {
                 throw new BuildFailedException("URP 資産 '" + asset.name + "' は保存された資産ではないので、Renderer を足せません。");
+            }
+
+            ScriptableRendererFeature feature = OmniScreenSpaceShadowsAdapter.CreateFeature();
+            if (feature == null)
+            {
+                throw new BuildFailedException(
+                    "URP の ScreenSpaceShadows Feature の型が見つかりません。仮想シャドウマップの影を受ける Shader の組合せを Player に残せません。");
             }
 
             Directory.CreateDirectory(Folder);
@@ -148,7 +143,6 @@ namespace Omni.Editor.Build
             }
 
             AssetDatabase.CreateAsset(renderer, rendererPath);
-            var feature = (ScriptableRendererFeature)ScriptableObject.CreateInstance(featureType);
             feature.name = "ScreenSpaceShadows";
             AssetDatabase.AddObjectToAsset(feature, renderer);
             renderer.rendererFeatures.Add(feature);

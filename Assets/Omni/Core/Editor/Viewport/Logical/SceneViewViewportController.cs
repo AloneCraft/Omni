@@ -1,7 +1,6 @@
 using Omni.Editor.Viewport;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Omni;
 using Omni.Core;
 using Omni.Diagnostics;
@@ -254,9 +253,9 @@ namespace Omni.Logical
             internal bool ApplyingPhysicalState;
 
             /// <summary>
-            /// <see cref="NativeViewportInputPending"/>の発生源です。InputBridgeがUnity標準のFPS
-            /// 並進を抑止した<see cref="OmniFreeFlightDriver.FreeFlightFrameResult.ObserveNative"/>
-            /// ではFlightKeyだけを破棄し、MMB/Scroll等の実際に標準pivotを動かせる入力は保持します。
+            /// <see cref="NativeViewportInputPending"/>の発生源です。Omniが飛行を持つ間は標準の並進が起きないので、
+            /// <see cref="OmniFreeFlightDriver.FreeFlightFrameResult.Held"/>ではFlightKeyだけを破棄し、
+            /// MMB/Scroll等の実際に標準pivotを動かせる入力は保持します。
             /// </summary>
             internal NativeViewportInputKind NativeViewportInputKindsPending;
             internal NativeViewportInputKind LastNativeViewportInputKind;
@@ -271,7 +270,7 @@ namespace Omni.Logical
             internal ulong ObserverWarpedBasisSceneGuiEventRevision;
 
             /// <summary>
-            /// InputBridgeが利用不能なNativeFallbackでも継続する、実際に押下中のFPS移動キーです。
+            /// 標準の飛行へ任せている間に、実際に押されているFPS移動キーです。
             /// </summary>
             /// <remarks>
             /// <c>KeyDown</c>は最初のLayoutに一度しか届かないため、これを持たないと保持入力の
@@ -288,11 +287,9 @@ namespace Omni.Logical
         }
 
         private static readonly Dictionary<EntityId, ViewportState> States = new();
-        // Unity 6.6では選択アウトライン設定が AnnotationUtility の内部・共有設定です。
-        // 公開APIが無いため、存在を確認した場合だけ反射で退避・復元します。
-        private static readonly PropertyInfo SelectionOutlineProperty = typeof(SceneView).Assembly
-            .GetType("UnityEditor.AnnotationUtility")
-            ?.GetProperty("showSelectionOutline", BindingFlags.Static | BindingFlags.NonPublic);
+        // 標準の選択枠の設定は、全Scene View共有です。公開のSerializedObjectで読み書きし、消す前の値へ戻します。
+        // EditorUtility.SetSelectedRenderStateでは枠は消えません（6000.6.12f1と6000.7.1f1で画素を比べて確認）。
+        private static SerializedProperty s_SelectionOutlineSetting;
         private static bool s_SelectionOutlineVisible;
         private static bool s_SelectionOutlineCaptured;
         private static bool s_DefaultTransformToolsHidden;
@@ -330,7 +327,6 @@ namespace Omni.Logical
 
         static SceneViewViewportController()
         {
-            s_NativeFlightEndSubscribed = OmniNativeFlightStepBridge.TrySubscribe(CompleteNativeFlightStep);
             SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
@@ -373,7 +369,7 @@ namespace Omni.Logical
                 if (TryHandleHierarchyFrameSelected(
                         sceneView,
                         Selection.activeObject,
-                        () => !IsNativeFlying(sceneView) &&
+                        () => !IsFlying(sceneView) &&
                             TryBeginFocusKeyInvocationForTesting(),
                         FocusSelection))
                 {
@@ -382,7 +378,7 @@ namespace Omni.Logical
                 }
 
                 // F、Hierarchy上のF、メニューなど、Hierarchyダブルクリック以外の既存契約です。
-                if (!IsNativeFlying(sceneView) && TryBeginFocusKeyInvocationForTesting())
+                if (!IsFlying(sceneView) && TryBeginFocusKeyInvocationForTesting())
                 {
                     if (FocusSelection(sceneView))
                     {
@@ -406,12 +402,14 @@ namespace Omni.Logical
                     $"hotControl={GUIUtility.hotControl}");
             }
 
-            // Scene切替直後の最初のMouseDownも取り逃さないよう、標準処理前に記録します。
-            // ここでEvent.Use()するとUnityはRMB clickと判定してnative popupを開くため、
-            // 姿勢の確定・適用はduringSceneGui側で行い、ここではイベントを消費しません。
+            // RMBのドラッグと飛行キーは、Unityの標準処理より前に処理して使い切ります。後で使い切ると、
+            // 標準の飛行が先に始まります。押し下げだけは使い切りません（クリックだけなら標準のメニューを開く）。
             if (sceneView != null)
             {
+                OmniSceneViewMotionBridge.Observe(sceneView, current);
                 OmniSpaceLookDriver.ObserveBeforeSceneGui(sceneView, viewState);
+                OmniSpaceLookDriver.TryHandleSceneGui(sceneView, viewState);
+                OmniFreeFlightDriver.HandleInput(sceneView, viewState);
                 bool handled = OmniSceneNavigationGestureRouter.TryHandleSceneGui(
                     sceneView, viewState, capturePanOnly: true);
                 if (!handled &&
@@ -434,7 +432,7 @@ namespace Omni.Logical
                 !ShouldHandleFocusKeyForTesting(
                     current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) ||
                 !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
-                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView) ||
+                IsFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView) ||
                 !UsesVirtualViewport(sceneView) ||
                 !TryBeginFocusKeyInvocationForTesting())
             {
@@ -458,7 +456,7 @@ namespace Omni.Logical
             if (sceneView == null ||
                 !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
                 EditorGUIUtility.editingTextField || GUIUtility.hotControl != 0 ||
-                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView))
+                IsFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView))
             {
                 return;
             }
@@ -2875,7 +2873,7 @@ namespace Omni.Logical
                 ShouldHandleFocusKeyForTesting(
                     current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) &&
                 ReferenceEquals(EditorWindow.focusedWindow, sceneView) &&
-                !IsNativeFlying(sceneView) && !OmniEditingShortcuts.IsTextInputFocused(sceneView) &&
+                !IsFlying(sceneView) && !OmniEditingShortcuts.IsTextInputFocused(sceneView) &&
                 UsesVirtualViewport(sceneView) &&
                 TryBeginFocusKeyInvocationForTesting() && FocusSelection(sceneView))
             {
@@ -2893,17 +2891,6 @@ namespace Omni.Logical
             // 無反応になり、次の操作で初めて効くためです。
             // Pan / Orbit / Dolly / Wheelは一つのルーターが入力所有権を持つ。ここで
             // 引き取ったフレームはUnity標準pivot差分をLogical正本へ二重吸収しない。
-            // RMB LookはUnity標準クラッチを残し、MouseDragの姿勢計算だけを設定済みの
-            // World／View回転基準へ置き換えます。適用済み入力をnative pivot差分へ
-            // 再吸収しない点は他Routerと同じです。
-            bool omniLooking = OmniSpaceLookDriver.TryHandleSceneGui(sceneView, viewState);
-            if (omniLooking)
-            {
-                state.NativeViewportInputPending = false;
-                state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
-                return;
-            }
-
             bool omniNavigating =
                 OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState);
             if (omniNavigating)
@@ -2920,21 +2907,12 @@ namespace Omni.Logical
             // ViewportState.PivotJustResetの唯一の読み手が飛行中は一度も動かなくなり、
             // 「表現不能な間ずっと差分を捨て続けて正本が二度と動かせなくなる」という
             // デッドロックが構造的に起きなくなります（詳細はOmniFreeFlightDriverのdoc参照）。
-            bool navigatorVisible =
-                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
-            if (!navigatorVisible)
-            {
-                OmniFreeFlightDriver.Cancel(sceneView, viewState);
-            }
-
             OmniFreeFlightDriver.FreeFlightFrameResult freeFlightResult =
                 OmniFreeFlightDriver.FreeFlightFrameResult.Inactive;
             bool navigating = false;
-            if (!synced && navigatorVisible)
+            if (!synced)
             {
-                // TryDriveはFPSモードを検出しても、論理並進を実際に適用したLayoutだけを
-                // 「このフレームの正本所有者」として返します。無入力・見回しだけのフレームは
-                // Unity標準のpivot差分吸収へ流し、ゼロ移動のCommit/Repaintを発生させません。
+                // 論理並進を実際に適用したLayoutだけを「このフレームの正本所有者」として扱います。
                 freeFlightResult = OmniFreeFlightDriver.TryDrive(sceneView, viewState);
                 navigating = freeFlightResult ==
                     OmniFreeFlightDriver.FreeFlightFrameResult.AppliedTranslation;
@@ -2945,24 +2923,19 @@ namespace Omni.Logical
                 state.NativeViewportInputPending = false;
                 state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
             }
-            else if (freeFlightResult == OmniFreeFlightDriver.FreeFlightFrameResult.ObserveNative)
+            else if (freeFlightResult == OmniFreeFlightDriver.FreeFlightFrameResult.Held)
             {
-                // Bridgeが利用可能ならUnity標準FPSの並進は抑止済みです。KeyDownイベントだけを
-                // 「実際にpivotが動いた」と誤認すると、setter由来丸めでObserver基底同期を外して
-                // しまいます。MMB/Scrollなど標準pivotを動かし得るPointer入力は残します。
+                // 飛行キーは標準の並進を起こしていません。KeyDownだけを「実際にpivotが動いた」と誤認すると、
+                // setter由来丸めでObserver基底同期を外してしまいます。MMB/ScrollなどのPointer入力は残します。
                 state.NativeViewportInputKindsPending &= ~NativeViewportInputKind.FlightKey;
                 state.NativeViewportInputPending =
                     state.NativeViewportInputKindsPending != NativeViewportInputKind.None;
             }
 
-            bool nativeFlying = IsNativeFlying(sceneView);
-            // 保持キーを差分吸収へ渡せるのは、実際にUnity標準FPSへ委譲している場合だけです。
-            // BridgeがIdle/ObserveNativeの間はNativeFlySuppressorが標準並進を止めているので、
-            // 古いKeyDownを実移動と誤認してObserver proxyの基底同期を解除してはいけません。
-            bool nativeFallback =
-                freeFlightResult == OmniFreeFlightDriver.FreeFlightFrameResult.NativeFallback ||
-                (!navigatorVisible && nativeFlying);
-            RefreshHeldNativeFlightInput(sceneView, nativeFlying, nativeFallback);
+            // Omniが飛行を持つ間、標準の並進は起きません。標準へ任せるのは、「FPS Look」の割り当てを別のボタンへ
+            // 変えた場合だけです。そのときだけ、保持キーをpivotの差分吸収へ渡します。
+            bool nativeFlying = IsNativeFlying(sceneView) && !OmniFreeFlightDriver.OwnsFlight(sceneView);
+            RefreshHeldNativeFlightInput(sceneView, nativeFlying);
 
             // 正本の積算は1フレームに1回だけ行います。duringSceneGuiはLayout/Repaint/
             // MouseDrag/MouseMoveなどで1フレームに3〜5回呼ばれ、以前はそのたびに
@@ -2982,7 +2955,6 @@ namespace Omni.Logical
             {
                 AbsorbViewportDelta(
                     sceneView,state,useVirtualViewport,physicalCameraOffset,nativeFlying);
-                PrepareNativeFlightStep(sceneView, state);
             }
 
             if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
@@ -3173,22 +3145,9 @@ namespace Omni.Logical
         /// Unity標準FPSへ委譲中の保持キーを、次Layoutの実入力として再通知します。
         /// </summary>
         /// <remarks>
-        /// Omniが並進を所有している間は再通知しません。Unity標準飛行へ委譲中は、shortcutに
-        /// 消費されGUIへ届かなかったキーもInputBridgeの実移動ベクトルから確認します。
-        /// GUIで観測した保持キーも使用します。FPSクラッチだけでは移動とみなしません。
+        /// GUIで観測した保持キーを使います。FPSクラッチだけでは移動とみなしません。
         /// </remarks>
-        internal static void RefreshHeldNativeFlightInput(
-            SceneView sceneView, bool isNativeFlying, bool isNativeFallback)
-        {
-            var nativeInput = isNativeFlying && isNativeFallback
-                ? OmniSceneNavigationInputBridge.GetInputState(out _)
-                : OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
-            RefreshHeldNativeFlightInput(sceneView, isNativeFlying, isNativeFallback, nativeInput);
-        }
-
-        internal static void RefreshHeldNativeFlightInput(
-            SceneView sceneView, bool isNativeFlying, bool isNativeFallback,
-            OmniSceneNavigationInputBridge.SceneNavigationInputState nativeInput)
+        internal static void RefreshHeldNativeFlightInput(SceneView sceneView, bool isNativeFlying)
         {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
             {
@@ -3204,10 +3163,7 @@ namespace Omni.Logical
                 return;
             }
 
-            if (!isNativeFlying || !isNativeFallback) return;
-
-            if (nativeInput == OmniSceneNavigationInputBridge.SceneNavigationInputState.Active ||
-                state.NativeFlightKeysHeld != NativeFlightKeyMask.None)
+            if (isNativeFlying && state.NativeFlightKeysHeld != NativeFlightKeyMask.None)
             {
                 MarkNativeViewportInput(state, NativeViewportInputKind.FlightKey);
             }
@@ -3241,7 +3197,7 @@ namespace Omni.Logical
         internal static string DescribeNativeInputForDiagnostics(SceneView sceneView)
         {
             return TryGetState(sceneView, out var state)
-                ? $"pending={state.NativeViewportInputKindsPending}; held={state.NativeFlightKeysHeld}; FPS={Tools.viewTool == ViewTool.FPS}; nativeFlight={state.NativeFlightStepDiagnostic}; integrated={state.NativeFlightIntegratedSteps}"
+                ? $"pending={state.NativeViewportInputKindsPending}; held={state.NativeFlightKeysHeld}; FPS={Tools.viewTool == ViewTool.FPS}"
                 : "Unavailable";
         }
 
@@ -4079,7 +4035,7 @@ namespace Omni.Logical
         {
             SceneView activeSceneView = SceneView.lastActiveSceneView;
             bool suppressDefaultTransformTools = false;
-            // AnnotationUtility.showSelectionOutlineは全Scene View共有です。現在のSelectionを
+            // 選択枠の設定は全Scene View共有です。現在のSelectionを
             // 列挙前に一度だけ分類し、各Cameraが別々の所有者判定を書き戻さないようにします。
             bool suppressSelectionOutline =
                 OmniSelectionOutline.RefreshOwnershipAndShouldSuppressNativeOutline();
@@ -4150,7 +4106,7 @@ namespace Omni.Logical
         /// 正規Selection Passを使うため標準輪郭へ戻し、自前輪郭は描きません。
         /// </para>
         /// <para>
-        /// ユーザーが標準輪郭を無効化していた場合は、既存の退避・復元処理がその値を維持します。
+        /// ユーザーが標準輪郭を無効化していた場合は、退避・復元処理がその値を維持します。
         /// </para>
         /// </remarks>
         internal static bool ShouldSuppressSelectionOutline(SceneView sceneView)
@@ -4166,24 +4122,13 @@ namespace Omni.Logical
 
         internal static bool TryGetSelectionOutlineSettingForTesting(out bool visible)
         {
-            visible = false;
-            if (SelectionOutlineProperty == null)
-            {
-                return false;
-            }
-
-            visible = (bool)SelectionOutlineProperty.GetValue(null);
-            return true;
+            return TryReadSelectionOutlineSetting(out visible);
         }
 
         internal static bool TrySetSelectionOutlineSettingForTesting(bool visible)
         {
-            if (SelectionOutlineProperty == null)
-            {
-                return false;
-            }
-
-            SelectionOutlineProperty.SetValue(null, visible);
+            if (!TryReadSelectionOutlineSetting(out _)) return false;
+            WriteSelectionOutlineSetting(visible);
             return true;
         }
 
@@ -4199,35 +4144,55 @@ namespace Omni.Logical
 
         private static void SetSelectionOutlineSuppressed(bool suppress)
         {
-            if (SelectionOutlineProperty == null)
+            if (!suppress)
             {
+                RestoreSelectionOutline();
                 return;
             }
 
-            if (suppress)
+            if (!TryReadSelectionOutlineSetting(out bool visible)) return;
+            if (!s_SelectionOutlineCaptured)
             {
-                if (!s_SelectionOutlineCaptured)
-                {
-                    s_SelectionOutlineVisible = (bool)SelectionOutlineProperty.GetValue(null);
-                    s_SelectionOutlineCaptured = true;
-                }
-
-                SelectionOutlineProperty.SetValue(null, false);
-                return;
+                s_SelectionOutlineVisible = visible;
+                s_SelectionOutlineCaptured = true;
             }
 
-            RestoreSelectionOutline();
+            if (visible) WriteSelectionOutlineSetting(false);
         }
 
         private static void RestoreSelectionOutline()
         {
-            if (!s_SelectionOutlineCaptured || SelectionOutlineProperty == null)
+            if (!s_SelectionOutlineCaptured) return;
+            if (!TryReadSelectionOutlineSetting(out bool visible)) return;
+            if (visible != s_SelectionOutlineVisible) WriteSelectionOutlineSetting(s_SelectionOutlineVisible);
+            s_SelectionOutlineCaptured = false;
+        }
+
+        /// <summary>設定が見つからない版では何もせず、標準の選択枠をそのまま残します。</summary>
+        private static bool TryReadSelectionOutlineSetting(out bool visible)
+        {
+            visible = false;
+            if (s_SelectionOutlineSetting == null ||
+                s_SelectionOutlineSetting.serializedObject.targetObject == null)
             {
-                return;
+                UnityEngine.Object settings =
+                    Unsupported.GetSerializedAssetInterfaceSingleton("AnnotationManager");
+                if (settings == null) return false;
+                s_SelectionOutlineSetting =
+                    new SerializedObject(settings).FindProperty("m_ShowSelectionOutline");
+                if (s_SelectionOutlineSetting == null) return false;
             }
 
-            SelectionOutlineProperty.SetValue(null, s_SelectionOutlineVisible);
-            s_SelectionOutlineCaptured = false;
+            // 利用者が標準のメニューで値を変えることがあるため、毎回読み直す。
+            s_SelectionOutlineSetting.serializedObject.Update();
+            visible = s_SelectionOutlineSetting.boolValue;
+            return true;
+        }
+
+        private static void WriteSelectionOutlineSetting(bool visible)
+        {
+            s_SelectionOutlineSetting.boolValue = visible;
+            s_SelectionOutlineSetting.serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void SetDefaultTransformToolsSuppressed(bool suppress)
@@ -4332,6 +4297,12 @@ namespace Omni.Logical
             return Tools.viewTool == ViewTool.FPS && SceneView.mouseOverWindow == sceneView;
         }
 
+        /// <summary>視線か飛行の操作中かを返します。Omniが動かす場合と、標準が動かす場合の両方を含みます。</summary>
+        internal static bool IsFlying(SceneView sceneView)
+        {
+            return OmniFreeFlightDriver.OwnsFlight(sceneView) || IsNativeFlying(sceneView);
+        }
+
         /// <summary>
         /// 物理ピボットの再構築が必要なLayoutかを判定します。入力も視点差分もない
         /// アイドルではfalseとなり、setterとRepaintを自己駆動しない契約を純粋関数として固定します。
@@ -4375,10 +4346,6 @@ namespace Omni.Logical
                 (currentPivot != state.LastUnityPivot ||
                  physicalCameraOffset != state.LastPhysicalCameraOffset);
             NativeViewportInputKind pendingInputKinds = state.NativeViewportInputKindsPending;
-            // 標準並進を onGUIEnded で独立に積む場合、W保持中のMouseDragも純粋なLookです。
-            // ここでfloat pivotの丸めを「キーによる移動」として吸収すると二重加算になります。
-            if (OwnsNativeFlightTranslation(sceneView, state))
-                pendingInputKinds &= ~NativeViewportInputKind.FlightKey;
             bool hadNativeViewportInput = state.NativeViewportInputPending &&
                 (!state.ObserverWarpedBasisSyncPending || inputIsNewForObserverProxy) &&
                 hasActualPhysicalViewportDelta;
@@ -5175,7 +5142,7 @@ namespace Omni.Logical
                 RunHierarchyDoubleClickFallback(
                     Selection.activeObject,
                     SceneView.lastActiveSceneView,
-                    sceneView => !IsNativeFlying(sceneView) && FocusSelection(sceneView));
+                    sceneView => !IsFlying(sceneView) && FocusSelection(sceneView));
             }
 
             // コマンド成功後もこのdelayCallまで完了状態を保持します。フォールバックで
@@ -5703,8 +5670,6 @@ namespace Omni.Logical
 
         private static void Dispose()
         {
-            OmniNativeFlightStepBridge.Unsubscribe(CompleteNativeFlightStep);
-            s_NativeFlightEndSubscribed = false;
             EditorApplication.delayCall -= SynchronizeNewHierarchyWindows;
             Selection.selectionChanged -= SynchronizeNewHierarchyWindows;
             HierarchyWindow.BindView -= OnNewHierarchyBindView;

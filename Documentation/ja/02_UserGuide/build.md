@@ -83,7 +83,7 @@ public static class MyBuild
 | BRG 用の Material が足りない、または古い | 「Open Omni Manager > Scene BRG, press "Generate Scene BRG sidecars" …」(日本語表示では「Scene BRG用Materialの全体生成」を押す案内) | Omni Manager の「一括描画(BRG)」タブで「Scene BRG用Materialの全体生成」を押してから、もう一度ビルドする |
 | 対数の Scene と DOTS の SubScene が同じビルドにある | 「cannot build logarithmic rendering together with DOTS SubScenes」 | Scene を分けるか、対象外として扱う([制限事項](limitations.md)) |
 
-メッセージは Editor の表示言語で出ます。上の手がかりの英語は、英語表示のときの文面です。
+メッセージは [Omni の表示言語](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay)で出ます。上の手がかりの英語は、英語表示のときの文面です。
 
 ## 設定項目
 

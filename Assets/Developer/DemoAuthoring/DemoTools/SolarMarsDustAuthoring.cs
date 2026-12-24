@@ -12,7 +12,7 @@ namespace Omni.SolarSystem.Editor{
     /// <summary>SolarSystemの砂塵VFXの正本生成器。既存Sceneへ砂塵の参照だけを増分配線し、他の地形・UI・生成器は実行しない。</summary>
     public static class SolarMarsDustAuthoring{
         public const string Folder="Assets/Omni/Demos/SolarSystem/VFX";
-        public const string AssetPath=Folder+"/SolarMarsDust.vfx";
+        public const string AssetPath=SolarSystemSceneBuilder.MarsDustPath;
         private const string TexturePath=Folder+"/SolarDustSoft.png";
         [Serializable]private sealed class Manifest{
             public string generator,asset,assetGuid,textureGuid,dependencyHash,metresPerUnit;
@@ -36,16 +36,10 @@ namespace Omni.SolarSystem.Editor{
             var previous=EditorSceneManager.GetSceneManagerSetup();
             try{
                 Scene scene=EditorSceneManager.OpenScene(SolarSystemSceneBuilder.ScenePath,OpenSceneMode.Single);
-                Install(UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>(),UnityEngine.Object.FindAnyObjectByType<SolarSurfaceController>(),asset);
+                SolarSystemSceneBuilder.InstallMarsDust(UnityEngine.Object.FindAnyObjectByType<SolarSystemDirector>(),UnityEngine.Object.FindAnyObjectByType<SolarSurfaceController>(),asset);
                 EditorSceneManager.MarkSceneDirty(scene);if(!EditorSceneManager.SaveScene(scene))throw new IOException("SolarSystem save failed");
             }finally{EditorSceneManager.RestoreSceneManagerSetup(previous);}
             return "Mars dust authored; shaders="+shaders+" patched="+patched+"; original scenes restored";
-        }
-        /// <summary>SceneBuilderからも同じ増分配線を呼ぶ。検証fixtureを製品Sceneから参照しない。</summary>
-        public static void Install(SolarSystemDirector director,SolarSurfaceController surface,VisualEffectAsset asset){
-            if(director==null||surface==null||asset==null)throw new InvalidOperationException("Mars dust scene references missing");
-            var dust=surface.GetComponent<SolarMarsDust>();if(dust==null)dust=surface.gameObject.AddComponent<SolarMarsDust>();
-            dust.Configure(director,surface,asset);EditorUtility.SetDirty(dust);
         }
         private static Texture2D WriteTexture(){
             const int side=64;var image=new Texture2D(side,side,TextureFormat.RGBA32,false,true);

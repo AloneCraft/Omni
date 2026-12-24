@@ -162,7 +162,7 @@ namespace Omni.Editor.Manager.Tests
             HashSet<string> msgids = ReadRawMsgids(Path.Combine(omniRoot, "Localization~", "ja.po"));
             HashSet<string> allowed = new HashSet<string>(
                 File.ReadAllLines(
-                        Path.Combine(Application.dataPath, "Omni", "Development", "Tests", "EditMode", "OmniManager",
+                        Path.Combine(Application.dataPath, "Developer", "Tests", "EditMode", "OmniManager",
                             "OmniL10nUntranslatedSourceLiterals.txt"),
                         Encoding.UTF8)
                     .Where(line => line.Length > 0),

@@ -1558,7 +1558,7 @@ public static class OmniOpenEditorAutomation
                 bool erosion = command.StartsWith(earthErosionPrefix, StringComparison.Ordinal);
                 string[] earthArgs = command.Substring(erosion ? earthErosionPrefix.Length : earthCapturePrefix.Length).Split('|');
                 System.Type earthType = System.Type.GetType(
-                    erosion ? "Omni.Earth.Editor.EarthErosionCapture, Omni.Earth.Editor" : "Omni.Earth.Editor.EarthCapture, Omni.Earth.Editor");
+                    erosion ? "Omni.Earth.Editor.EarthErosionCapture, Omni.Earth.Editor" : "Omni.Earth.Editor.EarthCapture, Omni.Developer.DemoTools");
                 try
                 {
                     object earthReport = erosion
@@ -1719,7 +1719,7 @@ public static class OmniOpenEditorAutomation
             if (command == "author-earth2-vfx")
             {
                 // Earth2 の天候の VFX(雨・しぶき・稲妻)を、コードで VFX Graph として作る(Earth2VfxAuthoring)。
-                System.Reflection.MethodInfo earth2Vfx = System.Type.GetType("Omni.Earth2.Editor.Earth2VfxAuthoring, Omni.Earth2.Editor")?.GetMethod(
+                System.Reflection.MethodInfo earth2Vfx = System.Type.GetType("Omni.Earth2.Editor.Earth2VfxAuthoring, Omni.Developer.DemoTools")?.GetMethod(
                     "AuthorAll", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                 if (earth2Vfx == null)
                 {
@@ -1768,7 +1768,7 @@ public static class OmniOpenEditorAutomation
                 string[] earth2Args = command.Substring(earth2CapturePrefix.Length).Split('|');
                 try
                 {
-                    object earth2Report = System.Type.GetType("Omni.Earth2.Editor.Earth2Capture, Omni.Earth2.Editor").GetMethod("StartInEditor").Invoke(null, new object[] {
+                    object earth2Report = System.Type.GetType("Omni.Earth2.Editor.Earth2Capture, Omni.Developer.DemoTools").GetMethod("StartInEditor").Invoke(null, new object[] {
                         earth2Args[0], earth2Args.Length > 1 ? earth2Args[1] : string.Empty, earth2Args.Length > 2 ? earth2Args[2] : string.Empty,
                         earth2Args.Length > 3 ? earth2Args[3] : string.Empty });
                     WriteResponse(id, true, "capture-earth2: " + earth2Report);
@@ -2616,6 +2616,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.RadialSplitProjectionTests",
                         "Omni.Editor.Manager.Tests.RadialGlobalRenderSystemTests",
                         "Omni.Editor.Manager.Tests.OmniDecalProjectorListTests",
+                        "Omni.Editor.Manager.Tests.OmniDecalRegistrationTests",
+                        "Omni.Editor.Manager.Tests.OmniHiddenMaterialShadersTests",
                         "Omni.Editor.Manager.Tests.OmniCameraStackDepthTests",
                         "Omni.Editor.Manager.Tests.Matrix3x3ProductTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
@@ -2642,9 +2644,8 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests",
                         "Omni.Editor.Manager.Tests.SceneViewRotationContractTests",
                         "Omni.Logical.SceneViewRenderContextCacheTests.NativeRightLook_PreservesRawEyeDespiteRoundedPhysicalPivot",
-                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightStep_AccumulatesBelowFloatResolutionWithoutDoubleAbsorption",
-                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightStep_RejectsChangedOwnerOrInvalidBoundary",
-                        "Omni.Logical.SceneViewRenderContextCacheTests.NativeFlightReadback_DoesNotAdvanceUnityClock",
+                        "Omni.Logical.SceneViewRenderContextCacheTests.FlightStep_AccumulatesBelowFloatResolutionWithoutDoubleAbsorption",
+                        "Omni.Editor.Manager.Tests.OmniFlightInputTests",
                     });
                 return;
             }
@@ -3401,11 +3402,9 @@ public static class OmniOpenEditorAutomation
                     Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
                         .DescribeRuntimeState(),
                 "dots-radial-outline-on" =>
-                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
-                        .SetNativeSelectionOutlineForProbe(true),
+                    SetNativeSelectionOutlineForProbe(true),
                 "dots-radial-outline-off" =>
-                    Omni.Development.DotsRadial.Editor.DotsRadialSceneViewDiagnostics
-                        .SetNativeSelectionOutlineForProbe(false),
+                    SetNativeSelectionOutlineForProbe(false),
                 "capture-unsupported-shader-verification" =>
                     OmniStandardUrpShaderVerificationBuilder.CaptureUnsupportedModule(),
                 "export-omni-package" => OmniDistributionPackageBuilder.Export(),
@@ -6581,6 +6580,19 @@ public static class OmniOpenEditorAutomation
 
         syncMethod.Invoke(null, null);
         return "C# project synchronization completed.";
+    }
+
+    /// <summary>標準の選択枠の設定を直接切り替えます。製品は使わず、見え方の切り分けだけに使います。</summary>
+    private static string SetNativeSelectionOutlineForProbe(bool visible)
+    {
+        System.Reflection.PropertyInfo setting = typeof(SceneView).Assembly
+            .GetType("UnityEditor.AnnotationUtility")
+            ?.GetProperty("showSelectionOutline",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        setting?.SetValue(null, visible);
+        SceneView.RepaintAll();
+        return "dots-radial-outline-probe: requested=" + (visible ? 1 : 0) +
+               ", applied=" + (setting != null ? 1 : 0);
     }
 
     /// <summary>URP Litだけを対象にsidecarを再生成します。全体BRP検証は実行しません。</summary>
@@ -10024,6 +10036,22 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
+    /// 計測に必要なフレーム数を、利用者の Preferences を変えずに確保します。公開APIが無いため、開発用のここだけで使います。
+    /// </summary>
+    private static void ExtendProfilerHistory()
+    {
+        System.Reflection.MethodInfo setter = typeof(UnityEditorInternal.ProfilerDriver).GetMethod(
+            "SetMaxFrameHistoryLength",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        if (setter == null)
+        {
+            throw new MissingMethodException("ProfilerDriver.SetMaxFrameHistoryLength");
+        }
+
+        setter.Invoke(null, new object[] { 4096 });
+    }
+
+    /// <summary>
     /// 起動中EditorでProfiler履歴を120 frame warmup＋600 frame採取し、.dataへ保存します。
     /// 保存完了後にIPC応答を書き込むため、要求受付は非同期です。
     /// </summary>
@@ -10032,6 +10060,7 @@ public static class OmniOpenEditorAutomation
         string command,
         bool cpuOnly)
     {
+        ExtendProfilerHistory();
         string outputPath = GetProfilerCaptureOutputPath(command);
         if (cpuOnly)
         {
@@ -10052,6 +10081,7 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static void BeginRadialProfilerCapture(string requestId, string command)
     {
+        ExtendProfilerHistory();
         string outputPath = GetRadialProfilerCaptureOutputPath(
             command,
             out bool warpEnabled);
@@ -10068,6 +10098,7 @@ public static class OmniOpenEditorAutomation
     /// <summary>Garden Playの300 warmup/1000 sample CPU計測を開始します。</summary>
     private static void BeginPlayBrgProfilerCapture(string requestId, string command)
     {
+        ExtendProfilerHistory();
         string outputPath = command
             .Substring(CapturePlayBrgProfilerCommandPrefix.Length).Trim();
         outputPath = ValidateProfilerCaptureOutputPath(
@@ -10089,6 +10120,7 @@ public static class OmniOpenEditorAutomation
         string requestId,
         string command)
     {
+        ExtendProfilerHistory();
         string outputPath = GetDiagnosticRadialProfilerCaptureOutputPath(
             command,
             out bool warpEnabled);
@@ -10110,6 +10142,7 @@ public static class OmniOpenEditorAutomation
         string requestId,
         string command)
     {
+        ExtendProfilerHistory();
         string outputPath = GetDiagnosticMotionRadialProfilerCaptureOutputPath(
             command,
             out bool warpEnabled);
@@ -10272,6 +10305,7 @@ public static class OmniOpenEditorAutomation
         string requestId,
         string command)
     {
+        ExtendProfilerHistory();
         string outputPath=GetTerminalSceneViewProfilerCaptureOutputPath(
             command,
             out bool warpEnabled,

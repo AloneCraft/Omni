@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Omni.Converter;
 using UnityEditor;
 using UnityEngine;
@@ -40,8 +39,6 @@ namespace Omni.Editor.Manager
 
                 foreach (var owner in data.rendererFeatures.Where(f => f != null && f.GetType() == featureType).ToArray())
                 {
-                    if (featureType.GetField("volumetricFogMaterial", BindingFlags.Instance | BindingFlags.NonPublic)?.FieldType != typeof(Material))
-                        throw new InvalidDataException("The volumetric fog feature's render-pass material changed.");
                     original = original != null ? original : AssetDatabase.LoadAssetAtPath<Shader>(Original);
                     if (original == null) throw new InvalidDataException(Original);
                     var sourceField = new SerializedObject(owner).FindProperty("volumetricFogShader");

@@ -280,7 +280,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            if (Omni.Logical.SceneViewViewportController.IsNativeFlying(sceneView))
+            if (Omni.Logical.SceneViewViewportController.IsFlying(sceneView))
             {
                 return;
             }

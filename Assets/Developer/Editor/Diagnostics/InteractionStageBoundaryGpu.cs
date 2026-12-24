@@ -1933,7 +1933,9 @@ namespace Omni.Editor.Diagnostics
                     result.Append(",layerCullDistance=")
                         .Append(layerDistance.ToString("R", CultureInfo.InvariantCulture))
                         .Append(",layerCullSpherical=").Append(camera.layerCullSpherical)
+#if !UNITY_6000_7_OR_NEWER
                         .Append(",occlusion=").Append(camera.useOcclusionCulling)
+#endif
                         .Append(",projectionContains=")
                         .Append(GeometryUtility.TestPlanesAABB(projectionPlanes, renderer.bounds));
 

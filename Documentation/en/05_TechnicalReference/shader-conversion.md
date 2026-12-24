@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 5f7938f0972a7dd7
+translationOf: 4a3a035ff212a3e7
 ---
 # Shader analysis, conversion and injection
 
@@ -59,7 +59,7 @@ A Material that is unconvertible is not replaced by a similar shader by guesswor
 | URP standard shaders (17 hand-written ones, including Terrain Lit) | Generated in the user's environment (converted shaders are not shipped) | — |
 | Shader Graph Lit, Unlit, Six-Way and Terrain Lit | General injection. In the copy of the Graph that is generated, view nodes are replaced with the logical view | Tangent-space View Direction, View Vector, Parallax nodes, and views inside Sub Graphs cannot be replaced and produce a warning ([Working with Shader Graph](../04_DeveloperGuide/shader-graph.md)) |
 | Shader Graph Fullscreen and Decal | Dedicated paths | Fullscreen does not transform vertices. Scene Depth is converted back to physical depth |
-| Graphs in the old format (Master Node) | Upgraded to the current format, then injected | Stops if they cannot be upgraded |
+| Graphs in the old format (Master Node) | Not injected | Stops and shows the reason and the fix (save the Graph again) |
 | Canvas, UI and 2D Sprite SubTargets, and Graphs with only a non-URP Target | Not converted | Stops with a reason |
 | VFX Graph | Output shaders are patched at every import | Compute work such as sorting is outside the scope ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | TextMesh Pro | Converts TMP's Shader Graphs (TMP_SDF-URP Lit / Unlit) | TMP's ShaderLab shaders are not converted |

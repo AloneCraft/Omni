@@ -1,0 +1,26 @@
+{
+    "name": "Omni.Developer.Diagnostics",
+    "rootNamespace": "Omni.Editor.Diagnostics",
+    "references": [
+        "Radial.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Omni.Converter",
+        "Omni.Editor",
+        "Omni.Manager",
+        "Unity.Mathematics",
+        "Unity.Profiling.Core",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

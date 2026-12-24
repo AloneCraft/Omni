@@ -534,12 +534,17 @@ namespace Omni.Verification.Editor
                 index = features.IndexOf(original);
                 FieldInfo shaderField = original.GetType().GetField("m_RasterizationShader", BindingFlags.Instance | BindingFlags.NonPublic);
                 if (shaderField == null) throw new InvalidOperationException("URP SSAO shader field changed.");
-                OriginalShader = AssetDatabase.GetAssetPath(shaderField.GetValue(original) as Shader);
+                // 製品は、Feature が持つ Shader ではなく、描画に使う Material の Shader を替える。
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                object pass = original.GetType().GetField("m_AAOPass", flags)?.GetValue(original);
+                Shader bound = (pass?.GetType().GetField("m_Material", flags)?.GetValue(pass) as Material)?.shader;
+                if (bound == null) throw new InvalidOperationException("URP SSAO pass material changed.");
+                OriginalShader = AssetDatabase.GetAssetPath(bound);
                 SsaoFeature = Object.Instantiate(original);
                 SsaoFeature.hideFlags = HideFlags.HideAndDontSave;
                 // 初期化時に最新の共有resourceを拾うと、SSAO On/Off以外も変わってしまう。
                 SsaoFeature.Dispose();
-                shaderField.SetValue(SsaoFeature, shaderField.GetValue(original));
+                shaderField.SetValue(SsaoFeature, bound);
                 SsaoFeature.Create();
                 SsaoFeature.SetActive(true);
                 ClonedShader = AssetDatabase.GetAssetPath(shaderField.GetValue(SsaoFeature) as Shader);

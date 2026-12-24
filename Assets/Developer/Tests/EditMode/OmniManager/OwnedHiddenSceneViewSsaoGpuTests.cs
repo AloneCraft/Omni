@@ -743,12 +743,10 @@ namespace Omni.Editor.Manager.Tests
             {
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 Type type = typeof(ScreenSpaceAmbientOcclusion);
-                Shader shader = type.GetField("m_RasterizationShader", flags)?.GetValue(feature) as Shader;
                 object pass = type.GetField("m_AAOPass", flags)?.GetValue(feature);
                 Material material = pass?.GetType().GetField("m_Material", flags)?.GetValue(pass) as Material;
-                Assert.That(shader, Is.Not.Null, "SSAO Feature の Shader を取得できませんでした。");
-                Assert.That(material?.shader, Is.SameAs(shader), "SSAO Feature と AAO Pass の Shader が不一致です。");
-                return AssetDatabase.GetAssetPath(shader);
+                Assert.That(material, Is.Not.Null, "SSAO の AAO Pass の Material を取得できませんでした。");
+                return AssetDatabase.GetAssetPath(material.shader);
             }
 
             public IDisposable UseForCapture()

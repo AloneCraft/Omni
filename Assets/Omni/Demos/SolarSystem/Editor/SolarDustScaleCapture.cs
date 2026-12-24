@@ -51,7 +51,7 @@ namespace Omni.SolarSystem.Editor{
             for(int i=0;i<SceneManager.sceneCount;i++)if(SceneManager.GetSceneAt(i).isDirty)throw new InvalidOperationException("unsaved scene");
             string root=Path.GetFullPath("TestResults/SolarSystem")+Path.DirectorySeparatorChar;
             s_Output=Path.GetFullPath(output);if(!s_Output.StartsWith(root,StringComparison.OrdinalIgnoreCase)||Directory.Exists(s_Output)&&Directory.GetFileSystemEntries(s_Output).Length>0)throw new InvalidOperationException("output must be empty under TestResults/SolarSystem");
-            var asset=AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(SolarMarsDustAuthoring.AssetPath);if(asset==null)throw new InvalidOperationException("Author Mars dust first");
+            var asset=AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(SolarSystemSceneBuilder.MarsDustPath);if(asset==null)throw new InvalidOperationException("Author Mars dust first");
             s_Previous=EditorSceneManager.GetSceneManagerSetup();s_OldRate=Time.captureFramerate;
             Scene scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var world=new GameObject("LogicalWorld");world.AddComponent<L.Transform>();

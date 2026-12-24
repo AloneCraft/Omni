@@ -860,9 +860,8 @@ namespace Omni.Editor.Diagnostics
             // Logical eye and can misclassify a delayed rotation-rounding delta as travel.
             if (Event.current?.type != EventType.Layout || !s_IsFlightVariant) return;
 
-            bool active = OmniSceneNavigationInputBridge.GetInputState(out var input) ==
-                OmniSceneNavigationInputBridge.SceneNavigationInputState.Active &&
-                Vector3.Dot(input.LocalDirection, s_FlightLocalDirection) > 0f;
+            bool active = OmniFreeFlightDriver.TryGetHeldDirection(view, out Vector3 heldDirection) &&
+                Vector3.Dot(heldDirection, s_FlightLocalDirection) > 0f;
             bool hasEye = Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view, out var eye);
             if (active && hasEye && s_HasFlightSample &&
                 Omni.Logical.Position3.TryDifference(eye, s_PreviousFlightEye, out var delta) &&
@@ -935,18 +934,14 @@ namespace Omni.Editor.Diagnostics
             return true;
         }
 
-        /// <summary>実入力終了後に、Unity側と互換ガード側の両方がIdleへ収束した証拠を残します。</summary>
+        /// <summary>実入力終了後に、Unity側とOmni側の両方が入力を手放した証拠を残します。</summary>
         private static bool DescribeFlightGuardIdle(out string diagnostic)
         {
-            var guard = OmniCameraFlyModeContextGuard.GetSnapshotForTesting();
+            bool owned = OmniFreeFlightDriver.OwnsFlight(s_SceneView);
             var axes = OmniSceneNavigationInputBridge.GetInputState(out _);
-            diagnostic = $"guardSupported={guard.IsSupported}; guardPhase={guard.Phase}; " +
-                $"guardedView={guard.GuardedSceneViewEntityId}; guardHeldKey={guard.HasLatchedFlyKey}; " +
-                $"guardPendingClutch={guard.HasPendingUnityFlyClutch}; guardContextActive={guard.IsCameraFlyContextActive}; " +
-                $"guardReason={guard.LeaseReason}; navigationAxes={axes}";
-            return guard.IsSupported && guard.Phase == "Idle" &&
-                guard.GuardedSceneViewEntityId == 0UL && !guard.HasLatchedFlyKey &&
-                !guard.HasPendingUnityFlyClutch && !guard.IsCameraFlyContextActive &&
+            diagnostic = $"omniOwnsFlight={owned}; hotControl={GUIUtility.hotControl}; viewTool={Tools.viewTool}; " +
+                $"navigationAxes={axes}; {OmniFreeFlightDriver.GetInputDiagnosticForTesting()}";
+            return !owned && GUIUtility.hotControl == 0 && Tools.viewTool != ViewTool.FPS &&
                 axes == OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
         }
 

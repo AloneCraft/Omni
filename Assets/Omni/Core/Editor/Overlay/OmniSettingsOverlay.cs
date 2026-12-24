@@ -38,6 +38,7 @@ namespace Omni.Editor.Overlay
         internal const string FlightAutoSpeedSecondsFieldName = "omni-settings-nav-flight-auto-speed-seconds";
         internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
         internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
+        internal const string LanguageFieldName = "omni-settings-language";
         internal const string LookRotationBasisFieldName = "omni-settings-nav-look-rotation-basis";
         internal const string LookInvertHorizontalToggleName = "omni-settings-nav-look-invert-horizontal";
         internal const string LookInvertVerticalToggleName = "omni-settings-nav-look-invert-vertical";
@@ -75,6 +76,40 @@ namespace Omni.Editor.Overlay
             return CreateContent(owner,repaint,null);
         }
 
+        /// <summary>Omniの表示言語を選ぶ欄です。先頭の「自動」はOSの言語に従います。</summary>
+        private static DropdownField BuildLanguageField()
+        {
+            var locales = new List<string> { string.Empty };
+            locales.AddRange(OmniL10n.AvailableLocales);
+            var labels = new List<string>();
+            foreach (string locale in locales) labels.Add(ResolveLanguageLabel(locale));
+            var field = new DropdownField(OmniL10n.Tr("Language"), labels,
+                Mathf.Max(0, locales.IndexOf(OmniEditorSettings.instance.UiLanguage)))
+            {
+                name = LanguageFieldName,
+                tooltip = OmniL10n.Tr(
+                    "The language of the Omni windows and messages. Auto follows the language of the operating system."),
+            };
+            field.RegisterValueChangedCallback(_ =>
+            {
+                if (field.index >= 0) OmniEditorSettings.instance.UiLanguage = locales[field.index];
+            });
+            return field;
+        }
+
+        private static string ResolveLanguageLabel(string locale)
+        {
+            if (string.IsNullOrEmpty(locale)) return OmniL10n.Tr("Auto (OS language)");
+            try
+            {
+                return System.Globalization.CultureInfo.GetCultureInfo(locale).NativeName;
+            }
+            catch (System.Globalization.CultureNotFoundException)
+            {
+                return locale;
+            }
+        }
+
         /// <summary>
         /// 指定Scene Viewにだけ結び付けた設定コンテンツを生成します。
         /// 親Foldoutは<paramref name="isContentVisible"/>で実表示状態を渡します。
@@ -93,6 +128,7 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
+            root.Add(BuildLanguageField());
             Action refreshSafetyBoundary = BuildSafetyBoundarySection(root, controller, state);
             Action refreshGrid = BuildGridSection(root, controller, state);
             Action refreshNavigation = BuildNavigationSection(root, state, targetSceneView);

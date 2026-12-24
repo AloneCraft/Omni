@@ -37,7 +37,7 @@ description: "Verification Hub(Hub.unity)で、導入した環境の描画を確
 
 ## 設定項目
 
-画面の言葉は、Editor の言語に合わせて日本語か英語で出ます。パネルの題は「Omni 描画回帰テスト」(英語は Omni Rendering Regression)です。
+画面の言葉は、[Omni の表示言語](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay)に合わせて、日本語か英語で出ます。パネルの題は「Omni 描画回帰テスト」(英語は Omni Rendering Regression)です。
 
 | 項目 | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |

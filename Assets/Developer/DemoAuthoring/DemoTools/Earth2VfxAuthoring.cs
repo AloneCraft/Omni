@@ -14,8 +14,8 @@ namespace Omni.Earth2.Editor{
     /// (寿命・生成・CPU の確保が無い。粒子の数は一定で、箱の下端へ着いたら上端へ戻る)。Radial は頂点だけを写像するので、筋の長さは世界の長さで決める。
     /// </summary>
     public static class Earth2VfxAuthoring{
-        public const string Folder="Assets/Omni/Demos/Earth2/VFX";
-        public const string RainPath=Folder+"/Earth2Rain.vfx";
+        public const string Folder=Earth2SceneBuilder.VfxFolder;
+        public const string RainPath=Earth2SceneBuilder.RainVfxPath;
         /// <summary>雨粒の数の上限(1 つの VFX の粒子の容量)。降水の強さで見える割合を変える。</summary>
         public const int RainCapacity=40000;
 
@@ -127,7 +127,7 @@ namespace Omni.Earth2.Editor{
         }
 
         // ---- 巨大なビーム(ナウシカの巨神兵のような、地平線を左から右へ走る光と、連なる爆発) ----
-        public const string BeamPath=Folder+"/Earth2GiantBeam.vfx";
+        public const string BeamPath=Earth2SceneBuilder.BeamVfxPath;
         /// <summary>粒子の数: 0〜1 がビーム(芯と光の縁)、2 以降が爆発の火球。</summary>
         public const int BeamCapacity=6000;
 
@@ -369,7 +369,7 @@ namespace Omni.Earth2.Editor{
             g.Block(output,"Orient",("mode","AlongVelocity"));
         }
 
-        public const string LightningPath=Folder+"/Earth2LightningBolt.vfx";
+        public const string LightningPath=Earth2SceneBuilder.LightningVfxPath;
         /// <summary>稲妻の線分の数(本線 128 + 枝 4 本 × 32)。</summary>
         public const int LightningCapacity=256;
 

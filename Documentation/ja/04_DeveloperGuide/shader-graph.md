@@ -16,7 +16,7 @@ description: "Shader Graph を Omni の対数描画へ変換するときの規�
 | URP Lit、URP Unlit | できる | 頂点の位置を写像へ渡すノードが入る |
 | URP Fullscreen | できる(専用の経路) | 頂点は変換しない。Scene Depth を物理の深度へ戻す |
 | URP Decal | できる(専用の経路) | Projector の Pass は頂点を写像しない |
-| 旧形式(Master Node)の Graph | できる | 今の形式へ上げてから変換する。上げられないと止まる |
+| 旧形式(Master Node)の Graph | できない | 理由と直し方を出して止まる。Shader Graph の画面で開いて保存し直してから変換する |
 | Six-Way、Terrain Lit | できる | |
 | Canvas・UI、2D の Sprite | できない | 理由つきで止まる |
 | URP の SubTarget が無い Graph(HDRP、Built-in、VFX だけ) | できない | 理由つきで止まる |

@@ -2,7 +2,7 @@
 id: api.editor-ui
 status: draft
 description: A list of the Add Component items, Create menu items, shortcuts, and Scene View Overlays that Omni adds to the Unity Editor. The content matches the attributes in the source.
-translationOf: 1434db4da8ef6612
+translationOf: a16ecf7a4c2229cf
 ---
 # Menus and shortcuts
 
@@ -29,7 +29,9 @@ The Omni Overlay has the following fields.
 | --- | --- |
 | Omni Manager | Checking it opens the Omni Manager window (unchecking closes it) |
 | Debug | Checks diagnostics such as the drawing range, Near, and the state of the mapping, for each Scene View. Collapsed |
-| Controls and Display | Settings for flying, approaching, the right-button look-around reference, the grid, and so on. Collapsed |
+| Controls and Display | Settings for the display language of Omni, flying, approaching, the right-button look-around reference, the grid, and so on. Collapsed |
+
+Choose the display language of Omni in "Language" at the top of "Controls and Display". The default, "Auto", follows the language of the operating system, not the language of the Unity Editor. If the Editor and the operating system use different languages, choose the language here.
 
 The values in "Controls and Display" are saved in `ProjectSettings/OmniEditorSettings.asset` ([Files Omni creates in your project](project-files.md)).
 
@@ -74,7 +76,7 @@ None of the shortcuts work while:
 - The Scene View does not have keyboard focus.
 - A field where you type text is active.
 - A mouse drag is in progress.
-- Unity's standard flying operation is in progress.
+- A flying operation is in progress.
 
 `Omni/Frame Logical Selection` is a shortcut in the Scene View context, so it takes priority over the Unity-wide shortcut that uses the same F key.
 

@@ -124,18 +124,81 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(math.abs(math.dot(value,new float3(forward.x,forward.y,forward.z))),Is.LessThan(0.00002f));
         }
         [Test]
-        public void OrdinaryTransformInspector_DelegatesToInstalledUnityEditor()
+        public void TransformInspector_EditsOnlyTouchedRotationAxis()
         {
-            var target=Target("Rotation"); var editor=UnityEditor.Editor.CreateEditor(target.transform);
+            var a=Target("RotationA").transform; var b=Target("RotationB").transform;
+            var editor=UnityEditor.Editor.CreateEditor(new Object[]{a,b});
+            try {Assert.That(editor,Is.TypeOf<Omni.Logical.TransformReadOnlyEditor>());} finally {Object.DestroyImmediate(editor);}
+            TransformUtils.SetInspectorRotation(a,new Vector3(10,20,30)); TransformUtils.SetInspectorRotation(b,new Vector3(40,50,60));
+            Omni.Logical.TransformReadOnlyEditor.SetRotationAxis(new Object[]{a,b},1,450f);
+            Assert.That(TransformUtils.GetInspectorRotation(a),Is.EqualTo(new Vector3(10,450,30)));
+            Assert.That(TransformUtils.GetInspectorRotation(b),Is.EqualTo(new Vector3(40,450,60)));
+            Assert.That(Quaternion.Angle(a.localRotation,Quaternion.Euler(10,90,30)),Is.LessThan(0.01f));
+            Undo.ClearUndo(a); Undo.ClearUndo(b);
+        }
+        [Test]
+        public void TransformInspector_ProportionalScaleSurvivesTypingThroughZero()
+        {
+            var a=Target("Scale").transform; var targets=new Object[]{a}; var reference=new[]{new Vector3(1,2,4)};
+            Omni.Logical.TransformReadOnlyEditor.SetProportionalScale(targets,reference,0,0f);
+            Assert.That(a.localScale,Is.EqualTo(Vector3.zero));
+            Omni.Logical.TransformReadOnlyEditor.SetProportionalScale(targets,reference,0,0.5f);
+            Assert.That(a.localScale,Is.EqualTo(new Vector3(0.5f,1,2)));
+            Omni.Logical.TransformReadOnlyEditor.SetProportionalScale(targets,new[]{new Vector3(0,2,4)},0,3f);
+            Assert.That(a.localScale,Is.EqualTo(new Vector3(3,2,4)));
+            Undo.ClearUndo(a);
+        }
+        /// <summary>クリックで選ぶ親が、動いているUnityの標準のクリックと同じになることを、版ごとに比べます。</summary>
+        [Test]
+        public void PickSelectionBase_MatchesInstalledUnity()
+        {
+            var unity=typeof(HandleUtility).GetMethod("FindSelectionBaseForPicking",BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public,null,new[]{typeof(Transform)},null);
+            Assert.That(unity,Is.Not.Null);
+            const string folder="Assets/OmniPickBaseTest";
+            AssetDatabase.CreateFolder("Assets","OmniPickBaseTest");
+            GameObject root=null; int bases=0;
             try
             {
-                Assert.That(editor,Is.TypeOf<Omni.Logical.TransformReadOnlyEditor>());
-                var native=typeof(Omni.Logical.TransformReadOnlyEditor).GetField("m_NativeEditor",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(editor);
-                Assert.That(native,Is.Not.Null);
-                Assert.That(native.GetType().FullName,Is.EqualTo("UnityEditor.TransformInspector"));
+                GameObject Child(string name,Transform parent) {var value=new GameObject(name); value.transform.SetParent(parent,false); return value;}
+                var innerSource=new GameObject("Inner"); Child("InnerLeaf",Child("InnerMid",innerSource.transform).transform);
+                var inner=PrefabUtility.SaveAsPrefabAsset(innerSource,folder+"/Inner.prefab"); Object.DestroyImmediate(innerSource);
+                var outerSource=new GameObject("Outer"); Child("OuterLeaf",outerSource.transform);
+                ((GameObject)PrefabUtility.InstantiatePrefab(inner)).transform.SetParent(Child("OuterMid",outerSource.transform).transform,false);
+                var outer=PrefabUtility.SaveAsPrefabAsset(outerSource,folder+"/Outer.prefab"); Object.DestroyImmediate(outerSource);
+                root=new GameObject("PickRoot"); Child("PlainLeaf",Child("Plain",root.transform).transform);
+                var marked=Child("Marked",root.transform); marked.AddComponent<PickBaseMarker>();
+                Child("MarkedLeaf",marked.transform); ((GameObject)PrefabUtility.InstantiatePrefab(outer)).transform.SetParent(marked.transform,false);
+                var instance=(GameObject)PrefabUtility.InstantiatePrefab(outer); instance.transform.SetParent(root.transform,false);
+                ((GameObject)PrefabUtility.InstantiatePrefab(inner)).transform.SetParent(instance.transform,false);
+                Child("AddedLeaf",instance.transform);
+                PrefabUtility.InstantiatePrefab(outer,root.transform);
+                var all=root.GetComponentsInChildren<Transform>(true);
+                void Compare(string state)
+                {
+                    foreach(var item in all)
+                    {
+                        var expected=(GameObject)unity.Invoke(null,new object[]{item});
+                        if(expected!=null) bases++;
+                        Assert.That(OmniPickCycle.ResolveBase(item.gameObject),Is.EqualTo(expected),state+": "+item.name);
+                    }
+                }
+                Compare("通常");
+                Assert.That(bases,Is.GreaterThan(0));
+                foreach(var item in all)
+                {
+                    SceneVisibilityManager.instance.DisablePicking(item.gameObject,false);
+                    Compare(item.name+" を選択不可");
+                    SceneVisibilityManager.instance.EnablePicking(item.gameObject,false);
+                }
+                Assert.That(OmniPickCycle.ResolveBase(null),Is.Null);
             }
-            finally {Object.DestroyImmediate(editor);}
+            finally
+            {
+                if(root!=null) Object.DestroyImmediate(root);
+                AssetDatabase.DeleteAsset(folder);
+            }
         }
+        [SelectionBase] private sealed class PickBaseMarker : MonoBehaviour { }
         [TestCase("LitForwardPass.hlsl")]
         [TestCase("DepthOnlyPass.hlsl")]
         [TestCase("LitDepthNormalsPass.hlsl")]

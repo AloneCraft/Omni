@@ -63,8 +63,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// 共通Logicalアンカー基準へ統一する入力ルーターです。
     /// </summary>
     /// <remarks>
-    /// RMBクラッチとWASDはUnity標準を維持し、RMB回転だけは
-    /// <see cref="OmniSpaceLookDriver"/>が設定されたWorld／View回転基準で処理します。
+    /// RMBの視線は<see cref="OmniSpaceLookDriver"/>、飛行は<see cref="OmniFreeFlightDriver"/>が処理します。
     /// すべてのOmni操作は開始時にアンカーと姿勢を固定します。
     /// そのためドラッグ中のSelection変更、AltのKeyUp、カーソルのScene View外への移動では基準が飛びません。
     /// </remarks>
@@ -160,7 +159,6 @@ namespace Omni.Editor.SceneViewNavigation
                 CancelSuppressedAltMiddle(state);
                 OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
                 OmniSpaceLookDriver.Cancel(sceneView);
-                OmniCameraFlyModeContextGuard.PrepareForOverlayHidden(sceneView);
                 OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
                 state.HasWheelAnchor = false;
                 state.HasDeferredWheelAnchor = false;
@@ -312,7 +310,6 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Scene切替などで未完了ジェスチャーを安全に解放します。</summary>
         internal static void ResetAll()
         {
-            OmniCameraFlyModeContextGuard.PrepareForStateChange();
             foreach (RouterState state in States.Values)
             {
                 SceneView sceneView = state.SceneView;

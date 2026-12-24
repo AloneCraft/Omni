@@ -1,0 +1,39 @@
+{
+    "name": "Omni.Developer.DemoTools",
+    "rootNamespace": "Omni.Developer.DemoTools",
+    "references": [
+        "Omni.BatchRendering.Runtime",
+        "Omni.Converter",
+        "Omni.Developer.Diagnostics",
+        "Omni.Developer.VfxAuthoring",
+        "Omni.Earth.Demo",
+        "Omni.Earth.Editor",
+        "Omni.Earth.Runtime",
+        "Omni.Earth2.Editor",
+        "Omni.Earth2.Runtime",
+        "Omni.Editor",
+        "Omni.ProceduralTree.Runtime",
+        "Omni.SolarSystem.Editor",
+        "Omni.SolarSystem.Runtime",
+        "Omni.SolarSystem.Surface",
+        "Omni.VirtualGeometry.Editor",
+        "Omni.VirtualGeometry.Runtime",
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.VisualEffectGraph.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

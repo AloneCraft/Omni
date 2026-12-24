@@ -16,7 +16,9 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.VisualEffectGraph.Runtime",
-        "Omni.Experimental.DemoCamera"
+        "Omni.Experimental.DemoCamera",
+        "Omni.Developer.Diagnostics",
+        "Omni.Developer.VfxAuthoring"
     ],
     "includePlatforms": [
         "Editor"

@@ -1251,13 +1251,13 @@ namespace Omni.Editor.Manager.Tests
             string dispatcher = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "OmniSceneViewVerification.cs"));
             string verifier = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "GalaxyWheelGpu.cs"));
 

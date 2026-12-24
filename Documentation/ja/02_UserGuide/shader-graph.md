@@ -40,7 +40,7 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 | Fullscreen | できる |
 | Decal | できる |
 | TextMesh Pro の Graph(TMP_SDF-URP の Lit、Unlit) | できる |
-| Shader Graph 10 より前の形式(Master Node) | 今の形式へ上げてから変換する。上げられないと止まる |
+| Shader Graph 10 より前の形式(Master Node) | できない。Shader Graph の画面で開いて保存し直すと、変換できる。パッケージの中の Graph は、`Assets` へ複製してから保存し直す。Omni が一式を同梱する版の Unity では、URP 付属の `AutodeskInteractive` の 3 つは変換ずみの物を使える |
 | Six-Way、Terrain Lit | できる |
 | Canvas、UI、2D の Sprite、URP 以外だけの Graph | できない。理由つきで、診断表示になる |
 

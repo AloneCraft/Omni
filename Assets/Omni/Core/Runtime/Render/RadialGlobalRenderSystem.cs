@@ -1742,6 +1742,7 @@ namespace Omni
         /// </summary>
         private static void ResetForSceneTopologyChange()
         {
+            OmniDecalEntityGuard.InvalidateProjectors();
             ClearAll();
         }
 
@@ -3608,14 +3609,11 @@ namespace Omni
         /// </summary>
         private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
-            OmniDecalEntityGuard.EnsureRegistered();
+            OmniDecalEntityGuard.BeginContext();
             RadialCameraPhysicalOrigin.BeginContext(cameras);
             RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
             s_ReflectionProbes = null;
-            // 参照を残すと、消した投影体の材質が解放されない。List の容量は使い回す。
-            s_DecalProjectors.Clear();
-            s_DecalProjectorsReady = false;
         }
 
         private static void OnEndContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
@@ -3659,7 +3657,7 @@ namespace Omni
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
-            OmniDecalEntityGuard.EnsureRegistered();
+            OmniDecalEntityGuard.BeginCamera(camera);
             OmniCameraDepthSampling.BeginCamera(camera);
             RadialCameraPhysicalOrigin.Prepare(camera);
             // 遠い場所の Point／Spot を、この Camera の近くへ置く（Camera の元の位置を決めた後、culling の前）。
@@ -4717,8 +4715,6 @@ namespace Omni
         private static readonly System.Collections.Generic.List<Light> s_PositionalLights = new();
         private static ReflectionProbe[] s_ReflectionProbes;
         private static readonly Plane[] s_ReflectionProbeFrustum = new Plane[6];
-        private static readonly System.Collections.Generic.List<DecalProjector> s_DecalProjectors = new();
-        private static bool s_DecalProjectorsReady;
         private static readonly Plane[] s_DecalProjectorFrustum = new Plane[6];
 
         /// <summary>
@@ -5444,6 +5440,7 @@ namespace Omni
         {
             RadialVfxAnchorTable.RestoreCameraTags(camera);
             RadialLodGroupPresentation.RestoreAll();
+            OmniDecalEntityGuard.EndCamera(camera);
             using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
             Omni.Logical.FiniteSkinnedPresentation.RestoreDefaultSuppression();
             RadialRendererBoundsRegistry.RestoreForwardPhysicalBounds();
@@ -7148,13 +7145,7 @@ namespace Omni
             // Far 短縮で画面内の遠距離 DecalProjector が消えないよう、必要な距離だけ戻します。
             if (newFar < far && driver != null && driver.enabled && OmniDecalEntityGuard.DrawsDecals(camera))
             {
-                if (!s_DecalProjectorsReady)
-                {
-                    OmniDecalEntityGuard.CollectProjectors(s_DecalProjectors);
-                    s_DecalProjectorsReady = true;
-                }
-
-                newFar = ResolveDecalProjectorFar(camera, newFar, s_DecalProjectors);
+                newFar = ResolveDecalProjectorFar(camera, newFar, OmniDecalEntityGuard.CollectProjectors());
             }
 
             float newNear;

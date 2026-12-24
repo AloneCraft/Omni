@@ -153,13 +153,13 @@ namespace Omni.Converter
                 foreach (VisualEffectAsset asset in assets)
                 {
                     string path = AssetDatabase.GetAssetPath(asset);
-                    object graph = VfxGraphReflection.ReadGraph(VfxGraphReflection.GetResourceAtPath(path));
-                    if (graph == null || !(VfxGraphReflection.ReadProperty(graph, "children") is IEnumerable children)) continue;
+                    object graph = VfxGraphReader.ReadGraph(VfxGraphReader.GetResourceAtPath(path));
+                    if (graph == null || !(VfxGraphReader.ReadProperty(graph, "children") is IEnumerable children)) continue;
                     foreach (object node in children)
                     {
                         if (node?.GetType().FullName != "UnityEditor.VFX.VFXStaticMeshOutput") continue;
-                        object data = VfxGraphReflection.Invoke(node, "GetData");
-                        if (data == null || !(VfxGraphReflection.ReadProperty(data, "shader") is Shader source) || !source) continue;
+                        object data = VfxGraphReader.Invoke(node, "GetData");
+                        if (data == null || !(VfxGraphReader.ReadProperty(data, "shader") is Shader source) || !source) continue;
                         string sourcePath = AssetDatabase.GetAssetPath(source);
                         if (!IsStaticMeshShaderGraphSource(sourcePath)) continue;
                         if (!shaders.TryGetValue(sourcePath, out string generated))

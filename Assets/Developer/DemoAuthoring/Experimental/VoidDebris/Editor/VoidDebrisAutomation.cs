@@ -23,7 +23,7 @@ namespace Omni.PcgWfc.Dots.Editor{
     [InitializeOnLoad]
     public static class VoidDebrisAutomation{
         public const string DemoRoot="Assets/Omni/Experimental/Demos/VoidDebris";
-        public const string ScenePath=DemoRoot+"/VoidDebris.unity";
+        public const string ScenePath=PcgWfcPlayerBuilder.ScenePath;
         private const string ChunkMaterialPath="Assets/Omni/Experimental/Demos/VoidMegastructure/Materials/VoidMegastructure.mat";
         private const string DebrisMaterialPath=DemoRoot+"/Materials/VoidDebris.mat";
         private const string Request="Temp/PcgWfcDebris/request.txt";

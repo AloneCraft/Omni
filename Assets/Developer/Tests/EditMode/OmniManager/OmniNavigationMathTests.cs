@@ -1471,13 +1471,14 @@ namespace Omni.Editor.Manager.Tests
                 beforeSceneGui, shortcut - beforeSceneGui);
             StringAssert.Contains(
                 "OmniSpaceLookDriver.ObserveBeforeSceneGui", beforeSceneGuiBody);
-            StringAssert.DoesNotContain(
-                "OmniSpaceLookDriver.TryHandleSceneGui", beforeSceneGuiBody,
-                "The pre-Unity phase must not consume the drag or Unity opens an RMB popup.");
+            // 標準の飛行を始めさせないため、視線も飛行の入力もUnityの標準処理より前に使い切る。
+            StringAssert.Contains("OmniSpaceLookDriver.TryHandleSceneGui", beforeSceneGuiBody);
+            StringAssert.Contains("OmniFreeFlightDriver.HandleInput", beforeSceneGuiBody);
             string duringSceneGuiBody = controllerSource.Substring(
                 duringSceneGui, nativeInputMarker - duringSceneGui);
-            StringAssert.Contains(
-                "OmniSpaceLookDriver.TryHandleSceneGui", duringSceneGuiBody);
+            StringAssert.DoesNotContain(
+                "OmniSpaceLookDriver.TryHandleSceneGui", duringSceneGuiBody,
+                "同じドラッグを2回適用しないこと。");
 
             string driverSource = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,
@@ -1490,9 +1491,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(handler, Is.GreaterThan(observer));
             string observerBody = driverSource.Substring(observer, handler - observer);
             StringAssert.Contains("current.type == EventType.ContextClick", observerBody);
-            StringAssert.Contains("OmniSceneMenuShortcut.CancelPendingMenu(sceneView)", observerBody);
-            Assert.That(OmniSceneMenuShortcut.IsSupported, Is.True,
-                "Installed Unity must support cancelling only the pending Scene View menu.");
 
             string handlerBody = driverSource.Substring(handler);
             StringAssert.Contains("TryMoveCamera", handlerBody);
@@ -1668,7 +1666,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string source = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,
-                "Omni/Core/Editor/Diagnostics/InteractionStageSpaceLookGpu.cs"));
+                "Developer/Editor/Diagnostics/InteractionStageSpaceLookGpu.cs"));
             int requestMethod = source.IndexOf(
                 "private static void RequestRightDrag()",
                 StringComparison.Ordinal);

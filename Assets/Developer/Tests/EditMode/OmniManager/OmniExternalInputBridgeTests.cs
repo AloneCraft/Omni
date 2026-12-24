@@ -21,7 +21,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "OmniExternalInputBridge.cs"));
 
@@ -437,7 +437,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "OmniExternalInputBridge.cs"));
             int pump = source.IndexOf(
@@ -469,7 +469,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 "OmniExternalInputBridge.cs"));
             int pump = source.IndexOf(
@@ -552,34 +552,6 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("Thread.Sleep(25);", source);
         }
 
-        [Test]
-        public void SceneMenuShortcut_InstalledUnitySupportsIndividualMenuReset()
-        {
-            Assert.That(OmniSceneMenuShortcut.IsSupported, Is.True);
-        }
-        [Test]
-        public void SceneMenuShortcut_DoesNotResetUnityMouseShortcutGraph()
-        {
-            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            string shortcutSource = File.ReadAllText(Path.Combine(
-                projectRoot,
-                "Assets",
-                "Omni", "Core", "Editor",
-                "SceneViewNavigation",
-                "OmniSceneMenuShortcut.cs"));
-            string lookSource = File.ReadAllText(Path.Combine(
-                projectRoot,
-                "Assets",
-                "Omni", "Core", "Editor",
-                "SceneViewNavigation",
-                "OmniSpaceLookDriver.cs"));
-
-            StringAssert.DoesNotContain("ResetMouseShortcuts", shortcutSource);
-            StringAssert.DoesNotContain("ReleasePendingCandidates", shortcutSource);
-            StringAssert.DoesNotContain("ReleasePendingCandidates", lookSource);
-            StringAssert.Contains("ResetActiveMouseActionEntry", shortcutSource);
-            StringAssert.Contains("Scene View/Menu", shortcutSource);
-        }
         [Test]
         public void RightDragScript_PressesAndReleasesRequestedKeyBeforeMouseDrag()
         {
@@ -691,7 +663,7 @@ namespace Omni.Editor.Manager.Tests
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
                 "Assets",
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Diagnostics",
                 fileName));
             int owner = source.IndexOf(ownerMethod, StringComparison.Ordinal);

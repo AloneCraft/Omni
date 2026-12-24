@@ -1,0 +1,22 @@
+{
+    "name": "Omni.Developer.VfxAuthoring",
+    "rootNamespace": "Omni.Converter",
+    "references": [
+        "Radial.Runtime",
+        "Omni.Converter",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.VisualEffectGraph.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

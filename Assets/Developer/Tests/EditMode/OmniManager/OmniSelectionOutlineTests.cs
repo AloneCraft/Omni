@@ -322,7 +322,7 @@ namespace Omni.Editor.Manager.Tests
                 Omni.Logical.SceneViewViewportController
                     .TryGetSelectionOutlineSettingForTesting(out bool settingBeforeTest),
                 Is.True,
-                "Unity 6.6のAnnotationUtility.showSelectionOutline契約を確認できません。");
+                "標準の選択枠の設定が見つかりません。");
             try
             {
                 Assert.That(

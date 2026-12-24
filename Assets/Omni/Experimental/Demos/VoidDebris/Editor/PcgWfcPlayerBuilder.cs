@@ -17,7 +17,7 @@ namespace Omni.PcgWfc.Dots.Editor{
     /// </summary>
     public static class PcgWfcPlayerBuilder{
         private const string LogPrefix="[PcgWfcビルド] ";
-        public const string ScenePath=VoidDebrisAutomation.ScenePath;
+        public const string ScenePath="Assets/Omni/Experimental/Demos/VoidDebris/VoidDebris.unity";
         public const string WebGpuOutput="Build/PcgWfc/WebGPU";
         private const string WebGpuQualityLevel="Mobile High";
 

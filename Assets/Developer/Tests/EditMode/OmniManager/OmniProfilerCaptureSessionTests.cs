@@ -131,6 +131,20 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void FramePump_ReportsFullHistoryOnlyWhenTargetIsUnreachable()
+        {
+            var pump=new ProfilerCaptureFramePump(10,4096,index=>index+1,0);
+            pump.Observe(0,4,1); Assert.That(pump.IsHistoryFull,Is.False);
+            pump.Observe(0,5,2); Assert.That(pump.IsHistoryFull,Is.False);
+            pump.Observe(1,6,3); Assert.That(pump.IsHistoryFull,Is.True);
+            Assert.That(pump.CapturedFrameCount,Is.EqualTo(6));
+
+            var enough=new ProfilerCaptureFramePump(5,4096,index=>index+1,0);
+            enough.Observe(0,5,1); enough.Observe(1,6,2);
+            Assert.That(enough.IsComplete,Is.True); Assert.That(enough.IsHistoryFull,Is.False);
+        }
+
         /// <summary>
         /// D3D12 GPU計測とは独立したCPU-only入口が公開されていることを確認します。
         /// </summary>

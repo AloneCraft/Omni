@@ -17,6 +17,11 @@ namespace Omni.Earth2.Editor{
     /// 天体は原点で回転なし。地球の画像・雲・星空は今の Earth と同じ資産(Demos/Shared/Earth)を使う。今の Earth の資産は変えない。
     /// </summary>
     public static class Earth2SceneBuilder{
+        // 天候の VFX の置き場所(作る道具は開発用の Earth2VfxAuthoring)。
+        public const string VfxFolder="Assets/Omni/Demos/Earth2/VFX";
+        public const string RainVfxPath=VfxFolder+"/Earth2Rain.vfx";
+        public const string BeamVfxPath=VfxFolder+"/Earth2GiantBeam.vfx";
+        public const string LightningVfxPath=VfxFolder+"/Earth2LightningBolt.vfx";
         public const string Folder="Assets/Omni/Demos/Earth2";
         public const string ScenePath=Folder+"/Earth2.unity";
         public const string ShaderPath=Folder+"/Shaders/Earth2Terrain.shader";
@@ -83,7 +88,7 @@ namespace Omni.Earth2.Editor{
             earth.SetActive(true);
 
             // 降水(雨)の VFX。カメラの足元に追従する(Earth2Precipitation)。VFX の資産が無い場合(author-earth2-vfx の前)は置かない。
-            var rainAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.RainPath);
+            var rainAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(RainVfxPath);
             if(rainAsset!=null){
                 var rain=new GameObject("Rain");
                 rain.AddComponent<L.Transform>();
@@ -98,7 +103,7 @@ namespace Omni.Earth2.Editor{
                 storm.AddComponent<Earth2Storm>().Configure(stormShader);
             }
             // 稲妻の VFX(同じく、カメラの足元に追従する局所の枠)。
-            var boltAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.LightningPath);
+            var boltAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(LightningVfxPath);
             if(boltAsset!=null){
                 var bolt=new GameObject("Lightning");
                 bolt.AddComponent<L.Transform>();
@@ -108,7 +113,7 @@ namespace Omni.Earth2.Editor{
             }
 
             // 巨大なビームと連なる爆発(脚本の二〜三幕で 4 発。規模 1,000 km・100 km・10 km・1 km)。VFX の資産が無ければ置かない。
-            var beamAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(Earth2VfxAuthoring.BeamPath);
+            var beamAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(BeamVfxPath);
             if(beamAsset!=null){
                 for(int i=0;i<Earth2Cinematic.Shots.Length;i++){
                     var beam=new GameObject("GiantBeam"+(i+1));

@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string path = Path.Combine(
                 Application.dataPath,
-                "Omni/Core/Editor/Diagnostics/OmniSceneViewCapture.cs");
+                "Developer/Editor/Diagnostics/OmniSceneViewCapture.cs");
             string source = File.ReadAllText(path);
 
             StringAssert.Contains("RenderPipelineManager.endCameraRendering", source);
@@ -34,7 +34,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string path = Path.Combine(
                 Application.dataPath,
-                "Omni/Core/Editor/Diagnostics/OmniSceneViewCapture.cs");
+                "Developer/Editor/Diagnostics/OmniSceneViewCapture.cs");
             string source = File.ReadAllText(path);
             int submitIndex = source.IndexOf(
                 "RenderPipeline.SubmitRenderRequest(camera, request);",

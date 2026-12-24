@@ -14,7 +14,7 @@ namespace Omni.Editor.SceneViewNavigation
         // 編集中の文字列やマウスジェスチャーへ割り込まない共通ガードです。
         internal static bool CanNavigate(SceneView view, bool allowRotationLocked = false) => view != null &&
             ReferenceEquals(EditorWindow.focusedWindow, view) && !EditorGUIUtility.editingTextField &&
-            GUIUtility.hotControl == 0 && !Omni.Logical.SceneViewViewportController.IsNativeFlying(view) &&
+            GUIUtility.hotControl == 0 && !Omni.Logical.SceneViewViewportController.IsFlying(view) &&
             (allowRotationLocked || (!view.in2DMode && !view.isRotationLocked)) &&
             !IsTextInputFocused(view) &&
             OmniViewStateRegistry.GetOrCreate(view).IsSelfCenteredRadialSceneViewActive;

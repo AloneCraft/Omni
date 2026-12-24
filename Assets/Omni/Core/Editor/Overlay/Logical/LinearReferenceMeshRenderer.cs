@@ -2,7 +2,6 @@
 using Omni.Editor.Overlay;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewRadial;
@@ -624,13 +623,6 @@ namespace Omni.Logical
         // Unity投影契約（未ワープ実Transform）のGPU矩形Pickingが返す生の結果です。
         // s_MarqueeHitsへ統合する前の一時バッファで、Repaintでは触りません。
         private static readonly List<GameObject> s_UnityMarqueeHits = new();
-        private static readonly MethodInfo s_SetSelectionWithActiveObject =
-            typeof(Selection).GetMethod(
-                "SetSelectionWithActiveObject",
-                BindingFlags.Static | BindingFlags.NonPublic,
-                binder: null,
-                types: new[] { typeof(UnityEngine.Object[]), typeof(UnityEngine.Object) },
-                modifiers: null);
 
         // 自己中心Radial選択がMouseDownで取得した制御IDです。モード切替やAlt操作で
         // MouseUpが届かなくてもhotControlを必ず返すため、イベントを跨いで保持します。
@@ -4715,26 +4707,18 @@ namespace Omni.Logical
         private static void SetSelectionWithActiveObject(
             IReadOnlyList<GameObject> selection, GameObject activeObject)
         {
-            int count = selection == null ? 0 : selection.Count;
-            var objects = new UnityEngine.Object[count];
-            for (int i = 0; i < count; i++)
+            // Unityは、渡した並びの先頭を主対象にします。
+            var objects = new List<UnityEngine.Object>(selection?.Count ?? 0);
+            if (selection != null)
             {
-                objects[i] = selection[i];
-            }
-
-            if (s_SetSelectionWithActiveObject != null)
-            {
-                try
+                for (int i = 0; i < selection.Count; i++)
                 {
-                    s_SetSelectionWithActiveObject.Invoke(null, new object[] { objects, activeObject });
-                    return;
-                }
-                catch (TargetInvocationException)
-                {
+                    if (selection[i] == activeObject) objects.Insert(0, selection[i]);
+                    else objects.Add(selection[i]);
                 }
             }
 
-            Selection.objects = objects;
+            Selection.objects = objects.ToArray();
         }
 
         private static GameObject ResolveActiveObjectForSelection(
@@ -7796,8 +7780,10 @@ namespace Omni.Logical
             proxy.receiveShadows = source.receiveShadows;
             proxy.lightmapIndex = source.lightmapIndex;
             proxy.lightmapScaleOffset = source.lightmapScaleOffset;
+#if !UNITY_6000_7_OR_NEWER // 実時間ライトマップ(Enlighten)は 6.7 で非推奨
             proxy.realtimeLightmapIndex = source.realtimeLightmapIndex;
             proxy.realtimeLightmapScaleOffset = source.realtimeLightmapScaleOffset;
+#endif
             proxy.lightProbeUsage = source.lightProbeUsage;
             proxy.reflectionProbeUsage = source.reflectionProbeUsage;
             proxy.probeAnchor = source.probeAnchor;
@@ -7834,8 +7820,10 @@ namespace Omni.Logical
             hash.Add(source.receiveShadows);
             hash.Add(source.lightmapIndex);
             hash.Add(source.lightmapScaleOffset);
+#if !UNITY_6000_7_OR_NEWER
             hash.Add(source.realtimeLightmapIndex);
             hash.Add(source.realtimeLightmapScaleOffset);
+#endif
             hash.Add((int)source.lightProbeUsage);
             hash.Add((int)source.reflectionProbeUsage);
             hash.Add(source.probeAnchor);
