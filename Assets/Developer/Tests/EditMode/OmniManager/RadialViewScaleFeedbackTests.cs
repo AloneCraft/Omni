@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using ViewSnapshot = Omni.Rendering.Radial.ViewSnapshot;
 
 namespace Omni.Editor.Manager.Tests
@@ -110,13 +112,15 @@ namespace Omni.Editor.Manager.Tests
             ViewSnapshot secondA = ApplyAndAssert(cameraA, driverA, scaleA);
             Assert.That(secondA.FrameRevision, Is.GreaterThan(firstA.FrameRevision));
             Assert.That(secondA.RenderNearClip, Is.EqualTo(firstA.RenderNearClip));
-            Assert.That(cameraB.nearClipPlane, Is.EqualTo(firstB.RenderNearClip), "B は写像の near が作者の near より手前なので、投影分離の対象外");
+            Assert.That(firstB.RenderNearClip, Is.LessThan(.8f), "B は写像の near が作者の near より手前にある例です。");
+            Assert.That(cameraB.nearClipPlane, Is.EqualTo(.8f));
+            Assert.That(RadialClipObservation.CullingNear(cameraB), Is.EqualTo(firstB.RenderNearClip).Within(1e-4f));
             Assert.That(driverB.EffectiveLog2ViewScale, Is.EqualTo(scaleB).Within(1e-6f));
 
             RadialGlobalRenderSystem.RestoreCameraOverrides(cameraA);
             Assert.That(cameraA.nearClipPlane, Is.EqualTo(.2f));
             Assert.That(driverA.EffectiveLog2ViewScale, Is.EqualTo(scaleA).Within(1e-6f));
-            Assert.That(cameraB.nearClipPlane, Is.EqualTo(firstB.RenderNearClip));
+            Assert.That(RadialClipObservation.CullingNear(cameraB), Is.EqualTo(firstB.RenderNearClip).Within(1e-4f));
             cameraA.nearClipPlane = .4f;
             float newScaleA = driverA.EffectiveLog2ViewScale;
             Assert.That(newScaleA, Is.EqualTo(scaleA + 1f).Within(1e-6f), "解除済みの保存 near を使い続けてはいけません。");
@@ -157,7 +161,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float firstFar), Is.True);
             Assert.That(firstFar, Is.EqualTo(92.32f).Within(0.02f));
             RadialGlobalRenderSystem.ApplyForCamera(camera);
-            Assert.That(camera.farClipPlane, Is.EqualTo(firstFar));
+            RadialClipObservation.AssertFar(camera, 100000f, firstFar);
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
             Assert.That(camera.farClipPlane, Is.EqualTo(100000f));
             AssertMatrixEqual(camera.projectionMatrix, authoredProjection);
@@ -166,12 +170,12 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float secondFar), Is.True);
             Assert.That(secondFar, Is.EqualTo(100.96f).Within(0.02f));
             RadialGlobalRenderSystem.ApplyForCamera(camera);
-            Assert.That(camera.farClipPlane, Is.EqualTo(secondFar));
+            RadialClipObservation.AssertFar(camera, 100000f, secondFar);
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
 
             RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider = item => item == camera ? 150f : 0f;
             RadialGlobalRenderSystem.ApplyForCamera(camera);
-            Assert.That(camera.farClipPlane, Is.EqualTo(150f));
+            RadialClipObservation.AssertFar(camera, 100000f, 150f);
             RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
             driver.enabled = false;
             RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -199,11 +203,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(snapshot.Settings.Log2ViewScale, Is.EqualTo(snapshot.GpuFrame.Log2ViewScale));
                 Assert.That(Shader.GetGlobalFloat("_RadialGlobal_Log2ViewScale"), Is.EqualTo(authoredLog2Scale).Within(1e-6f));
                 Assert.That(snapshot.RenderNearClip, Is.EqualTo(expectedHardwareNear).Within(expectedHardwareNear * 2e-6f));
-                // 自動投影は、写像の視錐台を作者の視錐台が包むとき(写像の near が作者の near 以上)投影分離
-                // (DevelopmentDocs/Plans/RadialPhysicalShadowProjection.md)になり、Camera の near は作者の値のまま(写像の near は RenderNearClip と GPU の深度行で渡す)。
-                // 包まないときは従来どおり、写像の near を Camera へ書く。
-                float expectedCameraNear = snapshot.RenderNearClip >= authoredNear ? authoredNear : snapshot.RenderNearClip;
-                Assert.That(camera.nearClipPlane, Is.EqualTo(expectedCameraNear), "投影分離なら作者の near、そうでなければ同期した写像の near です。");
+                // 自動投影は投影分離(DevelopmentDocs/Plans/RadialPhysicalShadowProjection.md)になり、Camera の near は作者の値のまま。
+                // 写像の near は RenderNearClip と GPU の深度行で渡し、作者の near より手前ならカリング行列だけを写像の near まで広げる。
+                Assert.That(camera.nearClipPlane, Is.EqualTo(authoredNear));
+                Assert.That(RadialClipObservation.CullingNear(camera),
+                    Is.EqualTo(Mathf.Min(authoredNear, snapshot.RenderNearClip)).Within(1e-4f));
                 Assert.That(Omni.Logical.NearClipMath.TryGetSafeRenderNear(
                     snapshot.Settings, driver.EffectiveNearClip, cosMin, out float safeNearForPublishedMapping), Is.True);
                 Assert.That(snapshot.RenderNearClip, Is.LessThanOrEqualTo(safeNearForPublishedMapping * 1.000002f),
@@ -219,5 +223,30 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(actual[index], Is.EqualTo(expected[index]).Within(1e-6f));
             }
         }
+    }
+
+    /// <summary>描画の準備をした透視 Camera の、カリングに使う範囲と Camera に見える値を確かめます。</summary>
+    internal static class RadialClipObservation
+    {
+        internal static float CullingNear(Camera camera)
+        {
+            Matrix4x4 projection = CullingProjection(camera);
+            return projection.m23 / (projection.m22 - 1f);
+        }
+
+        /// <summary>
+        /// カリングは必ず描画用の Far を使います。Camera の Far は、主光源の影の範囲が変わらないときだけ作者の値へ戻ります。
+        /// </summary>
+        internal static void AssertFar(Camera camera, float authoredFar, float renderFar)
+        {
+            Matrix4x4 projection = CullingProjection(camera);
+            Assert.That(projection.m23 / (projection.m22 + 1f), Is.EqualTo(renderFar).Within(renderFar * 1e-3f), "カリングの Far");
+            float shadowDistance = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp &&
+                urp.supportsMainLightShadows ? urp.shadowDistance : 0f;
+            bool keepsAuthored = shadowDistance > 0f && shadowDistance <= renderFar;
+            Assert.That(camera.farClipPlane, Is.EqualTo(keepsAuthored ? authoredFar : renderFar), "Camera の Far");
+        }
+
+        private static Matrix4x4 CullingProjection(Camera camera) => camera.cullingMatrix * camera.worldToCameraMatrix.inverse;
     }
 }

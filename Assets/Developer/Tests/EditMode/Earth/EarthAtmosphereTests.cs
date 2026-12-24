@@ -98,7 +98,9 @@ namespace Omni.Earth.Tests{
         // カメラの逆行列だけで戻すと、Radial の分割投影で距離が短く出る。
         [Test]
         public void SkyComposite_ReconstructsDepthThroughTheSplitProjectionPath(){
-            string code=StripComments(Read(EarthSceneBuilder.SkyShaderPath));
+            const string depthInclude="Assets/Omni/Demos/Shared/Earth/Shaders/Common/EarthAttachmentDepth.hlsl";
+            StringAssert.Contains("#include \""+depthInclude+"\"",StripComments(Read(EarthSceneBuilder.SkyShaderPath)));
+            string code=StripComments(Read(depthInclude));
             StringAssert.Contains("OmniRadialResolveMappedView",code);
             StringAssert.Contains("OmniRadialSplitProjectionEnabled",code);
             StringAssert.Contains("OmniRadialScreenToPhysicalCameraRelative",code);
