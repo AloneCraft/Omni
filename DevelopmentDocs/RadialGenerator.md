@@ -333,7 +333,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
     - 視点が写像の中心から離れた表示、正投影、および剛体アンカーの Logical 投影では既存のラスタ深度を使います。この注入は Shader Graph の出力、Shadow、Decal、Motion Vectors には適用しません。`SV_Depth` を出力する描画では、GPU が早期深度判定を制限する場合があります。
     - Soft Particle: `VFXSampleDepth` を「この粒子の深度 + 物理の距離での差」に当たる深度へ置き換えます（`OmniVfxSampleDepthForSoftParticle`）。
     - Shader Graph の VFX 出力は URP の `Varyings.hlsl` で粒子を投影します。この投影だけを VFX の Radial 経路へつなぎます。Graph の `Scene Depth (Eye)` はシーンの深度を物理メートルへ戻し、Graph の物理 `Screen Position.w` と比較できます。Oasis 砂塵のように Graph の式で透明度を計算する出力で使います。
-    - Decal の出力: 体積の頂点を写像し、受け面の位置の復元（`ComputeWorldSpacePosition`）を逆写像で物理の world へ戻します（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。
+    - Decal の出力: 体積の頂点を写像し、受け面の位置の復元（`ComputeWorldSpacePosition`）を逆写像で物理の world へ戻します（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。体積の背面は `ZTest Greater` で描きます。頂点から補間した深度は H2 の受け面の深度と比べられないので、頂点の投影の入口（VFX の空間と world の 2 つ）はどちらも far 面へ固定します（`OmniVfxDecalVolumeToFarPlane`）。
     - 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、Soft Particle では元の値を使います。
     - 頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、Soft Particle の縁（受け面との交線）で色が少しずれます（採点の許容は Module ごとに `NearErrorP95`、10_SoftParticle は 0.10）。
   - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。

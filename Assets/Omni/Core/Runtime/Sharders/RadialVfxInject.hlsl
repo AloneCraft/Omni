@@ -552,6 +552,25 @@ float OmniVfxFlipbookPhysicalClipW(float3 positionVFX, int anchorSlot, float nat
 }
 #endif
 
+#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
+// URP の VFX Decal は Cull Front + ZTest Greater で投影体積の背面を描きます。
+// 対数写像の曲線により背面ポリゴンの補間深度が受け面より手前へ出るほか、H2 の深度配分では
+// 頂点から補間した深度を受け面の深度と比べられません。欠けないよう、投影が有効な間は
+// clip z を far 面へ固定します（体積内外は fragment で物理復元位置から clip）。
+float4 OmniVfxDecalVolumeToFarPlane(float4 mappedClip)
+{
+    if (OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_VFX_DECAL) && unity_OrthoParams.w <= 0.5f)
+    {
+#if UNITY_REVERSED_Z
+        mappedClip.z = UNITY_RAW_FAR_CLIP_VALUE * mappedClip.w;
+#else
+        mappedClip.z = 0.999999f * mappedClip.w;
+#endif
+    }
+    return mappedClip;
+}
+#endif
+
 float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
 {
     int anchorSlot = OmniVfxAnchorSlot();
@@ -567,18 +586,7 @@ float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)
         result = mappedClip;
     }
 #if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
-    // URP の VFX Decal は Cull Front + ZTest Greater で投影体積の背面を描きます。
-    // 対数写像の曲線により背面ポリゴンの補間深度が受け面より手前へ出て欠けないよう、
-    // 投影が有効な間は clip z を far 面へ固定します（体積内外は fragment で物理復元位置から clip）。
-    if (mapped && OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_VFX_DECAL) &&
-        unity_OrthoParams.w <= 0.5f)
-    {
-#if UNITY_REVERSED_Z
-        result.z = UNITY_RAW_FAR_CLIP_VALUE * result.w;
-#else
-        result.z = 0.999999f * result.w;
-#endif
-    }
+    if (mapped) result = OmniVfxDecalVolumeToFarPlane(result);
 #endif
     return result;
 }
@@ -598,6 +606,10 @@ float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)
     float4 mappedClip = OmniRadialCameraRelativeToHClip(OmniVfxSharedWorldToCameraRelative(positionWS));
 #if USE_FLIPBOOK && USE_FLIPBOOK_INTERPOLATION
     mappedClip = OmniVfxPreservePhysicalInterpolation(mappedClip, VFXTransformPositionWorldToClip(positionWS).w);
+#endif
+#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
+    // VFX Graph の六面体の出力は、体積の頂点をこの関数で投影します。
+    mappedClip = OmniVfxDecalVolumeToFarPlane(mappedClip);
 #endif
     return mappedClip;
 }

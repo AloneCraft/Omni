@@ -81,6 +81,19 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(warp, Does.Not.Contain("OMNI_RADIAL_VFX_DECAL_OUTPUT"));
         }
 
+        /// <summary>
+        /// Decal の体積の背面は ZTest Greater で描く。補間した頂点の深度は受け面と比べられないので、頂点の投影の入口は
+        /// どちらも far 面へ固定する。VFX Graph の六面体の出力は world の入口を使う（片方だけでは対数カメラで見えない）。
+        /// </summary>
+        [TestCase("float4 OmniVfxTransformPositionVFXToClip(float3 positionVFX)")]
+        [TestCase("float4 OmniVfxTransformPositionWorldToClip(float3 positionWS)")]
+        public void Decal_体積の頂点をfar面へ固定する(string projection)
+        {
+            StringAssert.Contains("OmniVfxDecalVolumeToFarPlane", FunctionBody(Source, projection));
+            StringAssert.Contains("UNITY_RAW_FAR_CLIP_VALUE",
+                FunctionBody(Source, "float4 OmniVfxDecalVolumeToFarPlane(float4 mappedClip)"));
+        }
+
         /// <summary>視線は URP の本来の計算（物理 world 位置とカメラの位置）。写像後の -positionWS で置き換えない。</summary>
         [Test]
         public void ViewDirection_URPの本来の計算のまま()

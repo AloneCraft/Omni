@@ -130,3 +130,16 @@ Projector を切った BRG の床試験とは別に、表示機能を使う `Dec
 - 基準証跡。TestResults/H2Samples/20261221-011305-052/PaintSplat/matched と TestResults/D32Lab/dxSamples3.log。
 - 判定。支持。変換前は標準の青 85,603 画素のうち同位置が青だったのは D24 が 6,717、D32 が 0。正規変換器で複製材質を切り替えると両者とも青は 85,603 画素、同位置は 85,602 画素。ΔE00 が 5 以上の差は各 2 画素。床の実深度自体を原因とする判定はしていない。
 - 再測定。TestResults/H2Samples/20261221-012442-987/PaintSplat/matched、TestResults/D32Lab/dxSamples4.log。原本のマテリアルやシーンを保存せず、生成した Graph を使う処理を撮影ランナーに残した。今回の欠落はここで調査終了。
+
+### 2026-12-25 VFX Graph のデカールが対数カメラで見えない（実験1〜3、解決）
+
+- **症状**。`Assets/Developer/Verification/Core/Generated/VFX/VFX_LitDecal.vfx` を、標準カメラと対数カメラで撮った。リポジトリの外の複製（Core と URP の Renderer だけ）、D3D12、時刻は固定。標準は 4,249 画素、対数は 0 画素。撮り直しても毎回同じ。Unity 6000.6.12f1／URP 17.6.0 と 6000.7.1f1／URP 17.7.0 の両方で起きる。
+- **仮説1**。描き方（DBuffer か画面空間か）で変わる。どちらかで見えれば支持。**反証**。どちらも 0 画素。
+- **仮説2**。受け面の位置の戻し方が違う。位置を固定した時に見えれば支持。**反証**。固定しても 0 画素。
+- **仮説3**。H2 の深度配分では、体積の背面の深度を受け面と比べられず、`ZTest Greater` で捨てられる。古い配分に戻すか、背面を far 面へ固定すると見えれば支持。**支持**。古い配分で 3,888 画素、far 面へ固定すると H2 のまま 4,249 画素。
+- **原因**。far 面へ固定する処理は `OmniVfxTransformPositionVFXToClip` だけにあった。VFX Graph の六面体の出力が使う `OmniVfxTransformPositionWorldToClip` にはなかった。
+- **修正**。`RadialVfxInject.hlsl` の処理を `OmniVfxDecalVolumeToFarPlane` にまとめ、両方から呼ぶ。両方の入口を調べる試験 `Decal_体積の頂点をfar面へ固定する` を足した。
+- **確認**。両方の版で、対数の画素数が標準と一致した（DBuffer 4,249、画面空間 4,220）。`RadialVfxPhysicalLightingContractTests` は 14 件合格。ほかの VFX 11 個は、6000.7 では色も深度も全画素で直す前と同じ。6000.6 では、標準カメラでも撮るたびに変わる重ねた板の色だけが違う。
+- **復元と残件**。実験の変更は複製だけで行った。原点から約 640 万 m 離れたデカールは、直した後も 0 画素。標準カメラのその場所の絵は撮っておらず、原因は未確認。検証用の場面（VFX-012）、Player、配布物では、直した後の確認をしていない。
+- **ほかの欠落との関係**。`DecalProjector` の欠落と、2026-11 の床の欠落は、この原因では説明できない。
+- **証跡**。撮影と記録は `D:\CodexTemp\omni-reflection-survey\vfx` の `hook66`・`hook67`（`decal.txt`、`real-only`、`real-only-before`）。一時フォルダーなので、主な値は上に写した。
