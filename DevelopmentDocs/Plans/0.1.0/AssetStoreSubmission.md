@@ -15,12 +15,12 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 
 | 条件（節） | 状態 |
 | --- | --- |
-| Unity 2022.3 以上、URP か HDRP に対応（1.3） | 満たす（URP） |
+| Unity 2022.3 以上、URP か HDRP に対応（1.3） | 満たす（URP）。0.1.0 の対応は Unity 6.7 系だけに決めた。最低の版などの設定は、6.7.1f1 のフォルダーへ移した後に直す |
 | パッケージ由来のエラー・警告が無い（1.1.b） | 正式な受入で確認する。6000.7 の静的変数の警告は、配布の形（`.tgz`）では出ない見込み（下の「静的変数の警告」） |
 | 最新の Editor で非推奨 API の警告が無い（2.5.i） | 6.7.1 で出ていた 4 箇所は直した。新しい候補で確認する |
 | Domain Reload を無効にした Play に対応（2.5.h） | 開発プロジェクトは無効の設定で使っている。専用の試験はしていない |
 | コードに名前空間（2.5.a） | 満たす（例外は、名前で読み込む変換器の入口 1 種類） |
-| Unity の内部 API をリフレクションで呼ばない（2.5.g） | **満たさない**。Scene View の操作、Shader Graph・VFX Graph の変換などで使っている。審査で指摘される可能性がある。置き換えの計画と進み具合は [CoreReflectionRemoval.md](CoreReflectionRemoval.md) |
+| Unity の内部 API をリフレクションで呼ばない（2.5.g） | **満たさない**。使っている製品コードは、VFX Graph の取り込みと読み取りだけになった（2026-12-25）。ほかに、古い変換器の写し（`VersionedUrp~/Converter` と `ConverterSources~` の `OmniShaderGraphLegacyUpgrader.cs`）が配布物に入る。一式の作り直しで消す。審査で指摘される可能性がある。置き換えの計画と進み具合は [CoreReflectionRemoval.md](CoreReflectionRemoval.md) |
 | メニューは Window か Tools の下（2.5.1.a） | 満たす（独自の最上位メニューは無い。`Assets/Create/Omni` のみ） |
 | パスは 150 文字未満（2.1.e） | 満たす（最長 145 文字）。UPM にも適用される（`Packages/` の後ろから数える）。下の「長いパス」 |
 | `package.json` の必須項目（5.2.e、5.2.i） | `author` を足した（2026-12-24）。値は `Packaging/packages.json` の `publisherName`（今は `AloneCraft`）。発行者名と同じにする |
@@ -83,7 +83,7 @@ Included:
 - Omni Manager: converts your Materials and Shaders for logarithmic rendering and switches back to standard rendering
 - Scene BRG batching and a Quick Start sample
 
-Requirements: Unity 6 (URP). Windows (Direct3D 12) and Web (WebGPU) are build targets.
+Requirements: Unity 6.7 (URP). Windows (Direct3D 12) and Web (WebGPU) are build targets.
 
 Limitations: Deferred renderers, mobile platforms, WebGL 2, HDRP, Built-in and Entities Graphics are not supported. Custom shaders may not be convertible. Some lighting paths are limited. See the documentation for the full list.
 
