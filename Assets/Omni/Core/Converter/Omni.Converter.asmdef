@@ -5,6 +5,7 @@
     "Radial.Runtime",
     "Omni.VersionedConversion",
     "Unity.Mathematics",
+    "Unity.TextMeshPro",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Core.Editor",
     "Unity.RenderPipelines.Universal.Runtime",

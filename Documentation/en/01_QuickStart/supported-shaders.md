@@ -2,7 +2,7 @@
 id: quickstart.supported-shaders
 status: draft
 description: After switching, check each Material's state on the Materials tab. Materials that could not be converted show a diagonal-stripe diagnostic display, and how to tell them apart.
-translationOf: 7a09a72a612711ae
+translationOf: 7694aee58a393b8e
 ---
 # Check that your shaders are supported
 
@@ -47,7 +47,7 @@ The diagnostic display is drawn as yellow and black stripes with a red X. It is 
 | Example cause | Action |
 | --- | --- |
 | Your own Shader | Check its state in the `Shaders` tab, and read [Supporting custom shaders](../04_DeveloperGuide/custom-shaders.md) |
-| TextMesh Pro Shader (such as `TMP_SDF`) | Use the TMP Shader Graphs (`TMP_SDF-URP Lit`, `TMP_SDF-URP Unlit`), or register a substitute Shader |
+| Special TextMesh Pro Shader (Overlay, Bitmap, Surface, Sprite) | Use the TMP Shader Graphs (`TMP_SDF-URP Lit`, `TMP_SDF-URP Unlit`), or register a substitute Shader |
 | Fixed-function Shader (makes colors with `SetTexture` and similar) | Create a URP Shader with the same render state, and register it as a substitute |
 | URP or Unity version is newer than what Omni supports | Set the version to the range in [Check your environment](check-environment.md) |
 

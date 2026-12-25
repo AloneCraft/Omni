@@ -41,7 +41,7 @@ description: "対数レンダリングの機能ごとの制限を 1 か所に集
 | --- | --- | --- |
 | 変換できない Material は、黄色と黒の斜線で出る | 推測で似たシェーダーへ置き換えない | [シェーダー変換](shader-conversion.md)、[表示されない・変わらない](../Support/Troubleshooting/not-visible.md) |
 | 2D(Sprite、Mesh2D)は対数にならない | 標準のまま残る | [シェーダーの管理](shaders.md) |
-| TextMesh Pro の TMP_SDF など固定機能のシェーダーは変換できない | Shader Graph 版を使うか、代わりを登録する | [シェーダー変換](shader-conversion.md) |
+| TextMesh Pro の文字は、既定の種類だけが自動で切り替わる | Overlay などの特別な種類は、Shader Graph 版を使うか、代わりを登録する | [Shader Graph](shader-graph.md#textmesh-pro-の文字) |
 | 版の範囲より新しい URP は変換が止まることがある | URP 17.6.x が検証した版 | [対応表](../Support/Compatibility/index.md) |
 
 ## 一括描画(Scene BRG)

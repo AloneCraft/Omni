@@ -49,7 +49,7 @@
 | 手書きShaderでSceneの深度バッファ（`SampleSceneDepth`など）を読む | Shader GraphのScene Depthノードで作る | 手書きShaderの深度の読み取りは補正されません。Radialの深度バッファには、写像後の深度が入ります（不整合になる可能性が高いです。推測） |
 | 手書きの全画面（ポスト／Blit） | URPのポスト用ヘッダ（`PostProcessing/Common.hlsl`など）を使う形は、Shader GraphのFullscreenへ移す。Core.hlslとフック名だけで書いた全画面Passは変換されてワープが入りますが、診断は出ないので、見た目の確認が必要です | `Blit.hlsl`だけの形は警告だけで、ワープされません。ポスト用ヘッダに届くPassは変換されません |
 | 2D、Deferred専用、HDRP／他パイプライン専用 | 対応できません。Deferred専用のURP自作Shaderだけは、実験的機能（β）でAIにForward Passを足させる試みができます（「ManagerからAIに変換を依頼する」の「Deferredの実験（β）」） | 対象外です。HDRPとBuilt-in形式はサポート外で、AIも書き換えず報告するだけです |
-| TextMesh ProのShaderLab（`TextMeshPro/…`） | TMP_SDF-URPのLit／UnlitのShader Graphを使う、または代わりのShaderを登録する | 変換せず、案内つきで拒否されます |
+| TextMesh ProのShaderLab（`TextMeshPro/…`。既定の3Dの文字は、切り替えのときにOmniの対数用の文字Shaderへ自動で替わります） | TMP_SDF-URPのLit／UnlitのShader Graphを使う、または代わりのShaderを登録する | 変換せず、案内つきで拒否されます |
 
 ## 手書きShaderの書き方
 

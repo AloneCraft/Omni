@@ -177,7 +177,7 @@ Updating the package does not overwrite these files. Keep `ProjectSettings/Omni/
 | HDRP and the Built-in Render Pipeline | Not supported |
 | Logarithmic drawing of Entities Graphics (DOTS) | Switching stops |
 | Sprites and other 2D drawing | They stay standard. Under a `Logical Transform` they are hidden |
-| TextMesh Pro Shaders with fixed-function code | Use the Shader Graph version, or register a substitute |
+| Special TextMesh Pro Shaders (Overlay, Bitmap, Surface, Sprite). Default 3D text switches automatically | Use the Shader Graph version, or register a substitute |
 
 - Split very large single surfaces and very long objects into smaller pieces. Otherwise they can cover nearby objects or break apart.
 - Very large spheres can look angular from close by.

@@ -2,7 +2,7 @@
 id: guide.omni-manager-shaders
 status: draft
 description: The Shaders tab of Omni Manager covers logarithmic Shader status, view-direction warnings, VFX without a logarithmic copy, and AI conversion requests.
-translationOf: 17374f377b8e3eb2
+translationOf: a4d684de6b189cb2
 ---
 # Shaders tab
 
@@ -116,7 +116,7 @@ If even one request is pending or unconfirmed, the notification at the top of th
 ## Notes
 
 - Building the list and the judging both happen outside screen drawing. The position of the list does not move with the contents of the section below.
-- TextMesh Pro ShaderLab Shaders (such as `TMP_SDF`) cannot be converted. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes`.
+- Default TextMesh Pro 3D text switches automatically to Omni's logarithmic text Shader ([TextMesh Pro text](shader-graph.md#textmesh-pro-text)). The Overlay, Bitmap, Surface and Sprite Shaders cannot be converted. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes`.
 - A Shader to which the converter could not add the logarithmic transform in even one Pass (for example, a water Shader that reads the scene depth) is drawn without becoming logarithmic even when the switch finishes. For this reason it gets the diagnostic display. Check it together with the AI conversion verdict in this section.
 - During Play and during compilation, you cannot do operations such as making copies of VFX.
 

@@ -115,7 +115,7 @@ Shader Graph は、Omni が視線(View Direction ノードなど)を、変換し
 ## 注意
 
 - 一覧を作るのも、判定も、画面の描画の外で行います。一覧の位置は、下の欄の内容で動きません。
-- TextMesh Pro の ShaderLab の Shader(`TMP_SDF` など)は変換できません。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録してください。
+- TextMesh Pro の既定の 3D の文字は、切り替えのときに、Omni の対数用の文字の Shader へ自動で替わります([TextMesh Pro の文字](shader-graph.md#textmesh-pro-の文字))。Overlay、Bitmap、Surface、Sprite の Shader は変換できません。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録してください。
 - 変換器が 1 つの Pass にも対数の変換を足せなかった Shader(例: Scene の深度を読む水の Shader)は、切り替えが完了しても、対数にならないまま描かれます。このため、診断表示になります。この欄の AI 変換依頼の判定と合わせて確かめてください。
 - Play 中とコンパイル中は、VFX の写しを作るなどの操作はできません。
 

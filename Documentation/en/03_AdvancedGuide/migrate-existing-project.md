@@ -2,7 +2,7 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: beac68157f18109a
+translationOf: ed43044c10ae9ddb
 ---
 # Migrate an existing project to Omni
 
@@ -88,7 +88,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 | Symptom | Cause | How to fix it |
 | --- | --- | --- |
 | The build stops, citing the Renderer | There is a Deferred or Deferred+ Renderer, including ones of unused quality levels | Set the Renderers of the build target's quality levels to Forward or Forward+ |
-| Some Materials appear as yellow-and-black stripes with a red X | A Shader that is not in the conversion table. It is not replaced with a similar Shader by guesswork | For your own Shader, see [Support custom shaders](../04_DeveloperGuide/custom-shaders.md). Fixed-function Shaders such as TextMesh Pro's `TMP_SDF` cannot be converted. Use the TMP_SDF-URP Lit / Unlit Shader Graphs, or register a replacement Shader in `OmniRadialShaderSubstitutes` |
+| Some Materials appear as yellow-and-black stripes with a red X | A Shader that is not in the conversion table. It is not replaced with a similar Shader by guesswork | For your own Shader, see [Support custom shaders](../04_DeveloperGuide/custom-shaders.md). Default TextMesh Pro text switches automatically. Special text Shaders such as Overlay cannot be converted. Use the TMP_SDF-URP Lit / Unlit Shader Graphs, or register a replacement Shader in `OmniRadialShaderSubstitutes` |
 | The switch stops. The reason is "embedded Material" | The Scene has an embedded Material ("(Instance)") and there is no original asset | Assign a Material asset under `Assets/` to the Renderer |
 | The switch stops. There is a SubScene or Entities Graphics | Omni 0.1 does not target DOTS / Entities Graphics for logarithmic rendering | Separate the DOTS objects into another Scene, or treat them as out of scope |
 | A warning about a component that writes the Transform appears | The Logical Transform is the only writer of the Unity Transform. Cinemachine Brain, vcams, CharacterController and non-kinematic Rigidbodies try to write the same Transform and conflict | Make the Rigidbody kinematic. Move the CharacterController to another GameObject. For coexisting with Cinemachine or physics, see [Work with other assets](../04_DeveloperGuide/third-party-assets.md) and [Work with physics](../04_DeveloperGuide/physics.md) |

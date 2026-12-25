@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: a795a3cedc986f30
+translationOf: 8fafb71f0f85e478
 ---
 # Managing shaders
 
@@ -127,7 +127,7 @@ The guarantee display is attached only to the standard URP Shaders, the Graphs b
 | --- | --- |
 | URP standard 2D Shaders (Lit and Unlit for Sprite and Mesh2D, Sprite Mask), and the internal Light and Shadow Shaders of Renderer2D | Not converted, and not given the diagnostic display either. They stay standard. In the Omni Manager they are "Conversion not required / Excluded" |
 | Hand-written full-screen (Fullscreen, Blit) Shaders that do not depend on the position of objects, and Skybox | Not included as targets of conversion |
-| TextMesh Pro ShaderLab Shaders (such as `TMP_SDF`) | Not converted; refused. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes` |
+| TextMesh Pro Overlay, Bitmap, Surface and Sprite Shaders (default text [switches automatically](shader-graph.md#textmesh-pro-text)) | Not converted; refused. The Mobile versions stay standard. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes` |
 | Deferred-only Shaders, HDRP, and Built-in Render Pipeline Shaders | Not targets |
 | Built-in-style Shaders that are CGPROGRAM only | Conversion is refused. Move them to Shader Graph, or register a substitute Shader |
 

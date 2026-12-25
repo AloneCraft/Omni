@@ -377,7 +377,7 @@ namespace Omni.Editor.Manager
                 entry.RadialState=RadialVersionState.InUse;
                 entry.Status=MaterialStatus.Generated;
                 entry.AppliedInScene=true;
-                entry.GenerationOrigin="管理Material（Material Variant・読取専用Materialの写し）";
+                entry.GenerationOrigin="管理Material（Material Variant・読取専用Material・文字のMaterialの写し）";
                 entry.RestoreDetail="「標準レンダリング」で元に戻せます";
                 return;
             }
@@ -439,6 +439,8 @@ namespace Omni.Editor.Manager
             }
             if(OmniMaterialShaderSwitchService.IsEmbeddedShaderGraphMaterial(material,path))
                 return true; // 管理Materialの写しへ参照を差し替えて切り替える。
+            if(OmniTextMeshProText.UsesManagedCopy(material))
+                return true; // フォントの資産の中のMaterialも、写しへ参照を差し替えて切り替える。
             if(!string.Equals(Path.GetExtension(path),".mat",StringComparison.OrdinalIgnoreCase)||
                 AssetDatabase.LoadMainAssetAtPath(path)!=material)
             {
@@ -643,6 +645,24 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
+            // TextMesh Proの文字は、同梱の対数用Shaderの写しに替えるので、生成物はありません。
+            if(OmniTextMeshProText.UsesManagedCopy(material))
+            {
+                entry.RadialShaderPath=OmniTextMeshProText.RadialShaderPath;
+                entry.OmniPath=entry.RadialShaderPath;
+                if(OmniTextMeshProText.TryGetRadialShader(out _,out string textReason))
+                {
+                    entry.GenerationOrigin="同梱の対数用の文字のShader";
+                    entry.RadialState=RadialVersionState.GeneratedUnused;
+                    entry.Status=MaterialStatus.Generated;
+                    return entry;
+                }
+                entry.RadialState=RadialVersionState.Unsupported;
+                entry.Status=MaterialStatus.UnsupportedShader;
+                entry.ProblemDetail=textReason;
+                return entry;
+            }
+
             string radialShaderPath=RadialMaterialConverter.GetOmniOutputPath(shaderPath);
             entry.RadialShaderPath=radialShaderPath;
             entry.OmniPath=radialShaderPath;
@@ -765,7 +785,7 @@ namespace Omni.Editor.Manager
             }
             if(OmniRadialExemptShaders.IsExemptPath(shaderPath))
             {
-                reason="変換不要・対象外: URP標準の2D Shaderと、モバイル向けのTextMesh Pro ShaderはRadialの変換対象にしません。";
+                reason="変換不要・対象外: URP標準の2D Shaderと、モバイル向けのTextMesh Pro Shaderの派生はRadialの変換対象にしません。";
                 return true;
             }
             string previewType=material.GetTag("PreviewType",false,string.Empty);

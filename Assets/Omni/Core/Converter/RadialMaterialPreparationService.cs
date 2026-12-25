@@ -451,6 +451,11 @@ namespace Omni.Converter
                 reason=substituteReason;
                 return false;
             }
+            else if(OmniTextMeshProText.IsSource(source))
+            {
+                // TextMesh Proの文字のShaderは変換せず、同じ計算を持つ同梱の対数用Shaderを使います。
+                return OmniTextMeshProText.TryGetRadialShader(out radialShader,out reason);
+            }
 
             string shaderPath=AssetDatabase.GetAssetPath(conversionSource);
             // 同梱カタログに無いShaderは、出どころ（プロジェクト・URP・ほかのパッケージ）によらず、

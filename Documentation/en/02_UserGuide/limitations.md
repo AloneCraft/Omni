@@ -2,7 +2,7 @@
 id: guide.limitations
 status: draft
 description: A list that gathers the limits of each logarithmic rendering feature in one place. Each row links to the page that has the detailed explanation.
-translationOf: 3a8ec05620666d6e
+translationOf: 0ded7720881d3bf9
 ---
 # Limitations
 
@@ -42,7 +42,7 @@ To know in advance what cannot be done and what to be careful about.
 | --- | --- | --- |
 | A Material that cannot be converted appears as yellow-and-black stripes | It does not guess and replace it with a similar shader | [Shader conversion](shader-conversion.md), [Not visible or not changing](../Support/Troubleshooting/not-visible.md) |
 | 2D (Sprite, Mesh2D) does not become logarithmic | It stays standard | [Managing shaders](shaders.md) |
-| Fixed-function shaders such as TMP_SDF of TextMesh Pro cannot be converted | Use the Shader Graph version, or register a substitute | [Shader conversion](shader-conversion.md) |
+| Only the default kinds of TextMesh Pro text switch automatically | For special kinds such as Overlay, use the Shader Graph version or register a substitute | [Shader Graph](shader-graph.md#textmesh-pro-text) |
 | A URP newer than the version range may stop the conversion | URP 17.6.x is the verified version | [Compatibility table](../Support/Compatibility/index.md) |
 
 ## Batched rendering (Scene BRG)

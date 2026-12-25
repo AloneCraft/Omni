@@ -46,7 +46,7 @@ Material を一つ選び、元の Shader 名と現在の状態を読みます。
 | 原因の例 | 対処 |
 | --- | --- |
 | 自作の Shader | `シェーダー` タブで状態を確かめ、[独自のシェーダーを対応させる](../04_DeveloperGuide/custom-shaders.md)を読む |
-| TextMesh Pro の Shader(`TMP_SDF` など) | TMP の Shader Graph(`TMP_SDF-URP Lit`、`TMP_SDF-URP Unlit`)を使うか、代わりの Shader を登録する |
+| TextMesh Pro の特別な Shader(Overlay、Bitmap、Surface、Sprite) | TMP の Shader Graph(`TMP_SDF-URP Lit`、`TMP_SDF-URP Unlit`)を使うか、代わりの Shader を登録する |
 | 固定機能の Shader(`SetTexture` などで色を作る) | 同じ描画状態を持つ URP の Shader を作り、代わりとして登録する |
 | URP や Unity の版が、Omni の対応範囲より新しい | 版を、[動作環境を確かめる](check-environment.md)の範囲へそろえる |
 

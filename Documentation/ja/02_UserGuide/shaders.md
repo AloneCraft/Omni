@@ -126,7 +126,7 @@ Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規�
 | --- | --- |
 | URP 標準の 2D の Shader(Sprite と Mesh2D の Lit と Unlit、Sprite Mask)、Renderer2D の内部の Light と Shadow の Shader | 変換せず、診断表示にもしない。標準のまま残る。Omni Manager では「変換不要・対象外」 |
 | 物の位置に関わらない手書きの全画面(Fullscreen、Blit)の Shader と、Skybox | 変換の対象に入れない |
-| TextMesh Pro の ShaderLab の Shader(`TMP_SDF` など) | 変換せず、拒否する。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する |
+| TextMesh Pro の Overlay、Bitmap、Surface、Sprite の Shader(既定の文字は[自動で切り替わる](shader-graph.md#textmesh-pro-の文字)) | 変換せず、拒否する。Mobile 版のものは、標準のまま残る。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する |
 | Deferred 専用の Shader、HDRP、Built-in Render Pipeline の Shader | 対象外 |
 | CGPROGRAM だけの Built-in 形式の Shader | 変換を拒否する。Shader Graph へ移すか、代わりの Shader を登録する |
 

@@ -44,6 +44,17 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 | Six-Way、Terrain Lit | できる |
 | Canvas、UI、2D の Sprite、URP 以外だけの Graph | できない。理由つきで、診断表示になる |
 
+### TextMesh Pro の文字
+
+TextMesh Pro の 3D の文字は、上の Graph を使わなくても、対数で描けます。既定の文字の Shader(`Distance Field`、`Mobile/Distance Field` と、それぞれの SSD 版)は、対数へ切り替えるときに、Omni の対数用の文字の Shader へ自動で替わります。
+
+- 太字、色、縁取り、影、光彩、立体の設定は、そのまま引き継ぎます。
+- Omni が材質の写しを `Assets/Radial` に作り、3D の文字だけを写しへ替えます。元の材質、フォント、画面の文字(UI)は変えません。
+- 文字の見た目を変えるときは、標準へ戻してから元の材質を直します。次に切り替えると、写しにも入ります。
+- 標準の文字と同じく、霧はかかりません。影も落としません。
+- 切り替えた後にスクリプトで作った文字は、フォントの元の材質を使います。対数で描くには、写しの材質を `fontSharedMaterial` へ割り当てます。
+- Overlay、Bitmap、Surface、Sprite などの特別な Shader は替わりません。TMP_SDF-URP の Lit か Unlit の Graph を使います。
+
 ### 作るときの約束
 
 - **Emission ブロックを消さない(Lit)。** 消しても変換は止まりません。ただし、警告も出ずに、PBR 用の論理の視線だけが入らなくなります。

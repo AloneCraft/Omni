@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 6f4983423d85ea79
+translationOf: 47ad2e567a95da2c
 ---
 # Make your own shaders work
 
@@ -34,7 +34,7 @@ This is a guide to drawing your own shaders correctly with logarithmic rendering
 | Calling `SampleSceneDepth` in a hand-written shader | For physical eye depth, use Scene Depth (Eye) in a converted Shader Graph | With H2 active, the standard sampling copy contains mapped perspective depth. A hand-written read omits the Graph’s conversion to physical depth |
 | Hand-written full-screen (post-processing, Blit) | Move the kind that uses URP's post-processing header to Shader Graph's Fullscreen | A Pass that reaches the post-processing header is not converted and passes through |
 | 2D, Deferred-only, HDRP-only | Cannot be supported | Out of scope |
-| TextMesh Pro ShaderLab (`TextMeshPro/…`) | Use the Lit / Unlit Shader Graph of TMP_SDF-URP, or register a substitute shader | Rejected with guidance |
+| TextMesh Pro ShaderLab (`TextMeshPro/…`; default 3D text [switches automatically](../02_UserGuide/shader-graph.md#textmesh-pro-text)) | Use the Lit / Unlit Shader Graph of TMP_SDF-URP, or register a substitute shader | Rejected with guidance |
 
 ## How to write a hand-written shader
 

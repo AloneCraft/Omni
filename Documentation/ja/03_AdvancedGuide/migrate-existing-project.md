@@ -87,7 +87,7 @@ Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader 
 | 症状 | 原因 | 直し方 |
 | --- | --- | --- |
 | ビルドが、Renderer を理由に止まる | Deferred か Deferred+ の Renderer がある。使っていない品質レベルのものも含む | ビルド対象の品質レベルの Renderer を、Forward か Forward+ にする |
-| 一部の Material が、黄色と黒の斜線に赤い X で出る | 変換の対応表に無い Shader。似た Shader へ推測で置き換えない | 自作の Shader は[独自のシェーダーを対応させる](../04_DeveloperGuide/custom-shaders.md)を見る。TextMesh Pro の `TMP_SDF` など、固定機能の Shader は、変換できない。TMP_SDF-URP Lit / Unlit の Shader Graph を使うか、代わりの Shader を `OmniRadialShaderSubstitutes` に登録する |
+| 一部の Material が、黄色と黒の斜線に赤い X で出る | 変換の対応表に無い Shader。似た Shader へ推測で置き換えない | 自作の Shader は[独自のシェーダーを対応させる](../04_DeveloperGuide/custom-shaders.md)を見る。TextMesh Pro の既定の文字は、自動で替わる。Overlay などの特別な文字の Shader は、変換できない。TMP_SDF-URP Lit / Unlit の Shader Graph を使うか、代わりの Shader を `OmniRadialShaderSubstitutes` に登録する |
 | 切り替えが止まる。理由が「埋め込みの Material」 | Scene に埋め込まれた Material(「(Instance)」)があり、元の資産が無い | Renderer に、`Assets/` の下の Material の資産を割り当てる |
 | 切り替えが止まる。SubScene や Entities Graphics がある | Omni 0.1 は、DOTS / Entities Graphics を、対数の対象にしない | DOTS の物体を別の Scene に分けるか、対象外として扱う |
 | Transform を書く部品の警告が出る | Logical Transform は、Unity の Transform の唯一の書き手。Cinemachine Brain、vcam、CharacterController、kinematic でない Rigidbody は、同じ Transform を書こうとして競合する | Rigidbody を kinematic にする。CharacterController は、別の GameObject へ移す。Cinemachine や物理との同居は、[ほかのアセットと連携する](../04_DeveloperGuide/third-party-assets.md)と[物理演算と連携する](../04_DeveloperGuide/physics.md)を見る |

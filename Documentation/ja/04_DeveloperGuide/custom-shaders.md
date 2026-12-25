@@ -33,7 +33,7 @@ description: "自分で書いたシェーダー(手書きの ShaderLab / HLSL)�
 | 手書きのシェーダーで `SampleSceneDepth` を使う | 物理距離が必要なら変換済み Shader Graph の Scene Depth（Eye）を使う | H2 有効時、標準の読み取り用コピーは写像後の透視深度。手書きの読み取りには Graph の物理距離への変換が入らない |
 | 手書きの全画面(ポスト、Blit) | URP のポスト用ヘッダを使う形は Shader Graph の Fullscreen へ移す | ポスト用ヘッダに届く Pass は変換されず、素通りする |
 | 2D、Deferred 専用、HDRP 専用 | 対応できない | 対象外 |
-| TextMesh Pro の ShaderLab(`TextMeshPro/…`) | TMP_SDF-URP の Lit / Unlit の Shader Graph を使うか、代わりのシェーダーを登録する | 案内つきで拒否される |
+| TextMesh Pro の ShaderLab(`TextMeshPro/…`。既定の 3D の文字は[自動で替わる](../02_UserGuide/shader-graph.md#textmesh-pro-の文字)) | TMP_SDF-URP の Lit / Unlit の Shader Graph を使うか、代わりのシェーダーを登録する | 案内つきで拒否される |
 
 ## 手書きシェーダーの書き方
 

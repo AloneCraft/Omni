@@ -44,6 +44,8 @@ namespace Omni.Converter{
             public UnityEditor.Rendering.MaterialUpgrader UrpUpgrader;
             /// <summary>管理Materialの写しをURPのShaderへ移してから対数へ切り替えるならtrueです。</summary>
             public bool UsesUrpUpgrade=>UrpUpgrader!=null;
+            /// <summary>TextMesh Proの文字のMaterialならtrueです。写しは3Dの文字の参照だけを差し替えます。</summary>
+            public bool IsText;
         }
 
         public sealed class DiagnosticPlanItem{
@@ -301,6 +303,7 @@ namespace Omni.Converter{
                             OriginalShader=item.SourceShader,
                             OmniShader=item.TargetShader,
                             SourceIdentity=BuiltInSourceIdentity(item.OriginalMaterial),
+                            SourceStateHash=item.IsText?item.StateHash:string.Empty,
                         };
                         store.Add(replacement);
                         addedBuiltIns.Add(replacement);
@@ -309,6 +312,12 @@ namespace Omni.Converter{
                         throw new InvalidOperationException(
                             "Managed built-in Material has a conflicting or missing Shader: "+
                             item.AssetPath);
+                    }else if(item.IsText&&
+                        !string.Equals(replacement.SourceStateHash,item.StateHash,StringComparison.Ordinal)){
+                        // 標準へ戻している間に元のMaterialが編集されていれば、残っていた写しへも反映します。
+                        Undo.RecordObject(replacement.ManagedMaterial,"Omni: Update TextMesh Pro Material");
+                        ApplyText(replacement.ManagedMaterial,item);
+                        replacement.SourceStateHash=item.StateHash;
                     }
 
                     int changedReferences=ReplaceMaterialReferences(
@@ -1283,6 +1292,24 @@ namespace Omni.Converter{
                     continue;
                 }
 
+                // TextMesh Proの文字は、対数用の文字のShaderの写しに替えます。元のMaterialは
+                // フォントの資産の中にあり、画面の文字も使うので、その場では書き換えません。
+                if(OmniTextMeshProText.UsesManagedCopy(material)){
+                    if(TryResolveRadialTarget(material,allowUserGeneration,out Shader textTarget,out string textReason)){
+                        plan.BuiltInItems.Add(new BuiltInPlanItem{
+                            OriginalMaterial=material,
+                            SourceShader=material.shader,
+                            TargetShader=textTarget,
+                            AssetPath=path,
+                            StateHash=ComputeStateHash(material),
+                            IsText=true,
+                        });
+                    }else{
+                        AddDiagnosticIssue(plan,material,path+": "+textReason);
+                    }
+                    continue;
+                }
+
                 // Graph内の既定MaterialとPackage内のMaterialは読取専用で、VariantはShaderを親から受け継ぐため
                 // Variant自身のShaderを変えられません（Shader Graph埋込みMaterialを親に持つ等、
                 // 親も書き換えられないことが多い）。これらはその場では差し替えず、組込みMaterialと
@@ -1783,6 +1810,9 @@ namespace Omni.Converter{
                     throw new InvalidOperationException(
                         "Managed built-in Material path is already occupied by a conflicting asset: "+path);
                 }
+                if(item.IsText){
+                    ApplyText(existing,item);
+                }
                 return existing;
             }
 
@@ -1794,6 +1824,11 @@ namespace Omni.Converter{
                 managed.parent=null;
             }
             AssetDatabase.CreateAsset(managed,path);
+            if(item.IsText){
+                ApplyText(managed,item);
+                AssetDatabase.SaveAssets();
+                return managed;
+            }
             if(item.UrpUpgrader!=null){
                 // 先にURPのShaderとProperty名へ移し、その状態から対数Shaderへ切り替えます。
                 OmniBuiltInToUrpUpgrade.Apply(managed,item.UrpUpgrader);
@@ -1803,6 +1838,15 @@ namespace Omni.Converter{
             EditorUtility.SetDirty(managed);
             AssetDatabase.SaveAssets();
             return managed;
+        }
+
+        /// <summary>文字のMaterialの写しを、元の今の値で対数用のShaderへ替えます。写しが先にあっても作り直しません。</summary>
+        private static void ApplyText(Material managed,BuiltInPlanItem item){
+            managed.shader=item.SourceShader;
+            managed.CopyPropertiesFromMaterial(item.OriginalMaterial);
+            ApplyShader(managed,item.TargetShader,Capture(managed,item.TargetShader));
+            OmniTextMeshProText.MarkSourceKind(managed,item.SourceShader);
+            EditorUtility.SetDirty(managed);
         }
 
         private static Material CreateManagedDiagnosticMaterial(
@@ -1936,7 +1980,10 @@ namespace Omni.Converter{
                     // 種別を元のまま残すと、埋込みMaterial（type: 3）から管理Material（.mat、type: 2）への
                     // 置換が読み込めず、参照が空になります。
                     string toType=AssetDatabase.IsMainAsset(to)?"2":"3";
-                    string replaced=ReplaceReferenceToken(source,fromToken,toToken,toType);
+                    string replaced=OmniTextMeshProText.IsTextPair(from,to)
+                        ?OmniTextMeshProText.ReplaceWorldTextReferences(
+                            source,text=>ReplaceReferenceToken(text,fromToken,toToken,toType))
+                        :ReplaceReferenceToken(source,fromToken,toToken,toType);
                     if(string.Equals(source,replaced,StringComparison.Ordinal)){
                         continue;
                     }
@@ -2342,7 +2389,8 @@ namespace Omni.Converter{
                                 continue;
                             }
                             var current=iterator.objectReferenceValue as Material;
-                            if(current==null||!replacements.TryGetValue(current,out Material replacement)){
+                            if(current==null||!replacements.TryGetValue(current,out Material replacement)||
+                                !OmniTextMeshProText.MayReplace(component,current,replacement)){
                                 continue;
                             }
                             if(!componentChanged&&recordUndo){
@@ -2532,7 +2580,7 @@ namespace Omni.Converter{
                     Component[] components=root.GetComponentsInChildren<Component>(true);
                     for(int componentIndex=0;componentIndex<components.Length;componentIndex++){
                         Component component=components[componentIndex];
-                        if(component==null||(persistentBehavioursOnly&&
+                        if(component==null||!OmniTextMeshProText.MayReplace(component,from,to)||(persistentBehavioursOnly&&
                             (!(component is MonoBehaviour)||!RadialSceneMaterialState.IsPersistentSceneComponent(component)))){
                             continue;
                         }
@@ -2628,7 +2676,11 @@ namespace Omni.Converter{
             }
 
             int changed=0;
+            bool textPair=OmniTextMeshProText.IsTextPair(from,to);
             foreach(Renderer renderer in RadialSceneMaterialState.EnumerateRenderers()){
+                if(textPair){
+                    changed+=ReplaceWorldTextReferences(renderer,from,to,recordUndo,undoName,changedScenes);
+                }
                 Material[] slots=renderer.sharedMaterials;
                 bool rendererChanged=false;
                 for(int slot=0;slot<slots.Length;slot++){
@@ -2673,6 +2725,40 @@ namespace Omni.Converter{
                 EditorUtility.SetDirty(projector);
                 TrackChangedScene(changedScenes,projector.gameObject.scene);
                 changed++;
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// 3Dの文字の部品は、RendererとはべつにMaterialの参照を持ち、作り直しのたびにRendererへ入れ直します。
+        /// 両方を差し替えないと、Sceneを開き直した時に元のMaterialへ戻ります。
+        /// </summary>
+        private static int ReplaceWorldTextReferences(
+            Renderer renderer,Material from,Material to,bool recordUndo,string undoName,HashSet<Scene> changedScenes){
+            int changed=0;
+            foreach(MonoBehaviour behaviour in renderer.GetComponents<MonoBehaviour>()){
+                if(!OmniTextMeshProText.IsWorldText(behaviour)){
+                    continue;
+                }
+                var serialized=new SerializedObject(behaviour);
+                SerializedProperty iterator=serialized.GetIterator();
+                int before=changed;
+                while(iterator.Next(true)){
+                    if(iterator.propertyType==SerializedPropertyType.ObjectReference&&
+                        iterator.objectReferenceValue==from){
+                        iterator.objectReferenceValue=to;
+                        changed++;
+                    }
+                }
+                if(changed==before){
+                    continue;
+                }
+                if(recordUndo){
+                    Undo.RecordObject(behaviour,undoName);
+                }
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(behaviour);
+                TrackChangedScene(changedScenes,behaviour.gameObject.scene);
             }
             return changed;
         }

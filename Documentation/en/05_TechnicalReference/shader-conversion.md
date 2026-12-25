@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: bc90f95de0555075
+translationOf: 840e65031c391192
 ---
 # Shader analysis, conversion and injection
 
@@ -62,7 +62,7 @@ A Material that is unconvertible is not replaced by a similar shader by guesswor
 | Graphs in the old format (Master Node) | Not injected | Stops and shows the reason and the fix (save the Graph again) |
 | Canvas, UI and 2D Sprite SubTargets, and Graphs with only a non-URP Target | Not converted | Stops with a reason |
 | VFX Graph | A logarithmic copy is made, with a Custom HLSL block added to each rendering output | Compute work such as sorting is outside the scope ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
-| TextMesh Pro | Converts TMP's Shader Graphs (TMP_SDF-URP Lit / Unlit) | TMP's ShaderLab shaders are not converted |
+| TextMesh Pro | Converts TMP's Shader Graphs (TMP_SDF-URP Lit / Unlit). Default 3D text is not converted. It moves to a material copy that uses a bundled shader with the same calculation (`Omni/Radial/TextMeshPro/Distance Field`) | TMP's other ShaderLab shaders are not converted |
 | Fixed-function shaders that do not write color (for example ones that write only Stencil) | Converted by appending a program to the end of each Pass | Fixed-function code that computes color (`SetTexture` and the like) is rejected with a reason |
 | URP 2D shaders | Not converted (out of scope) | — |
 | Shaders that cannot be converted | A replacement URP shader can be specified in the registry [OmniRadialShaderSubstitutes](../APIReference/CSharp/Editor/conversion/omni-radial-shader-substitutes.md) | The replacement shader must have all of the source's Properties with the same names and types |

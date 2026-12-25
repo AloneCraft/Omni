@@ -2,7 +2,7 @@
 id: developer.third-party-assets
 status: draft
 description: How to make the shaders and Materials of other assets work with logarithmic rendering (substitute shaders, registering a source of external Materials), and the combinations that have been confirmed. An asset that has not been confirmed is not described as supported.
-translationOf: e9c56126d5fc2155
+translationOf: b1f406c72fa53819
 ---
 # Working with third-party assets
 
@@ -22,7 +22,8 @@ Look at the asset's shaders in the following order. The detailed rules are in [M
 | Hand-written HLSL for URP (includes `Core.hlsl` and builds vertices with URP functions) | Leave it to automatic conversion, and check |
 | Shader Graph (URP Lit, Unlit, Fullscreen, Decal) | Can be converted ([Working with Shader Graph](shader-graph.md)) |
 | Built-in style (CGPROGRAM, Surface Shader), fixed-function that writes color | Cannot be converted. Use Shader Graph or a substitute shader |
-| TextMesh Pro ShaderLab (`TextMeshPro/…`) | Not converted; rejected. Use TMP_SDF-URP's Shader Graph, or register a substitute shader |
+| Default TextMesh Pro text (`Distance Field`, `Mobile/Distance Field`) | Switches automatically to Omni's logarithmic text shader ([TextMesh Pro text](../02_UserGuide/shader-graph.md#textmesh-pro-text)) |
+| Other TextMesh Pro ShaderLab (Overlay, Bitmap and so on) | Not converted; rejected. Use TMP_SDF-URP's Shader Graph, or register a substitute shader |
 | HDRP-only, 2D, Deferred-only | Cannot be supported |
 
 For a Shader Graph from an asset's `Packages/`, a copy is created under `Assets/Radial/Packages/<package name>/`.
@@ -74,7 +75,8 @@ What has been confirmed is limited to what has a basis in Omni's verification Sc
 | The SpeedTree Graphs bundled with URP (`SpeedTree8_PBRLit`, `SpeedTree9_URP`) | Supported ("guaranteed" in the conversion-guarantee table) | The guarantee table was made in one environment: Unity 6000.6.8f1 and the built-in universal-config. A view-direction warning inside a Sub Graph appears separately |
 | The ShaderLab shaders of SpeedTree 7 and SpeedTree 8 bundled with URP | A target of conversion (the physical-lighting rewrite is applied) | Check the guarantee-table verdict in the Manager's display. They do not go into Scene BRG's batched drawing, and are drawn by normal drawing |
 | TMP_SDF-URP's Lit / Unlit Shader Graphs | Supported (validated only) | Only copies whose body matches the original of ugui 2.6.0 qualify. Edited copies or other versions are treated like your own shaders |
-| TextMesh Pro's ShaderLab (`TextMeshPro/…`) | Not supported | Not converted; rejected |
+| Default TextMesh Pro 3D text | Supported | Replaced with a copy of the material that uses Omni's logarithmic text shader. The original material and UI text do not change |
+| Other TextMesh Pro ShaderLab (Overlay, Bitmap and so on) | Not supported | Not converted; rejected |
 | Individual Asset Store assets | **Not verified** | None of Omni's verification Scenes use individual assets. Support for individual assets has not been confirmed |
 
 "Guaranteed" means that the conversion is reproducible. It is not a guarantee that the appearance is correct. Even for what has been confirmed, check it on a real screen at long distance.

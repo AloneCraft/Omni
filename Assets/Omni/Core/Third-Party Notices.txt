@@ -15,3 +15,15 @@ Licensed under the Unity Companion License for Unity-dependent projects.
 License reference: https://unity.com/legal/licenses/unity-companion-license
 The package license notice is included at:
 Assets/Omni/Core/Documentation/Licenses/com.unity.render-pipelines.universal-LICENSE.md
+
+TextMesh Pro shader derivative
+------------------------------
+
+Runtime/Sharders/RadialForwardText.shader and RadialForwardText.hlsl are
+modified from the TextMesh Pro distance field shaders of com.unity.ugui.
+
+uGUI copyright (c) 2015 Unity Technologies.
+Licensed under the Unity Companion License for Unity-dependent projects.
+License reference: https://unity.com/legal/licenses/unity-companion-license
+The package license notice is included at:
+Assets/Omni/Core/Documentation/Licenses/com.unity.ugui-LICENSE.md

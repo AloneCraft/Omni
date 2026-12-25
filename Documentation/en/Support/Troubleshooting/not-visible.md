@@ -2,7 +2,7 @@
 id: support.troubleshooting-not-visible
 status: draft
 description: The causes and fixes for when the demo shows nothing, yellow-and-black stripes appear, a SpeedTree does not join batch rendering, or changing a Material has no effect.
-translationOf: 85a875689a38a20d
+translationOf: 04e95939abf4b864
 ---
 # Nothing shows or nothing changes
 
@@ -25,9 +25,9 @@ Select the affected material first. A diagnostic state leads to conversion detai
 ## Materials that cannot be converted show yellow-and-black stripes with a red X
 
 - **Symptom**: The Manager shows "Conversion error: diagnostic display is active", and some Materials are drawn as yellow-and-black stripes with a red X. They are not magenta.
-- **Cause**: A Shader that is not in the conversion compatibility table is not replaced with a guessed similar Shader, so that a wrong look is not shown. TextMesh Pro Shaders (such as TMP_SDF) and fixed-function Shaders that build colors with `SetTexture` and similar calls cannot be converted.
+- **Cause**: A Shader that is not in the conversion compatibility table is not replaced with a guessed similar Shader, so that a wrong look is not shown. Special TextMesh Pro Shaders (such as Overlay and Bitmap) and fixed-function Shaders that build colors with `SetTexture` and similar calls cannot be converted.
 - **How to check**: The Manager shows which Material cannot be converted and why. The Material concerned has been replaced with a dedicated diagnostic Material. It is not restored automatically.
-- **Fix**: You can go back with "Standard Rendering". To fix it, see [Shader conversion](../../02_UserGuide/shader-conversion.md) and [Custom shader support](../../04_DeveloperGuide/custom-shaders.md). For TextMesh Pro, use the Shader Graph for TMP_SDF-URP Lit or Unlit, or register a replacement Shader.
+- **Fix**: You can go back with "Standard Rendering". To fix it, see [Shader conversion](../../02_UserGuide/shader-conversion.md) and [Custom shader support](../../04_DeveloperGuide/custom-shaders.md). Default TextMesh Pro 3D text switches automatically. For special TextMesh Pro Shaders, use the Shader Graph for TMP_SDF-URP Lit or Unlit, or register a replacement Shader.
 - **In standard Unity**: Magenta is the display Unity uses when it cannot find a Shader, and it is a different thing. The stripes are Omni's diagnostic display.
 
 ## SpeedTree does not join batch rendering (Scene BRG)

@@ -79,6 +79,8 @@ namespace Omni.Converter{
             public Shader OriginalShader;
             public Shader OmniShader;
             public string SourceIdentity;
+            /// <summary>写しを作った時の、元Materialの状態です。元が編集できるMaterialのときだけ記録します。</summary>
+            public string SourceStateHash;
         }
 
         [Serializable]

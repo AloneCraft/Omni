@@ -21,7 +21,8 @@ Asset Store などのアセットを、Omni の対数描画で使う方法を書
 | URP 用の手書き HLSL(`Core.hlsl` を include し、頂点を URP の関数で作る) | 自動変換に任せ、確認する |
 | Shader Graph(URP の Lit、Unlit、Fullscreen、Decal) | 変換できる([Shader Graph と連携する](shader-graph.md)) |
 | Built-in 形式(CGPROGRAM、Surface Shader)、色を書く固定機能 | 変換できない。Shader Graph か、代わりのシェーダーへ |
-| TextMesh Pro の ShaderLab(`TextMeshPro/…`) | 変換せず拒否する。TMP_SDF-URP の Shader Graph を使うか、代わりのシェーダーを登録する |
+| TextMesh Pro の既定の文字(`Distance Field`、`Mobile/Distance Field`) | 切り替えのときに、Omni の対数用の文字の Shader へ自動で替わる([TextMesh Pro の文字](../02_UserGuide/shader-graph.md#textmesh-pro-の文字)) |
+| TextMesh Pro のほかの ShaderLab(Overlay、Bitmap など) | 変換せず拒否する。TMP_SDF-URP の Shader Graph を使うか、代わりのシェーダーを登録する |
 | HDRP 専用、2D、Deferred 専用 | 対応できない |
 
 アセットの `Packages/` 由来の Shader Graph は、`Assets/Radial/Packages/<パッケージ名>/` の下に写しが作られます。
@@ -73,7 +74,8 @@ public sealed class MyMaterialSource : Omni.Converter.IOmniExternalMaterialSourc
 | URP 同梱の SpeedTree の Graph(`SpeedTree8_PBRLit`、`SpeedTree9_URP`) | 対応(変換保証表で「保証済み」) | Unity 6000.6.8f1 と組み込みの universal-config の 1 環境で保証表を作った。Sub Graph の中の視線の警告は別に出る |
 | URP 同梱の SpeedTree 7、SpeedTree 8 の ShaderLab | 変換の対象(物理照明の書き換えが入る) | 保証表の判定は、Manager の表示で確かめる。Scene BRG の一括描画には載らず、通常の描画で描く |
 | TMP_SDF-URP の Lit / Unlit の Shader Graph | 対応(検査のみ合格) | ugui 2.6.0 の原本と本文が一致する写しだけが対象。編集した写しや別の版は、自作と同じ扱い |
-| TextMesh Pro の ShaderLab(`TextMeshPro/…`) | 未対応 | 変換せず拒否する |
+| TextMesh Pro の既定の 3D の文字 | 対応 | Omni の対数用の文字の Shader を使う材質の写しへ替える。元の材質と画面の文字は変えない |
+| TextMesh Pro のほかの ShaderLab(Overlay、Bitmap など) | 未対応 | 変換せず拒否する |
 | Asset Store の個別のアセット | **未検証** | Omni の検証用 Scene に、個別のアセットを使ったものはありません。個別のアセットの対応は確かめていません |
 
 「保証済み」は、変換が再現することを意味し、見た目の正しさの保証ではありません。確かめたものでも、遠距離の実画面で確認してください。

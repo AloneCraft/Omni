@@ -2,7 +2,7 @@
 id: guide.shader-graph
 status: draft
 description: "How to use Materials made with Shader Graph in Logarithmic Rendering: the kinds of Graph that can be converted, the sample Scenes, the limits on depth, and the meaning of view-direction warnings and Marked as Handled."
-translationOf: 52338eee2fecc879
+translationOf: 743a4330fb8276e7
 ---
 # Shader Graph
 
@@ -44,6 +44,17 @@ It lets Materials made with Shader Graph be drawn correctly in Logarithmic Rende
 | Formats older than Shader Graph 10 (Master Node) | Not possible. Open the Graph in the Shader Graph window and save it again, then convert it. For a Graph inside a package, copy it to `Assets` first. On Unity versions that Omni bundles shaders for, the three `AutodeskInteractive` Graphs of URP are available already converted |
 | Six-Way, Terrain Lit | Possible |
 | Canvas, UI, 2D Sprite, Graphs for non-URP only | Not possible. It gets the diagnostic display, with a reason |
+
+### TextMesh Pro text
+
+TextMesh Pro 3D text can be drawn in logarithmic rendering without the Graphs above. The default text Shaders (`Distance Field`, `Mobile/Distance Field` and their SSD versions) switch automatically to Omni's logarithmic text Shader when you switch to Logarithmic Rendering.
+
+- Bold, color, outline, underlay, glow and bevel settings carry over as they are.
+- Omni creates a copy of the Material under `Assets/Radial` and uses it only for 3D text. The original Material, the font and UI text do not change.
+- To change how the text looks, go back to Standard Rendering and edit the original Material. The next switch updates the copy.
+- As with the standard text, fog does not apply and no shadow is cast.
+- Text that a script creates after the switch uses the original Material of the font. To draw it in logarithmic rendering, assign the copied Material to `fontSharedMaterial`.
+- Special Shaders such as Overlay, Bitmap, Surface and Sprite are not replaced. Use the TMP_SDF-URP Lit or Unlit Graph.
 
 ### Rules to follow when making one
 

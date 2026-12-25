@@ -4248,8 +4248,8 @@ msgstr "Omni の変換保証表を読めません（{0}）。保証済みの扱�
 msgid "This TextMesh Pro copy comes from ugui {0}, whose rule is retired. Re-import TMP Essential Resources."
 msgstr "この TextMesh Pro の写しは ugui {0} のもので、規約は引退しました。TMP Essential Resources を取り込み直してください。"
 
-msgid "TextMesh Pro ShaderLab shaders (TMP_SDF and others) cannot be converted. Use the TMP_SDF-URP Lit/Unlit Shader Graph, or register a substitute in OmniRadialShaderSubstitutes."
-msgstr "TextMesh Pro の ShaderLab Shader（TMP_SDF など）は変換できません。TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、OmniRadialShaderSubstitutes に代わりの Shader を登録してください。"
+msgid "TextMesh Pro ShaderLab shaders (Overlay, Bitmap and others) cannot be converted. Use the TMP_SDF-URP Lit/Unlit Shader Graph, or register a substitute in OmniRadialShaderSubstitutes."
+msgstr "TextMesh Pro の ShaderLab Shader（Overlay、Bitmap など）は変換できません。TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、OmniRadialShaderSubstitutes に代わりの Shader を登録してください。"
 
 msgid "Details in Console"
 msgstr "Console に詳細"

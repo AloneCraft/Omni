@@ -110,7 +110,7 @@
 - **原因**: 変換の対応表にない Shader は、似た Shader へ推測で置き換えません。誤った見た目を出さないためです。
 - **標準の Unity では**: マゼンタは、Unity が Shader を見つけられないときの表示で、別のものです。斜線の表示は、Omni の診断用です。
 - **Omni の対応**: 専用の診断 Material に置き換えて、どの Material がなぜ変換できないかを Manager に出します。自動では巻き戻しません。
-- **あなたがすること**: 「標準レンダリング」で戻せます。直すときは、[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)と[自作Shaderを対数描画に対応させるガイド](CustomShaderGuide.md)を見てください。TextMesh Pro の Shader（TMP_SDF など）や、`SetTexture` などで色を作る固定機能の Shader は変換できません。TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、代わりの Shader を登録してください。
+- **あなたがすること**: 「標準レンダリング」で戻せます。直すときは、[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)と[自作Shaderを対数描画に対応させるガイド](CustomShaderGuide.md)を見てください。TextMesh Pro の特別な Shader（Overlay、Bitmap など。既定の 3D の文字は自動で替わります）や、`SetTexture` などで色を作る固定機能の Shader は変換できません。TMP_SDF-URP Lit／Unlit の Shader Graph を使うか、代わりの Shader を登録してください。
 
 ### 8. SpeedTree が一括描画（Scene BRG）に載らない
 

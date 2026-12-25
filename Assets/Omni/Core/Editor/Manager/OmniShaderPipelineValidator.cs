@@ -260,7 +260,7 @@ namespace Omni.Editor.Manager
             if (IsTextMeshProShaderLab(shaderName))
             {
                 error += " " + OmniL10n.Tr(
-                    "TextMesh Pro ShaderLab shaders (TMP_SDF and others) cannot be converted. " +
+                    "TextMesh Pro ShaderLab shaders (Overlay, Bitmap and others) cannot be converted. " +
                     "Use the TMP_SDF-URP Lit/Unlit Shader Graph, or register a substitute in OmniRadialShaderSubstitutes.");
             }
 
