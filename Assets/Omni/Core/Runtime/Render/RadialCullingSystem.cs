@@ -24,6 +24,10 @@ namespace Omni
     /// Unityの保守的broad phaseにのみ委ねます。
     /// </para>
     /// <para>
+    /// ベイクは再実行するまで更新されません。隠すと判定した対象は、書き込む前に現在のLogical AABBが
+    /// ベイク時と一致することを確かめ、違えば隠しません。Entryと対応表の件数が違うベイクは使いません。
+    /// </para>
+    /// <para>
     /// <see cref="Renderer.forceRenderingOff"/> はカメラ非依存のグローバルなフラグです。
     /// 本システムは <see cref="RadialGlobalRenderSystem"/> と同じ前提（1フレーム内でカメラは順次描画され、
     /// 同時にアクティブなのは1台）の上で、カメラごとの beginCameraRendering 直前に毎回評価し直すことで
@@ -140,9 +144,14 @@ namespace Omni
                 }
 
                 Omni.Rendering.Radial.BakeEntry[] entries = binding.Data.Entries;
-                int count = Mathf.Min(entries.Length, binding.RendererCount);
+                if (entries.Length != binding.RendererCount)
+                {
+                    // 並び順だけで対応しているので、件数が違えばどのEntryも信頼できない。
+                    // 評価しなかったRendererは、最後のClearStaleManagedRenderersが表示へ戻す。
+                    continue;
+                }
 
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < entries.Length; i++)
                 {
                     if (!entries[i].IsStatic)
                         continue;
@@ -186,6 +195,15 @@ namespace Omni
                             in cameraPosition, in logicalBounds, out culled))
                     {
                         // 境界、overflow、または逆写像失敗は可視へ倒す。
+                        RegisterFailOpen(renderer);
+                        continue;
+                    }
+
+                    // 姿勢の解決は重いので、隠すと判定した対象だけを現在の位置と照合する。
+                    if (culled &&
+                        (!RadialBakeBounds.TryResolve(renderer, out Omni.Logical.Aabb liveBounds) ||
+                         !liveBounds.Equals(logicalBounds)))
+                    {
                         RegisterFailOpen(renderer);
                         continue;
                     }

@@ -24,6 +24,7 @@ Omni の版ごとの変更です。このページは、リポジトリの `CHAN
 - Omni Core: Texture grass and Billboard grass on a Terrain now receive URP Fog in Logarithmic Rendering, no longer disappear from behind when Depth Priming is on, and write an opaque alpha to the camera image.
 - Omni Core: Stacked cameras that share depth now use the same depth range. Previously, objects in an Overlay camera could be hidden incorrectly when only one of the cameras rendered shadows.
 - Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
+- Omni Core: An out-of-date bake no longer hides objects that should be visible. Previously, static objects moved, resized or reordered after baking could disappear.
 
 ## [0.1.0]
 

@@ -2,7 +2,7 @@
 id: guide.omni-manager-bake
 status: draft
 description: "The Precompute (Bake) tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
-translationOf: 9d4665997257100d
+translationOf: f243c3ba8b5e8a3c
 ---
 # Precompute (Bake) tab
 
@@ -76,7 +76,9 @@ The result of baking is saved in `Assets/Radial/Bake/<Scene name>.RadialBake.ass
 
 ## Notes
 
-- An out-of-date bake is not rebuilt automatically. After you switch to logarithmic, if the registered bake is out of date, the Console shows `[RadialSwitch] Bake needed` with a reason. When you change the Scene, press the button again.
+- Changing the Scene does not rebuild the bake. When you change the Scene, press the button again.
+- When you switch to logarithmic, an out-of-date registered bake is rebuilt automatically. The Console shows `[RadialSwitch] Bake needed` with a reason.
+- Objects that you moved, or whose Mesh you replaced, after baking are not hidden by the bake. If the number of objects no longer matches the bake, the bake is not used to hide objects.
 - This document has not measured how large the effect of baking is. No numbers are given.
 
 ## Related

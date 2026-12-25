@@ -719,7 +719,7 @@ namespace Omni.Editor.Manager
 
                 // 物理のローカルBoundsはUnity側のメッシュ境界入力です。この境界を受け取った直後に
                 // Logical姿勢でLogical AABBへ変換し、以降の位置・距離・サイズ演算にはfloatを使いません。
-                if (!TryGetRendererBounds(renderer, out Omni.Logical.Aabb logicalBounds) ||
+                if (!RadialBakeBounds.TryResolve(renderer, out Omni.Logical.Aabb logicalBounds) ||
                     !Omni.Logical.Vector3.TryLength(logicalBounds.Extents, out Omni.Logical.Scalar boundingRadius))
                 {
                     // Boundsの復元や長さが失敗した対象は、shell culling / far cacheの根拠にしない。
@@ -777,34 +777,6 @@ namespace Omni.Editor.Manager
 
             return Omni.Logical.Scalar.TryMultiply(
                 factor, radialScale, out farFieldThreshold);
-        }
-
-        private static bool TryGetRendererBounds(
-            Renderer renderer,
-            out Omni.Logical.Aabb bounds)
-        {
-            bounds = default;
-            return renderer != null &&
-                Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
-                TryGetRendererBounds(renderer, in pose, out bounds);
-        }
-
-        private static bool TryGetRendererBounds(
-            Renderer renderer, in Omni.Logical.RenderPose pose, out Omni.Logical.Aabb bounds)
-        {
-            // ordinary MeshRendererのlocalBoundsはfast-pathが一時的なfail-open値へ広げる場合がある。
-            // Bakeは描画派生状態でなくMesh assetの正本Boundsを読み、MPB/localBoundsを変更しない。
-            Bounds sourceLocalBounds = renderer.localBounds;
-            if (renderer is MeshRenderer)
-            {
-                MeshFilter filter = renderer.GetComponent<MeshFilter>();
-                if (filter != null && filter.sharedMesh != null)
-                {
-                    sourceLocalBounds = filter.sharedMesh.bounds;
-                }
-            }
-
-            return pose.TryGetWorldAabb(sourceLocalBounds, out bounds);
         }
 
         private static float EstimateBoxProjectionError(
@@ -935,7 +907,7 @@ namespace Omni.Editor.Manager
             bool hasRegion = false;
             for (int i = 0; i < renderers.Count; i++)
             {
-                if (!TryGetRendererBounds(renderers[i], out Omni.Logical.Aabb rendererBounds))
+                if (!RadialBakeBounds.TryResolve(renderers[i], out Omni.Logical.Aabb rendererBounds))
                 {
                     // 1つでもLogical境界を構築できない対象がある場合、合成Regionは完全ではない。
                     // 推測した領域で距離帯を分類すると遠景キャッシュの誤再利用を招くため、失敗を返す。
@@ -1158,7 +1130,7 @@ namespace Omni.Editor.Manager
                 sb.Append(rendererId).Append(';');
                 AppendHashString(sb, GetHierarchyPath(renderer.transform));
                 if (Omni.Logical.RenderPose.TryResolve(renderer.transform, out Omni.Logical.RenderPose pose) &&
-                    TryGetRendererBounds(renderer, in pose, out Omni.Logical.Aabb bounds))
+                    RadialBakeBounds.TryResolve(renderer, in pose, out Omni.Logical.Aabb bounds))
                 {
                     AppendPoseHash(sb, in pose);
                     sb.Append(bounds.Center).Append(';').Append(bounds.Extents).Append(';');
