@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: 2eb6e24b8c211721
+translationOf: 35b86f5cbfd9b4ca
 ---
 # Files Omni creates in your project
 
@@ -19,7 +19,7 @@ The core of Omni is inside the package (`Packages/com.omni.rendering`). This pag
 | `Assets/Settings/Omni/*.asset` | Records of "confirmed" status for your own Shaders and Shader Graphs | Commit |
 | `UserSettings/Omni/AiConversion/` | Work records of requests to AI for Shader conversion | Do not commit (personal records) |
 | `Logs/Omni…` | Results and captured images of verification Scenes | Do not commit |
-| `Library/OmniRadialVfxPatch.hash` | A marker showing that the VFX conversion has been completed | Do not commit |
+| `Library/OmniVfxCopyVerified.txt` | A record of the VFX copies that passed the check | Do not commit |
 
 `Assets/Radial` and `ProjectSettings/Omni` are outside the Omni package. Updating Omni does not overwrite them. **Before you update Omni, put these two folders under version control or into a backup.**
 
@@ -31,7 +31,8 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 | --- | --- | --- |
 | `User/` | Switching to logarithmic rendering (Shader generation) | Converted versions of your own Shaders and Shader Graphs. The path under the original `Assets/` or `Packages/` is kept |
 | `Hlsl/` | Switching to logarithmic rendering | Your own includes (HLSL) that needed conversion |
-| `Project/`, `Packages/` | Preparing Scene BRG and similar | Logarithmic Materials made from the original Materials. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path |
+| `Project/`, `Packages/` | Preparing Scene BRG, switching to logarithmic rendering, and similar | Logarithmic Materials made from the original Materials, and logarithmic copies (`.vfx`) made from the original VFX. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path. Only for VFX copies, `Resources` in the path becomes `Resources_Omni`, so that Unity does not treat it as a Resources folder |
+| `VfxGraphs/` | Switching to logarithmic rendering | Copies of the Shader Graphs that VFX copies use. Made only for those that read scene depth |
 | `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, or Material Variants). Named `BuiltIn_<hash>.mat` |
 | `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named `Unsupported_<hash>.mat` |
 | `Mappings/MaterialShaderMappings.asset` | Switching (applying and restoring) | The restore ledger. A record of the original Shader and values of each Material, and of the references that were replaced |
@@ -135,7 +136,7 @@ When you run the Verification Hub in a Player, results are saved to `OmniRenderi
 
 ## Library
 
-`Library/OmniRadialVfxPatch.hash` is a marker that shows Omni's VFX conversion has been applied to the project's VFX Graph Assets. When this marker is missing, or when Omni's VFX conversion has changed, after the Editor is idle, the VFX Graph Assets are checked and any that lack the conversion are imported again. `Library` is Unity's cache, so do not put it under version control.
+`Library/OmniVfxCopyVerified.txt` is a record of the logarithmic VFX copies that passed the check. If you delete it, the copies are checked again the next time they are needed. `Library` is Unity's cache, so do not put it under version control.
 
 ## Project files that Omni rewrites
 
@@ -167,7 +168,8 @@ At the top of the Omni Manager, switch back to "Standard Rendering", and check t
 | Handling when returning to standard | `Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs` | Branch for `ReferenceScope.ProjectAssets` |
 | Records of confirmations | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs`, `OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
 | Records of AI conversion requests | `Assets/Omni/Core/Editor/Manager/AiConversion/OmniAiConversionStore.cs` | `RelativeBaseDirectory` |
-| VFX marker | `Assets/Omni/Core/Converter/RadialVfxAssetPostprocessor.cs` | `MigrationMarkerPath` |
+| Record of the VFX copy check | `Assets/Omni/Core/Converter/OmniVfxCopyInspector.cs` | `VerifiedPath` |
+| Location and stamp of VFX copies | `Assets/Omni/Core/Converter/OmniVfxCopyLedger.cs` | `GetCopyPath`, `Stamp` |
 
 ## Related
 

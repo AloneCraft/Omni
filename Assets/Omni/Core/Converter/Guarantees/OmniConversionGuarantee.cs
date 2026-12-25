@@ -26,12 +26,12 @@ namespace Omni.Converter.Guarantees
         public readonly string Failure;
         public readonly OmniFingerprint Source, Output, Contract;
         public readonly string FingerprintError;
-        public readonly bool HookInstalled, VfxPatched;
+        public readonly bool VfxCopyReady;
         public readonly IReadOnlyList<string> VfxOutputTypes;
 
         public OmniEvaluationInput(OmniConversionItem item, OmniRuleSelection selection, bool converterSucceeded, string failure,
             OmniFingerprint source, OmniFingerprint output, OmniFingerprint contract, string fingerprintError,
-            bool hookInstalled, bool vfxPatched, IReadOnlyList<string> vfxOutputTypes)
+            bool vfxCopyReady, IReadOnlyList<string> vfxOutputTypes)
         {
             Item = item ?? throw new ArgumentNullException(nameof(item));
             Selection = selection;
@@ -41,8 +41,7 @@ namespace Omni.Converter.Guarantees
             Output = output;
             Contract = contract;
             FingerprintError = fingerprintError;
-            HookInstalled = hookInstalled;
-            VfxPatched = vfxPatched;
+            VfxCopyReady = vfxCopyReady;
             VfxOutputTypes = vfxOutputTypes;
         }
     }
@@ -61,7 +60,7 @@ namespace Omni.Converter.Guarantees
     /// </summary>
     public static class OmniConversionGuarantee
     {
-        private const string SessionKey = "Omni.ConversionGuarantee.Verdicts/1";
+        private const string SessionKey = "Omni.ConversionGuarantee.Verdicts/2";
         private const string TestSessionKey = SessionKey + "/Tests";
         private const int MaxDifferingFiles = 20;
         private const string GeneratedRootPrefix = "Assets/Radial/";
@@ -118,8 +117,8 @@ namespace Omni.Converter.Guarantees
         }
 
         /// <summary>
-        /// VFX 資産の判定を記録します。VFX は取り込みのフックがパッチを当てるので、準備（取り込み直し）が済んだ後に呼びます。
-        /// 系統の指紋（雛形の組と patcher の schema）は1回だけ取り、資産ごとに描画シェーダーのパッチと出力の種類を確かめます。
+        /// VFX 資産の判定を記録します。対数用の写しを作った後に、元の VFX のパスで呼びます。
+        /// 系統の指紋（雛形の組と写しの作り方の版）は1回だけ取り、資産ごとに写しの状態と出力の種類を確かめます。
         /// </summary>
         public static void EvaluateVfxAssets(IEnumerable<string> vfxAssetPaths)
         {
@@ -143,8 +142,8 @@ namespace Omni.Converter.Guarantees
                 OmniConversionItem item = OmniConversionRuleRegistry.ForVfxAsset(path);
                 OmniRuleSelection selection = Select(environment, item);
                 VisualEffectAsset asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path);
-                int renderShaders = 0, patchedShaders = 0;
-                if (asset != null) RadialVfxBackend.CountPatchedShaders(asset, out renderShaders, out patchedShaders);
+                string copyError = null;
+                bool copyReady = asset != null && RadialVfxBackend.IsCopyReady(path, out copyError);
                 bool convertible = selection.Rule != null && selection.Match != OmniRuleMatch.RetiredOnly &&
                     selection.Match != OmniRuleMatch.NoRule;
 
@@ -172,13 +171,10 @@ namespace Omni.Converter.Guarantees
                 string failure = !convertible
                     ? NoRuleFailure(item, selection)
                     : asset == null ? "The VFX asset cannot be loaded: " + path
-                    : !RadialVfxImportHook.IsInstalled ? RadialVfxImportHook.Fault ?? "The VFX import hook is not installed."
-                    : patchedShaders < renderShaders
-                        ? "Radial patch on " + patchedShaders + "/" + renderShaders + " render shaders: " + path
-                        : null;
+                    : copyReady ? null : copyError;
                 var input = new OmniEvaluationInput(item, selection, convertible && asset != null, failure,
                     convertible ? source : null, convertible ? output : null, convertible ? contract : null, error,
-                    RadialVfxImportHook.IsInstalled, patchedShaders >= renderShaders, outputTypes);
+                    copyReady, outputTypes);
                 StoreVerdict(store, input, table, packages);
             }
 
@@ -223,7 +219,7 @@ namespace Omni.Converter.Guarantees
         }
 
         /// <summary>
-        /// 判定の純関数です。変換不能（規約が無い・引退・変換器の失敗・VFX のフックやパッチの欠け）を先に決め、
+        /// 判定の純関数です。変換不能（規約が無い・引退・変換器の失敗・VFX の写しの欠け）を先に決め、
         /// それ以外は保証表と指紋を照らして、理由が1つでもあれば「検査のみ合格」にします。
         /// </summary>
         internal static OmniConversionVerdict Evaluate(in OmniEvaluationInput input, OmniConversionGuaranteeTable table)
@@ -307,11 +303,8 @@ namespace Omni.Converter.Guarantees
             else if (evidence.match == OmniRuleMatch.NoRule || !hasRule) AddReason(verdict, OmniVerdictReason.NoRule);
             // 規約が無いときは変換器を呼ばないので、変換の失敗とは数えません。
             else if (!evidence.converterSucceeded) AddReason(verdict, OmniVerdictReason.ConversionFailed);
-            if (evidence.family == OmniConversionFamily.Vfx)
-            {
-                if (!evidence.hookInstalled) AddReason(verdict, OmniVerdictReason.HookUnavailable);
-                if (!evidence.vfxPatched) AddReason(verdict, OmniVerdictReason.NotPatched);
-            }
+            if (evidence.family == OmniConversionFamily.Vfx && !evidence.vfxCopyReady)
+                AddReason(verdict, OmniVerdictReason.VfxCopyNotReady);
             if (verdict.reasons.Count > 0)
             {
                 verdict.kind = OmniConversionVerdictKind.Unconvertible;
@@ -553,7 +546,7 @@ namespace Omni.Converter.Guarantees
                     ? item
                     : new OmniConversionItem(member, member, item.Family, item.UnitSources, item.KnownSourceRuleId);
                 var input = new OmniEvaluationInput(memberItem, selection, succeeded, failure, source, output, contract,
-                    fingerprintError, false, false, null);
+                    fingerprintError, false, null);
                 unconvertible |= StoreVerdict(store, input, table, packages).kind == OmniConversionVerdictKind.Unconvertible;
             }
 
@@ -732,7 +725,7 @@ namespace Omni.Converter.Guarantees
             public OmniConversionFamily family;
             public string item, rowItem, ruleId, installedVersion, failure, source, output, contract, fingerprintError;
             public OmniRuleMatch match;
-            public bool converterSucceeded, hookInstalled, vfxPatched, hasVfxOutputTypes;
+            public bool converterSucceeded, vfxCopyReady, hasVfxOutputTypes;
             public List<string> vfxOutputTypes = new List<string>();
 
             public static Evidence From(in OmniEvaluationInput input)
@@ -751,8 +744,7 @@ namespace Omni.Converter.Guarantees
                     output = input.Output?.Value,
                     contract = input.Contract?.Value,
                     fingerprintError = input.FingerprintError,
-                    hookInstalled = input.HookInstalled,
-                    vfxPatched = input.VfxPatched,
+                    vfxCopyReady = input.VfxCopyReady,
                     hasVfxOutputTypes = input.VfxOutputTypes != null,
                 };
                 if (input.VfxOutputTypes != null) evidence.vfxOutputTypes.AddRange(input.VfxOutputTypes);
@@ -789,7 +781,7 @@ namespace Omni.Converter.Guarantees
                     case OmniConversionFamily.Tmp:
                         return OmniSourceFingerprints.TryGraphSource(item.Item, rule.TemplateSetId, out fp, out error);
                     case OmniConversionFamily.Vfx:
-                        return OmniSourceFingerprints.TryVfxSource(rule.TemplateSetId, RadialVfxShaderPatcher.SchemaVersion,
+                        return OmniSourceFingerprints.TryVfxSource(rule.TemplateSetId, OmniVfxCopyBuilder.Version,
                             out fp, out error);
                     default:
                         fp = null;
@@ -814,7 +806,7 @@ namespace Omni.Converter.Guarantees
                         return OmniSourceFingerprints.TryGraphOutput(
                             RadialMaterialConverter.GetOmniOutputPath(item.Item), rule.OutputFormat, out fp, out error);
                     case OmniConversionFamily.Vfx:
-                        fp = OmniSourceFingerprints.VfxOutput(RadialVfxShaderPatcher.SchemaVersion);
+                        fp = OmniSourceFingerprints.VfxOutput(OmniVfxCopyBuilder.Version);
                         error = fp == null ? "VFX output fingerprint is unavailable." : null;
                         return fp != null;
                     default:

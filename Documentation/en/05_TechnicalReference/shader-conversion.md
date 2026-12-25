@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 4a3a035ff212a3e7
+translationOf: bc90f95de0555075
 ---
 # Shader analysis, conversion and injection
 
@@ -61,7 +61,7 @@ A Material that is unconvertible is not replaced by a similar shader by guesswor
 | Shader Graph Fullscreen and Decal | Dedicated paths | Fullscreen does not transform vertices. Scene Depth is converted back to physical depth |
 | Graphs in the old format (Master Node) | Not injected | Stops and shows the reason and the fix (save the Graph again) |
 | Canvas, UI and 2D Sprite SubTargets, and Graphs with only a non-URP Target | Not converted | Stops with a reason |
-| VFX Graph | Output shaders are patched at every import | Compute work such as sorting is outside the scope ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| VFX Graph | A logarithmic copy is made, with a Custom HLSL block added to each rendering output | Compute work such as sorting is outside the scope ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | TextMesh Pro | Converts TMP's Shader Graphs (TMP_SDF-URP Lit / Unlit) | TMP's ShaderLab shaders are not converted |
 | Fixed-function shaders that do not write color (for example ones that write only Stencil) | Converted by appending a program to the end of each Pass | Fixed-function code that computes color (`SetTexture` and the like) is rejected with a reason |
 | URP 2D shaders | Not converted (out of scope) | — |

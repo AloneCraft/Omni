@@ -628,7 +628,7 @@ namespace Omni.Converter
         /// 「原文を複製して頂点フックだけ注入する」生成経路を通ります。
         /// </para>
         /// </summary>
-        private static Shader ResolveRadialShader(Shader srcShader)
+        internal static Shader ResolveRadialShader(Shader srcShader)
         {
             if (srcShader == null) return null;
 

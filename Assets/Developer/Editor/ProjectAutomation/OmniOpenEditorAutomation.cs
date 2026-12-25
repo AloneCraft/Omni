@@ -2877,7 +2877,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniRadialNamingContractTests",
                         "Omni.Editor.Manager.Tests.ShaderPatcherCorpusTests",
                         "Omni.Editor.Manager.Tests.OmniDecalFragmentPortTests",
-                        "Omni.Editor.Manager.Tests.RadialVfxShaderPatcherTests",
+                        "Omni.Editor.Manager.Tests.OmniVfxCopyBlockContractTests",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
                         "ShaderAnnotations_KeepOriginalReplacementAndAreIdempotent",
                         "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
@@ -9945,7 +9945,7 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// 統合回帰 Fixture の VFX を Scene の開閉状態に依存せず、Radial のパッチが当たるまで取り込み直します。
+    /// 統合回帰 Fixture の VFX の対数用の写しを、Scene の開閉状態に依存せずに作ります。
     /// loaded-scene コマンドの 0/0 を成功証拠として扱わないための専用入口です。
     /// </summary>
     private static string GenerateRenderingRegressionVfx()
@@ -9978,8 +9978,8 @@ public static class OmniOpenEditorAutomation
                $"ready={state.ReadyAssets}/{state.RequiredAssets}";
     }
     /// <summary>
-    /// 有効なBuild Settings Sceneが参照するVFXを集め、Radialのパッチが当たっていない資産を
-    /// 取り込み直します。Scene assetは保存変更しません。
+    /// 有効なBuild Settings Sceneが参照するVFXを集め、対数用の写しが無いか古いものを
+    /// 作り直します。Scene assetは保存変更しません。
     /// </summary>
     private static string GenerateBuildRadialVfx()
     {
@@ -11251,7 +11251,7 @@ public static class OmniOpenEditorAutomation
                     $" forceOff={renderer.forceRenderingOff} layer={renderer.gameObject.layer} worldBounds={world.center:F5}/{world.size:F5} localBounds={local.center:F5}/{local.size:F5}"));
                 text.Append(" materials=").Append(string.Join(",", renderer.sharedMaterials.Select(material =>
                     material == null ? "null" : material.shader.name + "/" + material.renderQueue +
-                    (material.HasProperty("_OmniRadialVfxPatched") ? "/patched" : "/unpatched"))));
+                    (AssetDatabase.GetAssetPath(material.shader).StartsWith("Assets/Radial/", StringComparison.Ordinal) ? "/copy" : "/original"))));
             }
             text.Append('\n');
         }
@@ -12402,7 +12402,7 @@ public static class OmniOpenEditorAutomation
             if (sub is Shader shader)
             {
                 text.Append($"shader '{shader.name}': passes={shader.passCount} supported={shader.isSupported} " +
-                    $"hasError={ShaderUtil.ShaderHasError(shader)} patched={shader.FindPropertyIndex(RadialVfxShaderPatcher.SentinelProperty) >= 0}\n");
+                    $"hasError={ShaderUtil.ShaderHasError(shader)}\n");
                 foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(shader))
                 {
                     text.Append($"  {message.severity}: {message.message} ({message.file}:{message.line}) [{message.platform}]\n");

@@ -717,7 +717,7 @@ float3 OmniVfxGetViewVFXPosition()
 }
 
 // このincludeより後に展開されるVFX presentation templateだけを差し替えます。
-// 照明の約束の目印（RadialVfxShaderPatcher と契約テストが確認します）。
+// 照明の約束の目印（契約テストが確認します）。
 #define OMNI_RADIAL_VFX_PHYSICAL_LIGHTING 1
 #define TransformPositionVFXToWorld(positionVFX) OmniVfxTransformPositionVFXToLightingWorld(positionVFX)
 #define TransformPositionVFXToView(positionVFX) OmniVfxTransformPositionVFXToView(positionVFX)

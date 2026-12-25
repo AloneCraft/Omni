@@ -19,6 +19,8 @@ namespace Omni.Editor.Manager
                 OmniShaderGenerator.Generate);
             RadialMaterialPreparationService.RegisterShaderPatchExclusion(
                 OmniMaterialScanner.IsShaderPatchExcluded);
+            RadialMaterialPreparationService.RegisterShaderStaleness(
+                path => OmniShaderGenerator.IsGeneratedShaderStale(path, out _));
             Omni.Editor.Build.OmniSsaoResourceAdapter.RegisterGenerator(OmniShaderGenerator.GenerateSsao);
             Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.RegisterGenerator(
                 OmniShaderGenerator.GenerateScreenSpaceShadows);

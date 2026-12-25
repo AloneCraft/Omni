@@ -18,7 +18,7 @@ namespace Omni.Verification.Editor
     /// </para>
     /// <para>
     /// 組み立ては製品の <see cref="VfxGraphAuthoring"/> と <see cref="VfxGraphBuilder"/> を使います。生成物はコミットし、配布物の
-    /// 利用者の環境ではこの工程を実行しません。Radial のパッチは取り込みのたびに <see cref="RadialVfxImportHook"/> が当てます。
+    /// 利用者の環境ではこの工程を実行しません。対数で描くための写しは <see cref="RadialVfxBackend"/> が作ります。
     /// </para>
     /// </summary>
     public static class AccretionDiskVfxAuthoring

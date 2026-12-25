@@ -265,21 +265,16 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
-                Action rollbackVfx = null;
-                RadialRenderingSwitchResult result;
-                try
-                {
-                    result = mode == RenderingMode.Logarithmic
-                        ? TrySwitchToRadial(bakeAfterSwitch, out rollbackVfx)
-                        : TrySwitchToUnity(out rollbackVfx);
-                    if (result.IsCompleted) rollbackVfx = null;
-                }
-                finally
-                {
-                    rollbackVfx?.Invoke();
-                }
+                RadialRenderingSwitchResult result = mode == RenderingMode.Logarithmic
+                    ? TrySwitchToRadial(bakeAfterSwitch)
+                    : TrySwitchToUnity();
                 if (mode == RenderingMode.Logarithmic) result = EnsureRendererResourcesAfterRadial(result);
                 RadialRenderingSwitchResult switched = RecordRenderingMode(mode, result);
+                if (switched.IsCompleted && !TrySwitchVfxCopies(mode, out string vfxCopyError))
+                {
+                    return Failed(FailureStage.PostValidation, vfxCopyError, rollbackSucceeded: false);
+                }
+
                 if (switched.Succeeded)
                 {
                     // 開発環境でDOTSの所有者がいれば、Shaderが変わった描画の作り直しを通知します。
@@ -296,6 +291,35 @@ namespace Omni.Editor.Manager
             finally
             {
                 OmniSwitchActivity.End();
+            }
+        }
+
+        /// <summary>
+        /// 読み込み済みのSceneのVFXを、対数なら写しの表示へ、標準なら元の表示へ替えます。CameraとMaterialの切替が済んだ後に呼びます。
+        /// </summary>
+        private static bool TrySwitchVfxCopies(RenderingMode mode, out string error)
+        {
+            try
+            {
+                if (mode == RenderingMode.Logarithmic)
+                {
+                    OmniVfxCopySwitch.ApplyLoadedScenes();
+                    // 切替の準備は Scene の上の VisualEffect だけを集めます。部品が参照する Prefab の中の VFX の写しは、続けて作ります。
+                    RadialVfxAssetPostprocessor.ScheduleCopies();
+                }
+                else
+                {
+                    OmniVfxCopySwitch.RestoreLoadedScenes();
+                }
+
+                error = null;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[RadialSwitch] VFX could not be switched: " + exception);
+                error = exception.Message;
+                return false;
             }
         }
 
@@ -334,6 +358,8 @@ namespace Omni.Editor.Manager
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
                     ?EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique))
                     :TrySwitchProjectToStandard(unique));
+                // 対数の記録で、読み込み済みのSceneにRadialCameraが付くことがあります。そのSceneのVFXの写しも用意します。
+                if(switched.IsCompleted&&mode==RenderingMode.Logarithmic)RadialVfxAssetPostprocessor.ScheduleCopies();
                 if(switched.Succeeded)
                     Omni.Editor.Build.OmniDotsRadialGuard.NotifyMaterialsSwitched();
                 return switched;
@@ -768,9 +794,8 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static RadialRenderingSwitchResult TrySwitchToRadial(bool bakeAfterSwitch, out Action rollbackVfx)
+        private static RadialRenderingSwitchResult TrySwitchToRadial(bool bakeAfterSwitch)
         {
-            rollbackVfx = null;
             // Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。
             // Scene・Material・Cameraへ触れる前にFail Closedで止めます。
             if (!Omni.Editor.Build.OmniDotsRadialGuard.TryValidateLoadedScenesForRadial(
@@ -815,15 +840,15 @@ namespace Omni.Editor.Manager
                 else if (!rc.enabled) disabled.Add(rc);
             }
 
-            if (!RadialVfxBackend.PrepareStaticMeshGraphShadersForLoadedScenes(out rollbackVfx, out string vfxError) ||
-                (!vfxState.IsReady && !RadialVfxBackend.GenerateForLoadedScenes(out vfxError)))
+            // 使うVFXの対数用の写しを作ります。1つでも作れなければ、Sceneを変える前に止めます。
+            if (!RadialVfxBackend.GenerateForLoadedScenes(out string vfxError))
             {
                 Debug.LogError(OmniL10n.Tr(
                     "[RadialSwitch] VFX preparation failed. Scene state was not changed: {0}",
                     vfxError));
                 return Failed(FailureStage.Generation, vfxError, rollbackSucceeded: true);
             }
-            // VFXの判定は、取り込み直しが済んだ後の描画シェーダーで記録します。
+            // VFXの判定は、写しがそろった後に記録します。
             Omni.Converter.Guarantees.OmniConversionGuarantee.EvaluateVfxAssets(RadialVfxBackend.CollectLoadedSceneAssetPaths());
 
             // 解析、必要なユーザーShader生成、生成後の再解析をScene変更前に完了します。
@@ -1006,9 +1031,8 @@ namespace Omni.Editor.Manager
         /// 確認を挟まなくても安全に元へ戻せます。
         /// </para>
         /// </summary>
-        private static RadialRenderingSwitchResult TrySwitchToUnity(out Action rollbackVfx)
+        private static RadialRenderingSwitchResult TrySwitchToUnity()
         {
-            rollbackVfx = null;
             // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
             // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
             _ = RadialSourceResolver.BackfillSourceIds();
@@ -1171,13 +1195,6 @@ namespace Omni.Editor.Manager
                     "Radial Materials remain after the standard restore: " +
                     string.Join(", ", remainingMaterials),
                     rollbackSucceeded);
-            }
-
-            if (!RadialVfxBackend.RestoreStaticMeshGraphShadersForLoadedScenes(out rollbackVfx, out string vfxError))
-            {
-                bool rollbackSucceeded = TryRollbackUndoGroup(undoGroup);
-                Debug.LogError("[RadialSwitch] VFX shader restoration failed: " + vfxError);
-                return Failed(FailureStage.PostValidation, vfxError, rollbackSucceeded);
             }
 
             RestoreStandardRendererResources();

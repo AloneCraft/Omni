@@ -98,18 +98,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(vfxInject, Does.Contain("OmniVfxDecalReconstructNormalDerivative"));
             Assert.That(vfxInject, Does.Contain("#if !defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)"));
 
-            // Forward Decal Output（worldToDecal0）も Decal 出力として検出し、Soft Particle の VFXSampleDepth 誤置換を避ける。
-            const string sampleForwardDecalVfx =
-                "Shader \"Hidden/VFX/ForwardDecalTest\" {\n" +
-                "SubShader { Pass {\n" +
-                "HLSLPROGRAM\n" +
-                "#include \"Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl\"\n" +
-                "nointerpolation float4 worldToDecal0 : TEXCOORD2;\n" +
-                "ENDHLSL\n" +
-                "} } }\n";
-            RadialVfxShaderPatcher.PatchResult patch = RadialVfxShaderPatcher.Patch(sampleForwardDecalVfx);
-            Assert.That(patch.Supported, Is.True, patch.Error);
-            Assert.That(patch.Text, Does.Contain(RadialVfxShaderPatcher.DecalOutputMarker));
+            // デカールの出力の写しには、Soft Particle の VFXSampleDepth の置き換えを避ける印を付ける。
+            string decalBlock = File.ReadAllText(Path.GetFullPath("Assets/Omni/Core/Runtime/Sharders/OmniVfxCopyBlockDecal.hlsl"));
+            Assert.That(decalBlock, Does.Contain("#define OMNI_RADIAL_VFX_DECAL_OUTPUT 1"));
 
             // 受け側シェーダー（RadialGlobalLit / RadialTerrainGrass）の正規 DepthNormals & _WRITE_RENDERING_LAYERS 検証。
             foreach (string shaderPath in new[]

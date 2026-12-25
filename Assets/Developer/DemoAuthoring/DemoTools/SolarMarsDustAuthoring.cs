@@ -28,8 +28,8 @@ namespace Omni.SolarSystem.Editor{
             VisualEffectAsset asset=VfxGraphAuthoring.Author(AssetPath,g=>BuildGraph(g,texture),File.Exists(AssetPath+".meta"));
             VfxGraphAuthoring.RequireExposedProperties(asset,("Observer",typeof(Vector3)),("Wind",typeof(Vector3)),("Opacity",typeof(float)));
             if(!RadialVfxBackend.GenerateForAssetPaths(new[]{AssetPath},out string error))throw new InvalidOperationException(error);
-            RadialVfxBackend.CountPatchedShaders(asset,out int shaders,out int patched);
-            if(shaders==0||patched!=shaders)throw new InvalidOperationException("Dust render shaders must all carry Radial patch");
+            RadialVfxBackend.CountPreparedShaders(asset,out int shaders,out int patched);
+            if(shaders==0||patched!=shaders)throw new InvalidOperationException("Dust has no current logarithmic copy");
             AssetDatabase.SaveAssets();
             var manifest=new Manifest{generator=typeof(SolarMarsDustAuthoring).FullName,asset=AssetPath,assetGuid=AssetDatabase.AssetPathToGUID(AssetPath),textureGuid=AssetDatabase.AssetPathToGUID(TexturePath),dependencyHash=AssetDatabase.GetAssetDependencyHash(AssetPath).ToString(),metresPerUnit="500",capacity=SolarDustParticles.Capacity,seed=SolarDustParticles.Seed,renderShaders=shaders,patchedShaders=patched};
             File.WriteAllText(Folder+"/SolarMarsDust.manifest.json",JsonUtility.ToJson(manifest,true));AssetDatabase.ImportAsset(Folder+"/SolarMarsDust.manifest.json");

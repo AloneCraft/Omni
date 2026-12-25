@@ -70,7 +70,7 @@ Omni は、**カメラ 1 台ごとに写像の値を CPU で 1 回準備し、�
 | 5a 通常の Renderer | Radial 対応の Material を持つ MeshRenderer など | 不透明の普通の MeshRenderer は、カメラで共有する値と Unity の物体の行列だけで描く(カメラごとに Renderer を走査しない)。Logical Transform の下の物と特殊な物は、Renderer ごとの MaterialPropertyBlock に仮数と指数を書く | Logical Transform の下で Material が Radial に対応しない物は、写像するカメラでは描かない([Fail Closed の方針](fail-closed.md)) |
 | 5b Scene BRG | Scene の Renderer を BatchRendererGroup でまとめて描く([Scene BRG](../02_UserGuide/scene-brg.md)) | GPU のバッファに物体ごとの値を置き、カリングのときに ViewSnapshot を読む | URP Forward の Renderer で描くカメラがある間は使わず、5a で描く([Forward と Forward+](../02_UserGuide/forward-and-forward-plus.md)) |
 | 5c Terrain | Terrain の地表 | 保存しない区画(patch)を作って描く | 5 レイヤー以上の Terrain は区画を作らず、Unity の Terrain のまま描く。写像しないカメラの間は区画を隠す([Terrain](../02_UserGuide/terrain.md)) |
-| 5d VFX Graph | Visual Effect の出力 | 取り込みのときに出力シェーダーへ注入した処理が、カメラで共有する値を読む。原点から遠い VFX は、カメラごとの表(最大 32 個)から値を読む | Renderer の MaterialPropertyBlock は VFX の出力に届かない([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| 5d VFX Graph | Visual Effect の出力 | 対数用の写しに足した処理が、カメラで共有する値を読む。原点から遠い VFX は、カメラごとの表(最大 32 個)から値を読む | Renderer の MaterialPropertyBlock は VFX の出力に届かない([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | 5e 外部描画経路 | Omni が集めない独自の描画 | `ExternalDrawPaths.Register` で要件を登録し、カメラごとの値を使う([外部描画経路](../04_DeveloperGuide/external-draw-paths.md)) | Picking、Omni が管理する影、比較表示の一部は、外部経路では使えない |
 
 ### CPU と GPU の分担

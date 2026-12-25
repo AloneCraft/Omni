@@ -358,7 +358,8 @@ namespace Omni.Editor.Manager.Tests
             VisualEffect effect = new GameObject("Quad VFX").AddComponent<VisualEffect>();
             effect.visualEffectAsset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(fixture);
             Assert.That(effect.visualEffectAsset, Is.Not.Null);
-            RadialVfxBackend.CountPatchedShaders(effect.visualEffectAsset, out int outputs, out int prepared);
+            Assert.That(RadialVfxBackend.GenerateForAssetPaths(new[] { fixture }, out string copyError), Is.True, copyError);
+            RadialVfxBackend.CountPreparedShaders(effect.visualEffectAsset, out int outputs, out int prepared);
             Assert.That(outputs, Is.GreaterThan(0));
             Assert.That(prepared, Is.EqualTo(outputs));
             Assert.That(EditorSceneManager.SaveScene(scene, ScenePath), Is.True);

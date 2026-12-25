@@ -15,11 +15,18 @@ namespace Omni.Converter
     {
         private static Func<string, string> s_ShaderGenerator;
         private static Func<string, bool> s_ShaderPatchExclusion;
+        private static Func<string, bool> s_ShaderStaleness;
 
         /// <summary>全描画Passが変換不要であることを解析する上位パッチャの判定を登録します。</summary>
         public static void RegisterShaderPatchExclusion(Func<string, bool> exclusion)
         {
             s_ShaderPatchExclusion = exclusion;
+        }
+
+        /// <summary>元の.shaderのパスを受け、対数版が今の元と合っていなければtrueを返す判定を登録します。</summary>
+        public static void RegisterShaderStaleness(Func<string, bool> staleness)
+        {
+            s_ShaderStaleness = staleness;
         }
 
         /// <summary>名前ではなく、登録済みのPass解析が変換不要を証明した場合だけtrueです。</summary>
@@ -337,6 +344,34 @@ namespace Omni.Converter
         {
             return TryResolveRadialShaderInternal(
                 source,allowUserGeneration,false,out radialShader,out changed,out _,out reason);
+        }
+
+        /// <summary>
+        /// <see cref="TryResolveRadialShader"/> と同じ解決ですが、利用者の.shaderの対数版が古ければ使いません。<paramref name="allowGeneration"/>
+        /// なら作り直し、そうでなければfalseを返します（何も書きません）。標準URPのShaderと保証表の対象は、上の解決が作り直すので調べません。
+        /// </summary>
+        internal static bool TryResolveCurrentRadialShader(
+            Shader source,bool allowGeneration,out Shader radialShader,out string reason)
+        {
+            bool stale=false;
+            if(source!=null&&s_ShaderStaleness!=null&&
+               !OmniShaderCatalogResolver.TryGetRegisteredSourcePath(source,out _))
+            {
+                Shader conversionSource=
+                    OmniRadialShaderSubstitutes.TryGetSubstitute(source,out Shader substitute,out _)?substitute:source;
+                string path=AssetDatabase.GetAssetPath(conversionSource);
+                stale=!OmniConversionRuleRegistry.TryClassify(path,out _)&&s_ShaderStaleness(path);
+            }
+
+            if(stale&&!allowGeneration)
+            {
+                radialShader=null;
+                reason="Generated Radial Shader is missing or out of date: "+AssetDatabase.GetAssetPath(source);
+                return false;
+            }
+
+            return TryResolveRadialShaderInternal(
+                source,allowGeneration,stale,out radialShader,out _,out _,out reason);
         }
 
         /// <param name="generationFailed">生成器を呼んで出力が無かったときtrueです。</param>

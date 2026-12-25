@@ -671,7 +671,7 @@ namespace Omni.Editor.Manager
             {
                 if (work.Scope == Scope.Vfx)
                 {
-                    // VFX は取り込み時にパッチを当てる方式で、生成し直す物が無い。最初の1回だけ評価して変換不能を先に見つける。
+                    // VFX の写しは、合っていれば作り直さない。最初の1回だけ評価して変換不能を先に見る。
                     if (first) EvaluateVfx(work);
                     continue;
                 }
@@ -716,7 +716,9 @@ namespace Omni.Editor.Manager
 
         private static void EvaluateVfx(FamilyWork work)
         {
-            OmniConversionGuarantee.EvaluateVfxAssets(work.RowSources.Concat(work.VfxExcludedAssets).ToArray());
+            string[] assetPaths = work.RowSources.Concat(work.VfxExcludedAssets).ToArray();
+            if (!RadialVfxBackend.GenerateForAssetPaths(assetPaths, out string copyError)) work.Fail(copyError);
+            OmniConversionGuarantee.EvaluateVfxAssets(assetPaths);
             foreach (string assetPath in work.RowSources.Concat(work.VfxExcludedAssets))
             {
                 string item = OmniConversionRuleRegistry.ForVfxAsset(assetPath).Item;
@@ -895,9 +897,9 @@ namespace Omni.Editor.Manager
             }
             if (verdict.family == OmniConversionFamily.Vfx)
             {
-                if (!OmniSourceFingerprints.TryVfxSource(rule.TemplateSetId, RadialVfxShaderPatcher.SchemaVersion,
+                if (!OmniSourceFingerprints.TryVfxSource(rule.TemplateSetId, OmniVfxCopyBuilder.Version,
                         out source, out error)) return false;
-                output = OmniSourceFingerprints.VfxOutput(RadialVfxShaderPatcher.SchemaVersion);
+                output = OmniSourceFingerprints.VfxOutput(OmniVfxCopyBuilder.Version);
                 error = output == null ? "No VFX output fingerprint." : null;
                 return output != null;
             }

@@ -60,7 +60,7 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 | Shader Graph の Fullscreen と Decal | 専用の経路 | Fullscreen は頂点を変換しない。Scene Depth を物理の深度へ戻す |
 | 旧形式(Master Node)の Graph | 注入しない | 理由と直し方(保存し直し)を出して止まる |
 | Canvas・UI・2D の Sprite の SubTarget、URP 以外の Target だけの Graph | 変換しない | 理由を出して止まる |
-| VFX Graph | 取り込みのたびに出力シェーダーへパッチを当てる | 並べ替えなどの compute は対象外([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| VFX Graph | 対数用の写しを作り、描画の出力ごとに Custom HLSL ブロックを足す | 並べ替えなどの compute は対象外([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | TextMesh Pro | TMP の Shader Graph(TMP_SDF-URP Lit／Unlit)を変換する | ShaderLab の TMP のシェーダーは変換しない |
 | 色を書かない固定機能のシェーダー(Stencil だけを書くものなど) | 各 Pass の末尾にプログラムを足して変換する | 色を計算する固定機能(`SetTexture` など)は理由を出して拒否する |
 | URP の 2D のシェーダー | 変換しない(対象外) | — |

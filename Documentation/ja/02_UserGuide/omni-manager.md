@@ -75,7 +75,7 @@ Omni Manager はメニューからは開けません。Scene View の Omni の O
 適用を押すと、次の処理が続けて行われます。
 
 1. Camera、Renderer、Terrain、Decal、VFX、Material を調べる。
-2. 必要な独自の Shader だけを作る。パッチの無い VFX を取り込み直す。
+2. 必要な独自の Shader だけを作る。VFX の対数用の写しを作り、古いものは作り直す。
 3. 作った物のコンパイルと、対数の描画の約束を確かめる。
 4. すべての準備が終わってから、RadialCamera を足して有効にし、Material へ対数の Shader を割り当てる。
 5. Camera、Material、VFX、復元の記録を、もう一度確かめて、完了にする。

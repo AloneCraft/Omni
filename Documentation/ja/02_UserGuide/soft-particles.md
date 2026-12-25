@@ -40,7 +40,7 @@ H2 が有効なときは、カメラ前方の物理的な奥行きを H2 で符�
 1. VFX Graph の Output Particle で、Soft Particle を有効にし、薄める距離を設定します。Output の種類で、設定の名前は違うことがあります(Soft Particle の項目の名前は、Unity の VFX Graph の画面で確かめてください)。
 2. 深度を読むので、使う Camera の Depth Texture をオンにします(URP の設定で、すべてのカメラで有効にしてもかまいません)。
 3. 対数レンダリングへ切り替えます([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))。Omni が、VFX のシェーダーを対数用に作り直します。
-4. Omni Manager のシェーダータブで、「パッチの無い VFX」の件数を確かめます。パッチの無い VFX は、対数描画の対応が入らないまま描かれます。
+4. Omni Manager のシェーダータブで、対数用の写しが無い VFX の件数を確かめます。写しの無い VFX は、位置と奥行きが正しく描かれません。
 
 検証用 Scene `Vfx_10_SoftParticle` で、標準と対数を並べて見られます。この Scene の薄める距離は 0.5 m で、後ろの面は粒子の 0.3 m 後ろです。
 

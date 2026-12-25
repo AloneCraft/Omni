@@ -1,39 +1,30 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.VFX;
 
 namespace Omni.Converter
 {
     /// <summary>
-    /// VFX の Radial のパッチ（<see cref="RadialVfxImportHook"/>）を、注入シェーダーの変更と、フックより前に取り込まれた「使う VFX」へ行き渡らせます。
+    /// 対数の Scene が使う VFX の写しを、足りないときに作ります。
     /// <para>
-    /// ・注入シェーダー（<see cref="RadialVfxImportHook.InjectDirectory"/> の HLSL）が変わったら、依存の hash を更新して Refresh します
-    ///   （hash に依存する VFX が取り込み直されます）。
-    /// ・ドメインの読み込み、Scene を開く・保存する、Build Settings の Scene の一覧が変わる、のたびに、使う VFX（<see cref="RadialVfxUsage"/>:
-    ///   読み込み済みの Scene と、Build Settings の Radial Scene が参照する VFX）のうち、描画シェーダーにパッチが無いもの
-    ///   （フックより前に取り込まれたもの）を取り込み直します。プロジェクトの全ての VFX は取り込み直しません（IMPORT-SPEED-001、
-    ///   2026-10-09 のユーザー判断の案C）。Resources・Addressables・コードからだけ読み込む未適用 VFX は、Project ウィンドウで
-    ///   対象の .vfx を取り込み直します。未適用の一覧は <see cref="RadialVfxPatchCensus"/> が提供します。
-    /// ・Build Settings の Scene の依存を辿るのは、依存の hash か有効な Scene の一覧が、前回の確認（<c>Library/OmniRadialVfxPatch.hash</c>）から
-    ///   変わったときだけです。読み込み済みの Scene は毎回確かめます。
-    /// ・取り込み・削除・移動のあった <c>.vfx</c> は、<see cref="RadialVfxPatchCensus"/> の結果から外します（次の表示で数え直します）。
-    /// どれも Camera や Repaint の中からは行わず、描画が落ち着いた delayCall で行います。
+    /// 調べるのは、ドメインの読み込み、Scene を開いた時、保存した時です。有効な <see cref="RadialCamera"/> が読み込み済みの Scene に
+    /// 1 つも無ければ、何も作りません。対象は使う VFX（<see cref="RadialVfxUsage"/>）だけで、プロジェクトの全部の VFX は作りません。
+    /// Resources の VFX の写しは Player Build の準備が作ります。Addressables とコードからだけ読み込む VFX の写しは、Omni Manager の
+    /// Shaders タブから作ります。
+    /// </para>
+    /// <para>
+    /// 作れなかった VFX は、元の VFX か、使っている Shader Graph か .shader が変わるまで、もう一度は試しません（Scene を開くたびに同じ失敗を
+    /// 繰り返さないため）。切替と Player Build は、変わらず止めます。どれも、描画が落ち着いた delayCall で行います。
     /// </para>
     /// </summary>
     internal sealed class RadialVfxAssetPostprocessor : AssetPostprocessor
     {
-        private const string MigrationMarkerPath = "Library/OmniRadialVfxPatch.hash";
-        private static bool s_RefreshScheduled, s_MigrationScheduled;
-
-        // 取り込み直してもパッチが付かなかった使う VFX です。同じ依存の hash の間は、待機中の取り込み直しで再び試しません
-        // （Scene を開くたびに同じ失敗を繰り返さないため）。切替と Player Build は、変わらず Fail Closed で止めます。
+        private static bool s_CopiesScheduled;
         private static readonly HashSet<string> s_FailedPaths = new HashSet<string>(StringComparer.Ordinal);
-        private static string s_FailedHash;
+        private static string s_FailedEnvironment;
 
         [InitializeOnLoadMethod]
         private static void Initialize()
@@ -42,20 +33,20 @@ namespace Omni.Converter
             EditorSceneManager.sceneOpened += OnSceneOpened;
             EditorSceneManager.sceneSaved -= OnSceneSaved;
             EditorSceneManager.sceneSaved += OnSceneSaved;
-            EditorBuildSettings.sceneListChanged -= ScheduleMigration;
-            EditorBuildSettings.sceneListChanged += ScheduleMigration;
-            ScheduleMigration();
+            EditorApplication.delayCall += RemoveLegacyImports;
+            ScheduleCopies();
         }
 
-        private static void OnSceneOpened(Scene scene, OpenSceneMode mode) => ScheduleMigration();
+        private static void OnSceneOpened(Scene scene, OpenSceneMode mode) => ScheduleCopies();
 
-        private static void OnSceneSaved(Scene scene) => ScheduleMigration();
+        private static void OnSceneSaved(Scene scene) => ScheduleCopies();
 
-        private static void ScheduleMigration()
+        /// <summary>対数の Scene が使う VFX の写しを、落ち着いてから調べて作るよう頼みます。</summary>
+        internal static void ScheduleCopies()
         {
-            if (s_MigrationScheduled) return;
-            s_MigrationScheduled = true;
-            EditorApplication.delayCall += MigrateWhenIdle;
+            if (s_CopiesScheduled) return;
+            s_CopiesScheduled = true;
+            EditorApplication.delayCall += PrepareCopiesWhenIdle;
         }
 
         private static void OnPostprocessAllAssets(
@@ -64,97 +55,63 @@ namespace Omni.Converter
             string[] movedAssets,
             string[] movedFromAssetPaths)
         {
-            RadialVfxPatchCensus.Forget(Concat(importedAssets, deletedAssets, movedAssets, movedFromAssetPaths));
-
-            if (!TouchesInject(importedAssets) && !TouchesInject(deletedAssets) &&
-                !TouchesInject(movedAssets) && !TouchesInject(movedFromAssetPaths))
+            var changed = new List<string>(Concat(importedAssets, deletedAssets, movedAssets, movedFromAssetPaths));
+            RadialVfxPatchCensus.Forget(changed);
+            if (changed.Exists(AffectsCopies)) RadialVfxBackend.InvalidateStatuses();
+            if (s_FailedPaths.Count > 0 && changed.Exists(IsCopySource))
             {
-                return;
+                s_FailedPaths.Clear();
+                ScheduleCopies();
             }
-
-            if (s_RefreshScheduled) return;
-            s_RefreshScheduled = true;
-            EditorApplication.delayCall += RefreshAfterInjectChange;
         }
 
         private static bool Busy() =>
             Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating;
 
-        private static void RefreshAfterInjectChange()
+        /// <summary>
+        /// 前の版の Omni は、元の VFX の取り込みに割り込んで対数の処理を足していました。その結果が Library に残っていれば、依存の登録を
+        /// 消して取り込み直し、URP 標準のままの結果に戻します。登録が無ければ何もしません。
+        /// </summary>
+        private static void RemoveLegacyImports()
         {
-            s_RefreshScheduled = false;
             if (Busy())
             {
-                s_RefreshScheduled = true;
-                EditorApplication.delayCall += RefreshAfterInjectChange;
+                EditorApplication.delayCall += RemoveLegacyImports;
                 return;
             }
 
-            if (RadialVfxImportHook.RefreshDependency()) AssetDatabase.Refresh();
-            ScheduleMigration();
+            if (AssetDatabase.UnregisterCustomDependencyPrefixFilter("Omni/RadialVfx") > 0) AssetDatabase.Refresh();
         }
 
-        private static void MigrateWhenIdle()
+        private static void PrepareCopiesWhenIdle()
         {
-            s_MigrationScheduled = false;
+            s_CopiesScheduled = false;
             if (Busy())
             {
-                s_MigrationScheduled = true;
-                EditorApplication.delayCall += MigrateWhenIdle;
+                ScheduleCopies();
                 return;
             }
-            if (!RadialVfxImportHook.IsInstalled) return;
 
-            string hash = RadialVfxImportHook.DependencyHash.ToString();
-            if (!string.Equals(s_FailedHash, hash, StringComparison.Ordinal))
+            if (!RadialVfxUsage.HasEnabledRadialCamera()) return;
+            if (!string.Equals(s_FailedEnvironment, OmniVfxCopyLedger.Environment, StringComparison.Ordinal))
             {
-                s_FailedHash = hash;
+                s_FailedEnvironment = OmniVfxCopyLedger.Environment;
                 s_FailedPaths.Clear();
             }
 
-            string buildKey = RadialVfxUsage.BuildScenesKeyForEditor(hash);
-            bool includeBuildScenes = !MarkerMatches(buildKey);
-            // パッチの無いものだけを渡します（全てパッチ済みなら、依存の hash の計算も取り込みもしない）。
-            var stale = new List<string>();
-            foreach (string path in RadialVfxUsage.CollectForEditor(includeBuildScenes))
+            List<string> used = RadialVfxUsage.CollectForLoadedScenes();
+            if (used.Count == 0) return;
+            List<string> missing = used.FindAll(path =>
+                !s_FailedPaths.Contains(path) && !RadialVfxBackend.IsCopyReady(path, out _));
+            if (missing.Count > 0 &&
+                !RadialVfxBackend.GenerateForAssetPaths(missing, out Dictionary<string, string> failures))
             {
-                if (s_FailedPaths.Contains(path)) continue;
-                VisualEffectAsset asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(path);
-                if (asset == null) continue;
-                RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
-                if (patchedShaders < renderShaders) stale.Add(path);
+                s_FailedPaths.UnionWith(failures.Keys);
+                OmniVfxCopyRefresher.Report(failures);
             }
 
-            if (stale.Count > 0 &&
-                !RadialVfxBackend.GenerateForAssetPaths(stale, out string error, out List<string> failedPaths))
-            {
-                // 失敗は Console に1回出し、Build の印は書きます（失敗した資産の Player Build は RadialVfxBuildValidator が止めます）。
-                Debug.LogError("[Omni VFX] " + error);
-                s_FailedPaths.UnionWith(failedPaths);
-            }
-
-            if (!includeBuildScenes) return;
-            try
-            {
-                File.WriteAllText(MigrationMarkerPath, buildKey);
-            }
-            catch (IOException exception)
-            {
-                Debug.LogWarning("[Omni VFX] 確認済みの印を書けませんでした: " + exception.Message);
-            }
-        }
-
-        private static bool MarkerMatches(string buildKey)
-        {
-            try
-            {
-                return File.Exists(MigrationMarkerPath) &&
-                    string.Equals(File.ReadAllText(MigrationMarkerPath), buildKey, StringComparison.Ordinal);
-            }
-            catch (IOException)
-            {
-                return false;
-            }
+            // Scene を開いた直後には写しが無かったものを、写しの表示へ替えます。
+            OmniVfxCopySwitch.ApplyLoadedScenes();
         }
 
         private static IEnumerable<string> Concat(params string[][] lists)
@@ -166,22 +123,21 @@ namespace Omni.Converter
             }
         }
 
-        private static bool TouchesInject(string[] paths)
-        {
-            if (paths == null) return false;
-            string prefix = RadialVfxImportHook.InjectDirectory + "/";
-            for (int i = 0; i < paths.Length; i++)
-            {
-                string path = paths[i];
-                if (path != null &&
-                    path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                    path.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
+        /// <summary>写しの状態の判定に使うものか（対数版のシェーダーと、写し自身を含む）。</summary>
+        private static bool AffectsCopies(string path) =>
+            IsGraph(path) || HasExtension(path, ".shader") || IsInject(path);
 
-            return false;
-        }
+        /// <summary>利用者が直すと、写しを作れるようになるかもしれないものか。</summary>
+        private static bool IsCopySource(string path) =>
+            (IsGraph(path) || HasExtension(path, ".shader")) && !path.StartsWith(OmniGeneratedAssetPaths.GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsGraph(string path) =>
+            RadialVfxUsage.IsVfxPath(path) || HasExtension(path, ".shadergraph") || HasExtension(path, ".shadersubgraph");
+
+        private static bool IsInject(string path) =>
+            HasExtension(path, ".hlsl") && OmniProductPaths.IsUnder(path, "Runtime/Sharders");
+
+        private static bool HasExtension(string path, string extension) =>
+            path != null && path.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
     }
 }

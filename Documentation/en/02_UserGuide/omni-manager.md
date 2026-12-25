@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 918914d3601a92eb
+translationOf: 2ddaf5d0e7d76f2e
 ---
 # Omni Manager overview
 
@@ -76,7 +76,7 @@ A change to a shared Material also affects the other Scenes that use the same Ma
 When you press Apply, the following processes run in sequence.
 
 1. Inspect Cameras, Renderers, Terrains, Decals, VFX and Materials.
-2. Create only the custom Shaders that are needed. Re-import VFX that have no patch.
+2. Create only the custom Shaders that are needed. Make the logarithmic copies of VFX, and rebuild those that are out of date.
 3. Check the compilation of what was created, and the logarithmic rendering contract.
 4. After everything is ready, add and enable RadialCamera, and assign the logarithmic Shaders to the Materials.
 5. Check Cameras, Materials, VFX and the restore records once more, and finish.

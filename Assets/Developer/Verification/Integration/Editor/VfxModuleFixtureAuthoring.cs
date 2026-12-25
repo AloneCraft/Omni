@@ -108,7 +108,7 @@ namespace Omni.Verification.Editor
         {
             string path = folder + "/" + definition.Name + ".vfx";
             VisualEffectAsset asset = VfxGraphAuthoring.Author(path, graph => Build(graph, definition), requireExistingGuid);
-            RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+            RadialVfxBackend.CountPreparedShaders(asset, out int renderShaders, out _);
             // Static Mesh の出力は、VFX がシェーダーを生成せず、指定した Shader の Material で描きます。
             if (renderShaders == 0 && definition.Context != "VFXStaticMeshOutput")
             {

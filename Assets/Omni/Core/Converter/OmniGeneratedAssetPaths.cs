@@ -20,6 +20,12 @@ namespace Omni.Converter
         /// <summary>購入者の独自HLSL変換物の出力先です。</summary>
         public const string UserHlslRoot = UserDataRoot + "/Hlsl";
 
+        /// <summary>
+        /// 対数用の VFX の写しが使う Shader Graph の写しの出力先です。同じ Graph の Mesh 用の変換物（<see cref="UserShaderRoot"/>）とは
+        /// 中身が違うので、場所を分けます。
+        /// </summary>
+        public const string VfxGraphRoot = UserDataRoot + "/VfxGraphs";
+
         /// <summary>再生成可能な変換、Bake、BRG、Shader出力のルートです。</summary>
         public const string GeneratedRoot = UserDataRoot;
 

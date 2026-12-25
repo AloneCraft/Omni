@@ -110,9 +110,9 @@ VFX の Case の Renderer A/B（Forward ↔ Forward+）は、両方が同じ誤�
 - 近い群: 標準と Radial の画像を比べる（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
 - 遠い群: 同じ場所に置いた URP Lit／Unlit の参照メッシュと、形と明るさを比べる。
 
-VFX の Radial のパッチ（patch schema 7）は、取り込みのたびに `RadialVfxImportHook` が当てます（`RadialGenerator.md` の VFX Graph の節）。生成物のファイルと manifest はありません。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
+VFX は、対数用の写し（`Assets/Radial` の下）で描きます（`RadialGenerator.md` の VFX Graph の節）。VFX の前フレーム位置は VFX template が展開した `previousElementToVFX` と previous object matrix を使い、前 Camera の Radial curve / eye / origin / view / VP で再投影します。Renderer と Camera の組ごとに現在／前の precise Logical anchor と basis を保持し、初回または履歴無効時だけ現在値を前値として扱います。
 
-統合 Fixture の VFX 6資産は、描画に使われる全てのシェーダーがパッチ済みであることを `VfxFixtures_RenderWithRadialPatchedShaders` で確かめます（パッチの無い VFX のシェーダーは Properties を公開しないので、目印 `_OmniRadialVfxPatched` の有無で判別できる）。
+統合 Fixture の VFX 6資産は、対数用の写しを作れて、描画に使われる全てのパスに対数の処理が入ることを `VfxFixtures_HaveLogarithmicCopies` で確かめます。
 
 ## ECS → Omni BRG
 
@@ -163,7 +163,7 @@ Tools/Invoke-OmniOpenEditorCommand.ps1 -Command capture-rendering-regression
 Tools/Invoke-OmniOpenEditorCommand.ps1 -Command exit-playmode
 ```
 
-`generate-radial-vfx` は現在ロード中の Scene が参照する VFX のうち、パッチの無い資産を取り込み直します。対象 Scene が開かれていない場合の `ready=0/0` は統合 Fixture のパッチ済みを意味しません。統合回帰では上記の専用コマンド（`generate-rendering-regression-vfx`）を使い、6/6 を要求します。
+`generate-radial-vfx` は、現在ロード中の Scene が使う VFX の、対数用の写しを作ります（無いものと古いものだけ）。対象 Scene が開かれていない場合の `ready=0/0` は、統合 Fixture の写しがそろっていることを意味しません。統合回帰では上記の専用コマンド（`generate-rendering-regression-vfx`）を使い、6/6 を要求します。
 
 Capture は同じ Run ID のディレクトリへ 1280×720 の線形色、実URP Depth、DepthNormals、MotionVectorsのAsyncGPUReadback PNG、Forward／Forward+絶対差分PNG、各bufferの取得可否・対象sample数、JSON、JUnit互換XMLを保存します。描画サンプル数は「背景だけではない」ことの前提証拠であり、期待値との一致とは別に判定します。BUFとALP-001は線形色またはDepthの対象領域を基準に、内部のPass不整合と固定1 px境界帯の差を別々に採点します。SCL SmokeはDで正規化したLogical配置とCamera FOVから期待画面点を独立算出し、最寄りの前景連結成分重心を1 px許容で比較します。DEP-001 SmokeはLogical ray-plane交差で前面を求め、赤／青Materialをtarget IDとして既知画面点の前後関係を判定します。未測定値は標準JSONの`null`と各availability flagで表し、ゼロ誤差へ変換しません。
 

@@ -364,7 +364,7 @@ namespace Omni.Converter
             return false;
         }
 
-        private static void EnsureAssetFolder(string assetPath)
+        internal static void EnsureAssetFolder(string assetPath)
         {
             string folder = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
             if (string.IsNullOrEmpty(folder) || AssetDatabase.IsValidFolder(folder))

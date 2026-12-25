@@ -3,59 +3,61 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.VFX;
 
 namespace Omni.Converter
 {
-    /// <summary>Playerへ実際に入る各Radial SceneのVFX生成契約をfail-closed検証します。</summary>
+    /// <summary>対数の Player と AssetBundle に入る VFX に、今の写しがそろっているかを確かめ、足りなければ Build を止めます。</summary>
+    [BuildCallbackVersion(1)]
     internal sealed class RadialVfxBuildValidator : IProcessSceneWithReport
     {
-        public int callbackOrder => -200;
+        // 記録された描画方式で RadialCamera を付ける処理（OmniRenderingModeSceneProcessor、-2000）より後で、VFX を写しへ替える処理
+        // （OmniVfxSceneProcessor、-1000）より前です。替える処理は使えない写しを飛ばすので、ここで検査し直し、足りなければ止めます。
+        public int callbackOrder => -1500;
+
+        // Resources の VFX は Scene によらないので、1 回の Build で 1 回だけ調べます。
+        private static GUID s_CheckedResources;
 
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            // Play開始時にも呼ばれますが、従来のBuild検証をPlayへ拡張しません。
-            // 対数を使わないPlayer Build（OmniBuildRadialScope）では検証しません。
-            if (report == null || OmniBuildRadialScope.IsStandardPlayerBuild(report)) return;
-            ValidateScene(scene);
-        }
-
-        private static void ValidateScene(Scene scene)
-        {
-            // BuildPlayerOptions.scenesはEditorBuildSettings.scenesを上書きできます。
-            // 実際に処理されるSceneを正本にし、別デモの未使用VFXで専用Buildを止めません。
-            if (string.IsNullOrEmpty(scene.path)) return;
-            var vfxAssetPaths = new HashSet<string>(StringComparer.Ordinal);
-            string[] dependencies = AssetDatabase.GetDependencies(scene.path, true);
-            bool radialScene = Array.IndexOf(
-                dependencies,
-                OmniProductPaths.Combine("Runtime/RadialCamera.cs")) >= 0;
-            if (!radialScene) return;
-
-            for (int dependencyIndex = 0;
-                 dependencyIndex < dependencies.Length;
-                 dependencyIndex++)
+            // Play 開始時にも呼ばれますが、Build の検証を Play へは広げません。
+            // 対数を使わない Player と、対数を使わない Scene の AssetBundle（OmniBuildRadialScope）では検証しません。
+            if (report == null || !OmniBuildRadialScope.UsesRadial(report, scene)) return;
+            if (!OmniBuildRadialScope.IsPlayerContent(report))
             {
-                string dependency = dependencies[dependencyIndex];
-                if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase))
-                    vfxAssetPaths.Add(dependency);
+                // Resources は AssetBundle に入りません。
+                ValidateScene(scene, Array.Empty<string>(), true);
+                return;
             }
 
-            RadialVfxSceneState state = RadialVfxBackend.ScanAssetPaths(vfxAssetPaths);
-            ValidateState(state);
-            if (!RadialVfxBackend.ValidateStaticMeshGraphShaders(vfxAssetPaths, out string staticMeshError))
-                throw new BuildFailedException("Omni Radial VFX static mesh shader preparation is incomplete: " + staticMeshError);
+            GUID build = report.summary.guid;
+            bool resourcesChecked = !build.Empty() && s_CheckedResources == build;
+            ValidateScene(scene, resourcesChecked ? Array.Empty<string>() : OmniVfxSceneProcessor.CollectResourceEffects());
+            s_CheckedResources = build;
         }
 
-        private static void ValidateState(RadialVfxSceneState state)
+        /// <summary>
+        /// RadialCamera の無い Scene も調べます。カメラのある Scene に足して読み込むと、対数で描かれるためです。
+        /// </summary>
+        internal static void ValidateScene(Scene scene, IReadOnlyCollection<string> resourceEffects, bool assetBundle = false)
         {
-            if (state.IsReady) return;
+            // BuildPlayerOptions.scenes は EditorBuildSettings.scenes を上書きできます。
+            // 実際に処理される Scene を正本にし、別のデモの使わない VFX で Build を止めません。
+            if (string.IsNullOrEmpty(scene.path)) return;
+            var paths = new List<string>(resourceEffects);
+            foreach (string dependency in AssetDatabase.GetDependencies(scene.path, true))
+                if (RadialVfxUsage.IsVfxPath(dependency)) paths.Add(dependency);
+            foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (VisualEffect effect in root.GetComponentsInChildren<VisualEffect>(true))
+                if (effect.visualEffectAsset != null) paths.Add(AssetDatabase.GetAssetPath(effect.visualEffectAsset));
 
+            if (RadialVfxBackend.ValidateForBuild(paths, out string error)) return;
             throw new BuildFailedException(
-                "Omni Radial VFX backend is not ready. " +
-                $"State={state.Backend}, Ready={state.ReadyAssets}/{state.RequiredAssets}, " +
-                $"Error={state.LastError}. " +
-                "Reimport the affected .vfx assets in the Project window. Omni Manager > Shaders lists unpatched VFX.");
+                "Omni: " + scene.path + "\n" + error + (assetBundle
+                    ? "\nCall OmniRadialBuildPreparation.Prepare(new[] { \"" + scene.path + "\" }) before building the AssetBundle."
+                    : "\nCall OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings."));
         }
     }
 }

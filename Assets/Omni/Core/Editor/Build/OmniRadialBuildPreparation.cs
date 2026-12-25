@@ -38,8 +38,6 @@ namespace Omni.Editor.Build
     /// </remarks>
     public static class OmniRadialBuildPreparation
     {
-        private const string RadialCameraScriptName = "RadialCamera.cs";
-
         /// <summary>
         /// 対数の描画方式が記録されているかを返す関数を登録します（Omni.Managerが登録します。Omni.EditorはManagerを参照しないため）。
         /// 判定は<see cref="OmniBuildRadialScope"/>が持ちます。
@@ -123,15 +121,16 @@ namespace Omni.Editor.Build
                 failures.Add($"{OmniScreenSpaceShadowsAdapter.SourceShaderPath}: {screenSpaceShadowsError}");
             }
 
-            List<string> vfxAssets = CollectRadialSceneVfxAssets(scenes);
+            List<string> vfxAssets = CollectRadialBuildVfxAssets(scenes);
             if (vfxAssets.Count > 0)
             {
-                // 待機中の自動の取り込み直しは、読み込み済みのSceneとBuild Settingsの対数Sceneが使うVFXだけを対象にします。
-                // BuildPlayerOptions.scenesで渡したSceneや、後から変えたPrefabのVFXがパッチ無しのまま残らないよう、
-                // ビルドするSceneが使うVFXをここで取り込み直します（パッチが付かないものは、ビルドの検査が止めます）。
-                if (!RadialVfxBackend.GenerateForAssetPaths(vfxAssets, out string vfxReimportError))
+                // ビルドするSceneが使うVFXの、対数用の写しを作ります。作れないVFXがあれば、名前と理由を付けて止めます。
+                if (!RadialVfxBackend.GenerateForAssetPaths(vfxAssets, out Dictionary<string, string> vfxFailures))
                 {
-                    Debug.LogWarning("[Omni][Build Preparation] VFX reimport: " + vfxReimportError);
+                    foreach (KeyValuePair<string, string> failure in vfxFailures)
+                    {
+                        failures.Add($"{failure.Key}: {failure.Value}");
+                    }
                 }
 
                 OmniConversionGuarantee.EvaluateVfxAssets(vfxAssets);
@@ -292,30 +291,19 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// ビルドするSceneのうちRadialCameraを使うものが参照する<c>.vfx</c>です。
-        /// VFXの検査（<c>RadialVfxBuildValidator</c>）と同じく、RadialCameraの無いSceneのVFXは対象にしません。
+        /// 対数のビルドに入る、元の<c>.vfx</c>です。渡した全部のSceneが参照するものと、Resourcesからたどれるものです。
+        /// RadialCameraの無いSceneも対象です。カメラのあるSceneに足して読み込むと、対数で描かれるためです。
+        /// VFXの検査（<c>RadialVfxBuildValidator</c>）も同じ範囲を調べます。
         /// </summary>
-        internal static List<string> CollectRadialSceneVfxAssets(IReadOnlyList<string> scenes)
+        internal static List<string> CollectRadialBuildVfxAssets(IReadOnlyList<string> scenes)
         {
             var assets = new List<string>();
-            foreach (string scenePath in scenes)
+            var candidates = new List<string>(OmniVfxSceneProcessor.CollectResourceEffects());
+            foreach (string scenePath in scenes) candidates.AddRange(AssetDatabase.GetDependencies(scenePath, true));
+            foreach (string candidate in candidates)
             {
-                string[] dependencies = AssetDatabase.GetDependencies(scenePath, true);
-                bool radialScene = false;
-                for (int index = 0; index < dependencies.Length && !radialScene; index++)
-                {
-                    radialScene = dependencies[index].EndsWith("/" + RadialCameraScriptName, StringComparison.Ordinal);
-                }
-
-                if (!radialScene) continue;
-                for (int index = 0; index < dependencies.Length; index++)
-                {
-                    string dependency = dependencies[index];
-                    if (dependency.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase) && !assets.Contains(dependency))
-                    {
-                        assets.Add(dependency);
-                    }
-                }
+                string path = OmniVfxCopyLedger.ToSourcePath(candidate);
+                if (path.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase) && !assets.Contains(path)) assets.Add(path);
             }
 
             assets.Sort(StringComparer.Ordinal);
@@ -324,7 +312,7 @@ namespace Omni.Editor.Build
 
         /// <summary>
         /// Guardが判定を読む項目です。標準URPの元、ビルドするSceneが生成物を参照する保証表の対象（Graph 5本、TMPの原本）、
-        /// 共有resourceへ接続したSSAO、Radial Sceneが参照するVFXです。
+        /// 共有resourceへ接続したSSAO、ビルドに入るVFXです。
         /// </summary>
         internal static List<string> ItemsForGuard(IReadOnlyList<string> scenes)
         {
@@ -335,7 +323,7 @@ namespace Omni.Editor.Build
                 items.Add(OmniStandardUrpSources.Ssao);
             }
 
-            items.AddRange(CollectRadialSceneVfxAssets(scenes));
+            items.AddRange(CollectRadialBuildVfxAssets(scenes));
             return items;
         }
 

@@ -77,7 +77,6 @@ namespace Omni.Converter.Guarantees
         private const string ShaderLabKind = "urp-shaderlab";
         private const string ShaderGraphKind = "shadergraph";
         private const string VfxKind = "vfx";
-        internal const string VfxHookAttribute = "hook=onCompileResource+onEarlyGetAuthoringCompileData";
 
         private static readonly HashSet<string> s_GraphDependencyExtensions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -211,25 +210,22 @@ namespace Omni.Converter.Guarantees
             return true;
         }
 
-        public static bool TryVfxSource(string templateSetId, int patchSchema, out OmniFingerprint fp, out string error)
+        public static bool TryVfxSource(string templateSetId, int copyVersion, out OmniFingerprint fp, out string error)
         {
             fp = null;
             if (!TryTemplateSet(templateSetId, out OmniFingerprint templates, out error)) return false;
             var entries = new List<OmniFingerprintEntry>(templates.Entries)
             {
-                Attribute("patch-schema=" + patchSchema.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Attribute("vfx-copy=" + copyVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             };
             return OmniFingerprint.TryCompose("source", VfxKind, entries, out fp, out error);
         }
 
-        public static OmniFingerprint VfxOutput(int patchSchema)
+        public static OmniFingerprint VfxOutput(int copyVersion)
         {
             var entries = new[]
             {
-                Attribute("format=vfx-patch-schema=" +
-                    patchSchema.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                Attribute(RadialVfxImportHook.UsesImportOnlyContract
-                    ? "hook=onCompileResource;authoring=separate-vfx17.7" : VfxHookAttribute),
+                Attribute("format=vfx-copy=" + copyVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             };
             if (!OmniFingerprint.TryCompose("output", VfxKind, entries, out OmniFingerprint fp, out string error))
                 throw new InvalidOperationException(error);

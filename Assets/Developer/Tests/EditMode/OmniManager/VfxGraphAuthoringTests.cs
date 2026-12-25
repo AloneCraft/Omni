@@ -64,9 +64,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.Throws<InvalidOperationException>(() =>
                 VfxGraphAuthoring.RequireExposedProperties(asset, ("Missing", typeof(float))));
 
-            RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+            Assert.That(RadialVfxBackend.GenerateForAssetPaths(new[] { path }, out string copyError), Is.True, copyError);
+            RadialVfxBackend.CountPreparedShaders(asset, out int renderShaders, out int preparedShaders);
             Assert.That(renderShaders, Is.GreaterThan(0), "表示用シェーダーが生成されていません。");
-            Assert.That(patchedShaders, Is.EqualTo(renderShaders), "取り込み時の Radial のパッチが当たっていません。");
+            Assert.That(preparedShaders, Is.EqualTo(renderShaders), "対数用の写しがありません。");
 
             // 作り直しても GUID は変わりません（Scene・Profile の参照を保つ）。
             string guid = AssetDatabase.AssetPathToGUID(path);

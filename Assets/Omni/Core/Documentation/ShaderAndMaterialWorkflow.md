@@ -7,7 +7,7 @@ Omni Manager 上部で「対象」と「使いたい描画方式」を選び、�
 「シェーダー」タブの「描画効果」では、モーションベクトルと SSAO の自動設定の予定を確認できます。個別に導入・復元する場合は「手動で変更」を開きます。「ベイク最適化」は任意の性能最適化です。「Scene BRG」で準備完了と表示されていれば追加の操作は不要です。「観察カメラを置く」はタブ共通の操作です。
 
 1. Camera、Renderer、Terrain、Decal、VFXとMaterialを解析する
-2. 必要な独自Shaderだけを生成し、パッチの無いVFXを取り込み直す
+2. 必要な独自Shaderだけを生成し、VFXの対数用の写しを用意する
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
 5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
@@ -128,7 +128,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 独自Shader／Shader Graphは`Assets/Radial/User`へ、変換が必要な独自HLSLは元の論理パスを保って`Assets/Radial/Hlsl`へ生成します。未変更のPackage includeは複製せず元の`Packages/...`を参照します。手動の事前生成は不要で、対数レンダリングへの統合切替が必要な生成と再検証を行います。Forward、Depth、DepthNormals、ShadowCaster、MotionVectors、Picking、MetaとカスタムPassを個別に診断します。Shadow／Metaへ描画Cameraの変換を一律注入しません。
 
-Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPのGraphで、旧形式（Master Node。保存し直すと変換できます）、Canvas・UI・2DのSprite、URP以外だけのGraphは理由つきで変換されません（Six-WayとTerrain Litは変換されます）（一覧と根拠は`DevelopmentDocs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノード（Object・View・World）と、視線の入力が未接続のFresnel Effectなどは、変換器が写しの中で論理視線へ差し替えます。差し替えられない使い方（Tangent空間、View Vector、Parallax系、Sub Graphの中）は変換時とShadersタブで警告し、直したGraphは「確認済み」にできます（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは生成物を作りません。取り込みのたびに`RadialVfxImportHook`が各VFXの表示用Shaderへパッチを当てます（RadialCameraの無いCameraの描画は変わりません）。状態は描画Shaderにパッチの目印があるかで判定します。Omniを入れる前から取り込まれていたVFXにはパッチが無く、そのうちロード済みSceneとBuild SettingsのRadial Sceneが使うVFX（VisualEffectコンポーネントと、Prefab経由で参照するVFX）は、Omniが待機中（Sceneを開く・保存する、Build Settingsの一覧を変えるなど）と統合切替で取り込み直します。Resources・Addressables・コードからだけ読み込むVFXは自動では取り込み直さず、パッチ無し（対数の写像なし）で描かれます。Shadersタブの「パッチの無いVFX」の欄で確かめて取り込み直してください。このパッチはVFX Graph 17.6の内部コールバックをReflectionで包んでおり、見つからない版ではFail Closedです。
+Shader Graphは既存Injectorで変換します。変換できるのはURPのLit・Unlit・Fullscreen・Decal・TMPのGraphで、旧形式（Master Node。保存し直すと変換できます）、Canvas・UI・2DのSprite、URP以外だけのGraphは理由つきで変換されません（Six-WayとTerrain Litは変換されます）（一覧と根拠は`DevelopmentDocs/RadialGenerator.md`の「Shader Graphの変換できる範囲」）。`View Direction`ノード（Object・View・World）と、視線の入力が未接続のFresnel Effectなどは、変換器が写しの中で論理視線へ差し替えます。差し替えられない使い方（Tangent空間、View Vector、Parallax系、Sub Graphの中）は変換時とShadersタブで警告し、直したGraphは「確認済み」にできます（`ShaderApi.md`）。生成物を手編集した場合は出力ハッシュ不一致として上書きを停止します。VFX Graphは、元の`.vfx`の写しを`Assets/Radial`の下に作り、描画の出力ごとに公開のCustom HLSLブロックを1つ足します（元の`.vfx`は変えず、RadialCameraの無いCameraでは写しも元と同じ絵です）。Sceneのファイルには元のVFXへの参照だけを保存し、対数で編集中の表示、Play、Player Buildの間だけ写しへ差し替えます。元の`.vfx`か使っているShader Graphを保存すると写しを作り直します。写しを直接書き換えたときは、上書きせずに知らせます。写しを作れない、または取り込み後の検査に落ちたときはFail Closedです。使える写しが無いVFXがPlayer Build（全部のSceneとResources）に入るときは、名前と理由を出してBuildを止めます。Playは止めず、警告を出します。`Output Single Mesh`が使う`.shader`とShader Graphは、写しの中の参照だけを対数版へ向け、対数版が無ければ作ります。AddressablesとAssetBundleで使うVFXは、写しを自分で登録してください（動作は未確認です）。そこから読み込むPrefabのVFXは写しへ替わらないので、Prefabにラベル`OmniVfxCopy`を付け、`VisualEffect`に写しを指定します。写しに付けたAssetBundleの割り当てとラベルは、作り直しても残ります。Prefabに写しを自分で指定するときは、Prefabにラベル`OmniVfxCopy`を付けます。実行中にPrefabから作ったVFXへ`VFXEventAttribute`を使うときは、属性を作る前に`OmniVfxCopyTable.UseCopy(effect)`を呼びます。
 
 ## Shadersタブ
 
@@ -140,7 +140,7 @@ Shadersタブは、ロード済みScene（または`Assets`全体）が使うSha
 - 依頼中と未確認が1件でもあるとき、Manager上部の通知に「AI依頼中 n件 / 変換済み・未確認 n件」が出ます。マテリアル一覧の見出しの「ShadersタブでAI変換を依頼」は、そのMaterialの元のShaderが自作のときだけ出て、この欄へ移ります。
 - 「Camera MotionVectors / SSAO」の折りたたみ欄は、URPの共有resource（画面全体のCamera MotionVectors Shaderと、SSAOのShader）がOmni版かどうかを示します。対数の深度を論理位置へ戻してから計算するOmni版でないと、RadialCameraを含むSceneのPlayer Buildは止まります。対数への切替が完了すると自動で接続します（Omni版はRadialCameraの無いCameraでは標準と同じ計算をするため、標準へ戻しても外しません）。URP標準以外の値へ他者が変えている場合は上書きせず、理由をManager上部に警告として出します。欄内のボタンで手動の導入とURP標準への復元もでき、結果はタブ内のログに出ます。
 - URPのScreen Space Shadows Renderer featureを使うRendererは、対数への切替でそのfeatureのShaderをOmni版（`Hidden/Omni/Radial Screen Space Shadows`）へ自動で差し替えます（標準へ戻すと元へ戻します）。差し替えないと対数の描画で影が消えるため、接続していない有効なfeatureがある場合はPlayer Buildが止まります。他者が別のShaderを設定している場合は上書きせず、理由を警告に出します。
-- VFXの診断欄は、プロジェクトの全VFX（Packagesを含む）のうち、表示用ShaderにRadialのパッチが無いものの数とパスを示します。Omniが自動で取り込み直すのは、ロード済みSceneとBuild SettingsのRadial Sceneが使うVFXです。Resources・Addressables・コードからだけ読み込む未適用のVFXは、Projectウィンドウで対象の`.vfx`を右クリックし、Reimportを実行します。
+- VFXの診断欄は、プロジェクトの全VFX（Packagesを含む）のうち、対数用の写しが無いものの数とパスを示します。Omniが写しを自動で作るのは、対数で開いているSceneが使うVFXと、BuildするすべてのSceneとResourcesのVFXです。Addressables・コードからだけ読み込むVFXの写しは、ここのボタンで作ります。元のVFXが無くなった写しは自動では消えず、ここのボタンでごみ箱へ移せます。使っていないVFXに写しが無いのは問題ありません。
 
 ## BuiltinRP Materialと自動対応の限界
 

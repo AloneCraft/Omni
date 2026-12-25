@@ -1,12 +1,12 @@
 ---
 id: guide.vfx-graph
 status: draft
-description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the patch applied at every import, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: e81c1276ff40d3ed
+description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the logarithmic copies, how to read the status, and how VFX far from the origin are handled, with their limits.
+translationOf: afe970d09d77ab64
 ---
 # VFX Graph
 
-Omni adds logarithmic (Radial) processing to the display shaders of VFX Graph, and draws VFX in Logarithmic Rendering. The addition is done automatically at every VFX import. No operation is needed.
+Omni makes a copy of each VFX Graph Asset, adds logarithmic (Radial) processing to the copy, and draws the VFX in Logarithmic Rendering with it. The original `.vfx` does not change. Making the copies and swapping them in are automatic.
 
 With Logarithmic Rendering and automatic RadialCamera setup enabled, scenes containing only prepared VFX outputs also get a RadialCamera when opened, played, or built. Convert any eligible standard materials remaining in the scene first.
 
@@ -35,14 +35,46 @@ For example, when you draw letters and their outlines on separate quads, a surfa
 Normally you do nothing. It is prepared in the following flow.
 
 1. Install the VFX Graph package (`com.unity.visualeffectgraph`). It is installed as a dependency of Omni itself.
-2. In the Omni Manager, switch to "Logarithmic Rendering". Among the VFX that the Scene uses, those without a patch are re-imported automatically.
+2. In the Omni Manager, switch to "Logarithmic Rendering". Copies of the VFX that the Scene uses are created under `Assets/Radial`.
 3. The VFX status shown at the top of the Omni Manager shows the number prepared and the number needed.
 
-VFX that are loaded only from Resources, Addressables or code are not re-imported automatically. Re-import them with the following steps.
+Edit the original `.vfx` as usual. When you save it, the copy is rebuilt. Do not edit the copy directly.
+
+### VFX that Scene references do not show
+
+| How it is loaded | What to do |
+| --- | --- |
+| Resources | Nothing for a Player build. The copy is made before the build, and swapped in at runtime. To see it in Play mode in the Editor, create the copy first |
+| Addressables, AssetBundle | Create the copy, and register it (the `.vfx` under `Assets/Radial`) yourself. Load the copy when you draw in logarithmic rendering. To load a Prefab, add the label `OmniVfxCopy` to the Prefab and assign the copy to its `VisualEffect` |
+
+Create the copies with the following steps.
 
 1. Open the Shaders tab of the Omni Manager.
-2. In the "Unpatched VFX: N (of M)" section, check the VFX without a patch.
-3. Use the listed path to find the `.vfx` asset in the Project window, then right-click and choose "Reimport". For a VFX used by a Prefab, choose the `.vfx` asset the Prefab references.
+2. Open "VFX without a logarithmic copy: N / M", and check the paths.
+3. Press "Create N logarithmic copies". The copies of all the VFX in the list are created.
+
+The AssetBundle assignment and labels of a copy stay when Omni rebuilds the copy (they are lost if you delete the copy).
+
+When you build a Scene into an AssetBundle, Omni checks each Scene separately. The build of a Scene that uses logarithmic rendering stops if a VFX has no usable copy. Call `OmniRadialBuildPreparation.Prepare(new[] { scenePath })` first. For a Scene that does not use logarithmic rendering, Omni swaps in only the copies that exist. A missing copy does not stop the build.
+
+### Assigning a copy in a Prefab yourself
+
+To assign a logarithmic copy in a Prefab yourself, first add the label `OmniVfxCopy` to the Prefab. Without the label, Omni restores the original VFX when the Prefab is saved.
+
+### VFX created from a Prefab at runtime
+
+A VFX switches to its logarithmic copy at the end of the frame in which it was created, if it comes from a Prefab that a component in a built Scene refers to, or from a Prefab in Resources. A VFX in a Prefab loaded through Addressables or an AssetBundle does not switch. Assign the copy as described in "Assigning a copy in a Prefab yourself" above.
+
+A `VFXEventAttribute` created before the switch is no longer valid, and sending it throws an exception. Call `OmniVfxCopyTable.UseCopy(effect)` before you create the attribute, or before you send an event in that same frame.
+
+```csharp
+VisualEffect effect = Instantiate(prefab).GetComponent<VisualEffect>();
+Omni.OmniVfxCopyTable.UseCopy(effect);
+VFXEventAttribute attribute = effect.CreateVFXEventAttribute();
+effect.SendEvent("Hit", attribute);
+```
+
+When there is no usable copy, `UseCopy` does nothing and returns `false`.
 
 ## Supported outputs
 
@@ -62,27 +94,31 @@ The following outputs are set up to be checked one by one in the verification Sc
 - The verification record says that in the original Module Scene of Unity 6.6, the particles of Cube (`Vfx_05`) could not be confirmed in either Standard or logarithmic. In `Vfx_05_UnlitCube`, which puts Standard and logarithmic side by side, both were confirmed in the record. This record was not rechecked when this page was written.
 - The Six-way and Sphere outputs have nothing to verify, because VFX Graph 17.6 / URP 17.6 has no output Context type for them.
 - URP 2D VFX (Graphs for Sprites) are not converted to logarithmic.
+- The old Decal output (`VFXDecalOutput`) and outputs that use the Scene Depth Difference node of Shader Graph are not supported. No copy is made, and the reason appears in the Console.
+- Outputs for HDRP are left out of the copy. URP does not draw them.
 
 The verification Scenes have a mechanism that captures and scores whether the standard and logarithmic images match. This page does not give the results of that scoring. To see the verified results, open the verification Scenes in your environment ([Verification Hub](verification-hub.md)).
 
-## What happens at import
+## How the copies work
 
-- At every import, Omni applies a logarithmic patch to the display shader of each VFX (an import hook for VFX).
-- The patch takes effect only when drawing with a logarithmic rendering camera. Drawing with a camera that has no `RadialCamera` does not change.
-- VFX that were imported before you installed Omni have no patch. The ones in use are re-imported while idle, such as when you open or save a Scene, and at the switch to logarithmic.
-- When Omni's shader injection changes, VFX are also re-imported.
+- A copy is the original `.vfx` with one Custom HLSL block, a public feature, added to each rendering output. No non-public feature of VFX Graph is used.
+- The added processing takes effect only when drawing with a logarithmic rendering camera. With a camera that has no `RadialCamera`, the copy gives the same image as the original.
+- Scene files store only references to the original VFX. The copy is swapped in only for the display while you edit in logarithmic rendering, during Play, and inside a Player build.
+- Shader Graphs that read scene depth, and other VFX placed inside (Subgraph), are also copied when needed.
+- The copy is rebuilt when the original `.vfx`, a Shader Graph it uses, or the version of Unity or a package changes.
+- After a copy is imported, Omni checks for shader errors, the number and names of the rendering passes, and whether the logarithmic processing is present.
 - The runtime Materials that VFX Graph holds, which are not Assets, do not appear in the Material list of the Omni Manager. Check them by VFX status.
-- The patch uses an internal call of VFX Graph 17.6 as its foothold. In a version where that call cannot be found, it stops without applying the patch (Fail Closed).
+- When an output or node of an unknown form is found, or the check fails, Omni stops without using the copy and gives the reason (Fail Closed). This can also happen when a Unity update changes the VFX Graph templates.
 
-For VFX that use a Shader Graph with `Output Single Mesh`, open a scene that references the VFX and switch rendering modes in Omni Manager. Logarithmic Rendering imports the generated Shader Graph, and switching back to Standard restores the original Shader Graph. The `.vfx` file and its GUID are the same in both modes.
+For VFX that use a Shader Graph with `Output Single Mesh`, only the shader reference inside the copy is pointed to the generated version of that Shader Graph. The same applies to a `.shader`; if it has no logarithmic version yet, the version is created together with the copy. If it cannot be created, the reason is reported. The original `.vfx`, Shader Graph and `.shader` do not change.
 
 ## How to read the status
 
 | Status | Meaning |
 | --- | --- |
-| `Ready` | All the drawing shaders of the needed VFX have the patch applied |
-| `NeedsGeneration`, `Generating` | A patch is needed, or is being applied |
-| `Stale`, `Faulted` | The patch is out of date, or cannot be applied. A Player build of a Scene that contains `RadialCamera` stops |
+| `Ready` | All the needed VFX copies exist and have passed the check |
+| `NeedsGeneration`, `Generating` | A copy is needed, or is being made |
+| `Stale`, `Faulted` | A copy is out of date, or cannot be made. A Player build stops if the VFX goes into a logarithmic build (used by any Scene in the build, or in Resources) |
 
 ## Space and lighting
 
@@ -95,7 +131,7 @@ The spatial contract of VFX is the same as for logarithmic Lit of a Mesh.
 | Sorting by distance in World space | The "target − viewpoint" distance after the mapping |
 | Processing that uses scene depth (Soft Particle, Decal output) | Converts the depth after the mapping back to physical distance before comparing |
 
-- The URP Lit output lights at the physical position. For a Pass that has no mark for passing the physical lighting data, the patch is not applied, and it is reported as unsupported with a reason. It never lights without the physical lighting data (Fail Closed).
+- The URP Lit output lights at the physical position. If a rendering pass without the logarithmic processing is found, that copy is not used, and the reason is reported (Fail Closed).
 - The Decal output maps the vertices of the volume, and restores the position of the receiving surface back to the physical position with the inverse mapping.
 - With an output that maps only the vertices, the depth inside a quad does not strictly follow the curved surface after the mapping. For this reason the color shifts a little at the edge of a Soft Particle (the line of intersection with the receiving surface).
 
@@ -119,12 +155,18 @@ VFX Graph has no Omni-specific settings. The Omni Manager operations are as foll
 
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
-| Unpatched VFX: N (of M) | Of all the VFX in the project, the number that have no patch | Counted automatically | 0 or more |
+| VFX without a logarithmic copy: N / M | Of all the VFX in the project (M), the number that have no logarithmic copy (N). VFX that you do not use can stay without one | Counted automatically | 0 or more |
+| Create N logarithmic copies | Creates the copies of all the VFX in the list. Not available during Play | — | — |
+| Move These Copies to the Trash… | After a confirmation, moves the copies whose original VFX no longer exists to the trash. Shown only when there are such copies | — | — |
 
 ## What happens when you change a setting
 
-- Each time you edit a VFX and it is re-imported, the patch is applied again automatically.
-- A VFX that does not get the patch even after re-import (for example, because it uses an unsupported output) is not tried again while idle, as long as its contents stay the same. Switching and Player builds stop. The reason appears in `[Omni VFX]` in the Console.
+- When you save the original VFX, or a Shader Graph or `.shader` it uses, the copy is rebuilt automatically.
+- If you edit a copy directly, Omni stops without overwriting it and asks you to edit the original VFX. If you delete the copy, it is rebuilt the next time it is needed.
+- A copy used only through Addressables, an AssetBundle, or a Prefab with the label `OmniVfxCopy` is not rebuilt automatically after you delete it. Create it again with "Create N logarithmic copies" in the Omni Manager. The AssetBundle assignment and labels of the copy are lost, so set them again.
+- If the copy of a VFX in use cannot be made, switching to logarithmic and Player builds stop with the name of the VFX and the reason. A build checks the VFX of every Scene in the build, including Scenes without `RadialCamera`, and of Resources.
+- Play mode in the Editor does not stop when there is no usable copy. That VFX is drawn at a wrong position and depth, and a warning appears in the Console.
+- When an original VFX no longer exists, its copy is not deleted automatically. This lets Scenes and Prefabs that refer to the copy recover if the original comes back. If you do not need the copies, move them to the trash with the button in the Omni Manager. Copies that were edited directly and copies used by open Scenes are left out.
 
 ## Relationship to other features
 
@@ -136,7 +178,13 @@ VFX Graph has no Omni-specific settings. The Omni Manager operations are as foll
 
 - The MaterialPropertyBlock of a Renderer does not reach the shader of a VFX output.
 - The VFX Renderer does not accept overrides of `Renderer.bounds` and `localBounds`. Culling is always done with the VFX's own Bounds.
-- VFX that are loaded only from Resources, Addressables or code do not get the patch automatically and are drawn without the mapping. Switching does not stop either. Re-import them with the steps above.
+- VFX used in logarithmic rendering are imported twice, once for the original and once for the copy. The first switch takes longer.
+- When you save the Scene while editing in logarithmic rendering, the VFX particles start over from the beginning.
+- While you edit a VFX Graph, the logarithmic display does not change. Saving applies the change to the copy.
+- While drawing in logarithmic rendering, reading `VisualEffect.visualEffectAsset` in code returns the copy, not the original. Change code that compares it with the original Asset.
+- When you press "Edit" on a `VisualEffect` during logarithmic display, the copy opens, not the original. To edit, press "Open the Original VFX" at the top of the Inspector. When you double-click a copy in the Project window, the original VFX opens.
+- If Prefabs are not saved as text (Force Text in Asset Serialization), Omni cannot restore the original VFX in a saved Prefab that contains a copy.
+- Behavior with Addressables and AssetBundle is not verified.
 - This page gives no numbers (such as the degree of image agreement).
 
 ## Related

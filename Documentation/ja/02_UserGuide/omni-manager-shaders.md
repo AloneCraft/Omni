@@ -1,7 +1,7 @@
 ---
 id: guide.omni-manager-shaders
 status: draft
-description: "Omni Manager の「シェーダー」タブ。Shader ごとの対数版の状態、視線の警告、対数対応処理が未適用の VFX、AI への変換依頼。"
+description: "Omni Manager の「シェーダー」タブ。Shader ごとの対数版の状態、視線の警告、対数用の写しが無い VFX、AI への変換依頼。"
 ---
 # Shaders タブ
 
@@ -18,7 +18,7 @@ description: "Omni Manager の「シェーダー」タブ。Shader ごとの対�
 - 切り替えの後で、特定の Shader の状態を調べたいとき。
 - Shader Graph の視線の警告が出て、内容を確かめたいとき。
 - 自作の Shader が変換できなかったとき、AI に直す依頼を出したいとき。
-- VFX が対数で写らないとき、パッチの無い VFX を探して取り込み直すとき。
+- VFX が対数で写らないとき、対数用の写しが無い VFX を探すとき。
 
 ## 操作
 
@@ -65,13 +65,14 @@ Shader Graph は、Omni が視線(View Direction ノードなど)を、変換し
 
 「確認済みにする」は、あなたの宣言です。Omni が正しさを検証したという意味ではありません。
 
-### 対数対応処理が未適用の VFX
+### 対数用の写しが無い VFX
 
-プロジェクト全体の VFX（Packages を含む）のうち、表示用の Shader に対数対応処理が入っていない資産の数と、そのパスを示します。0件なら取り込み直しは不要です。
+プロジェクト全体の VFX（Packages を含む）のうち、対数用の写しが無い資産の数と、そのパスを示します。使っていない VFX の分は、そのままで問題ありません。
 
-- Omni が自動で取り込み直すのは、ロード済みの Scene と、Build Settings の対数の Scene が使う VFX だけです。
-- Resources、Addressables、コードからだけ読み込む未適用の VFX を RadialCamera で使うときは、表示されたパスから Project ウィンドウで対象の `.vfx` を探し、右クリックして「Reimport」を実行します。
-- 取り込み直した後も、パッチの無い VFX が残ることがあります。Omni の対応しない出力か、パッチの失敗です。Console の `[Omni VFX]` を見てください。
+- Omni が写しを自動で作るのは、対数の Scene を開いた時と保存した時、対数へ切り替えた時、Player のビルドの前です。ビルドの前には、ビルドする全部の Scene と Resources の VFX の写しを作ります。
+- 「対数用の写しを N 件作る」を押すと、一覧の VFX の写しをまとめて作ります。Addressables・AssetBundle・コードからだけ読み込む VFX と、Editor の Play で見る Resources の VFX は、ここで作ります。
+- 元の VFX が無くなった写しがあると、その数とパスも出ます。「これらの写しをごみ箱へ移す…」で、確認の後にごみ箱へ移せます。
+- 写しを作れない VFX は、Console に理由が出ます。Addressables や AssetBundle で使うときの注意は [VFX Graph](vfx-graph.md) を見てください。
 
 ### 自作 Shader の AI への変換の依頼
 
@@ -116,7 +117,7 @@ Shader Graph は、Omni が視線(View Direction ノードなど)を、変換し
 - 一覧を作るのも、判定も、画面の描画の外で行います。一覧の位置は、下の欄の内容で動きません。
 - TextMesh Pro の ShaderLab の Shader(`TMP_SDF` など)は変換できません。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録してください。
 - 変換器が 1 つの Pass にも対数の変換を足せなかった Shader(例: Scene の深度を読む水の Shader)は、切り替えが完了しても、対数にならないまま描かれます。このため、診断表示になります。この欄の AI 変換依頼の判定と合わせて確かめてください。
-- Play 中とコンパイル中は、VFX の取り込み直しなどの操作はできません。
+- Play 中とコンパイル中は、VFX の写しを作るなどの操作はできません。
 
 ## 関連
 

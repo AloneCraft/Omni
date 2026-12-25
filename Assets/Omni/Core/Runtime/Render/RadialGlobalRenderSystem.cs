@@ -1829,6 +1829,9 @@ namespace Omni
                     continue;
                 }
 
+                // 実行中に作られ、まだ元の資産のままの VFX を、登録の前に対数用の写しへ替えます（編集中は何もしません）。
+                OmniVfxCopyTable.SwapRegistered(r);
+
                 // VFX Graph owns transient runtime materials. Even when its externalized
                 // presentation shader contains the Omni properties, Renderer.sharedMaterials
                 // does not expose that contract reliably. Register the dedicated VFX path

@@ -2,7 +2,7 @@
 id: guide.soft-particles
 status: draft
 description: The conditions and limits under which Soft Particles (fading a particle's edge at the line where it meets the surface behind it) work with physical distances under logarithmic rendering. It separates the range checked with VFX Graph from the unverified range.
-translationOf: 0a69628d15b4a150
+translationOf: 6af43c2a577930a6
 ---
 # Soft particles
 
@@ -41,7 +41,7 @@ As a result, the fade distance acts in the same physical metres as standard. The
 1. In the Output Particle of VFX Graph, enable Soft Particle and set the fade distance. The name of the setting can differ by Output type (check the name of the Soft Particle field in Unity's VFX Graph window).
 2. Because it reads depth, turn on the Depth Texture of the Camera you use (you may also enable it for all cameras in the URP settings).
 3. Switch to Logarithmic Rendering ([Switching to logarithmic rendering](../01_QuickStart/switch-to-radial.md)). Omni rebuilds the VFX shaders for logarithmic rendering.
-4. In the Shaders tab of the Omni Manager, check the count of "VFX without a patch". A VFX without a patch is drawn without logarithmic support.
+4. In the Shaders tab of the Omni Manager, check the number of VFX without a logarithmic copy. A VFX without a copy is drawn at a wrong position and depth.
 
 In the verification Scene `Vfx_10_SoftParticle`, you can view standard and logarithmic side by side. In this Scene the fade distance is 0.5 m, and the surface behind is 0.3 m behind the particle.
 

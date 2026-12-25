@@ -118,7 +118,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniConversionGuaranteeTable table = OmniConversionTestData.Table(
                     new[] { UrpRow(Source().Value, Output().Value, Contract().Value) });
                 var input = new OmniEvaluationInput(UrpItem(), Selection(), true, null,
-                    Source(), null, Contract(), "output: unreadable", false, false, null);
+                    Source(), null, Contract(), "output: unreadable", false, null);
                 OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(input, table);
                 Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.ValidatedOnly));
                 Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.FingerprintUnavailable }));
@@ -167,7 +167,7 @@ namespace Omni.Editor.Manager.Tests
             OmniConversionGuaranteeTable table = OmniConversionTestData.Table(
                 new[] { UrpRow(Source().Value, Output().Value, Contract().Value) });
             var input = new OmniEvaluationInput(UrpItem(), Selection(), false, "anchor missed",
-                Source(), Output(), Contract(), null, false, false, null);
+                Source(), Output(), Contract(), null, false, null);
 
             OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(input, table);
 
@@ -184,7 +184,7 @@ namespace Omni.Editor.Manager.Tests
                 new[] { UrpRow(Source().Value, Output().Value, Contract().Value) });
             var selection = new OmniRuleSelection(UrpRule(), OmniRuleMatch.NewerThanLatest, "17.7.0");
             var input = new OmniEvaluationInput(UrpItem(), selection, false, "anchor missed",
-                Source(), Output(), Contract(), null, false, false, null);
+                Source(), Output(), Contract(), null, false, null);
 
             OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(input, table);
 
@@ -202,7 +202,7 @@ namespace Omni.Editor.Manager.Tests
             var item = new OmniConversionItem("Assets/TextMesh Pro/Shaders/TMP_SDF-URP Lit.shadergraph", "TMP_SDF-URP Lit",
                 OmniConversionFamily.Tmp, null, retired.Id);
             var input = new OmniEvaluationInput(item, new OmniRuleSelection(retired, OmniRuleMatch.RetiredOnly, "2.6.0"),
-                false, "retired", null, null, null, null, false, false, null);
+                false, "retired", null, null, null, null, false, null);
 
             OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(input, OmniConversionTestData.Table(null));
 
@@ -222,20 +222,20 @@ namespace Omni.Editor.Manager.Tests
                     OmniConversionRuleRegistry.VfxRuleId, "Unity known issue") });
             {
                 //検証した出力だけを使う資産は保証済み（対照）
-                OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(VfxInput(true, true, planar), table);
+                OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(VfxInput(true, planar), table);
                 Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.Guaranteed), string.Join(",", verdict.reasons));
             }
             {
                 //除外した出力を使う資産
                 OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(
-                    VfxInput(true, true, planar, ExcludedVfxOutput), table);
+                    VfxInput(true, planar, ExcludedVfxOutput), table);
                 Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.ValidatedOnly));
                 Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.Excluded }));
             }
             {
                 //検証していない出力を使う資産
                 OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(
-                    VfxInput(true, true, decal, "UnityEditor.VFX.VFXQuadStripOutput"), table);
+                    VfxInput(true, decal, "UnityEditor.VFX.VFXQuadStripOutput"), table);
                 Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.ValidatedOnly));
                 Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.VfxOutputNotVerified }));
                 Assert.That(verdict.detail, Does.Contain("VFXQuadStripOutput"));
@@ -243,24 +243,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Vfx_NotPatched_Unconvertible()
+        public void Vfx_CopyNotReady_Unconvertible()
         {
             OmniConversionGuaranteeTable table = OmniConversionTestData.Table(
                 new[] { VfxRow(new[] { "UnityEditor.VFX.VFXPlanarPrimitiveOutput" }) });
-            {
-                //描画シェーダーにパッチが無い
-                OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(
-                    VfxInput(true, false, "UnityEditor.VFX.VFXPlanarPrimitiveOutput"), table);
-                Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.Unconvertible));
-                Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.NotPatched }));
-            }
-            {
-                //取り込みのフックが無い
-                OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(
-                    VfxInput(false, true, "UnityEditor.VFX.VFXPlanarPrimitiveOutput"), table);
-                Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.Unconvertible));
-                Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.HookUnavailable }));
-            }
+            OmniConversionVerdict verdict = OmniConversionGuarantee.Evaluate(
+                VfxInput(false, "UnityEditor.VFX.VFXPlanarPrimitiveOutput"), table);
+            Assert.That(verdict.kind, Is.EqualTo(OmniConversionVerdictKind.Unconvertible));
+            Assert.That(verdict.reasons, Is.EquivalentTo(new[] { OmniVerdictReason.VfxCopyNotReady }));
         }
 
         // ── 入力 ─────────────────────────────────────────
@@ -293,7 +283,7 @@ namespace Omni.Editor.Manager.Tests
         private static OmniEvaluationInput UrpInput() => UrpInput(Selection());
 
         private static OmniEvaluationInput UrpInput(OmniRuleSelection selection) =>
-            new OmniEvaluationInput(UrpItem(), selection, true, null, Source(), Output(), Contract(), null, false, false, null);
+            new OmniEvaluationInput(UrpItem(), selection, true, null, Source(), Output(), Contract(), null, false, null);
 
         private static OmniConversionGuaranteeTable.Row UrpRow(string source, string output, string contract) =>
             OmniConversionTestData.Row(OmniConversionFamily.UrpShaderLab, LitPath, OmniConversionRuleRegistry.UrpRuleId,
@@ -301,21 +291,21 @@ namespace Omni.Editor.Manager.Tests
 
         private static OmniFingerprint VfxSource() => OmniConversionTestData.Compose("source", "vfx",
             OmniConversionTestData.F("Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl", 'a'),
-            OmniConversionTestData.A("patch-schema=7"));
+            OmniConversionTestData.A("vfx-copy=1"));
 
         private static OmniFingerprint VfxOutput() => OmniConversionTestData.Compose("output", "vfx",
-            OmniConversionTestData.A("format=vfx-patch-schema=7"));
+            OmniConversionTestData.A("format=vfx-copy=1"));
 
         private static OmniConversionGuaranteeTable.Row VfxRow(IReadOnlyList<string> outputs) =>
             OmniConversionTestData.Row(OmniConversionFamily.Vfx, OmniConversionRuleRegistry.VfxRowItem,
                 OmniConversionRuleRegistry.VfxRuleId, Contract().Value, VfxSource().Value, VfxOutput().Value, outputs);
 
-        private static OmniEvaluationInput VfxInput(bool hookInstalled, bool patched, params string[] outputTypes)
+        private static OmniEvaluationInput VfxInput(bool copyReady, params string[] outputTypes)
         {
             Assert.That(OmniConversionRuleRegistry.TryGet(OmniConversionRuleRegistry.VfxRuleId, out OmniConversionRule rule), Is.True);
             OmniConversionItem item = OmniConversionRuleRegistry.ForVfxAsset("Assets/Tests/Sample.vfx");
             return new OmniEvaluationInput(item, new OmniRuleSelection(rule, OmniRuleMatch.InRange, "17.6.0"), true, null,
-                VfxSource(), VfxOutput(), Contract(), null, hookInstalled, patched, outputTypes);
+                VfxSource(), VfxOutput(), Contract(), null, copyReady, outputTypes);
         }
     }
 

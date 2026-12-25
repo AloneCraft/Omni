@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: 86c9822c20413a08
+translationOf: 6e062ecd69f7e682
 ---
 # The fail-closed policy
 
@@ -73,7 +73,7 @@ Camera MotionVectors and SSAO are connected automatically by the switch to logar
 | --- | --- |
 | The diagnostic display from a conversion error has not been undone | In Omni Manager, choose "Standard Rendering" to undo it |
 | In the preparation before the build, a family has the conversion guarantee verdict "unconvertible" | Look at the anchor that failed under `[OmniShaderGen]` in the Console, and set the package to a version within the rule set range ([Shader analysis, conversion and injection](shader-conversion.md)) |
-| A VFX used by a Scene to be built has not been patched | In the "Shaders" tab of Omni Manager, re-import the unpatched VFX ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| The logarithmic copy of a VFX used by a Scene to be built, or in Resources, is missing, out of date, or failed the check | See the reason in the Console, fix the original VFX, and build again from Build Settings. If you call `BuildPipeline.BuildPlayer` directly, call `OmniRadialBuildPreparation.Prepare()` before it ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | A Scene that contains an enabled RadialCamera and a Scene that contains a DOTS SubScene go into the same Player | Split them into separate Players. 0.1 does not apply logarithmic rendering to DOTS / Entities Graphics drawing |
 | At a Root that has `OmniLightProbeSpaceRequirement`, the Light Probe space contract is not met | Check the Omni Light Probe Space of the Root again ([Light Probes, APV and Lightmaps](../02_UserGuide/light-probes.md)) |
 | At a Root that has `OmniAdaptiveProbeVolumeSpaceRequirement`, the APV space contract is not met | Check the APV space components of the Root |
@@ -85,7 +85,7 @@ Camera MotionVectors and SSAO are connected automatically by the switch to logar
 | --- | --- | --- |
 | DOTS / Entities Graphics | A loaded Scene has a SubScene, or an Entities Graphics drawing Entity | Stops before touching any Scene, Material or Camera |
 | Comparison Scene | A comparison Scene is open | Stops before touching anything. Close it and then apply |
-| VFX preparation fails | The VFX patch cannot be prepared | Stops before changing the Scene |
+| VFX preparation fails | The logarithmic copy of a VFX cannot be prepared | Stops before changing the Scene |
 | Material preparation does not pass | Generation or compilation fails and the preparation plan cannot be made | Stops before changing Cameras and Materials |
 | A Decal Projector Material cannot be converted | A Decal before conversion shows a displaced picture under Omni depth | Stops before changing the Scene |
 | Another Material cannot be converted | There is no logarithmic shader, or generation or compilation failed | Only that slot gets the diagnostic display, and the switch completes as "conversion errors, diagnostic display shown" |
@@ -141,7 +141,7 @@ Not applicable. This page is a policy and a list of conditions, and has no formu
 | Judging a build that uses logarithmic | `Assets/Omni/Core/Converter/OmniBuildRadialScope.cs` | `IsStandardPlayerBuild` |
 | Preparation before the build and stopping on "unconvertible" | `Assets/Omni/Core/Editor/Build/OmniRadialBuildPreparation.cs` | `Prepare` |
 | DOTS check | `Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs` | `TryValidateLoadedScenesForRadial` |
-| VFX patch check | `Assets/Omni/Core/Converter/RadialVfxBuildValidator.cs` | — |
+| VFX copy check | `Assets/Omni/Core/Converter/RadialVfxBuildValidator.cs`, `OmniVfxCopyInspector.cs` | — |
 | Checks before the switch, completing with the diagnostic display | `Assets/Omni/Core/Editor/Manager/RadialRenderingSwitch.cs` | `TrySwitchToRadial`, `SwitchOutcome.CompletedWithConversionErrors`, `DescribeUnconvertibleDecalMaterials` |
 | Scene BRG culling and faults | `Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs` | `ShouldFailOpenCullingView`, `EnterFatalFault` |
 | How logical shells are compared | `Assets/Omni/Core/Runtime/Render/RadialShellPolicy.cs` | `RadialShellRelation` |

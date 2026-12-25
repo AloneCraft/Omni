@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: d69d1557a0c3b770
+translationOf: 520ac56cd5d6a796
 ---
 # The rendering pipeline
 
@@ -71,7 +71,7 @@ The preparation runs just before URP renders the camera (`beginCameraRendering`)
 | 5a Regular Renderer | MeshRenderer and others that have a Radial-compatible Material | An ordinary opaque MeshRenderer is drawn with only the values shared by the camera and Unity's object matrix (Renderers are not scanned per camera). Objects under a Logical Transform and special objects get the mantissa and exponent written into a per-Renderer MaterialPropertyBlock | An object under a Logical Transform whose Material is not Radial-compatible is not drawn by a mapping camera ([The fail-closed policy](fail-closed.md)) |
 | 5b Scene BRG | Draws the Scene's Renderers together with BatchRendererGroup ([Scene BRG (batched rendering)](../02_UserGuide/scene-brg.md)) | Per-object values are placed in a GPU buffer and the ViewSnapshot is read at culling time | Not used while any camera is drawn with a URP Forward Renderer; 5a draws instead ([Forward and Forward+](../02_UserGuide/forward-and-forward-plus.md)) |
 | 5c Terrain | The surface of a Terrain | Creates and draws patches that are not saved | A Terrain with five or more layers gets no patches and is drawn as a Unity Terrain. Patches are hidden while no camera maps ([Terrain and vegetation](../02_UserGuide/terrain.md)) |
-| 5d VFX Graph | The output of a Visual Effect | Code injected into the output shader at import reads the values shared by the camera. A VFX far from the origin reads its values from a per-camera table (at most 32 entries) | A Renderer's MaterialPropertyBlock does not reach the VFX output ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| 5d VFX Graph | The output of a Visual Effect | Code added to the logarithmic copy reads the values shared by the camera. A VFX far from the origin reads its values from a per-camera table (at most 32 entries) | A Renderer's MaterialPropertyBlock does not reach the VFX output ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | 5e External draw path | Your own drawing that Omni does not collect | Register the requirements with `ExternalDrawPaths.Register` and use the per-camera values ([Connect your own GPU-driven drawing](../04_DeveloperGuide/external-draw-paths.md)) | Picking, shadows managed by Omni and part of the comparison display cannot be used on an external path |
 
 ### CPU and GPU split

@@ -72,7 +72,7 @@ Camera MotionVectors と SSAO は、対数への切替が自動でつなぎま�
 | --- | --- |
 | 変換エラーの診断表示が元に戻されていない | Omni Manager で「標準レンダリング」を選んで元に戻す |
 | ビルド前の準備で、変換保証の判定が「変換不能」の系統がある | Console の `[OmniShaderGen]` で外れた目印を見て、パッケージを規約の範囲の版にする([シェーダーの解析・変換・注入](shader-conversion.md)) |
-| ビルドする Scene が使う VFX にパッチが当たっていない | Omni Manager の「シェーダー」タブでパッチの無い VFX を取り込み直す([VFX Graph](../02_UserGuide/vfx-graph.md)) |
+| ビルドする Scene か Resources の VFX の対数用の写しが無い、古い、または検査に落ちた | Console の理由を見て元の VFX を直し、Build Settings からビルドし直す。`BuildPipeline.BuildPlayer` を直接呼ぶときは、その前に `OmniRadialBuildPreparation.Prepare()` を呼ぶ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | 有効な RadialCamera を含む Scene と、DOTS の SubScene を含む Scene を同じ Player に入れる | 別の Player に分ける。0.1 は DOTS／Entities Graphics の描画を対数の対象にしない |
 | `OmniLightProbeSpaceRequirement` を置いた Root で、Light Probe の空間の約束が満たされない | Root の Omni Light Probe Space を確かめ直す([Light Probe](../02_UserGuide/light-probes.md)) |
 | `OmniAdaptiveProbeVolumeSpaceRequirement` を置いた Root で、APV の空間の約束が満たされない | Root の APV の空間の部品を確かめる |
@@ -84,7 +84,7 @@ Camera MotionVectors と SSAO は、対数への切替が自動でつなぎま�
 | --- | --- | --- |
 | DOTS／Entities Graphics | 読み込んだ Scene に SubScene、または Entities Graphics の描画 Entity がある | Scene・Material・Camera に触れる前に止まる |
 | 比較用の Scene | 比較用の Scene が開いている | 触れる前に止まる。閉じてから適用する |
-| VFX の準備の失敗 | VFX のパッチを用意できない | Scene を変える前に止まる |
+| VFX の準備の失敗 | VFX の対数用の写しを用意できない | Scene を変える前に止まる |
 | Material の準備が通らない | 生成やコンパイルの失敗で、準備の計画が成り立たない | Camera と Material を変える前に止まる |
 | Decal Projector の Material を変換できない | 変換前の Decal は、Omni の深度では位置のずれた絵を出す | Scene を変える前に止まる |
 | ほかの Material を変換できない | 対数のシェーダーが無い、生成やコンパイルに失敗した | そのスロットだけを診断表示にして、切替は「変換エラー・診断表示中」で完了する |
@@ -140,7 +140,7 @@ Scene View の Picking は、結果を `Hit`、`Miss`、`Unavailable` の 3 つ�
 | 対数を使うビルドの判定 | `Assets/Omni/Core/Converter/OmniBuildRadialScope.cs` | `IsStandardPlayerBuild` |
 | ビルド前の準備と「変換不能」での停止 | `Assets/Omni/Core/Editor/Build/OmniRadialBuildPreparation.cs` | `Prepare` |
 | DOTS の検査 | `Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs` | `TryValidateLoadedScenesForRadial` |
-| VFX のパッチの検査 | `Assets/Omni/Core/Converter/RadialVfxBuildValidator.cs` | — |
+| VFX の写しの検査 | `Assets/Omni/Core/Converter/RadialVfxBuildValidator.cs`、`OmniVfxCopyInspector.cs` | — |
 | 切替の前の検査、診断表示での完了 | `Assets/Omni/Core/Editor/Manager/RadialRenderingSwitch.cs` | `TrySwitchToRadial`、`SwitchOutcome.CompletedWithConversionErrors`、`DescribeUnconvertibleDecalMaterials` |
 | Scene BRG のカリングと故障 | `Assets/Omni/Core/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs` | `ShouldFailOpenCullingView`、`EnterFatalFault` |
 | 論理の殻の比べ方 | `Assets/Omni/Core/Runtime/Render/RadialShellPolicy.cs` | `RadialShellRelation` |

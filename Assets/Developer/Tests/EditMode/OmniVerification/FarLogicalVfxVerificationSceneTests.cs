@@ -37,8 +37,9 @@ namespace Omni.Verification.Tests
                 Assert.That(disk.name, Is.EqualTo(FarLogicalVfxVerificationSceneBuilder.DiskName));
 
                 var effect = disk.GetComponent<VisualEffect>();
-                Assert.That(AssetDatabase.GetAssetPath(effect.visualEffectAsset),
-                    Is.EqualTo(FarLogicalVfxVerificationSceneBuilder.AccretionDiskVfxPath));
+                // 対数用の写しの表示になっていることがあります。写しは元と同じ名前です。
+                Assert.That(System.IO.Path.GetFileName(AssetDatabase.GetAssetPath(effect.visualEffectAsset)),
+                    Is.EqualTo(System.IO.Path.GetFileName(FarLogicalVfxVerificationSceneBuilder.AccretionDiskVfxPath)));
 
                 Transform blackHole = disk.transform.parent;
                 Assert.That(blackHole.name, Is.EqualTo(FarLogicalVfxVerificationSceneBuilder.BlackHoleName));

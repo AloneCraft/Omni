@@ -95,7 +95,7 @@ namespace Omni.Editor.Manager
         /// Sceneを標準では見られなくなるためです。
         /// <para>
         /// 対数のMaterial（適用済み・対数契約を直接実装・変換エラーの診断表示）、または
-        /// 対数の描画準備が済んだVFX、または実行時に対数Materialを生成する設定済みの水面が1つ以上あり、
+        /// 対数で描けるVFX、または実行時に対数Materialを生成する設定済みの水面が1つ以上あり、
         /// 対数へ変換できるのに標準のままのMaterialが無いときだけtrueです。
         /// </para>
         /// </summary>
@@ -114,7 +114,7 @@ namespace Omni.Editor.Manager
             Omni.Converter.RadialSceneState state = Omni.Converter.RadialSceneMaterialState.Scan(scene);
             return state.ApplicableSlots == 0 && (state.AppliedSlots + state.NativeRadialSlots +
                 state.DiagnosticSlots > 0 || OmniWaterSurfaceConverter.HasSurface(scene) ||
-                Omni.Converter.RadialVfxBackend.HasReadyRenderOutputs(scene));
+                Omni.Converter.RadialVfxBackend.HasRadialRenderOutputs(scene));
         }
 
         /// <summary>

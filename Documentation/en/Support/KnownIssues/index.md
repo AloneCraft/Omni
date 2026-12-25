@@ -2,7 +2,7 @@
 id: support.known-issues
 status: draft
 description: Bugs that are not fixed yet, and areas that have not been verified. Each item includes its conditions, impact and workaround. Only items that affect users are listed.
-translationOf: 1b005cbe51ab01d2
+translationOf: 5c1a25a8d37448d7
 ---
 # Known issues
 
@@ -103,8 +103,8 @@ Inspect the pixels where the floor meets the wall. Locate the disagreement, then
 ## The first switch to logarithmic rendering is slow
 
 - **Symptom**: The first time you switch a project to "Logarithmic Rendering", it may take a long time.
-- **Checked**: In the developers' measurement, a large sample project (Unity 6000.6.4f1) took 112 seconds to switch. Part of this time was spent reimporting VFX. A fix that limits the reimport to the VFX in use was added, but it has not been measured again yet. The main cause of the remaining time has not been decided.
-- **Workaround**: Assume that the first switch takes time, and do it at a break point in your work. In a project that uses VFX, you can check the number of "VFX without a patch" and the reimport operation in the Shader tab of the Omni Manager.
+- **Checked**: In the developers' measurement, a large sample project (Unity 6000.6.4f1) took 112 seconds to switch. Part of this time was spent reimporting VFX. This figure is from a version before logarithmic copies of VFX were used. The current version, which uses copies, has not been measured yet. It imports each VFX used in logarithmic rendering twice, once for the original and once for the copy. The main cause of the remaining time has not been decided.
+- **Workaround**: Assume that the first switch takes time, and do it at a break point in your work. In a project that uses VFX, you can check the number of VFX without a logarithmic copy in the Shaders tab of the Omni Manager.
 - **Status**: Under investigation.
 
 ## Fine differences in Terrain grass and trees

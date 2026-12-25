@@ -61,9 +61,9 @@ namespace Omni.Earth2.Editor{
             Directory.CreateDirectory(Folder);
             AssetDatabase.Refresh();
             VisualEffectAsset asset=VfxGraphAuthoring.Author(RainPath,BuildRain);
-            RadialVfxBackend.CountPatchedShaders(asset,out int renderShaders,out int patchedShaders);
+            RadialVfxBackend.CountPreparedShaders(asset,out int renderShaders,out _);
             if(renderShaders==0){throw new InvalidOperationException("雨の表示用シェーダーが生成されませんでした: "+RainPath);}
-            return RainPath+" renderShaders="+renderShaders+" patched="+patchedShaders;
+            return RainPath+" renderShaders="+renderShaders;
         }
 
         private static void BuildRain(VfxGraphBuilder g){
@@ -136,9 +136,9 @@ namespace Omni.Earth2.Editor{
             AssetDatabase.Refresh();
             puff=EnsurePuffTexture();
             VisualEffectAsset asset=VfxGraphAuthoring.Author(BeamPath,BuildBeam);
-            RadialVfxBackend.CountPatchedShaders(asset,out int renderShaders,out int patchedShaders);
+            RadialVfxBackend.CountPreparedShaders(asset,out int renderShaders,out _);
             if(renderShaders==0){throw new InvalidOperationException("ビームの表示用シェーダーが生成されませんでした: "+BeamPath);}
-            return BeamPath+" renderShaders="+renderShaders+" patched="+patchedShaders;
+            return BeamPath+" renderShaders="+renderShaders;
         }
 
         // 規模 scale(m)で全部が決まる(道筋の半分の長さ 0.6 倍、火球の半径 0.028 倍、ビームの太さ)。時間は kk(規模が大きいほど長い。1 の単位 = 道筋を走り切る時間)で割って正規化する。
@@ -377,9 +377,9 @@ namespace Omni.Earth2.Editor{
             Directory.CreateDirectory(Folder);
             AssetDatabase.Refresh();
             VisualEffectAsset asset=VfxGraphAuthoring.Author(LightningPath,BuildLightning);
-            RadialVfxBackend.CountPatchedShaders(asset,out int renderShaders,out int patchedShaders);
+            RadialVfxBackend.CountPreparedShaders(asset,out int renderShaders,out _);
             if(renderShaders==0){throw new InvalidOperationException("稲妻の表示用シェーダーが生成されませんでした: "+LightningPath);}
-            return LightningPath+" renderShaders="+renderShaders+" patched="+patchedShaders;
+            return LightningPath+" renderShaders="+renderShaders;
         }
 
         // 稲妻: 粒子 1 つが線分 1 本。番号から、本線(0〜127)か枝(128〜255)かと、その中の位置を決める。

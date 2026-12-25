@@ -6500,3 +6500,117 @@ msgstr "このシェーダーは固定機能のシェーダーではありませ
 
 msgid "The generated Shader must have a distinct name."
 msgstr "生成後のシェーダーには、元と違う名前が必要です。"
+
+msgid "The logarithmic copy was edited directly, so Omni does not overwrite it: {0}. Make the change in the original {1}, then delete the copy."
+msgstr "対数用の写しが直接書き換えられているので、上書きしません: {0}。変更は元の {1} に入れてから、写しを削除してください。"
+
+msgid "A file that Omni did not create is in the place of the logarithmic copy: {0}. Move or delete it."
+msgstr "対数用の写しを置く場所に、Omni が作っていないファイルがあります: {0}。移動するか、削除してください。"
+
+msgid "The GUID of the logarithmic copy {0} is already used by another asset: {1}"
+msgstr "対数用の写し {0} の GUID が、別のアセットで使われています: {1}"
+
+msgid "This version of VFX Graph is not supported: {0} was not found."
+msgstr "この版の VFX Graph には対応していません。{0} が見つかりません。"
+
+msgid "Omni cannot make a logarithmic copy of {0}: {1}"
+msgstr "{0} の対数用の写しを作れません: {1}"
+
+msgid "The logarithmic copy {0} failed the check: {1}"
+msgstr "対数用の写し {0} が検査に通りません: {1}"
+
+msgid "It is not saved as text"
+msgstr "テキスト形式で保存されていません"
+
+msgid "It uses an output that Omni does not support: {0}"
+msgstr "Omni が対応していない出力を使っています: {0}"
+
+msgid "The Scene Depth Difference node cannot be used in a Shader Graph for VFX. Use the Scene Depth node"
+msgstr "VFX 用の Shader Graph では Scene Depth Difference ノードを使えません。Scene Depth ノードを使ってください"
+
+msgid "The subgraphs refer to each other"
+msgstr "サブグラフが互いを参照しています"
+
+msgid "Output Single Mesh uses a shader that has no valid logarithmic version: {0}"
+msgstr "Output Single Mesh が使うシェーダーに、有効な対数版がありません: {0}"
+
+msgid "An output has an unexpected format"
+msgstr "出力の形式が想定と違います"
+
+msgid "It was not imported with its own GUID"
+msgstr "決めた GUID で取り込まれていません"
+
+msgid "It could not be imported"
+msgstr "取り込めませんでした"
+
+msgid "Output Single Mesh does not use the logarithmic shader: {0}"
+msgstr "Output Single Mesh が対数版のシェーダーを使っていません: {0}"
+
+msgid "The render passes differ from the original. Original=[{0}], Copy=[{1}]"
+msgstr "描画のパスが元と違います。元=[{0}]、写し=[{1}]"
+
+msgid "Logarithmic processing is missing in these render passes: {0}"
+msgstr "次の描画のパスに対数の処理が入っていません: {0}"
+
+msgid "Updating the logarithmic copies of VFX: {0}"
+msgstr "VFX の対数用の写しを更新しています: {0}"
+
+msgid "The original VFX of the logarithmic copy {0} cannot be loaded, so the scene keeps the copy."
+msgstr "対数用の写し {0} の元の VFX を読み込めないため、Scene には写しが残ります。"
+
+msgid "Omni is showing the logarithmic copy of this VFX. Edit the original: {0}"
+msgstr "この VFX の対数用の写しを表示しています。編集は元の VFX で行ってください: {0}"
+
+msgid "Open the Original VFX"
+msgstr "元の VFX を開く"
+
+msgid "[Omni VFX] Moved logarithmic copies whose original no longer exists to the trash: {0}"
+msgstr "[Omni VFX] 元の VFX が無くなった対数用の写しを、ごみ箱へ移しました: {0}"
+
+msgid "Logarithmic copies whose original VFX no longer exists: {0}"
+msgstr "元の VFX が無くなった対数用の写し: {0}"
+
+msgid "Move These Copies to the Trash…"
+msgstr "これらの写しをごみ箱へ移す…"
+
+msgid "Move {0} copies to the trash? If the original VFX comes back, Scenes and Prefabs that refer to a copy recover only while the copy exists."
+msgstr "{0} 件の写しをごみ箱へ移しますか? 元の VFX が戻ったとき、写しを参照している Scene と Prefab が直るのは、写しが残っている間だけです。"
+
+msgid "Move to Trash"
+msgstr "ごみ箱へ移す"
+
+msgid "Omni creates logarithmic copies only for the VFX that logarithmic Scenes use: when you open the Scene, when you switch to Logarithmic Rendering, and before a Player build. Player builds also include the VFX in Resources folders. This is not an error for VFX that you do not use. For VFX loaded only through Addressables or code, and to see the VFX in Resources folders in Play mode, create the copies here."
+msgstr "対数用の写しは、対数の Scene が使う VFX の分だけを作ります。作るのは、Scene を開いた時、対数の描画へ切り替えた時、Player のビルドの前です。Player のビルドでは、Resources フォルダーの VFX の写しも作ります。使わない VFX に写しが無いのは、誤りではありません。Addressables やコードからだけ読み込む VFX の写しと、Play で見る Resources の VFX の写しは、ここで作ってください。"
+
+msgid "The original VFX of the logarithmic copy was not found: {0}"
+msgstr "対数用の写しの、元の VFX が見つかりません: {0}"
+
+msgid "There is no logarithmic copy"
+msgstr "対数用の写しがありません"
+
+msgid "The logarithmic copy is out of date"
+msgstr "対数用の写しが古くなっています"
+
+msgid "The logarithmic copies of these VFX could not be prepared:"
+msgstr "次の VFX は、対数用の写しを用意できませんでした:"
+
+msgid "Omni creates the logarithmic copies of these VFX when Logarithmic Rendering is selected."
+msgstr "対数の描画を選ぶと、これらの VFX の対数用の写しを作ります。"
+
+msgid "VFX without a logarithmic copy: checking…"
+msgstr "対数用の写しの無い VFX: 確認中…"
+
+msgid "VFX without a logarithmic copy: {0} / {1}"
+msgstr "対数用の写しの無い VFX: {0} / {1}"
+
+msgid "Create {0} logarithmic copies"
+msgstr "対数用の写しを {0} 件作る"
+
+msgid "Omni restored the original VFX in {0}, because logarithmic copies are not saved in Prefabs. To keep a copy there, add the label {1} to the Prefab."
+msgstr "{0} の VFX を元へ戻しました。対数用の写しは Prefab に保存しません。写しを残すには、Prefab にラベル {1} を付けてください。"
+
+msgid "Omni stopped the build, because these VFX have no usable logarithmic copy:"
+msgstr "次の VFX に使える対数用の写しが無いため、ビルドを止めました:"
+
+msgid "These VFX have no usable logarithmic copy, so they are drawn at wrong positions and depths:"
+msgstr "次の VFX は、使える対数用の写しが無いため、位置と奥行きが正しく描かれません:"

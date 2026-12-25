@@ -182,6 +182,23 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// Player のビルドなら true です。AssetBundle と ContentDirectory のビルドでは、Player のビルドの途中で呼ばれたものでも false です。
+        /// </summary>
+        internal static bool IsPlayerContent(BuildReport report) =>
+            IsPlayerBuild(report) && report.summary.buildType != BuildType.AssetBundle &&
+            report.summary.buildType != BuildType.ContentDirectory;
+
+        /// <summary>
+        /// ビルドで処理中の Scene が対数を使うかを判定します。Player はビルド全体で決めます。AssetBundle には Scene の一覧が無いので、
+        /// Build Settings を見ずに、その Scene だけで決めます。
+        /// </summary>
+        internal static bool UsesRadial(BuildReport report, Scene scene) =>
+            IsPlayerContent(report) ? ForBuild(report).UsesRadial : UsesRadial(scene);
+
+        /// <summary>Scene 1 つだけの判定です（保存されたファイルを読みます）。</summary>
+        internal static bool UsesRadial(Scene scene) => Evaluate(new[] { scene.path }).UsesRadial;
+
+        /// <summary>
         /// このビルドの判定です。同じビルドの中では同じ結果を返します。<paramref name="report"/> が null なら、
         /// <see cref="ScenesWithoutBuildOptions"/> をその場で判定します（覚えません）。
         /// </summary>

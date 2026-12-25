@@ -34,7 +34,7 @@ namespace Omni.Verification.Tests
             {
                 var asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(Folder + "/" + name + ".vfx");
                 Assert.That(asset, Is.Not.Null, name);
-                AssertPatched(asset, name);
+                AssertPrepared(asset, name);
             }
         }
 
@@ -57,7 +57,7 @@ namespace Omni.Verification.Tests
                 (AccretionDiskParticles.InnerPeriodProperty, typeof(float)),
                 (AccretionDiskParticles.TemperatureProperty, typeof(float)),
                 (AccretionDiskParticles.BrightnessProperty, typeof(float)));
-            AssertPatched(asset, "accretion disk");
+            AssertPrepared(asset, "accretion disk");
         }
 
         /// <summary>出力の Custom HLSL は、光線の表の寸法を表の定数から埋めます（表を変えたら GPU の引き方も追従する）。</summary>
@@ -73,11 +73,12 @@ namespace Omni.Verification.Tests
             Assert.That(code, Does.Not.Contain("{"+"0}"));
         }
 
-        private static void AssertPatched(VisualEffectAsset asset, string label)
+        private static void AssertPrepared(VisualEffectAsset asset, string label)
         {
-            RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+            Assert.That(RadialVfxBackend.GenerateForAssetPaths(new[] { AssetDatabase.GetAssetPath(asset) }, out string copyError), Is.True, copyError);
+            RadialVfxBackend.CountPreparedShaders(asset, out int renderShaders, out int preparedShaders);
             Assert.That(renderShaders, Is.GreaterThan(0), label + ": 表示用シェーダーがありません。");
-            Assert.That(patchedShaders, Is.EqualTo(renderShaders), label + ": Radial のパッチが当たっていない表示用シェーダーがあります。");
+            Assert.That(preparedShaders, Is.EqualTo(renderShaders), label + ": 対数用の写しがありません。");
             Assert.That(File.Exists(AssetDatabase.GetAssetPath(asset) + ".meta"), Is.True, label);
         }
     }

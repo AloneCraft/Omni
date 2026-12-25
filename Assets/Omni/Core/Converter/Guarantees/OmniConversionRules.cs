@@ -44,12 +44,11 @@ namespace Omni.Converter.Guarantees
                 null),
             new OmniConversionRule(
                 VfxRuleId, OmniConversionFamily.Vfx, VfxPackage, "17.6.0", "17.7.0", false,
-                "vfx-patch-schema=7", OmniTemplateSets.Vfx17_6,
+                "vfx-copy=1", OmniTemplateSets.Vfx17_6,
                 new[]
                 {
-                    "VFX import hook: onCompileResource + onEarlyGetAuthoringCompileData",
-                    "RadialVfxShaderPatcher include and LitPassMarkers",
-                    "RadialVfxBackend.CountPatchedShaders",
+                    "OmniVfxCopyBuilder: Custom HLSL block in every render output",
+                    "OmniVfxCopyInspector: same passes as the original, block in every pass",
                 },
                 null),
             new OmniConversionRule(

@@ -311,13 +311,14 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
 
 ## VFX Graph
 
-- VFX の表示用シェーダーへの Radial のパッチ（`RadialVfxShaderPatcher`、schema 11）は、取り込みのたびに `RadialVfxImportHook` が当てます。フックが入った後に取り込まれる VFX は全てが対象です（フックより前に取り込まれた VFX の扱いは下の「依存」）。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラの描画は変わりません。
-- VFX Graph 17.6 は、ネイティブの取り込みから `VisualEffectResource.onCompileResource`（グラフを編集中は `onEarlyGetAuthoringCompileData`）を呼び、パッケージがグラフから生成したソースで、desc を返す前にシェーダーのオブジェクトを作ります。フックは、この2つの internal なコールバックを包みます。返った desc の各タスクの材質のシェーダーを、パッチ済みのソースで `ShaderUtil.UpdateShaderAsset` により作り直します（同じオブジェクトが取り込みの結果に入る）。ソースの文字列だけを書き換えても描画には反映されません。
-- 以前の「外部化した `.vfxshader` と manifest」の方式は、17.6 ではパッチ済みのシェーダーが使われず、manifest だけで Ready と報告していました（2026-10-04 に確認し、削除）。
+- 対数で描く VFX は、元の `.vfx` の写しを使います。`OmniVfxCopyBuilder` が `.vfx` を文字として読み、描画の出力ごとに公開の Custom HLSL ブロック（`OmniVfxCopyBlock.hlsl`、Decal は `OmniVfxCopyBlockDecal.hlsl`）を 1 つ足します。元のファイルは変えません。注入のコードは Radial カメラのとき（`_OmniRadialCamera_State.x`）だけ効き、標準のカメラでは写しも元と同じ絵です。
+- ブロックの HLSL は `VFXCommon.hlsl` の直後に読み込まれ、投影・深度・Soft Particle をマクロで差し替えます。頼っているのは VFX Graph のひな型の関数名と呼ぶ順番だけです。Unity の版ごとに、描画のパスの数と絵を確かめます。設計と確かめた結果は `Plans/0.1.0/VfxCopyImplementation.md` です。
+- 場面のファイルには元の VFX だけを保存し、対数で編集中の表示（`OmniVfxCopySwitch`）、Play、Build（どちらも `OmniVfxSceneProcessor`）の間だけ写しへ差し替えます。Scene と Prefab のファイルに写しが混ざらないようにするのは `OmniVfxCopyReferences` です。保存の前のファイルに無かった写しだけを元の VFX へ戻し、ラベル `OmniVfxCopy` の付いた Prefab には触りません。実行中に Prefab や Resources から作られた VFX は、Scene に入れた対応表（`OmniVfxCopyTable`）で `LateUpdate` に替えます。`Assets/Radial` は、このリポジトリでは git の対象外です。写しの参照を保存すると、別の環境で切れます。
+- 写しの側では、パスの中の `Resources` を `Resources_Omni` に変えます。`Resources.LoadAll` が元と写しの両方を返すことと、標準だけの Player に写しが入ることを防ぎます。
 - 表示用の compute（並べ替えなど）は、公開の作り直しの API が無いので対象外です。位置の写像は描画シェーダー側にあります。
 - 空間の約束（メッシュの Radial Lit と同じ。`RadialVfxInject.hlsl`）:
   - ラスタ（clip・view・前フレームの clip）は、写像後のカメラ相対の位置で描きます。
-  - `RadialVfxImportHook` は同一粒子系のタスクで異なるシェーダーを数えます。深度を書き込む不透明なアルファクリップ出力が同種で複数ある場合に、次の処理を適用します。非 Radial、正投影、精密な Logical 変換、アンカー付きの出力では従来の投影とラスタ深度を使います。影の投影は変更しません。
+  - 深度を書き込む出力では、頂点の W を物理の奥行きへ直し、画素で深度に直して書きます（`OmniVfxCopyBlock.hlsl` の `OmniVfxCopyDepth`）。重ねた不透明なアルファクリップ出力の前後も、これでそろいます。非 Radial、正投影、精密な Logical 変換、アンカー付きの出力では従来の投影とラスタ深度を使います。影の投影は変更しません。
     - 単一コマの Flipbook の Unlit Quad は、頂点ごとに圧縮した深度を補間すると面の前後関係が逆転することがあります。`DepthOnly`、`DepthNormalsOnly`、`UniversalForwardOnly` は、UV と物理位置を物理投影の W で透視補間し、面上の位置を画素ごとに写像して同じカメラ深度を出力します。
     - UV0 を使う Unlit Shader Graph は、カメラ用の Unlit、DepthOnly、DepthNormalsOnly、GBuffer で clip の全成分に同じ倍率を掛け、写像後のラスタ位置と深度を保って物理投影の W に戻します。テクスチャのサンプリングとアルファクリップは Graph の式を使います。
   - `TransformPositionVFXToWorld` は、照明用の物理 world 位置（URP が期待する絶対 world）を返します。VFX はこの値を `VFX_VARYING_POSWS` に入れ、URP の `VFXLit.hlsl` が照明・影座標・追加ライト・APV・反射に使います。視線は URP の本来の計算です。
@@ -336,18 +337,14 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
     - Decal の出力: 体積の頂点を写像し、受け面の位置の復元（`ComputeWorldSpacePosition`）を逆写像で物理の world へ戻します（`OmniVfxDecalComputeWorldSpacePosition`。メッシュの Decal と同じ約束）。体積の背面は `ZTest Greater` で描きます。頂点から補間した深度は H2 の受け面の深度と比べられないので、頂点の投影の入口（VFX の空間と world の 2 つ）はどちらも far 面へ固定します（`OmniVfxDecalVolumeToFarPlane`）。
     - 目が写像の中心にない描画（観察者・比較の目・Scene View の表示残差）は、Soft Particle では元の値を使います。
     - 頂点だけを写像する出力は、四角形の内側の深度が写像後の曲面に厳密には沿わないので、Soft Particle の縁（受け面との交線）で色が少しずれます（採点の許容は Module ごとに `NearErrorP95`、10_SoftParticle は 0.10）。
-  - Fail Closed: URP の VFX Lit を使うパスに注入（目印 `OMNI_RADIAL_VFX_PHYSICAL_LIGHTING`）が無ければ、パッチを当てずに対応外として理由を出します。状態は Stale／Faulted になり、Player build の validator が止めます。
+  - Fail Closed: 取り込んだ写しを `OmniVfxCopyInspector` が検査します。シェーダーの誤り、元と違う描画のパスの数や名前、対数の処理が無いパスがあれば、写しを使わず、切替と Player build の validator が止めます。
   - 確認の Scene: `Assets/Developer/Verification/Core/Fixtures/Vfx/Modules/`（出力ごとに1つ）。採点は `VfxModuleVerification` です。
     - 近い群で、標準と Radial の画像が一致すること（写像は視線の向きを保つので、照明が物理位置で計算されていれば、違うのは深度だけ）。
     - 遠い群で、同じ場所の参照メッシュと形・明るさが一致すること。
-- 注入は、VFX パッケージの `VFXCommon.hlsl` の後ろにだけ入れます。URP の `VFXCommon.hlsl` はそれより先に include されるので、その後ろに入れると、まだ定義されていない `TransformPositionVFXToWorld` を参照してコンパイルできません。
-- 依存: フックが取り込んだ VFX は custom dependency `Omni/RadialVfxPatch` に依存します。hash は patcher の版と、`Assets/Omni/Core/Runtime/Sharders` の HLSL の内容から作ります。注入シェーダーを変えると、`RadialVfxAssetPostprocessor` が hash を更新して取り込み直させます。
-- フックより前に取り込まれた VFX（Omni を入れる前からあった VFX など）は、custom dependency を持たず、パッチの無いままです。自動で取り込み直すのは「使う VFX」だけです（2026-10-09 のユーザー判断、IMPORT-SPEED-001 の案C。以前は待機中にプロジェクトの全 VFX を取り込み直し、URP 3D Sample で 62 件・82 秒かかっていた）:
-  - 使う VFX（`RadialVfxUsage`）: 読み込み済みの Scene の VisualEffect の `visualEffectAsset`（未保存の変更と Prefab のインスタンスを含む）と Scene のファイルの依存（Prefab 経由の参照を含む）の `.vfx`、および Build Settings で有効な Scene のうち RadialCamera を使う Scene の依存の `.vfx`（Player Build の検査 `RadialVfxBuildValidator` と同じ判定）。
-  - 時機: ドメインの読み込み、Scene を開く・保存する、Build Settings の Scene の一覧が変わる、のたびに、待機中の delayCall で、使う VFX のうちパッチの無いものを1回の Refresh で取り込み直します。Build Settings の Scene の依存を辿るのは、依存の hash か有効な Scene の一覧が前回の確認（`Library/OmniRadialVfxPatch.hash`）から変わったときだけです。取り込み直してもパッチが付かない VFX は、同じ hash の間は待機中には再び試しません（Console に1回出す。切替と Player Build は Fail Closed で止める）。
-  - Resources・Addressables・コードからだけ読み込む VFX は Scene の依存に現れないため、未処理の `.vfx` を Project ウィンドウで Reimport する。Shaders タブは `RadialVfxPatchCensus` で未適用の件数とパスを表示する。資産ごとの結果は SessionState に残し、取り込み・削除・移動のあった `.vfx` だけを数え直す。Scene 参照からの自動取り込みは `RadialVfxBackend.ForceReimport` でまとめて処理する。
-  - 使う VFX の集合と数え方の純関数のテストは `RadialVfxUsageTests`。
-- 状態（`RadialVfxBackend`）: フックが入っていること、および各 VFX 資産の描画シェーダーが目印 `_OmniRadialVfxPatched` を公開していることで判定します。パッチの無い VFX のシェーダーは Properties を公開しないので、判別できます。internal のコールバックが見つからない版では、Faulted（Fail Closed）です。
+- 写しを新しく保つ: 写しの `.meta` に、元の GUID、作った時の環境（写しの作り方の版、足す HLSL の中身、Unity・VFX Graph・Shader Graph・URP の版）、書いた中身の hash を残します（`OmniVfxCopyLedger`）。写しの GUID は元の GUID から計算します。元か環境が変わると、`OmniVfxCopyRefresher` が今ある写しだけを作り直します。直接書き換えられた写しは上書きしません。
+- 使う VFX（`RadialVfxUsage`）: 読み込み済みの Scene の VisualEffect の `visualEffectAsset`（未保存の変更と Prefab のインスタンスを含む）と Scene のファイルの依存（Prefab 経由の参照を含む）の `.vfx`、および対数の Build に入る全部の Scene の依存と、Resources からたどれる `.vfx`（`OmniRadialBuildPreparation.CollectRadialBuildVfxAssets`）。使っていない VFX の写しは作りません（取り込みを増やさないため）。残りは Omni Manager のシェーダータブから作れます。
+- 元が消えた写し: 自動では消しません。Omni Manager のシェーダータブのボタンで、確認の後にごみ箱へ移します。
+- 状態（`RadialVfxBackend`）: 使う VFX の写しがそろい、検査に通っているかで判定します。
 - 制約: Renderer の MaterialPropertyBlock は、VFX の出力シェーダーに届きません（instancing の有無によらず、2026-10-04 に確認）。
 - 制約: VFXRenderer は `Renderer.bounds` / `localBounds` の上書きを受け付けません（書いても読み戻すと VFX 自身の Bounds のまま、2026-10-04 に確認）。カリングは常に VFX 自身の Bounds（Graph の Bounds を Unity Transform で写したもの）です。共有の経路がカメラごとに書く VFX の一時 Bounds（`RadialVfxRendererRegistry`）も効いていません。
 - 原点から遠い VFX（`RadialVfxAnchorTable`）: VFX と同じ GameObject の Logical Transform が安全域外のとき、表の番号（最大 32）を割り当て、代理の Unity Transform の world 位置を番号の印（原点から 0.5 m 以内、x = (番号 + 1)/64 m、y = −3/256 m、z = 7/1024 m）にします（回転は論理姿勢のまま、world 倍率 1）。カメラの描画の直前に、共有のカメラの情報と同じ順序付きのコマンドで global の配列 `_OmniVfxAnchors` を配ります（番号ごとに、(対象 − 写像の中心) の仮数と指数、基底、法線、前フレームの値、VFX の局所空間でのカメラの位置）。出力シェーダー（`RadialVfxInject.hlsl`）は、VFX の object-to-world 行列の平行移動から番号を読み、表の値と camera packet（曲線・眼）で、メッシュの精密な経路と同じ写像をします。カメラ正対の向き（`GetViewVFXPosition`）も表の値を使います。表が無効なカメラ（Radial でない、影、Decal の出力）では描きません（Fail Closed）。
@@ -355,7 +352,7 @@ URPとRadialを並べて見比べる検証Sceneは、全ての列で元のMateri
   - 対応しないもの: VFX の GameObject 自身に Logical Transform が無い場合（親だけにある場合を含む）、33 個目以降、World 空間のシステムの重力など Unity の座標を使う計算、カメラの位置を向く向き（VFXCommon の中の関数が使うもの）。代理の Unity Transform を使うほかの部品（音源など）も位置が合いません。
   - Radial でないカメラでは、表の値を配らないので描かれません（Fail Closed）。
   - 確認の Scene: `Assets/Developer/Verification/Core/Fixtures/Vfx/FarLogicalAccretionDisk.unity`（原点から 1e20 m の Logical 位置のブラックホールの子の粒子の円盤と影の球）。
-- コードからの組み立て（Editor）: `VfxGraphAuthoring.Author(path, build)` が空のグラフから `.vfx` を作り直し（既存の GUID は保つ）、`VfxGraphBuilder` で Context・Block・Custom HLSL・公開パラメーターを組みます。VFX Graph の編集 API は internal なので反射で使い、必要な型が無い版では `CheckEnvironment` が理由を返して組み立てを始めません。取り込みのたびに上のパッチが当たります。公開プロパティの型の確認（`RequireExposedProperties`）は互換な型を一致とみなします（VFX Graph はテクスチャを基底の `Texture` で報告します）。
+- コードからの組み立て（Editor）: `VfxGraphAuthoring.Author(path, build)` が空のグラフから `.vfx` を作り直し（既存の GUID は保つ）、`VfxGraphBuilder` で Context・Block・Custom HLSL・公開パラメーターを組みます。VFX Graph の編集 API は internal なので反射で使い、必要な型が無い版では `CheckEnvironment` が理由を返して組み立てを始めません。作った `.vfx` も、対数では上の写しで描きます。公開プロパティの型の確認（`RequireExposedProperties`）は互換な型を一致とみなします（VFX Graph はテクスチャを基底の `Texture` で報告します）。
 
 ## 検証
 

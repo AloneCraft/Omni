@@ -9,24 +9,14 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// VFX の取り込み直し（<see cref="RadialVfxBackend.ForceReimport"/>）が、資産の数によらず1回の Asset Pipeline Refresh に
-    /// まとまり、まとめても取り込みのフックが全ての資産へ Radial のパッチを当てることを確かめます。
+    /// まとまることと、元の VFX のシェーダーに Omni が手を加えないことを確かめます。
     /// <para>
-    /// 利用者の取り込み試験（URPDemo、6000.6.4f1）では、パッチの無い VFX 62 件を1件ずつ ImportAsset したため、
+    /// 利用者の取り込み試験（URPDemo、6000.6.4f1）では、VFX 62 件を1件ずつ ImportAsset したため、
     /// Refresh が 62 回走っていました。Refresh の回数は、Refresh ごとに1回呼ばれる OnPostprocessAllAssets で数えます。
     /// </para>
     /// </summary>
     public sealed class RadialVfxBatchedReimportTests
     {
-        [Test]
-        public void ImportHookFault_AMissingMemberOrTypeIsAnUnsupportedVersion_OtherFailuresAreNot()
-        {
-            // この Unity／VFX Graph の版に、取り込みのフックに使う内部のメンバーや型が無いときは「未対応の版」（警告）。想定外の失敗はエラーのまま
-            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new MissingMemberException("T", "m")), Is.True);
-            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new TypeLoadException("x")), Is.True);
-            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new InvalidOperationException("x")), Is.False);
-            Assert.That(RadialVfxImportHook.IsUnsupportedVersionFault(new NullReferenceException()), Is.False);
-        }
-
         private const string Folder = "Assets/__OmniVfxBatchedReimportTest";
         private static readonly string[] Paths =
         {
@@ -39,9 +29,8 @@ namespace Omni.Editor.Manager.Tests
         public void OneTimeSetUp()
         {
             Assert.That(VfxGraphAuthoring.CheckEnvironment(out string reason), Is.True, reason);
-            Assert.That(RadialVfxImportHook.IsInstalled, Is.True, RadialVfxImportHook.Fault);
             foreach (string path in Paths) AuthorMinimal(path);
-            AssertAllPatched();
+            AssertAllImported();
         }
 
         [OneTimeTearDown]
@@ -58,18 +47,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ForceReimport_複数のVFXを1回のRefreshで取り込み直し全てにパッチが当たる()
+        public void ForceReimport_複数のVFXを1回のRefreshで取り込み直す()
         {
-            int patchCalls = RadialVfxImportHook.PatchCalls;
             RadialVfxReimportBatchRecorder.Start(Folder);
             RadialVfxBackend.ForceReimport(Paths);
             List<string[]> batches = RadialVfxReimportBatchRecorder.Stop();
 
             Assert.That(batches.Count, Is.EqualTo(1), Describe(batches));
             Assert.That(batches[0], Is.EquivalentTo(Paths));
-            Assert.That(RadialVfxImportHook.PatchCalls - patchCalls, Is.GreaterThanOrEqualTo(Paths.Length),
-                "取り込み直しで取り込みのフックが呼ばれていません。");
-            AssertAllPatched();
+            AssertAllImported();
         }
 
         /// <summary>
@@ -88,7 +74,7 @@ namespace Omni.Editor.Manager.Tests
             List<string[]> batches = RadialVfxReimportBatchRecorder.Stop();
 
             Assert.That(batches.Count, Is.EqualTo(Paths.Length), Describe(batches));
-            AssertAllPatched();
+            AssertAllImported();
         }
 
         [Test]
@@ -118,15 +104,19 @@ namespace Omni.Editor.Manager.Tests
             });
         }
 
-        private static void AssertAllPatched()
+        private static void AssertAllImported()
         {
             foreach (string path in Paths)
             {
-                var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.VFX.VisualEffectAsset>(path);
-                Assert.That(asset, Is.Not.Null, path);
-                RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+                int renderShaders = 0;
+                foreach (UnityEngine.Object sub in AssetDatabase.LoadAllAssetsAtPath(path))
+                {
+                    if (!(sub is Shader shader)) continue;
+                    renderShaders++;
+                    Assert.That(shader.FindPropertyIndex("_OmniRadialVfxPatched"), Is.LessThan(0), "元の VFX に手が加わっています: " + path);
+                }
+
                 Assert.That(renderShaders, Is.GreaterThan(0), "表示用シェーダーがありません: " + path);
-                Assert.That(patchedShaders, Is.EqualTo(renderShaders), "Radial のパッチが当たっていません: " + path);
             }
         }
 

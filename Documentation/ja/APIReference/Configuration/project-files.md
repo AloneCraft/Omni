@@ -18,7 +18,7 @@ Omni の本体は、パッケージ(`Packages/com.omni.rendering`)の中にあ�
 | `Assets/Settings/Omni/*.asset` | 自作 Shader と Shader Graph の「確認済み」の記録 | 入れる |
 | `UserSettings/Omni/AiConversion/` | AI へのシェーダー変換依頼の作業記録 | 入れない(個人の記録) |
 | `Logs/Omni…` | 検証 Scene の結果と、撮影した画像 | 入れない |
-| `Library/OmniRadialVfxPatch.hash` | VFX の変換が済んだことを示す印 | 入れない |
+| `Library/OmniVfxCopyVerified.txt` | 検査に通った VFX の写しの記録 | 入れない |
 
 `Assets/Radial` と `ProjectSettings/Omni` は、Omni 本体とは別の場所です。Omni を更新しても、上書きされません。**Omni を更新する前に、この 2 つをバージョン管理かバックアップに入れてください。**
 
@@ -30,7 +30,8 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 | --- | --- | --- |
 | `User/` | 対数への切り替え(Shader の生成) | 変換した、自作の Shader と Shader Graph。元の `Assets/` か `Packages/` の下のパスを保つ |
 | `Hlsl/` | 対数への切り替え | 変換が必要だった、自作の include(HLSL) |
-| `Project/`、`Packages/` | Scene BRG の準備など | 元の Material から作った対数版の Material。元が `Assets/` なら `Project/` に、`Packages/` なら `Packages/` の下に、元のパスを保って置く |
+| `Project/`、`Packages/` | Scene BRG の準備、対数への切り替えなど | 元の Material から作った対数版の Material と、元の VFX から作った対数用の写し(`.vfx`)。元が `Assets/` なら `Project/` に、`Packages/` なら `Packages/` の下に、元のパスを保って置く。VFX の写しだけは、パスの中の `Resources` を `Resources_Omni` に変える(Unity の Resources として扱われないようにするため) |
+| `VfxGraphs/` | 対数への切り替え | VFX の写しが使う Shader Graph の写し。画面の奥行きを読むものだけ作る |
 | `ManagedBuiltInMaterials/` | 切り替え(適用) | 管理 Material。書き換えられない Material(Unity 組み込み、パッケージの中、Material Variant)の写し。名前は `BuiltIn_<hash>.mat` |
 | `DiagnosticMaterials/` | 切り替え(適用) | 変換できない Material の代わりに使う診断用の Material。名前は `Unsupported_<hash>.mat` |
 | `Mappings/MaterialShaderMappings.asset` | 切り替え(適用と復元) | 復元の台帳。Material の元の Shader と値、置き換えた参照の記録 |
@@ -134,7 +135,7 @@ Player で Verification Hub を動かしたときは、`Application.persistentDa
 
 ## Library
 
-`Library/OmniRadialVfxPatch.hash` は、プロジェクトの VFX Graph の Asset に、Omni の VFX の変換が行き渡ったことを示す印です。この印が無いとき、または Omni の VFX の変換が変わったときは、Editor が落ち着いたあとに VFX Graph の Asset を確かめ、変換が無いものを取り込み直します。`Library` は Unity のキャッシュなので、バージョン管理には入れません。
+`Library/OmniVfxCopyVerified.txt` は、対数用の VFX の写しのうち、検査に通ったものの記録です。消しても、次に必要になったときに検査し直します。`Library` は Unity のキャッシュなので、バージョン管理には入れません。
 
 ## Omni が書き換えるプロジェクトのファイル
 
@@ -166,7 +167,8 @@ Omni Manager の上部で「標準レンダリング」へ戻し、対象の Mat
 | 標準へ戻すときの扱い | `Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs` | `ReferenceScope.ProjectAssets` の分岐 |
 | 確認の記録 | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs`、`OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
 | AI 変換依頼の記録 | `Assets/Omni/Core/Editor/Manager/AiConversion/OmniAiConversionStore.cs` | `RelativeBaseDirectory` |
-| VFX の印 | `Assets/Omni/Core/Converter/RadialVfxAssetPostprocessor.cs` | `MigrationMarkerPath` |
+| VFX の写しの検査の記録 | `Assets/Omni/Core/Converter/OmniVfxCopyInspector.cs` | `VerifiedPath` |
+| VFX の写しの置き場所と印 | `Assets/Omni/Core/Converter/OmniVfxCopyLedger.cs` | `GetCopyPath`、`Stamp` |
 
 ## 関連
 

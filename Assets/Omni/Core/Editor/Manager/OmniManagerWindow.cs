@@ -1320,10 +1320,12 @@ namespace Omni.Editor.Manager
         {
             RadialVfxSceneState vfx = state.Materials.Vfx;
             if (vfx.RequiredAssets == 0 || vfx.IsReady) return;
+            // 標準で使っている間は、写しが無くて当然です。
+            if (vfx.Backend == RadialVfxBackendState.NeedsGeneration && state.CamerasWithRadialEnabled == 0) return;
 
             string detail = string.IsNullOrWhiteSpace(vfx.LastError)
                 ? OmniL10n.Tr(
-                    "The VFX backend will be generated when Logarithmic Rendering is selected.")
+                    "Omni creates the logarithmic copies of these VFX when Logarithmic Rendering is selected.")
                 : vfx.LastError;
             notices.Add(new OmniManagerNotice(
                 OmniNoticeSeverity.Warning,

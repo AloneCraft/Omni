@@ -45,8 +45,8 @@ namespace Omni.Editor.Manager
 
         private ShaderEntry m_PendingShaderAssetAction;
 
-        // パッチの無い VFX の診断欄。
-        private bool m_ShowVfxPatch;
+        // 対数用の写しの無い VFX の欄。
+        private bool m_ShowVfxCopies;
         private const int VfxListLimit = 10;
 
         public void OnEnable()
@@ -335,53 +335,81 @@ namespace Omni.Editor.Manager
             // ボタンを押すたびに一覧が押し下げられ、クリックした行がずれてスクロールされて見にくくなります
             // （一覧の上端は動かさず、一覧の高さだけが縮みます）。
             DrawSelectedProblem();
-            DrawVfxPatchSettings();
+            DrawVfxCopySettings();
             EditorGUILayout.EndScrollView();
         }
 
-        // 使う VFX（読み込み済みの Scene と、Build Settings の Radial Scene が参照する VFX）には、待機中に自動でパッチを当てます
-        // （RadialVfxAssetPostprocessor）。ここは、プロジェクト全体のパッチの無い VFX の件数と、Resources・Addressables・コードからだけ
-        // 使う VFX のための診断欄です。件数は RadialVfxPatchCensus が描画の外で数えた結果を読むだけです。
-        private void DrawVfxPatchSettings()
+        // 対数用の写しは、使う VFX の分だけを、対数の Scene を開いた時・切替・Build の前に作ります。ここは、プロジェクトの VFX のうち
+        // 写しの無いものの件数と、Resources・Addressables・コードからだけ使う VFX の写しを作るボタンです。無いこと自体は誤りではありません。
+        // 件数は RadialVfxPatchCensus が描画の外で数えた結果を読むだけです。
+        private void DrawVfxCopySettings()
         {
             RadialVfxPatchCensus.Result census = RadialVfxPatchCensus.Current;
             if (census == null) RadialVfxPatchCensus.RequestUpdate();
             string summary = census == null
-                ? OmniL10n.Tr("Project-wide VFX: checking logarithmic support…")
-                : !census.HookInstalled
-                    ? OmniL10n.Tr("Project-wide VFX: logarithmic support unavailable (the import hook is not installed)")
-                    : census.Unpatched.Count == 0
-                        ? OmniL10n.Tr("Project-wide VFX without logarithmic support: 0 / {0} (no reimport needed)", census.Total)
-                        : OmniL10n.Tr("Project-wide VFX without logarithmic support: {0} / {1}", census.Unpatched.Count, census.Total);
-            m_ShowVfxPatch = EditorGUILayout.Foldout(m_ShowVfxPatch, summary, true);
-            if (!m_ShowVfxPatch)
+                ? OmniL10n.Tr("VFX without a logarithmic copy: checking…")
+                : OmniL10n.Tr("VFX without a logarithmic copy: {0} / {1}", census.WithoutCopy.Count, census.Total);
+            m_ShowVfxCopies = EditorGUILayout.Foldout(m_ShowVfxCopies, summary, true);
+            if (!m_ShowVfxCopies)
                 return;
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr(
-                        "Omni automatically reimports the VFX used by loaded Scenes and by logarithmic Scenes in Build Settings. " +
-                        "For an unpatched VFX loaded only through Resources, Addressables or code, select the .vfx asset in the Project window and choose Reimport."),
+                        "Omni creates logarithmic copies only for the VFX that logarithmic Scenes use: when you open the Scene, when you " +
+                        "switch to Logarithmic Rendering, and before a Player build. Player builds also include the VFX in Resources folders. " +
+                        "This is not an error for VFX that you do not use. For VFX loaded only through Addressables or code, and to see the VFX " +
+                        "in Resources folders in Play mode, create the copies here."),
                     EditorStyles.wordWrappedMiniLabel);
-                if (census != null && !census.HookInstalled && !string.IsNullOrEmpty(census.HookFault))
+                if (census != null && census.Orphaned.Count > 0)
+                    DrawOrphanedVfxCopies(census.Orphaned);
+                if (census == null || census.WithoutCopy.Count == 0)
+                    return;
+
+                int shown = Math.Min(census.WithoutCopy.Count, VfxListLimit);
+                for (int index = 0; index < shown; index++)
                 {
-                    EditorGUILayout.LabelField(census.HookFault, EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField(census.WithoutCopy[index], EditorStyles.miniLabel);
                 }
 
-                if (census != null && census.Unpatched.Count > 0)
+                if (census.WithoutCopy.Count > shown)
                 {
-                    int shown = Math.Min(census.Unpatched.Count, VfxListLimit);
-                    for (int index = 0; index < shown; index++)
-                    {
-                        EditorGUILayout.LabelField(census.Unpatched[index], EditorStyles.miniLabel);
-                    }
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("… {0} more", census.WithoutCopy.Count - shown), EditorStyles.miniLabel);
+                }
 
-                    if (census.Unpatched.Count > shown)
+                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+                {
+                    if (GUILayout.Button(OmniL10n.Tr("Create {0} logarithmic copies", census.WithoutCopy.Count)))
                     {
-                        EditorGUILayout.LabelField(
-                            OmniL10n.Tr("… {0} more", census.Unpatched.Count - shown), EditorStyles.miniLabel);
+                        List<string> paths = census.WithoutCopy;
+                        // 取り込みを伴うので、描画の外で行います。
+                        EditorApplication.delayCall += () =>
+                        {
+                            if (!RadialVfxBackend.GenerateForAssetPaths(paths, out Dictionary<string, string> failures))
+                                OmniVfxCopyRefresher.Report(failures);
+                        };
                     }
+                }
+            }
+        }
+
+        // 元の VFX が消えた写しです。元のファイルが戻れば参照も直るので、自動では消さず、利用者が選んだときだけごみ箱へ移します。
+        private static void DrawOrphanedVfxCopies(List<string> orphaned)
+        {
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Logarithmic copies whose original VFX no longer exists: {0}", orphaned.Count), EditorStyles.boldLabel);
+            for (int index = 0; index < Math.Min(orphaned.Count, VfxListLimit); index++)
+                EditorGUILayout.LabelField(orphaned[index], EditorStyles.miniLabel);
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            {
+                if (GUILayout.Button(OmniL10n.Tr("Move These Copies to the Trash…")) &&
+                    EditorUtility.DisplayDialog(OmniL10n.Tr("Move These Copies to the Trash…"),
+                        OmniL10n.Tr("Move {0} copies to the trash? If the original VFX comes back, Scenes and Prefabs that refer to a copy recover only while the copy exists.", orphaned.Count),
+                        OmniL10n.Tr("Move to Trash"), OmniL10n.Tr("Cancel")))
+                {
+                    EditorApplication.delayCall += () => OmniVfxCopyRefresher.TrashOrphanedCopies();
                 }
             }
         }
@@ -538,7 +566,7 @@ namespace Omni.Editor.Manager
                         m_RevealSelectedDetails = m_ShowSelectedDetails;
                         m_ShowAiFirst = failed;
                         m_ProblemScroll = Vector2.zero;
-                        if (m_ShowSelectedDetails) m_ShowVfxPatch = false;
+                        if (m_ShowSelectedDetails) m_ShowVfxCopies = false;
                     }
                 }
                 if (entry != null && manager != null && IsAwaitingPreparation(entry))

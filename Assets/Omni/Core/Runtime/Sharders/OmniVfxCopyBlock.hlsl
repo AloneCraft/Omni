@@ -6,7 +6,7 @@
 #define OMNI_VFX_COPY_BLOCK_INCLUDED
 #ifndef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
 #define OMNI_RADIAL_SHADERGRAPH_PROPERTIES 1
-// 写しには材質の項目を足せないので、RadialVfxShaderPatcher が足す項目の既定値と同じ値を定数で置きます。
+// 写しには材質の項目を足せないので、既定値（Radial の変換なし）を定数で置きます。値は OmniVfxCopyBlockContractTests が固定します。
 static const float _RadialGlobal_Mode = 0.0;
 static const float _RadialGlobal_Log2ViewScale = 0.0;
 static const float4 _RadialGlobal_EyeRelative = float4(0,0,0,0);

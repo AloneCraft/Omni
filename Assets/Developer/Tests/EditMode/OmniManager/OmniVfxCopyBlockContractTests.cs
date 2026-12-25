@@ -7,8 +7,8 @@ using NUnit.Framework;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 対数用の VFX の写しに足す部品（<c>OmniVfxCopyBlock.hlsl</c> など）が、取り込みへの割り込みで入れる処理と同じ約束を守ることを固定します。
-    /// 絵そのものは、写しを作るコードができてから、写しの試験で確かめます。
+    /// 対数用の VFX の写しに足す部品（<c>OmniVfxCopyBlock.hlsl</c> など）が、対数の投影と照明の約束を守ることを固定します。
+    /// 写しに入った後の形は OmniVfxCopyLightingTests と OmniVfxCopyBuilderTests が確かめます。
     /// </summary>
     public sealed class OmniVfxCopyBlockContractTests
     {
@@ -27,24 +27,29 @@ namespace Omni.Editor.Manager.Tests
             .Cast<Match>().Select(x => float.Parse(x.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 
         [Test]
-        public void 定数は割り込みが足す材質の項目の既定値と同じ()
+        public void 定数はRadialの変換なしの値にする()
         {
             var constants = new Dictionary<string, float[]>();
             foreach (Match match in Regex.Matches(Shader("OmniVfxCopyBlock.hlsl"),
                          @"static const float4? (_RadialGlobal_\w+) = (?:float4)?\(?([^;]+?)\)?;"))
                 constants.Add(match.Groups[1].Value, Numbers(match.Groups[2].Value));
 
-            int compared = 0;
-            foreach (Match match in Regex.Matches(Read("Converter/RadialVfxShaderPatcher.cs"),
-                         @"\[HideInInspector\] (_RadialGlobal_\w+)\([^\r\n]*?(?:Float|Vector)\) = \(?([^\\)]+)\)?\\n"))
+            // 材質に値が無い VFX は、Radial の変換を持たない物として描きます。-1 は「共通の値を使う」です。
+            Assert.That(constants["_RadialGlobal_UseRadialTransform"], Is.EqualTo(new[] { -1f }));
+            Assert.That(constants["_RadialGlobal_UseRigidAnchor"], Is.EqualTo(new[] { 0f }));
+            foreach (string prefix in new[] { "_RadialGlobal_RadialTransform", "_RadialGlobal_PreviousRadialTransform" })
             {
-                string name = match.Groups[1].Value;
-                Assert.That(constants.ContainsKey(name), Is.True, name + " がありません");
-                Assert.That(constants[name], Is.EqualTo(Numbers(match.Groups[2].Value)), name);
-                ++compared;
+                Assert.That(constants[prefix + "Relative"], Is.EqualTo(new float[4]), prefix);
+                Assert.That(constants[prefix + "Exponents"], Is.EqualTo(new float[4]), prefix);
+                for (int row = 0; row < 3; row++)
+                {
+                    var identity = new float[4];
+                    identity[row] = 1f;
+                    Assert.That(constants[prefix + "BasisRow" + row], Is.EqualTo(identity), prefix);
+                    if (prefix.EndsWith("_RadialTransform"))
+                        Assert.That(constants[prefix + "NormalRow" + row], Is.EqualTo(identity), prefix);
+                }
             }
-
-            Assert.That(compared, Is.GreaterThanOrEqualTo(15), "割り込みの項目を読めていません");
         }
 
         [Test]

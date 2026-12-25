@@ -17,7 +17,7 @@ Forward Shader 実装では、生成・再生成・HLSL/Pass/Keyword/Variant・F
 | `OmniRadialNamingContractTests` | 6 / 5 | Keep | 生成タグ、serialized type、migration の冪等性。資産の再生成互換性に必要 |
 | `OmniShaderPipelineValidatorTests` | 8 / 7 | Keep | URP/BRP 分類、inline Lit の不完全変換拒否、TMP URP Graph の生成・GUID契約 |
 | `OmniTerrainShaderClosureGeneratorTests` | 4 / 4 | Keep | Terrain closure と `UsePass`/参照依存の全閉包、欠落時 Fail Closed |
-| `RadialVfxShaderPatcherTests` | 5 / 5 | Keep | presentation/compute 分離、再適用の冪等性、同名sourceの一意生成、欠落時 Fail Closed |
+| `OmniVfxCopyBuilderTests`、`OmniVfxCopyLightingTests` | 28 と 3 | Keep | `RadialVfxShaderPatcherTests` を段階 6 で置き換えた。写しの中身、2 回作っても同じになること、照明の位置、扱えない出力の Fail Closed |
 | `ShaderPatcherCorpusTests` | 21 / 21 | Keep | 実 corpus に対する再生成一致、golden、注入回数、schema、include、compile smoke |
 | `UpstreamContractTests` | 9 / 9 | Keep | raster/physical space、view direction、現在/前frame、Particle MotionVectors の重要HLSL不変条件 |
 

@@ -20,8 +20,6 @@ namespace Omni.Editor.Manager.Tests
         // 値は、許す理由です。使わなくなったファイルは、ここからも消します。
         private static readonly Dictionary<string, string> s_Allowed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "Converter/RadialVfxImportHook.cs", "未対応: VFX の写しの方式へ替えたら消す" },
-            { "Converter/VfxGraphReader.cs", "未対応: VFX の写しの方式へ替えたら消す" },
             { "Editor/Manager/NativeDraw/Grass/GrassCompiledSourceEvidence.cs", "Omni が作った型だけを見る" },
             { "Editor/Manager/NativeDraw/Grass/GrassLoadedReferenceCheck.cs", "Omni が作った型だけを見る" },
             { "Editor/Manager/OmniWaterSurfaceConverter.cs", "他社製の公開の型の有無を見る" },

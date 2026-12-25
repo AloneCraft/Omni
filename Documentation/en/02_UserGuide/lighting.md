@@ -2,7 +2,7 @@
 id: guide.lighting
 status: draft
 description: "How lighting works in Logarithmic Rendering: light, shadows and reflections are computed at the physical position before the mapping; how point lights and spot lights differ between Forward and Forward+; and that it stops when lighting cannot be produced correctly."
-translationOf: 2b9a048697b81727
+translationOf: 34f66e4c768394a8
 ---
 # Lighting
 
@@ -88,7 +88,7 @@ There are no settings only for lighting on the Logarithmic Rendering side. The r
 
 | Situation | What Omni does |
 | --- | --- |
-| A drawing path that cannot pass the physical position (Lit) | Does not produce lighting. For URP Lit in VFX, the patch is not applied and it is reported as unsupported with a reason |
+| A drawing path that cannot pass the physical position (Lit) | Does not produce lighting. For URP Lit in VFX, the logarithmic copy is not used, and Omni stops with the reason |
 | A shader that cannot be converted | Drawn with yellow-and-black stripes (diagnostic display) |
 | There is a Deferred Renderer | Stops the Player build |
 

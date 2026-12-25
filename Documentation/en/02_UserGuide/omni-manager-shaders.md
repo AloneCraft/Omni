@@ -1,8 +1,8 @@
 ---
 id: guide.omni-manager-shaders
 status: draft
-description: The Shaders tab of Omni Manager covers logarithmic Shader status, view-direction warnings, VFX without logarithmic support, and AI conversion requests.
-translationOf: c687a8ac23315f80
+description: The Shaders tab of Omni Manager covers logarithmic Shader status, view-direction warnings, VFX without a logarithmic copy, and AI conversion requests.
+translationOf: 17374f377b8e3eb2
 ---
 # Shaders tab
 
@@ -19,7 +19,7 @@ Check which Shaders have a logarithmic version and which versions are missing, o
 - After a switch, when you want to check the state of a particular Shader.
 - When a Shader Graph view-direction warning appears and you want to check its contents.
 - When your own Shader could not be converted and you want to send an AI a request to fix it.
-- When a VFX does not show up in logarithmic rendering, to find the unpatched VFX and re-import them.
+- When a VFX does not show up in logarithmic rendering, to find the VFX that have no logarithmic copy.
 
 ## Steps
 
@@ -66,13 +66,14 @@ In a Shader Graph, Omni replaces the view direction (such as the View Direction 
 
 "Mark as Handled" is your declaration. It does not mean that Omni has verified that it is correct.
 
-### Project-wide VFX without logarithmic support
+### VFX without a logarithmic copy
 
-The "Unpatched VFX: N (of M)" section shows the number of VFX in the project (including Packages) whose display Shader has no logarithmic patch, and their paths.
+This section shows the number of VFX in the project (including Packages) that have no logarithmic copy, and their paths. VFX that you do not use can stay without one.
 
-- Omni re-imports automatically only the VFX used by loaded Scenes and by the logarithmic Scenes in Build Settings.
-- For an unpatched VFX used with RadialCamera and loaded only from Resources, Addressables or code, find its `.vfx` asset by the displayed path, then right-click it in the Project window and choose "Reimport".
-- After a re-import, some unpatched VFX may remain. These are outputs that Omni does not support, or patch failures. See `[Omni VFX]` in the Console.
+- Omni makes copies automatically when you open or save a logarithmic Scene, when you switch to logarithmic, and before a Player build. Before a build, it makes the copies of the VFX used by every Scene in the build and in Resources.
+- "Create N logarithmic copies" makes the copies of all the VFX in the list. Use it for VFX loaded only through Addressables, AssetBundle or code, and for VFX in Resources that you want to see in Play mode in the Editor.
+- If there are copies whose original VFX no longer exists, their number and paths are also shown. "Move These Copies to the Trash…" moves them to the trash after a confirmation.
+- For a VFX whose copy cannot be made, the reason appears in the Console. For Addressables and AssetBundle, see [VFX Graph](vfx-graph.md).
 
 ### Requesting AI conversion of your own Shader
 
@@ -117,7 +118,7 @@ If even one request is pending or unconfirmed, the notification at the top of th
 - Building the list and the judging both happen outside screen drawing. The position of the list does not move with the contents of the section below.
 - TextMesh Pro ShaderLab Shaders (such as `TMP_SDF`) cannot be converted. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes`.
 - A Shader to which the converter could not add the logarithmic transform in even one Pass (for example, a water Shader that reads the scene depth) is drawn without becoming logarithmic even when the switch finishes. For this reason it gets the diagnostic display. Check it together with the AI conversion verdict in this section.
-- During Play and during compilation, you cannot do operations such as re-importing VFX.
+- During Play and during compilation, you cannot do operations such as making copies of VFX.
 
 ## Related
 

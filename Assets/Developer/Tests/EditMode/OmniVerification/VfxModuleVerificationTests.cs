@@ -57,17 +57,19 @@ namespace Omni.Verification.Tests
             {
                 Assert.Ignore(module + " は fixture が無い出力（一覧の理由を参照）。");
             }
-            RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
+            Assert.That(RadialVfxBackend.GenerateForAssetPaths(new[] { AssetDatabase.GetAssetPath(asset) }, out string copyError), Is.True, copyError);
+            RadialVfxBackend.CountPreparedShaders(asset, out int renderShaders, out int preparedShaders);
             if (definition.Context != "VFXStaticMeshOutput") Assert.That(renderShaders, Is.GreaterThan(0));
-            Assert.That(patchedShaders, Is.EqualTo(renderShaders), "Radial のパッチが当たっていない表示用シェーダーがある");
+            Assert.That(preparedShaders, Is.EqualTo(renderShaders), "対数用の写しがない");
 
             WithScene(definition, fixture =>
             {
                 Assert.That(fixture.Module, Is.EqualTo(module));
                 Assert.That(fixture.Camera, Is.Not.Null);
                 Assert.That(fixture.Camera.GetComponent<RadialCamera>(), Is.Not.Null);
-                Assert.That(fixture.NearEffect.visualEffectAsset, Is.SameAs(asset));
-                Assert.That(fixture.FarEffect.visualEffectAsset, Is.SameAs(asset));
+                // 対数用の写しの表示になっていることがあります。写しは元と同じ名前です。
+                Assert.That(fixture.NearEffect.visualEffectAsset.name, Is.EqualTo(asset.name));
+                Assert.That(fixture.FarEffect.visualEffectAsset.name, Is.EqualTo(asset.name));
                 int expected = !definition.HasReference ? 0 : definition.Context == "VFXStaticMeshOutput" ? 1 : VfxModuleDefinitions.ParticleCount;
                 Assert.That(fixture.NearReference.Count, Is.EqualTo(expected));
                 Assert.That(fixture.FarReference.Count, Is.EqualTo(expected));
@@ -121,9 +123,9 @@ namespace Omni.Verification.Tests
 
         private static IEnumerable<string> ModuleNames() => Modules();
 
-        /// <summary>生成器を一時フォルダで動かし、作れた出力は全て Radial のパッチが当たることを確かめます。</summary>
+        /// <summary>生成器を一時フォルダで動かし、作れた出力は全て対数用の写しを作れることを確かめます。</summary>
         [Test]
-        public void Authoring_一時フォルダへ作れて全てパッチが当たる()
+        public void Authoring_一時フォルダへ作れて全て写しを作れる()
         {
             string summary = VfxModuleFixtureAuthoring.AuthorAllTo(TemporaryFolder, writeManifest: false);
             TestContext.WriteLine(summary);
@@ -133,8 +135,7 @@ namespace Omni.Verification.Tests
                 var asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>(TemporaryFolder + "/" + definition.Name + ".vfx");
                 if (asset == null) continue;
                 authored++;
-                RadialVfxBackend.CountPatchedShaders(asset, out int renderShaders, out int patchedShaders);
-                Assert.That(patchedShaders, Is.EqualTo(renderShaders), definition.Name);
+                Assert.That(RadialVfxBackend.GenerateForAssetPaths(new[] { AssetDatabase.GetAssetPath(asset) }, out string copyError), Is.True, copyError);
             }
             Assert.That(authored, Is.GreaterThan(0), summary);
         }

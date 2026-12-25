@@ -16,7 +16,7 @@ namespace Omni.Converter
     /// <para>
     /// 流れ: 空のグラフの YAML を書く → 取り込む → グラフを空にする → <see cref="VfxGraphBuilder"/> で組む → 書き出す → 取り込み直す。
     /// 既存の <c>.vfx</c> は <c>.meta</c>（GUID）を保ったまま上書きするので、Scene や Profile の参照は変わりません。
-    /// 取り込みのたびに <see cref="RadialVfxImportHook"/> が表示用シェーダーへ Radial のパッチを当てます。
+    /// 対数で描くための写しは、使う Scene を開いた時などに <see cref="RadialVfxBackend"/> が別に作ります。
     /// </para>
     /// <para>
     /// VFX Graph の編集 API は internal なので反射で使います。型やメンバーが見つからない版では、組み立てを始める前に
