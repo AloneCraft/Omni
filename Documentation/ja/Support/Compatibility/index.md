@@ -24,21 +24,21 @@ Omni をこの組み合わせで開発し、検証しています。
 
 | 項目 | 版 |
 | --- | --- |
-| Unity | `6000.6.12f1` |
-| Universal RP | `17.6.0` |
-| Shader Graph | `17.6.0` |
-| Visual Effect Graph | `17.6.0` |
-| Input System | `1.20.1` |
-| Timeline (任意) | `6.6.0` |
-| Cinemachine (任意) | `6.6.0` |
+| Unity | `6000.7.1f1` |
+| Universal RP | `17.7.0` |
+| Shader Graph | `17.7.0` |
+| Visual Effect Graph | `17.7.0` |
+| Input System | `6.7.0` |
+| Timeline (任意) | `6.7.0` |
+| Cinemachine (任意) | `6.7.0` |
 | Burst | `2.0.0` |
 | Mathematics | `1.4.0` |
-| Entities (任意) | `6.6.0` |
-| Entities Graphics (任意) | `6.6.0` |
+| Entities (任意) | `6.7.0` |
+| Entities Graphics (任意) | `6.7.0` |
 
 ### パッケージが指定する最低の Unity
 
-`6000.6.0f1` 以上の Unity へ導入できます。導入できることと、すべての機能が検証済みであることは別です。
+`6000.7.1f1` 以上の Unity へ導入できます。導入できることと、すべての機能が検証済みであることは別です。
 
 ### 同梱するシェーダー変換器
 
@@ -46,16 +46,6 @@ Omni をこの組み合わせで開発し、検証しています。
 
 | Unity | Universal RP | URP Config | Shader Graph | 変換の対象 | 代表描画 |
 | --- | --- | --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
-| `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 確認済み |
 | `6000.7.1f1` | `17.7.0` | `17.7.0` | `17.7.0` | ShaderLab、Shader Graph、Terrain、SSAO、Screen Space Shadows | 記録なし |
 
 ### Unity と URP の系列(Unity 公式)

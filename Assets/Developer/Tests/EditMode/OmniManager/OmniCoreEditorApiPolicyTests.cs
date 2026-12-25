@@ -26,9 +26,9 @@ namespace Omni.Editor.Manager.Tests
             { "Editor/OmniRadialObserverMenu.cs", "Cinemachine の公開の型の有無を見る" },
         };
 
-        // 版別の一式と、その元の写しは、一式を作り直すと消えます。
+        // 版別の一式の中の写しは、一式を作り直すと消えます。
         private static readonly Regex s_StaleCopy = new Regex(
-            @"\A(?:VersionedUrp~/Converter/[^/]+|Editor/VersionedConversion/ConverterSources~(?:/[^/]+)?)/Graph/OmniShaderGraphLegacyUpgrader\.cs\z",
+            @"\AVersionedUrp~/Converter/[^/]+/Graph/OmniShaderGraphLegacyUpgrader\.cs\z",
             RegexOptions.CultureInvariant);
 
         [Test]

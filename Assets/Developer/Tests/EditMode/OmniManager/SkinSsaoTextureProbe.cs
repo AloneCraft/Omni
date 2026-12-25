@@ -356,7 +356,7 @@ internal static void CaptureDepthContract(Ticket ticket,UniversalCameraData came
             if (useVolume)
             {
                 var activeMethod = volumeType.GetMethod("IsActive", BindingFlags.Instance | BindingFlags.Public);
-                var standardMethod = volumeType.GetMethod("IsStandardMode", BindingFlags.Instance | BindingFlags.Public);
+                var standardMethod = volumeType.GetMethod("IsSSAOMode", BindingFlags.Instance | BindingFlags.Public);
                 if (!(activeMethod?.Invoke(volume, null) is bool isActive) || !isActive ||
                     !(standardMethod?.Invoke(volume, null) is bool isStandard) || !isStandard)
                 { reason = "EffectiveVolumeInactiveOrNotStandardSsao"; return false; }

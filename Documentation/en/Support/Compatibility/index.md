@@ -25,21 +25,21 @@ Omni is developed and verified with this combination.
 
 | Item | Version |
 | --- | --- |
-| Unity | `6000.6.12f1` |
-| Universal RP | `17.6.0` |
-| Shader Graph | `17.6.0` |
-| Visual Effect Graph | `17.6.0` |
-| Input System | `1.20.1` |
-| Timeline (optional) | `6.6.0` |
-| Cinemachine (optional) | `6.6.0` |
+| Unity | `6000.7.1f1` |
+| Universal RP | `17.7.0` |
+| Shader Graph | `17.7.0` |
+| Visual Effect Graph | `17.7.0` |
+| Input System | `6.7.0` |
+| Timeline (optional) | `6.7.0` |
+| Cinemachine (optional) | `6.7.0` |
 | Burst | `2.0.0` |
 | Mathematics | `1.4.0` |
-| Entities (optional) | `6.6.0` |
-| Entities Graphics (optional) | `6.6.0` |
+| Entities (optional) | `6.7.0` |
+| Entities Graphics (optional) | `6.7.0` |
 
 ### Minimum Unity version declared by the package
 
-The package can be installed into Unity `6000.6.0f1` or newer. Being installable does not mean every feature is verified on that version.
+The package can be installed into Unity `6000.7.1f1` or newer. Being installable does not mean every feature is verified on that version.
 
 ### Bundled shader converters
 
@@ -47,16 +47,6 @@ A converter applies when the contents of the resolved URP and related packages m
 
 | Unity | Universal RP | URP Config | Shader Graph | Conversion targets | Representative rendering |
 | --- | --- | --- | --- | --- | --- |
-| `6000.6.8f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.8f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.9f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.9f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.10f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.10f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.11f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.11f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.12f1` | `17.6.0` | `17.6.0` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
-| `6000.6.12f1` | `17.6.0` | `17.0.1` | `17.6.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
 | `6000.7.1f1` | `17.7.0` | `17.7.0` | `17.7.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
 
 ### Unity and URP series (from Unity)

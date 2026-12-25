@@ -16,7 +16,7 @@
 2. **公開の代わりが見つからないものは 5 種類です。** VFX Graph の取り込みへの割り込み(C2)、標準飛行の例外の回避(F5)、右ドラッグ中のメニュー予約の取り消し(F7)、固定した Hierarchy の判定(E5)、古い Shader Graph の自動変換(C1)です。このうち機能の損失が大きいのは C2 だけです。C2 は、VFX の写しを作る方式を試作し、多くの種類で今と同じ絵になりました。配るデモの VFX 4 個も、ほぼ同じ絵です(6.4 節)。残りは、作り方を変えるか、小さな不便を受け入れれば外せます。
 3. **製品の Player に入るのは 4 ファイル・4 種類です。** うち Unity(URP)の非公開が 2 つ、第三者パッケージの非公開が 2 つです。
 4. **審査の条件に例外の記載はありません。** 「残して説明する」は、通る保証がない選択肢です。
-5. **すすめる方針**: Asset Store 版の Core から Unity の非公開 API をなくします。代わりのない機能は、作り直すか、外します(8 節)。対数の VFX(C2)は、写しを作る方式で作り直すと決まりました(2026-12-24、8 節)。
+5. **すすめる方針**: Asset Store 版の Core から Unity の非公開 API をなくします。代わりのない機能は、作り直すか、外します(8 節)。対数の VFX(C2)は、写しを作る方式で作り直すと決まりました(2026-12-24、8 節)。**C2 は 2026-12-25 の `a8459ac8d` で終わりました。** 割り込みのコードは消えたので、下の C2 の行は替える前の記録です。
 
 ## 2. 審査の条件
 
@@ -84,7 +84,7 @@
 
 ### 取り込まれない写し
 
-`OmniShaderGraphLegacyUpgrader.cs` は、`Editor/VersionedConversion/ConverterSources~` と `VersionedUrp~` の下にも写しがあります。直すときは、生成の元と全部の写しをそろえます。
+`OmniShaderGraphLegacyUpgrader.cs` は、`VersionedUrp~/Converter/6000.7.1f1-URP17.7.0` の下にも写しがあります。直すときは、生成の元と写しをそろえます。
 
 ## 4. 1 か所ごとの表
 
@@ -185,7 +185,7 @@ F2〜F7 は、「Unity の標準飛行と Omni の飛行を同時に動かす」
 | 番号 | 場所 | 相手(公開性) | 目的 | 失敗したとき | 頻度 |
 | --- | --- | --- | --- | --- | --- |
 | C1 | [OmniShaderGraphLegacyUpgrader.cs:62-80,222](../../../Assets/Omni/Core/Converter/OmniShaderGraphLegacyUpgrader.cs:62) | Shader Graph の `GraphData`、`MessageManager`、`MultiJson`(非公開の型) | 古い形式の Shader Graph を新しい形式へ直す | 理由を返して、その変換を止める | 変換時。古い形式のときだけ |
-| C2 | [RadialVfxImportHook.cs:129-392](../../../Assets/Omni/Core/Converter/RadialVfxImportHook.cs:129) | `VisualEffectResource.onCompileResource`、`onEarlyGetAuthoringCompileData`、`VFXGraph` など(非公開) | VFX Graph の取り込みに割り込み、生成されるシェーダーを書き換える | 警告を 1 回出す。対数の VFX だけ使えない | 読み込みごとに 1 回と、VFX の取り込みごと |
+| C2 | `RadialVfxImportHook.cs:129-392`(`a8459ac8d` で削除ずみ) | `VisualEffectResource.onCompileResource`、`onEarlyGetAuthoringCompileData`、`VFXGraph` など(非公開) | VFX Graph の取り込みに割り込み、生成されるシェーダーを書き換える | 警告を 1 回出す。対数の VFX だけ使えない | 読み込みごとに 1 回と、VFX の取り込みごと |
 | C3 | [VfxGraphAuthoring.cs](../../../Assets/Developer/Editor/VfxAuthoring/VfxGraphAuthoring.cs:81)、[VfxGraphBuilder.cs](../../../Assets/Developer/Editor/VfxAuthoring/VfxGraphBuilder.cs:99) | VFX Graph の編集用の型(非公開) | デモと検証用の VFX をコードから作る。読み取りの一部は、製品の [RadialVfxBackend.cs:156-162](../../../Assets/Omni/Core/Converter/RadialVfxBackend.cs:156) も使う | 例外 | 資産を作るとき。製品側は VFX の変換の対象を調べるとき |
 
 | 番号 | 置き換え先 | 置き換えられないときの案と、利用者への影響 | 作業量 | 危険 |
@@ -415,7 +415,7 @@ R1 の見張りは 1 回の描画で 2 回呼ばれ、合わせて 2.0 us(6000.7
 | 8 | 逆戻りの防止 | 配布する DLL を調べ、非公開 API へのリフレクションがあれば失敗する検査を、既存の .NET CLI に足す。例外の一覧には VFX だけを載せる | 検査が通る。わざと 1 つ足すと失敗する |
 
 - 段階 0 を先に行うのは、いちばん大きく、できるかどうかが未確認だからです。段階 1〜4 は、その結果を待たずに進められます。
-- 段階 7 は変換器を変えるので、`ConverterSources~` と `VersionedUrp~` の写しもそろえます。**版別の一式の作り直しと正式な受入は、段階 8 の後に 1 回だけ行います。**
+- 段階 7 は変換器を変えるので、`VersionedUrp~` の写しもそろえます。**版別の一式の作り直しと正式な受入は、段階 8 の後に 1 回だけ行います。**
 
 ### 7.3 飛行(F2〜F7)
 
@@ -614,7 +614,7 @@ F6 は、視線の適用を公開の `SceneView.rotation` に寄せます。物�
 - 6000.7.1f1 では、配布物の試験も足した 111 件のうち、110 件に合格しました。失敗した 1 件は `UrpShaderCoverageTests.EveryUrpShader_IsClassified` でした。URP 17.7.0 で増えた `Shadow2D.shader` と `BatchingTypeDebug.shader` が、分類表になかったためです。どちらも内部用なので、「変換しない」に足しました。
 - 本体へ反映した後の内容で、同じ 111 件を流しました。6000.6.12f1 と 6000.7.1f1 の両方で、すべて合格しました(2026-12-25)。
 - **URP に付属する `AutodeskInteractive` の 3 つも、古い形式です。** 版別の一式には、開発元で変換した物が入ります。一式がない版の Unity では、この 3 つは変換できなくなります。FBX の取り込みで、この 3 つが自動で割り当てられることがあります。
-- 版別の一式と `ConverterSources~` には、古い変換の写しが残っています。一式を作り直すと消えるので、それまでは検査の例外にします。
+- 版別の一式には、古い変換の写しが残っています。一式を作り直すと消えるので、それまでは検査の例外にします。
 
 ## 8. 全部は除けないときの方針
 

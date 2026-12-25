@@ -513,7 +513,7 @@ namespace Omni.Verification.Editor
             }
         }
 
-        /// <summary>URP 17.6の実行時Feature枠を、Render呼出しの間だけ複製へ交換する。</summary>
+        /// <summary>URP 17.7の実行時Feature枠を、Render呼出しの間だけ複製へ交換する。</summary>
         private sealed class IsolationFeatureSlot : IDisposable
         {
             private readonly List<ScriptableRendererFeature> features;
@@ -525,8 +525,8 @@ namespace Omni.Verification.Editor
 
             public IsolationFeatureSlot(ScriptableRenderer renderer)
             {
-                if (UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(ScriptableRenderer).Assembly)?.version != "17.6.0")
-                    throw new InvalidOperationException("SSAO isolation requires the inspected URP 17.6.0 contract.");
+                if (UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(ScriptableRenderer).Assembly)?.version != "17.7.0")
+                    throw new InvalidOperationException("SSAO isolation requires the inspected URP 17.7.0 contract.");
                 FieldInfo field = typeof(ScriptableRenderer).GetField("m_RendererFeatures", BindingFlags.Instance | BindingFlags.NonPublic);
                 features = field?.GetValue(renderer) as List<ScriptableRendererFeature>;
                 if (features == null) throw new InvalidOperationException("URP runtime feature list changed.");

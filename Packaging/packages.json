@@ -5,7 +5,7 @@
   "signingOrganizationId": "15669740438588",
   "_publisherComment": "publisherName: package.json の author に書く発行元の名前。Asset Store の発行者名と同じにする(提出ガイドライン 5.2.i)。個人名は書かない。変えるときは OmniDistributionPackageBuilder.cs の PublisherName も変える。",
   "publisherName": "AloneCraft",
-  "minimumUnity": "6000.6.0f1",
+  "minimumUnity": "6000.7.1f1",
   "license": "SEE LICENSE IN LICENSE.md",
   "core": {
     "name": "com.omni.rendering",

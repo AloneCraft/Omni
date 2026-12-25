@@ -171,8 +171,8 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("\"name\": \"com.omni.rendering\"", json);
             StringAssert.Contains("\"displayName\": \"Omni\"", json);
             StringAssert.Contains("\"version\": \"0.1.0\"", json);
-            StringAssert.Contains("\"unity\": \"6000.6\"", json);
-            StringAssert.Contains("\"unityRelease\": \"0f1\"", json);
+            StringAssert.Contains("\"unity\": \"6000.7\"", json);
+            StringAssert.Contains("\"unityRelease\": \"1f1\"", json);
             StringAssert.Contains("\"com.unity.nuget.newtonsoft-json\": \"3.2.2\"", json);
             StringAssert.DoesNotContain("com.unity.cinemachine", json);
             StringAssert.DoesNotContain("com.unity.timeline", json);

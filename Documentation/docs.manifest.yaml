@@ -23,7 +23,10 @@ languages: [ja, en]
 extraVersions:
   unity:
     - { version: "6000.6.4f1", reason: "Forward の照明の実測(KnownBehaviours.md の 1)を行った版" }
-  urp: []
+    - { version: "6000.6.8f1", reason: "6.6 系で測った値と画像の記録(順 8 で本文を見直すまでの間)" }
+    - { version: "6000.6.12f1", reason: "6.6 系で測った値と画像の記録(順 8 で本文を見直すまでの間)" }
+  urp:
+    - { version: "17.6.0", reason: "6.6 系で測った値の記録(順 8 で本文を見直すまでの間)" }
 
 sections:
   # ───────────────────────── ホーム ─────────────────────────

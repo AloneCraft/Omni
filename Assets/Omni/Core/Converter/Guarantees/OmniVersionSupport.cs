@@ -37,7 +37,7 @@ namespace Omni.Converter.Guarantees
     public static class OmniVersionSupport
     {
         /// <summary>Omni を検証した Unity の系統です（package.json の <c>unity</c> と同じ値）。</summary>
-        public const string VerifiedUnityLine = "6000.6";
+        public const string VerifiedUnityLine = "6000.7";
 
         private static readonly OmniConversionFamily[] s_PackageFamilies =
         {

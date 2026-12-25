@@ -715,7 +715,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 Assert.That(UnityEditor.PackageManager.PackageInfo.FindForAssembly(
                     typeof(ScriptableRenderer).Assembly)?.version,
-                    Is.EqualTo("17.6.0"), "検証済みURP 17.6.0以外では実行しない");
+                    Is.EqualTo("17.7.0"), "検証済みURP 17.7.0以外では実行しない");
                 FieldInfo field = typeof(ScriptableRenderer).GetField("m_RendererFeatures",
                     BindingFlags.Instance | BindingFlags.NonPublic);
                 features = field?.GetValue(renderer) as List<ScriptableRendererFeature>;

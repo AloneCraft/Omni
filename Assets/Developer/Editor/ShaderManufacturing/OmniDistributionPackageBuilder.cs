@@ -79,12 +79,12 @@ namespace Omni.Editor.Manager
         // 本体の依存（package.json）。Entities／Entities Graphics は任意です（あるときだけ検査を有効にします）。
         private static readonly string[][] s_PackageDependencies=
         {
-            new[]{"com.unity.render-pipelines.universal","17.6.0"},
+            new[]{"com.unity.render-pipelines.universal","17.7.0"},
             new[]{"com.unity.nuget.newtonsoft-json","3.2.2"},
-            new[]{"com.unity.inputsystem","1.20.1"},
-            new[]{"com.unity.visualeffectgraph","17.6.0"},
+            new[]{"com.unity.inputsystem","6.7.0"},
+            new[]{"com.unity.visualeffectgraph","17.7.0"},
             new[]{"com.unity.mathematics","1.4.0"},
-            new[]{"com.unity.ugui","2.6.0"},
+            new[]{"com.unity.ugui","2.7.0"},
             // VirtualGeometry の地形の生成（Burst のジョブ）。
             new[]{"com.unity.burst","2.0.0"},
             // Streaming の HTTP の取得元（UnityWebRequest）。
@@ -1634,8 +1634,8 @@ namespace Omni.Editor.Manager
             builder.Append("  \"name\": \"").Append(OmniProductPaths.PackageName).Append("\",\n");
             builder.Append("  \"displayName\": \"Omni\",\n");
             builder.Append("  \"version\": \"").Append(ProductVersion).Append("\",\n");
-            builder.Append("  \"unity\": \"6000.6\",\n");
-            builder.Append("  \"unityRelease\": \"0f1\",\n");
+            builder.Append("  \"unity\": \"6000.7\",\n");
+            builder.Append("  \"unityRelease\": \"1f1\",\n");
             builder.Append("  \"author\": {\"name\": \"").Append(PublisherName).Append("\"},\n");
             // Packaging/packages.json の license と同じ（LICENSE.md はパッケージの直下へ入れます）。
             builder.Append("  \"license\": \"SEE LICENSE IN LICENSE.md\",\n");

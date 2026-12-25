@@ -802,15 +802,11 @@
         "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileManifest.cs",
         "Assets/Omni/Core/Editor/VersionedConversion/UrpProfileDeployment.cs",
         "Assets/Developer/Editor/ShaderManufacturing/OmniUrpProfileCandidateBuilder.cs",
-        "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.8f1-URP17.6.0/Omni.ActiveShaderConverter.asmdef",
-        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.8f1-URP17.6.0/Urp/Shaders/BakedLit.shader",
-        "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json",
-        "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.11f1-URP17.6.0.json",
-        "Assets/Omni/Core/VersionedUrp~/Converter/6000.6.11f1-URP17.6.0/manifest.json",
-        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.6.11f1-URP17.6.0/manifest.json",
+        "Assets/Omni/Core/VersionedUrp~/Converter/6000.7.1f1-URP17.7.0/Omni.ActiveShaderConverter.asmdef",
+        "Assets/Omni/Core/VersionedUrp~/Shaders/URP/6000.7.1f1-URP17.7.0/Urp/Shaders/BakedLit.shader",
+        "Assets/Omni/Core/VersionedUrp~/Compatibility/6000.7.1f1-URP17.7.0.json",
         "Developer/UrpLayers.cs",
         "Packaging/packages.json",
-        "Assets/Omni/Core/Editor/VersionedConversion/ConverterSources~/README.md",
         "Developer/UrpManufacture.cs"
       ]
     },
