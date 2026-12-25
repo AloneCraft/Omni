@@ -1,5 +1,7 @@
 # Omni
 
+English: [Omni User Guide](OmniGuide.en.md)
+
 Omniは、非常に小さい尺度から天体規模までの位置・姿勢をLogical座標で保持し、UnityのScene View、Game View、Player、GPUへ有限精度の表示座標として投影するためのUnityアセットです。
 
 ## 導入

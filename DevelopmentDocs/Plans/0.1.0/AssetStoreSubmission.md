@@ -9,7 +9,7 @@ Omni を Unity Asset Store で配信するための条件、今の状態、本�
 | Omni Core（`com.omni.rendering`） | UPM（署名つき `.tgz`） | 変換器とシェーダーは `~` で終わるフォルダーにある。`.unitypackage` にはこのフォルダーが入らないので、UPM が前提 |
 | Omni Experimental、デモ | 別扱い | デモは非商用ライセンスなので、有料商品には入れない |
 
-UPM での配信には、発行者の本人確認が必要です（[UPM publishing](https://assetstore.unity.com/publishing/upm-publishing)）。公式の文書では UPM の配信を beta と書いているページもあります。提出の画面で、UPM が選べることを先に確かめてください。
+UPM での配信には、発行者の本人確認が必要です（[UPM publishing](https://assetstore.unity.com/publishing/upm-publishing)、[登録の手順](https://docs.unity.com/en-us/asset-store/publishing/upm-packages/apply)）。登録の審査は、通常 5〜7 営業日です。
 
 ## 条件と今の状態
 
@@ -20,16 +20,36 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 | 最新の Editor で非推奨 API の警告が無い（2.5.i） | 6.7.1 で出ていた 4 箇所は直した。新しい候補で確認する |
 | Domain Reload を無効にした Play に対応（2.5.h） | 開発プロジェクトは無効の設定で使っている。専用の試験はしていない |
 | コードに名前空間（2.5.a） | 満たす（例外は、名前で読み込む変換器の入口 1 種類） |
-| Unity の内部 API をリフレクションで呼ばない（2.5.g） | **満たさない**。使っている製品コードは、VFX Graph の取り込みと読み取りだけになった（2026-12-25）。ほかに、古い変換器の写し（`VersionedUrp~/Converter` と `ConverterSources~` の `OmniShaderGraphLegacyUpgrader.cs`）が配布物に入る。一式の作り直しで消す。審査で指摘される可能性がある。置き換えの計画と進み具合は [CoreReflectionRemoval.md](CoreReflectionRemoval.md) |
+| Unity の内部 API をリフレクションで呼ばない（2.5.g） | 製品コードからは無くした。最後に残っていた VFX Graph の分は、公開の機能だけで作る写しに替えた（2026-12-25）。**配布物はまだ満たさない**。古い変換器の写し（`VersionedUrp~/Converter` と `ConverterSources~` の `OmniShaderGraphLegacyUpgrader.cs`）が配布物に入るため。一式の作り直しで消す。置き換えの計画と進み具合は [CoreReflectionRemoval.md](CoreReflectionRemoval.md) |
 | メニューは Window か Tools の下（2.5.1.a） | 満たす（独自の最上位メニューは無い。`Assets/Create/Omni` のみ） |
 | パスは 150 文字未満（2.1.e） | 満たす（最長 145 文字）。UPM にも適用される（`Packages/` の後ろから数える）。下の「長いパス」 |
+| パッケージの名前（5.1.b、[下書きの作成](https://docs.unity.com/en-us/asset-store/publishing/upm-packages/create-draft)） | **満たさない見込み**。下の「パッケージの名前」 |
+| 分析データの収集は事前の同意が必要（1.5.e） | 自動の収集はない。外へ送るのは「報告を送信」を押したときだけ（送り先は `reports.alonecraft.com`）。審査の扱いは未確認なので、掲載文に書く |
 | `package.json` の必須項目（5.2.e、5.2.i） | `author` を足した（2026-12-24）。値は `Packaging/packages.json` の `publisherName`（今は `AloneCraft`）。発行者名と同じにする |
 | 大きさ（1.1.f） | ガイドラインは UPM を 700 MB まで、検証の道具の説明は 550 MB までと書いている。小さい方に合わせる |
-| 文書（2.3） | 詳しい文書は必須。オフラインの文書は「強く推奨」で、必須になる分類は書かれていない。英語で書く決まりは見つからなかった。同梱の `Documentation` は日本語だけ。英語版は `Documentation/en` にあるが、同梱していない |
+| 文書（2.3） | 詳しい文書は必須。オフラインの文書は「強く推奨」で、必須になる分類は書かれていない。英語で書く決まりは見つからなかった。英語の案内 `Documentation/OmniGuide.en.md` を足した（2026-12-25）。導入から制限までを 1 冊にまとめたもの。ほかの同梱文書は日本語で、詳しい英語版は `Documentation/en` にある |
 | 第三者ライセンスの表記（1.2.a） | Core の分だけに分けた（2026-12-24）。URP 由来の派生物は Unity Companion License |
 | GPL・帰属表示が必要なライセンスを含まない（1.2.b） | Core には含まない |
 | AI の利用の開示（1.6） | 下の下書きを使う。**必須** |
 | 正式な受入（社内の条件） | 未実施。署名した Core が必要 |
+
+### パッケージの名前
+
+2026-12-25 に公式の手順で確認しました。
+
+- 名前は `com.発行者.製品` の形です。先頭の `com.発行者` は、登録のときに決めます。
+- 発行者の部分は、本人確認した氏名か、持っているドメインです。ドメインは DNS の記録で確認します。`example.com` なら `com.example` です。
+- 登録した名前空間を変えるときは、Unity サポートへの連絡が必要です。
+
+今の名前は `com.omni.rendering` です。`omni.com` を持っていないと、使えない見込みです。`alonecraft.com` を登録するなら、`com.alonecraft.omni` のような名前になります。
+
+名前を変えるなら、一式の作り直しの前に変えます。変える所は次のとおりです。
+
+- 定数 `OmniProductPaths.PackageName`、`Packaging/packages.json`、`OmniDistributionPackageBuilder.cs`、`OmniWaterSurfaceConverter.cs`
+- 同梱の束（`VersionedUrp~` の 98 件）と草のひな型。中に `Packages/com.omni.rendering/` の道が書いてある
+- Timeline と Experimental の名前と依存、利用者向けの文書
+
+新しい名前は 1 文字長くなるだけですが、長いパスの試験も流し直します。
 
 ### 静的変数の警告（UAL0010・UAL0013）
 
@@ -59,12 +79,14 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 
 ## 本人が行うこと
 
-1. 発行者アカウントを作り、本人確認を済ませる（組織の場合は DUNS と公開サイトが必要）。支払いと税の情報も登録する。発行者名が `AloneCraft` でないときは、`Packaging/packages.json` の `publisherName` と `OmniDistributionPackageBuilder.cs` の `PublisherName` を同じ名前に直す。
+1. 発行者アカウントを作り、本人確認を済ませる（組織の場合は DUNS と公開サイトが必要）。UPM の登録では、名前空間を決める（上の「パッケージの名前」）。支払いと税の情報も登録する。発行者名が `AloneCraft` でないときは、`Packaging/packages.json` の `publisherName` と `OmniDistributionPackageBuilder.cs` の `PublisherName` を同じ名前に直す。
 2. Unity Hub から、署名に使う組織のメンバーとしてサインインした Editor で、このプロジェクトを開く。
 3. 署名つきの書き出しを実行する（`Tools/Invoke-OmniOpenEditorCommand.ps1` の `export-omni-asset-store-core-signed`、または Omni Developer の配布タブ）。組織 ID は `Packaging/packages.json` の `signingOrganizationId`。
-4. 受入と clean import の結果を確認する。Asset Store Publishing Tools の Validator も、種類に UPM を選んで実行する。
+4. 受入と clean import の結果を確認する。Asset Store Publishing Tools の Validator（`Window > Tools > Asset Store > Validator`）も、種類に UPM を選んで実行する。
 5. 価格、対応版の表記、商品画像、動画を決める。
-6. Publisher Portal で下書きを作り、アップロードして提出する。
+6. Publisher Portal で下書きを作る。Core だけなら「単一パッケージ」を選ぶ。
+7. Editor の `Window > Tools > Asset Store > Uploader` の UPM のタブからアップロードする。
+8. Portal でパッケージ、製品の情報、画像と動画を入れて提出する。承認の後すぐ公開するか、自分で公開するかを選べる。審査は 5 営業日以上かかる。
 
 ## 掲載文の下書き（英語）
 
@@ -85,6 +107,10 @@ Included:
 
 Requirements: Unity 6.7 (URP). Windows (Direct3D 12) and Web (WebGPU) are build targets.
 
+Problem reports: the Omni Manager can send a rendering report to the publisher (reports.alonecraft.com). Nothing is sent until you review the contents and confirm.
+
+Third-party notices: this package includes components under the Unity Companion License. See Third-Party Notices.txt in the package.
+
 Limitations: Deferred renderers, mobile platforms, WebGL 2, HDRP, Built-in and Entities Graphics are not supported. Custom shaders may not be convertible. Some lighting paths are limited. See the documentation for the full list.
 
 ## AI の開示の下書き（英語）
@@ -95,4 +121,4 @@ Limitations: Deferred renderers, mobile platforms, WebGL 2, HDRP, Built-in and E
 
 ## 商品画像・動画
 
-必要な寸法と枚数は、Publisher Portal の画面で確認します（ガイドラインの本文では確認できませんでした）。画像は実際の描画を使います。
+必要な寸法と枚数は、Publisher Portal の画面で確認します（ガイドラインと UPM の手順のページには書かれていませんでした。2026-12-25 に確認）。画像は実際の描画を使います。
