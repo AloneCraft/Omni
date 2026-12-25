@@ -2,7 +2,7 @@
 id: developer.renderer-features
 status: draft
 description: "The rules for when your own Renderer Feature or full-screen Pass reads the scene depth: the functions and steps that turn the mapped value in the depth buffer back into a physical (logical) position and depth."
-translationOf: 85809d0209c96d30
+translationOf: 963416c24063342d
 ---
 # Integrate with an existing rendering setup
 
@@ -39,7 +39,7 @@ The following is the function with which Omni's own virtual shadow shader (`Omni
 
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpace.hlsl"
 
 // The pixel's position relative to the camera (the eye) (m, physical).
 float3 VsmCameraRelative(float2 uv, float deviceDepth)

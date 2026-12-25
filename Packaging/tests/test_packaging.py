@@ -266,7 +266,7 @@ class InstallableDemoSampleTests(unittest.TestCase):
         self.repo._asset('Assets/Omni/Demos/Scene.unity',
                          'Assets/Omni/Demos/Scene.unity\nAssets/Omni/Experimental/Core/Nature/N.txt\n', '6')
         self.repo.config['demoSample'] = {
-            'name': 'com.omni.rendering.demo-samples', 'displayName': 'Omni Demo Samples',
+            'name': 'com.alonecraft.omni.demo-samples', 'displayName': 'Omni Demo Samples',
             'description': 'Separate demo sample', 'keywords': ['samples'],
             'sampleName': 'Omni Demo', 'source': 'Assets/Omni/Demos',
             'dependencies': ['com.unity.test-framework'], 'license': 'LicenseRef-Omni-Demo-NonCommercial',
@@ -290,7 +290,7 @@ class InstallableDemoSampleTests(unittest.TestCase):
             path = self.build_sample()
         manifest = package_json_of(path)
         self.assertEqual(manifest['dependencies'].get('com.unity.modules.unitywebrequest'), '1.0.0')
-        self.assertEqual(manifest['dependencies'].get('com.omni.rendering'), '0.1.0')
+        self.assertEqual(manifest['dependencies'].get('com.alonecraft.omni'), '0.1.0')
 
     def test_sample_validation_checks_exact_core_and_notices(self):
         with quiet():
@@ -315,17 +315,17 @@ class InstallableDemoSampleTests(unittest.TestCase):
         with tarfile.open(path, 'r:gz') as archive:
             names = set(archive.getnames())
             manifest = json.load(archive.extractfile('package/package.json'))
-            self.assertEqual(manifest['dependencies']['com.omni.rendering'], '0.1.0')
+            self.assertEqual(manifest['dependencies']['com.alonecraft.omni'], '0.1.0')
             self.assertEqual(manifest['dependencies']['com.unity.test-framework'], '1.8.0')
             self.assertEqual(manifest['samples'][0]['path'], 'Samples~/Demo')
             identity = json.load(archive.extractfile('package/core-identity.json'))
             self.assertEqual(identity['sha256'], self.core_sha)
-            self.assertEqual(manifest['dependencies']['com.omni.rendering.experimental'], '0.1.0')
+            self.assertEqual(manifest['dependencies']['com.alonecraft.omni.experimental'], '0.1.0')
             self.assertFalse([n for n in names if '/Dependencies/' in n])
             self.assertNotIn('package/Runtime/A.txt', names)
             text = archive.extractfile('package/Samples~/Demo/Demos/Scene.unity').read().decode('utf-8')
             self.assertIn('Assets/Samples/Omni Demo Samples/0.1.0/Omni Demo/Demos/Scene.unity', text)
-            self.assertIn('Packages/com.omni.rendering.experimental/Nature/N.txt', text)
+            self.assertIn('Packages/com.alonecraft.omni.experimental/Nature/N.txt', text)
             self.assertIn(b'Non-commercial', archive.extractfile('package/LICENSE.md').read())
 
     def test_explicit_development_source_is_not_packaged(self):
@@ -620,8 +620,8 @@ class ValidatorTests(unittest.TestCase):
 
     def test_version_mismatch_is_reported(self):
         report = vp.Report()
-        data = b'{"name": "com.omni.rendering", "version": "0.1.1", "unity": "6000.6", "unityRelease": "0f1"}'
-        vp.validate_package_json(data, 'com.omni.rendering', '0.1.0', self.CONFIG, report, 'core')
+        data = b'{"name": "com.alonecraft.omni", "version": "0.1.1", "unity": "6000.6", "unityRelease": "0f1"}'
+        vp.validate_package_json(data, 'com.alonecraft.omni', '0.1.0', self.CONFIG, report, 'core')
         self.assertTrue(any('version' in e for e in report.errors))
 
     def test_author_must_be_the_publisher_name(self):
@@ -629,10 +629,10 @@ class ValidatorTests(unittest.TestCase):
         for author, accepted in (({'name': publisher}, True), ({'name': 'x'}, False), (publisher, False), (None, False),
                                  ({'name': publisher, 'email': 'x@example.com'}, False)):
             report = vp.Report()
-            package = {'name': 'com.omni.rendering', 'version': '0.1.0'}
+            package = {'name': 'com.alonecraft.omni', 'version': '0.1.0'}
             if author is not None:
                 package['author'] = author
-            vp.validate_package_json(json.dumps(package).encode('utf-8'), 'com.omni.rendering', '0.1.0', self.CONFIG, report, 'core')
+            vp.validate_package_json(json.dumps(package).encode('utf-8'), 'com.alonecraft.omni', '0.1.0', self.CONFIG, report, 'core')
             self.assertEqual(accepted, not any('author' in e for e in report.errors), author)
 
     def test_forbidden_paths_lfs_pointers_and_missing_meta(self):
@@ -787,7 +787,7 @@ class ArchiveTests(unittest.TestCase):
             archive = build_archive('core', repo.root, repo.config, '0.1.0', os.path.join(folder, 'out'), 0)
             with tarfile.open(archive) as package:
                 self.assertEqual(package.extractfile('package/Runtime/A.txt').read(),
-                                 b'Assets/Samples/Omni/0.1.0/Demos/A.shader and Packages/com.omni.rendering/Runtime/B.hlsl')
+                                 b'Assets/Samples/Omni/0.1.0/Demos/A.shader and Packages/com.alonecraft.omni/Runtime/B.hlsl')
 
 
 if __name__ == '__main__':

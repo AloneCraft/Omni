@@ -24,8 +24,8 @@ namespace OmniPackageValidation
     /// </summary>
     public sealed class OmniPackageValidationTests
     {
-        private const string CoreName = "com.omni.rendering";
-        private const string SamplesName = "com.omni.rendering.samples";
+        private const string CoreName = "com.alonecraft.omni";
+        private const string SamplesName = "com.alonecraft.omni.samples";
 
         [Serializable]
         private sealed class Expected

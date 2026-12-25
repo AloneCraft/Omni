@@ -55,7 +55,7 @@ flowchart TB
 
 ## Experimental の範囲
 
-[現行の配布定義](../../../Packaging/packages.json)では `com.omni.rendering.experimental` が Exploration、Nature、PcgWfc、VirtualGeometry、VirtualObject と選択式のサンプルを扱う。[現行の製造処理](../../../Developer/CompanionPackageBuild.cs)は Experimental から同版の Core へ依存を張る。初回の目標では [デモ別の依存とサンプル共通資産の配布](../07_配布と移行/04_デモとSamplesの共通資産.md) の Exploration と Nature を Samples に移し、PcgWfc・VG・VO・VS を Experimental に収録する。Experimental から本体への向きを保ち、サンプル用と旧資産移行用を合わせた同版の別アーカイブとして提供する。正式サポート範囲と実験機能の範囲を README とサンプル選択画面で示す。
+[現行の配布定義](../../../Packaging/packages.json)では `com.alonecraft.omni.experimental` が Exploration、Nature、PcgWfc、VirtualGeometry、VirtualObject と選択式のサンプルを扱う。[現行の製造処理](../../../Developer/CompanionPackageBuild.cs)は Experimental から同版の Core へ依存を張る。初回の目標では [デモ別の依存とサンプル共通資産の配布](../07_配布と移行/04_デモとSamplesの共通資産.md) の Exploration と Nature を Samples に移し、PcgWfc・VG・VO・VS を Experimental に収録する。Experimental から本体への向きを保ち、サンプル用と旧資産移行用を合わせた同版の別アーカイブとして提供する。正式サポート範囲と実験機能の範囲を README とサンプル選択画面で示す。
 
 例えば [Void Megastructure の参照](../../../Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/Omni.PcgWfc.VirtualObject.asmdef)には Virtual Object、PcgWfc、Radial があり、[シーンの構築処理](../../../Assets/Omni/Experimental/Demos/VoidMegastructure/Runtime/VoidMegastructure.cs)は Logical も使う。この例では Logical は本体から、Virtual Object と PcgWfc は Experimental から解決する。すべてのサンプルに VG・VO を要求しない。[デモの構築処理](../../../Assets/Omni/Experimental/Demos/VoidMegastructure/Editor/VoidMegastructureAutomation.cs)は `OmniVirtualShadowsSceneSwitch` も追加している。初回は [VirtualShadows を通常 URP 向けに独立させる](04_Virtual/01_VirtualShadowsの独立.md) の仮想シャドウも Experimental から解決する。通常の影と対数深度の基本処理は本体で維持する。
 

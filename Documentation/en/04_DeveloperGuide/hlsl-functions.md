@@ -2,7 +2,7 @@
 id: developer.hlsl-functions
 status: draft
 description: The load order of Omni's public HLSL includes, and how to use the mapping, inverse-mapping, and screen-space functions. For each function, it shows whether its inputs and outputs are in unmapped (logical) space or mapped (render) space.
-translationOf: 31b324ecf28004bf
+translationOf: 342686222e8241c3
 ---
 # Using the HLSL functions
 
@@ -36,7 +36,7 @@ Write the include paths using the package location.
 
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl"
 ```
 
 The list of files is in [Include files](../APIReference/HLSL/includes.md).

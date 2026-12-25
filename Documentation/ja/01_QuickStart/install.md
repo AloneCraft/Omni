@@ -15,7 +15,7 @@ description: "標準カメラで始めるための本体と Quick Start の導�
 
 標準の Unity Camera で開始できます。Observer の Cinemachine 連携を使う場合は Unity Cinemachine を追加します。Editor が Cinemachine Observer の Prefab を Samples へ取り込みます。高精度座標のトラックを使う場合は、同じ版の `Omni.Timeline-<version>.tgz` を追加します。Unity Timeline はこの拡張の依存です。
 
-旧版の Timeline 資産があるプロジェクトでは、Editor を閉じ、Packages フォルダに新しい Core と Timeline の両方の tarball を用意します。`Packages/manifest.json` の `dependencies` に `com.omni.rendering.timeline` とその `file:Omni.Timeline-<version>.tgz` を追加し、Core の参照も同じ版に更新してから再度開きます。これで Unity は両者を一度に解決します。元のシーンと Timeline を開いてバインドとキーを確認してください。
+旧版の Timeline 資産があるプロジェクトでは、Editor を閉じ、Packages フォルダに新しい Core と Timeline の両方の tarball を用意します。`Packages/manifest.json` の `dependencies` に `com.alonecraft.omni.timeline` とその `file:Omni.Timeline-<version>.tgz` を追加し、Core の参照も同じ版に更新してから再度開きます。これで Unity は両者を一度に解決します。元のシーンと Timeline を開いてバインドとキーを確認してください。
 
 ## 大型デモ
 

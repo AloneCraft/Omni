@@ -7,7 +7,7 @@ description: "RadialWarpNode.hlsl の Shader Graph の Custom Function の、入
 
 <!-- 自動生成(Documentation/Tools/ApiGenerator)。手で直さない。説明は _notes/page.ShaderGraph.custom-functions.md に書く。 -->
 
-`Packages/com.omni.rendering/Runtime/Sharders/RadialWarpNode.hlsl` にある、Shader Graph の Custom Function（Type = File）の関数です。どの関数にも `_float` 版と `_half` 版があります。これらのノードは、対数描画への切替のときに変換器が Graph へ足します。自分で置く必要はありません。
+`Packages/com.alonecraft.omni/Runtime/Sharders/RadialWarpNode.hlsl` にある、Shader Graph の Custom Function（Type = File）の関数です。どの関数にも `_float` 版と `_half` 版があります。これらのノードは、対数描画への切替のときに変換器が Graph へ足します。自分で置く必要はありません。
 
 | Graph | 変換器が足すノード |
 | --- | --- |

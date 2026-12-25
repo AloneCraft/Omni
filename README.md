@@ -12,8 +12,8 @@ Omni は、非常に小さい尺度から天体規模までの位置・姿勢を
 
 | ファイル | 内容 |
 | --- | --- |
-| `Omni-<version>.tgz` | **Omni Core**（UPM パッケージ `com.omni.rendering`）。Unity Package Manager から入れます。 |
-| `Omni.Samples-<version>.tgz` | **Omni Samples**（UPM パッケージ `com.omni.rendering.samples`）。Omni Core に依存します。 |
+| `Omni-<version>.tgz` | **Omni Core**（UPM パッケージ `com.alonecraft.omni`）。Unity Package Manager から入れます。 |
+| `Omni.Samples-<version>.tgz` | **Omni Samples**（UPM パッケージ `com.alonecraft.omni.samples`）。Omni Core に依存します。 |
 | `Omni.Demo-<version>.zip` | **デモのプロジェクト**。EarthToMoon、SolarSystem、CosmicScale を入れた Unity プロジェクトです。 |
 
 ### Core を入れる

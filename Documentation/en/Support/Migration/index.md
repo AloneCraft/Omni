@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: 9762496b19eb5d7f
+translationOf: 1cabf154a558523f
 ---
 # Migration guide
 
@@ -58,7 +58,7 @@ After you upgrade, only the first Play may stop with "BRG sidecar is stale" or "
 
 - There is no mechanism that guarantees several Unity patch versions at the same time. The guarantee row applies to the versions that were verified. Patch versions that are not supported show "Validated only".
 - The actual operation of upgrading Omni (such as replacing the package) has not been verified, because 0.1.0 is the first version (not verified).
-- How combinations of Omni Core and experimental package (`com.omni.rendering.experimental`) versions are handled has not been verified (not verified).
+- How combinations of Omni Core and experimental package (`com.alonecraft.omni.experimental`) versions are handled has not been verified (not verified).
 
 ## Related
 

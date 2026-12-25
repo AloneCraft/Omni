@@ -10,13 +10,13 @@ Omniは、非常に小さい尺度から天体規模までの位置・姿勢をL
 
 ### Unity Asset Store 向け
 
-1. Unity の URP プロジェクトに Omni 本体（`com.omni.rendering`）を導入します。URP、Input System、VFX Graph、uGUI はパッケージの依存として入ります。
+1. Unity の URP プロジェクトに Omni 本体（`com.alonecraft.omni`）を導入します。URP、Input System、VFX Graph、uGUI はパッケージの依存として入ります。
 2. Package Manager で `Omni` を選び、`Samples` タブから `Quick Start` を取り込みます。標準描画と対数描画を比較できる小さなシーンで、`Assets/Samples/Omni/<version>/Quick Start` に入ります。
-3. 大型デモを試す場合は、同じ版の Omni Timeline と Experimental UPM パッケージ（`com.omni.rendering.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
+3. 大型デモを試す場合は、同じ版の Omni Timeline と Experimental UPM パッケージ（`com.alonecraft.omni.experimental`）を Package Manager から先に導入します。Unity の `Assets > Import Package > Custom Package...` で別配布の `Omni-Demos-<version>.unitypackage` を読み込み、`Assets/Samples/Omni/<version>/Demos` からデモを開きます。
 
 ### GitHub Releases 向け
 
-GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。Quick Start は Omni 本体の Samples タブから取り込みます。標準の Camera で始められます。Omni の高精度トラックを使う場合は同じ版の `com.omni.rendering.timeline` を、Observer リグを使う場合は Cinemachine を追加します。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
+GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manager` の `+` から `Add package from tarball...` で導入します。Quick Start は Omni 本体の Samples タブから取り込みます。標準の Camera で始められます。Omni の高精度トラックを使う場合は同じ版の `com.alonecraft.omni.timeline` を、Observer リグを使う場合は Cinemachine を追加します。大型デモの形式と依存関係は、対象バージョンの配布案内を確認してください。
 
 ## 対応環境
 
@@ -58,7 +58,7 @@ Omniは独自の品質プロファイルや品質設定を持ちません。品�
 
 ## フォルダ
 
-パッケージ（`Packages/com.omni.rendering`）の内容です。
+パッケージ（`Packages/com.alonecraft.omni`）の内容です。
 
 | フォルダ | 内容 |
 | --- | --- |

@@ -12,7 +12,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 
 | フォルダ | 内容 | 配布 |
 | --- | --- | --- |
-| `Assets/Omni/Core/` | Logical、Radial、URP 変換と Editor。開発ツリーにある `Runtime/Sequencer` は Omni Timeline に、`Verification` は開発用検証に属する | Core は `com.omni.rendering`、Timeline は `com.omni.rendering.timeline` |
+| `Assets/Omni/Core/` | Logical、Radial、URP 変換と Editor。開発ツリーにある `Runtime/Sequencer` は Omni Timeline に、`Verification` は開発用検証に属する | Core は `com.alonecraft.omni`、Timeline は `com.alonecraft.omni.timeline` |
 | `Assets/Omni/Demos/` | EarthToMoon、SolarSystem、CosmicScale、Moon などのデモと共有資産 | 配布方針は UPM または Package Manager の Samples。現行の書き出し形式は `.unitypackage` |
 | `Assets/Omni/Experimental/` | `Core/` は再利用可能な実験機能、`Demos/` は Dots、VoidDebris、VoidMegastructure、`Development/Tests/` は開発用試験 | 実験機能と利用例を公開する。開発用試験は内部用。製品化まで API や挙動は変わり得る |
 | `Assets/Developer/` | 開発専用。利用者に見せない | しない |
@@ -47,7 +47,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Generator | `Assets/Omni/Core/Editor/Manager/` | ShaderLab/HLSL/ShaderGraph変換、sidecar、manifest、Material適用、検証。 |
 | Verification | `Assets/Developer/Verification/Core/` | 購入者向けHub、深度fixture、機能別Scene、Playerでの導入確認。外部から取り込んだ資産もデモの資産も含まない（デモの資産を使う検証Sceneは、配布物では本体だけで動く代わりのSceneに差し替える）。 |
 | Demos | `Assets/Omni/Demos/` | Earth to Moon、Solar System、Cosmic Scale（大きさの比較、入れ子の階層、宇宙イベント）のデモ。本体の UPM パッケージには入れず、別の unitypackage（`Assets/Samples/Omni/<version>/Demos` へ取り込む）で配る。 |
-| Distribution | `Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Samples/`、`Assets/Developer/Distribution/PackageStandIns/` | 現行の書き出し元は、UPM の `.tgz`（`com.omni.rendering`）が `Assets/Omni/Core`、デモの `.unitypackage` が `Assets/Omni/Demos`。Samples タブの例と代わりの Scene の元は `Assets/Developer` に置く。詳細は「配布物の書き出しと受入」を参照する。 [Verification](Verification.md) |
+| Distribution | `Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs`、`Assets/Omni/Samples/`、`Assets/Developer/Distribution/PackageStandIns/` | 現行の書き出し元は、UPM の `.tgz`（`com.alonecraft.omni`）が `Assets/Omni/Core`、デモの `.unitypackage` が `Assets/Omni/Demos`。Samples タブの例と代わりの Scene の元は `Assets/Developer` に置く。詳細は「配布物の書き出しと受入」を参照する。 [Verification](Verification.md) |
 | Development | `Assets/Developer/`、`Tools/` | 内部テスト、Shader製造、検証自動化。開発専用の比較 Scene は `Verification/Examples/`、診断・計測 Scene は `Verification/Fixtures/`、月と星空の共用資産は `Verification/Shared/`。Asset Store配布対象外。 |
 | VirtualGeometry | `Assets/Omni/Experimental/Core/VirtualGeometry/` | 試験段階（2026-11-17 に Core から分けた）。実行時に cluster を生成して GPU で cull・描画する経路、惑星の Cell の地形と接地、ビルド済みメッシュ（`Omni.VirtualGeometry.*`）。全てのデモが使う。`Streaming/Common` の Streaming（`Omni.Streaming.*`。取得元・カタログ・保存先・展開器を差し替えられる、データのストリーミングの長期ランタイム。純 C# の中核 + `.otp` 形式 + Unity 接続。仕様は `DevelopmentDocs/Plans/0.1.0/StreamingRuntime.md`）は、使うのが VG の Cell の高さの供給（`Omni.VirtualGeometry.Streaming`）と Moon デモだけなので VG の中に置く。VG は本体の `Radial.Runtime` だけを参照する。 |
 | VirtualObject | `Assets/Omni/Experimental/Core/VirtualObject/` | 試験段階。物を画面上の大きさで表現の段に切り替える（`Omni.VirtualObject.Runtime`）。VG を参照しない（画面の大きさの式は VG と同じ式の写しを持ち、同じ値になることを試験で守る）。VG の地形の Cell を VO の段にする橋渡しは `Experimental/Core/VirtualGeometry/VirtualObjectBridge`（`Omni.VirtualGeometry.VirtualObjectBridge`。VG と VO の両方を参照する唯一のまとまり）。 |

@@ -2,7 +2,7 @@
 id: advanced.procedural-generation
 status: draft
 description: Using the experimental PcgWfc and the VoidMegastructure demo as teaching material, this page explains how to build a layout that gives the same result every time from a version and a seed. It includes advancing little by little within a per-frame time budget, and a setup that shows each cell with a VirtualObject.
-translationOf: b45b35328ea7152b
+translationOf: a9b2ca7e7032a321
 ---
 # Work with procedural generation
 
@@ -22,7 +22,7 @@ These captures of Void Megastructure show faint clusters at a distance and indiv
 
 ## Prerequisites
 
-- The Omni core and the experimental features package `com.omni.rendering.experimental` (display name Omni Experimental) are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md).
+- The Omni core and the experimental features package `com.alonecraft.omni.experimental` (display name Omni Experimental) are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md).
 - To use PcgWfc you need Burst and Collections.
 - In the asmdef of the script that uses it, add the experimental features assembly to `Assembly Definition References`. The experimental features assembly is not referenced automatically (`autoReferenced: false`).
 - Import the VoidMegastructure demo by selecting `Omni Experimental` in the Package Manager and choosing `Void Megastructure and Debris` in the `Samples` tab. The import destination is `Assets/Samples/Omni Experimental/<version>/`.

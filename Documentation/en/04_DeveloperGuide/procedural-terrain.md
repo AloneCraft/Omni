@@ -2,7 +2,7 @@
 id: developer.procedural-terrain
 status: draft
 description: How to use the entry point (IPlanetHeightProvider) that passes your own height function to the experimental VirtualGeometry feature. It is an experimental API, is not officially supported, and may change.
-translationOf: 01d5a8fa2b496aa2
+translationOf: c37458f4237457bf
 ---
 # Connect procedural terrain generation
 
@@ -18,7 +18,7 @@ Imagine two terrain cells meeting at the lunar horizon. A query at their common 
 
 ## Prerequisites
 
-- Experimental features are distributed as a separate package from Omni itself, `com.omni.rendering.experimental`. Install Omni itself first, and then install `Omni.Experimental-<version>.tgz` of the same version from Package Manager with "Add package from tarball".
+- Experimental features are distributed as a separate package from Omni itself, `com.alonecraft.omni.experimental`. Install Omni itself first, and then install `Omni.Experimental-<version>.tgz` of the same version from Package Manager with "Add package from tarball".
 - The experimental assemblies are **not referenced automatically** (`autoReferenced: false`). To use them from your own scripts, add the following assembly to `Assembly Definition References` of the asmdef on the using side.
 
   ```text

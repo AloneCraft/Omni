@@ -217,7 +217,7 @@ def prepare(run, name, work_root=None):
             source_embedded.rename(archive)
             embedded.append({'name': package_name, 'version': data.get('version'), 'archivedAt': str(archive)})
     # Existing samples occasionally contain an older test package reference.
-    manifest['dependencies'].pop('com.omni.rendering', None)
+    manifest['dependencies'].pop('com.alonecraft.omni', None)
     write(manifest_path, manifest)
     lock = project / 'Packages/packages-lock.json'
     if lock.exists():
@@ -406,7 +406,7 @@ def run_sample(run, name, package, stop_after, work_root=None):
 def install_core(project, package):
     manifest_path = project / 'Packages/manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
-    manifest['dependencies']['com.omni.rendering'] = 'file:' + package.as_posix()
+    manifest['dependencies']['com.alonecraft.omni'] = 'file:' + package.as_posix()
     write(manifest_path, manifest)
 
 
@@ -482,7 +482,7 @@ def main():
         marker = json.loads((source / 'acceptance-prepared.json').read_text(encoding='utf-8'))
         marker['seededFrom'] = str(source)
         write(target / 'acceptance-prepared.json', marker)
-    package = run / 'package/com.omni.rendering-0.1.0.tgz'
+    package = run / 'package/com.alonecraft.omni-0.1.0.tgz'
     if args.package and not package.exists():
         package.parent.mkdir(exist_ok=True)
         shutil.copyfile(args.package, package)
@@ -497,7 +497,7 @@ def main():
             project = prepare(run, name, args.work_root)
             manifest_path = project / 'Packages/manifest.json'
             manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
-            manifest['dependencies']['com.omni.rendering'] = 'file:' + package.as_posix()
+            manifest['dependencies']['com.alonecraft.omni'] = 'file:' + package.as_posix()
             write(manifest_path, manifest)
             light = args.only_step in ['store-tests', 'ai-prepare']
             imported = unity(run, name, project, 'import', extra=['-nographics'] if light else [])

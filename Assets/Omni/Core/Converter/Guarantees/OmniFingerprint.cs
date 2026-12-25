@@ -32,7 +32,7 @@ namespace Omni.Converter.Guarantees
         }
 
         /// <summary>
-        /// 本文に入った本体の根（開発では <c>Assets/Omni</c>、配布では <c>Packages/com.omni.rendering</c>）を
+        /// 本文に入った本体の根（開発では <c>Assets/Omni</c>、配布では <c>Packages/com.alonecraft.omni</c>）を
         /// <see cref="OmniRootToken"/> へ置き換えます。生成物は根の資産パスを本文へ書くため、置き換えないと
         /// 開発環境と配布物で同じ変換の指紋が一致しません。
         /// </summary>

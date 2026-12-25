@@ -623,7 +623,7 @@ public static class SampleAcceptance
             previousQualityPipeline = QualitySettings.renderPipeline;
             var pipeline = QualitySettings.renderPipeline ?? GraphicsSettings.defaultRenderPipeline;
             report.pipeline = AssetDatabase.GetAssetPath(pipeline);
-            var info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+            var info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.alonecraft.omni/package.json");
             report.packageRoot = info == null ? null : info.resolvedPath;
             report.packageVersion = info == null ? null : info.version;
             var switchType = Find("Omni.Editor.Manager.RadialRenderingSwitch");
@@ -1250,7 +1250,7 @@ public static class SampleAcceptance
                     for (int i = 0; i < shaders.Count; i++)
                     {
                         var variant = shaders[i];
-                        const string inject = "#include \"Packages/com.omni.rendering/Runtime/Sharders/RadialVfxInject.hlsl\"";
+                        const string inject = "#include \"Packages/com.alonecraft.omni/Runtime/Sharders/RadialVfxInject.hlsl\"";
                         if (!variant.patched.Contains(inject) || !variant.patched.Contains("#define USE_FLIPBOOK 1") ||
                             variant.patched.Contains("#define USE_FLIPBOOK_INTERPOLATION 1"))
                             throw new InvalidOperationException("Expected a single-frame Flipbook.");
@@ -2570,7 +2570,7 @@ float4 AcceptanceVfxProjectedGraphXY(float3 positionWS)
             record.outcome = result;
             if (!record.switchSucceeded) throw new InvalidOperationException("Grass Manager switch returned " + result);
 
-            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.alonecraft.omni/package.json");
             var urp = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.render-pipelines.universal/package.json");
             report.packageRoot = package?.resolvedPath;
             report.packageVersion = package?.version;
@@ -5332,7 +5332,7 @@ color = half4(0.25h, 0.25h, 0.25h, 1);
         if (Environment.GetCommandLineArgs().Contains("-acceptanceTerrainBenchmark"))
         {
             var packageRoot = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(
-                "Packages/com.omni.rendering/Runtime/Render/RadialGlobalRenderSystem.cs").resolvedPath;
+                "Packages/com.alonecraft.omni/Runtime/Render/RadialGlobalRenderSystem.cs").resolvedPath;
             using var hash = SHA256.Create();
             using var input = File.OpenRead(Path.Combine(packageRoot, "Runtime/Render/RadialGlobalRenderSystem.cs"));
             terrainRuntimeSha256 = BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "").ToLowerInvariant();

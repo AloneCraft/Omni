@@ -2,11 +2,11 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: 35b86f5cbfd9b4ca
+translationOf: e114420d8ceba9dd
 ---
 # Files Omni creates in your project
 
-The core of Omni is inside the package (`Packages/com.omni.rendering`). This page lists the files that Omni creates **outside the package**, that is, in your project, and the files it rewrites.
+The core of Omni is inside the package (`Packages/com.alonecraft.omni`). This page lists the files that Omni creates **outside the package**, that is, in your project, and the files it rewrites.
 
 ## List
 

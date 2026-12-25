@@ -16,7 +16,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string path = "Assets/Omni/Core/" + relative;
             if (File.Exists(path)) return File.ReadAllText(path);
-            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+            var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.alonecraft.omni/package.json");
             Assert.That(package, Is.Not.Null, "Core source/package is required");
             return File.ReadAllText(Path.Combine(package.resolvedPath, relative));
         }

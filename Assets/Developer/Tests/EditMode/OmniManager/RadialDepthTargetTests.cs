@@ -196,7 +196,7 @@ ENDHLSL
                 Assert.Ignore("H2 is disabled or required device capabilities are missing.");
             const string root = "Assets/Omni/Core/Editor/Manager/NativeDraw/Grass/Data~/Templates";
             string template = File.ReadAllText(root + "/6000.6.12f1-urp17.6/GrassWorldClip.hlsl.template")
-                .Replace("Packages/com.omni.rendering/", "Assets/Omni/Core/");
+                .Replace("Packages/com.alonecraft.omni/", "Assets/Omni/Core/");
             string source = @"Shader ""Hidden/Omni/GrassH2Probe"" { SubShader { Pass { Cull Off ZTest Always ZWrite Off
 HLSLPROGRAM
 #pragma target 4.5

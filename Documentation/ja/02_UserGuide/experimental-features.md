@@ -37,7 +37,7 @@ Streaming は VirtualGeometry の部品の一部として入ります。DOTS Rad
 
 ## 入れ方
 
-実験的機能は、Omni 本体(`com.omni.rendering`)とは別のパッケージ `com.omni.rendering.experimental`(表示名「Omni Experimental」)で配ります。本体と同じ版を使います。
+実験的機能は、Omni 本体(`com.alonecraft.omni`)とは別のパッケージ `com.alonecraft.omni.experimental`(表示名「Omni Experimental」)で配ります。本体と同じ版を使います。
 
 1. 先に Omni 本体を入れます。
 2. Package Manager の「Add package from tarball」で、`Omni.Experimental-<版>.tgz` を選びます。Omni 本体の版と同じものを選びます。

@@ -35,7 +35,7 @@ include の指定は、パッケージの場所で書きます。
 
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl"
 ```
 
 ファイル一覧は [include ファイル](../APIReference/HLSL/includes.md)にあります。

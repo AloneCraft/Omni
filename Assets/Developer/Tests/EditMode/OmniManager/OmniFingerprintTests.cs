@@ -82,7 +82,7 @@ namespace Omni.Editor.Manager.Tests
         {
             const string development = "#include \"Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl\"\n" +
                 "#include \"Assets/OmniObs/Other.hlsl\"\n";
-            const string package = "#include \"Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl\"\n" +
+            const string package = "#include \"Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl\"\n" +
                 "#include \"Assets/OmniObs/Other.hlsl\"\n";
 
             Assert.IsTrue(OmniFingerprintText.TryNormalizeOmniRoot(development, "Assets/Omni/Core", out string fromDevelopment));

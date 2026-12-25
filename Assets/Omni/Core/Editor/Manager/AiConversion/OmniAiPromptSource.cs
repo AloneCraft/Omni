@@ -109,7 +109,7 @@ namespace Omni.Editor.Manager.AiConversion
 
         // ── 読み込み ────────────────────────────────────────────────
 
-        /// <summary>製品の置き場（開発: Assets/Omni、UPM: Packages/com.omni.rendering）から読む。</summary>
+        /// <summary>製品の置き場（開発: Assets/Omni、UPM: Packages/com.alonecraft.omni）から読む。</summary>
         public static bool TryLoad(out OmniAiPromptSource source, out string error)
         {
             source = null;

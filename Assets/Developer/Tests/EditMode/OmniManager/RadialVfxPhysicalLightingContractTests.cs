@@ -19,7 +19,7 @@ namespace Omni.Editor.Manager.Tests
             get
             {
                 if (File.Exists(InjectPath)) return File.ReadAllText(InjectPath);
-                var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.alonecraft.omni/package.json");
                 Assert.That(package, Is.Not.Null, "Core source/package is required");
                 return File.ReadAllText(Path.Combine(package.resolvedPath, "Runtime/Sharders/RadialVfxInject.hlsl"));
             }

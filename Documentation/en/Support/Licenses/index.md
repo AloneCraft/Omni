@@ -2,7 +2,7 @@
 id: support.licenses
 status: draft
 description: The licenses and attributions for Omni itself, the demo, and the bundled third-party assets. It shows which document defines what.
-translationOf: 9df8386ccb38e178
+translationOf: 1474fd1b22bc44ed
 ---
 # Licenses and attributions
 
@@ -12,7 +12,7 @@ Omni's terms of use are split across three documents. This page shows only which
 
 | Document | Location | What it defines |
 | --- | --- | --- |
-| Commercial license | `LICENSE.md` (at the repository root) | The terms of use for Omni itself (`com.omni.rendering` and `com.omni.rendering.samples`), and for its source, Shaders, assets and documents. When they may be used, and when they may not. |
+| Commercial license | `LICENSE.md` (at the repository root) | The terms of use for Omni itself (`com.alonecraft.omni` and `com.alonecraft.omni.samples`), and for its source, Shaders, assets and documents. When they may be used, and when they may not. |
 | Demo license | `Packaging/DEMO-LICENSE.md` | The terms of use for the Omni demo project. Limited to non-commercial use. In the demo ZIP, it is included under the name `LICENSE.md`. |
 | Third-party attributions | `Assets/Omni/Core/Documentation/Third-Party Notices.md` | The sources of the bundled third-party data and assets, and the terms of each. This covers assets from Unity, NASA and ESA, images of the Earth and the Moon, and similar items. |
 

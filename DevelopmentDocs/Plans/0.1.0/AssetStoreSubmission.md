@@ -6,7 +6,7 @@ Omni を Unity Asset Store で配信するための条件、今の状態、本�
 
 | 商品 | 形式 | 備考 |
 | --- | --- | --- |
-| Omni Core（`com.omni.rendering`） | UPM（署名つき `.tgz`） | 変換器とシェーダーは `~` で終わるフォルダーにある。`.unitypackage` にはこのフォルダーが入らないので、UPM が前提 |
+| Omni Core（`com.alonecraft.omni`） | UPM（署名つき `.tgz`） | 変換器とシェーダーは `~` で終わるフォルダーにある。`.unitypackage` にはこのフォルダーが入らないので、UPM が前提 |
 | Omni Experimental、デモ | 別扱い | デモは非商用ライセンスなので、有料商品には入れない |
 
 UPM での配信には、発行者の本人確認が必要です（[UPM publishing](https://assetstore.unity.com/publishing/upm-publishing)、[登録の手順](https://docs.unity.com/en-us/asset-store/publishing/upm-packages/apply)）。登録の審査は、通常 5〜7 営業日です。
@@ -22,8 +22,8 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 | コードに名前空間（2.5.a） | 満たす（例外は、名前で読み込む変換器の入口 1 種類） |
 | Unity の内部 API をリフレクションで呼ばない（2.5.g） | 製品コードからは無くした。最後に残っていた VFX Graph の分は、公開の機能だけで作る写しに替えた（2026-12-25）。**配布物はまだ満たさない**。古い変換器の写し（`VersionedUrp~/Converter/6000.7.1f1-URP17.7.0` の `OmniShaderGraphLegacyUpgrader.cs`）が配布物に入るため。一式の作り直しで消す。置き換えの計画と進み具合は [CoreReflectionRemoval.md](CoreReflectionRemoval.md) |
 | メニューは Window か Tools の下（2.5.1.a） | 満たす（独自の最上位メニューは無い。`Assets/Create/Omni` のみ） |
-| パスは 150 文字未満（2.1.e） | 満たす（最長 145 文字）。UPM にも適用される（`Packages/` の後ろから数える）。下の「長いパス」 |
-| パッケージの名前（5.1.b、[下書きの作成](https://docs.unity.com/en-us/asset-store/publishing/upm-packages/create-draft)） | **満たさない見込み**。下の「パッケージの名前」 |
+| パスは 150 文字未満（2.1.e） | 満たす（最長 146 文字）。UPM にも適用される（`Packages/` の後ろから数える）。下の「長いパス」 |
+| パッケージの名前（5.1.b、[下書きの作成](https://docs.unity.com/en-us/asset-store/publishing/upm-packages/create-draft)） | 名前は `com.alonecraft.omni` に変えた。`alonecraft.com` の登録と確認が残る。下の「パッケージの名前」 |
 | 分析データの収集は事前の同意が必要（1.5.e） | 自動の収集はない。外へ送るのは「報告を送信」を押したときだけ（送り先は `reports.alonecraft.com`）。審査の扱いは未確認なので、掲載文に書く |
 | `package.json` の必須項目（5.2.e、5.2.i） | `author` を足した（2026-12-24）。値は `Packaging/packages.json` の `publisherName`（今は `AloneCraft`）。発行者名と同じにする |
 | 大きさ（1.1.f） | ガイドラインは UPM を 700 MB まで、検証の道具の説明は 550 MB までと書いている。小さい方に合わせる |
@@ -41,15 +41,15 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 - 発行者の部分は、本人確認した氏名か、持っているドメインです。ドメインは DNS の記録で確認します。`example.com` なら `com.example` です。
 - 登録した名前空間を変えるときは、Unity サポートへの連絡が必要です。
 
-今の名前は `com.omni.rendering` です。`omni.com` を持っていないと、使えない見込みです。`alonecraft.com` を登録するなら、`com.alonecraft.omni` のような名前になります。
+名前は `com.alonecraft.omni` です。`alonecraft.com` を登録する前提で、元の名前から変えました。登録と確認は本人が行います。別の発行者名で登録するときは、もう一度変えます。
 
-名前を変えるなら、一式の作り直しの前に変えます。変える所は次のとおりです。
+もう一度変えるときは、一式の作り直しの前に変えます。変える所は次のとおりです。
 
 - 定数 `OmniProductPaths.PackageName`、`Packaging/packages.json`、`OmniDistributionPackageBuilder.cs`、`OmniWaterSurfaceConverter.cs`
-- 同梱の束（`VersionedUrp~` の 98 件）と草のひな型。中に `Packages/com.omni.rendering/` の道が書いてある
+- 同梱の束（`VersionedUrp~` の 98 件）と草のひな型。中に `Packages/<パッケージの名前>/` の道が書いてある
 - Timeline と Experimental の名前と依存、利用者向けの文書
 
-新しい名前は 1 文字長くなるだけですが、長いパスの試験も流し直します。
+名前の長さが変わるので、長いパスの試験も流し直します。
 
 ### 静的変数の警告（UAL0010・UAL0013）
 
@@ -72,7 +72,8 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 
 2026-12-25 に直しました。`VersionedUrp~/Shaders/URP` の保存先で、`Packages/com.unity.render-pipelines.universal/` を `Urp/` と短くしました。
 
-- `com.omni.rendering/` から数えた最長は、187 文字から 145 文字になりました。150 文字以上は 190 件から 0 件になりました。
+- パッケージの名前から数えた最長は、187 文字から 145 文字になりました。150 文字以上は 190 件から 0 件になりました。
+- その後、名前を `com.alonecraft.omni` に変えたので、最長は 146 文字です。
 - 全 423 件の中身と、目録(`manifest.json`)の中の名前とハッシュは変わりません。
 - 上限を超えると、試験 `UrpProfileTests.BundledProfiles_StayBelowTheAssetStorePathLimit` が失敗します。
 - 短い保存先での変換と描画は、一式を作り直した後の受入で確かめます。

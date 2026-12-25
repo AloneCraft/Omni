@@ -280,7 +280,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void RadialGlobalLit_ConnectsUrpMotionVectorsToRadialHistory()
         {
-            // 本体のシェーダーは根（開発の Assets/Omni、配布の Packages/com.omni.rendering）に依存しないよう、
+            // 本体のシェーダーは根（開発の Assets/Omni、配布の Packages/com.alonecraft.omni）に依存しないよう、
             // 同じフォルダーの HLSL を相対パスで include します。本文を BRG の sidecar へ写すときは、
             // OmniShaderIncludePaths が元の位置を基準に、そのときの本体の根の資産パスへ直します。
             const string shaderPath = "Runtime/Sharders/RadialGlobalLit.shader";

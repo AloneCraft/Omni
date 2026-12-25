@@ -45,7 +45,7 @@ Unity `6000.6.8f1` の Direct3D 12 では、距離サンプルの標準側の上
 
 ## Hubの使い方
 
-1. `Assets/Developer/Verification/Core/Hub.unity`を開いてPlay Modeへ入ります。パッケージ（`Packages/com.omni.rendering`）のSceneは読み取り専用で、開くときに確認のダイアログが出ます。そのまま開いてPlay Modeへ入れます（Sceneを変更して保存したいときは、Assetsへ複製してから開きます）。
+1. `Assets/Developer/Verification/Core/Hub.unity`を開いてPlay Modeへ入ります。パッケージ（`Packages/com.alonecraft.omni`）のSceneは読み取り専用で、開くときに確認のダイアログが出ます。そのまま開いてPlay Modeへ入れます（Sceneを変更して保存したいときは、Assetsへ複製してから開きます）。
 2. `Case`で確認対象を選びます。`DEP`、`SHD`、`DEC`、`BUF`、`MOT`、`ALP`、`LIT`、`SCL`、`VFX`、`ECS`、`CAM`、`ED`の各系列があります。
 3. `Preset`で尺度、距離、Camera条件、固定時間刻みを切り替えます。
 4. `Execution Path`でGameObject、ECS/Omni BRG、VFX経路を切り替えます。

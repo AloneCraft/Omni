@@ -2,7 +2,7 @@
 id: quickstart.install
 status: draft
 description: Install Core and Quick Start, upgrade Timeline assets and add the large demos.
-translationOf: 113c57d449145dc8
+translationOf: 7aaf691b47928e5b
 ---
 # Install
 
@@ -16,7 +16,7 @@ translationOf: 113c57d449145dc8
 
 Start with a standard Unity Camera. Add Unity Cinemachine to use the Cinemachine observer rig. The Editor imports the Cinemachine Observer prefab into Samples. Add the matching `Omni.Timeline-<version>.tgz` to author high-precision tracks. The extension brings in Unity Timeline.
 
-To upgrade a project with existing Omni Timeline assets, close the Editor and place the new Core and Timeline tarballs in Packages. In the dependencies of `Packages/manifest.json` add `com.omni.rendering.timeline` pointing to `file:Omni.Timeline-<version>.tgz` and update the Core reference to the matching version before reopening the project. Unity will resolve both together. Open the existing scene and Timeline to check the bindings and keys.
+To upgrade a project with existing Omni Timeline assets, close the Editor and place the new Core and Timeline tarballs in Packages. In the dependencies of `Packages/manifest.json` add `com.alonecraft.omni.timeline` pointing to `file:Omni.Timeline-<version>.tgz` and update the Core reference to the matching version before reopening the project. Unity will resolve both together. Open the existing scene and Timeline to check the bindings and keys.
 
 ## Large demos
 

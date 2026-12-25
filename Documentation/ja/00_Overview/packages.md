@@ -10,7 +10,7 @@ description: "本体、任意の連携、大型デモの配布と依存。"
 | 配布物 | 使う場面 |
 | --- | --- |
 | Omni 本体 | 標準 Camera で Logical 座標と対数描画を使う。Package Manager の Samples タブに小さな Quick Start がある。 |
-| Omni Timeline | `com.omni.rendering.timeline` は、Timeline 上で高精度座標の演出を作るための任意の正式機能。同じ版の本体と組み合わせる。 |
+| Omni Timeline | `com.alonecraft.omni.timeline` は、Timeline 上で高精度座標の演出を作るための任意の正式機能。同じ版の本体と組み合わせる。 |
 | Cinemachine 連携 | Observer のカメラリグを使うときに Unity Cinemachine を追加する。 |
 | Omni Experimental | VirtualGeometry などの研究機能。正式サポートの対象外。 |
 | 大型 Samples | `Omni-Demos-<version>.unitypackage` を既存プロジェクトへ取り込む。EarthToMoon などの完成シーンとデモ用のデータを含む。 |

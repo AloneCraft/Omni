@@ -2,7 +2,7 @@
 id: guide.experimental-features
 status: draft
 description: Experimental features (VirtualGeometry, Streaming, VirtualObject, PcgWfc, ProceduralTree, Exploration and others) are not officially supported. How to install them, the entry point of each feature, the packages needed, and the limits.
-translationOf: b645a1c0409b155b
+translationOf: 922a16bdf65bf1af
 ---
 # Experimental features
 
@@ -38,7 +38,7 @@ Streaming is included as part of VirtualGeometry. DOTS Radial is a research demo
 
 ## How to install
 
-The experimental features are distributed as a package separate from Omni itself (`com.omni.rendering`): `com.omni.rendering.experimental` (display name "Omni Experimental"). Use the same version as Omni itself.
+The experimental features are distributed as a package separate from Omni itself (`com.alonecraft.omni`): `com.alonecraft.omni.experimental` (display name "Omni Experimental"). Use the same version as Omni itself.
 
 1. Install Omni itself first.
 2. In Package Manager, use "Add package from tarball" and choose `Omni.Experimental-<version>.tgz`. Choose the one with the same version as Omni itself.

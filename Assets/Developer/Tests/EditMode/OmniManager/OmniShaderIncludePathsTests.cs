@@ -25,10 +25,10 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = OmniShaderIncludePaths.AbsolutizeRelativeIncludes(
                 "#include_with_pragmas \"RadialObjectMotionVectors.hlsl\"\r\n",
-                "Packages/com.omni.rendering/Runtime/Sharders/RadialGlobalLit.shader");
+                "Packages/com.alonecraft.omni/Runtime/Sharders/RadialGlobalLit.shader");
 
             Assert.That(text, Is.EqualTo(
-                "#include_with_pragmas \"Packages/com.omni.rendering/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"\r\n"));
+                "#include_with_pragmas \"Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"\r\n"));
         }
 
         [Test]

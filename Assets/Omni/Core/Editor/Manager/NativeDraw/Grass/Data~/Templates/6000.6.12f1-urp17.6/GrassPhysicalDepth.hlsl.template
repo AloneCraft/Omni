@@ -1,6 +1,6 @@
 #ifndef OMNI_GRASS_PHYSICAL_DEPTH_INCLUDED
 #define OMNI_GRASS_PHYSICAL_DEPTH_INCLUDED
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialWarp.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialWarp.hlsl"
 float4 _OmniGrass_State, _OmniGrass_Curve, _OmniGrass_ViewRow2;
 float4 _OmniGrass_PhysicalRow, _OmniGrass_MappedRow;
 

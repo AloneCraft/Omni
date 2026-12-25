@@ -1,7 +1,7 @@
 # Argon Omni ロードマップ・戦略
 
 - **策定日**: 2026-11-14
-- **対象ブランチ / バージョン**: `0.1.0`（Omni Core `com.omni.rendering` `0.1.0`）
+- **対象ブランチ / バージョン**: `0.1.0`（Omni Core `com.alonecraft.omni` `0.1.0`）
 - **対象環境（v0.1.0 基準）**: Unity `6000.6` 系（最低版 `6000.6.0f1`、現行受入版 `6000.6.8f1`）、URP `17.6.0`、Input System `1.20.1`
 - **位置づけ**: 本書は Omni プロジェクトの「最終到達点」「v0.1.0 のスコープ」「段階的ロードマップ」「戦略的妥協（非目的と Fail Closed 境界）」「後方互換性戦略」「競合に対する優位性」を定義する意思決定正本である。
 
@@ -12,7 +12,7 @@
 | 論点 | 結論の要旨 |
 | :--- | :--- |
 | **1. 最終的に何をやろうとしているのか？** | **量子・陽子（$10^{-15}\text{ m}$）から惑星・恒星系・観測可能な宇宙（$\pm 3.96 \times 10^{28}\text{ m}$）まで**のあらゆる空間・時間スケールを、原点シフト（Floating Origin）やマルチカメラ合成に頼らず、**単一の論理座標空間（192-bit 固定小数点）と1台のカメラ（対数空間写像＋仮想ジオメトリ＋仮想シャドウ＋ストリーミング）**でシームレスに保持・編集・描画・配信できる Unity 向け次世代空間レンダリング＆ワールド基盤を完成させる。 |
-| **2. 0.1 では何をやろうとしているのか？** | **Unity `6000.6` 系（URP `17.6.0`）の単一環境**に集中し、**Windows (`Direct3D 12`) と Web (`WebGPU`)** を正式ターゲットとして、署名済み UPM Core パッケージ（`com.omni.rendering`）を初回リリースする。Logical（Timeline 段7含む）、Radial（Smooth Log $S=1$、交点方式＋CPU近傍切り出し）、Omni Manager（標準/SG/VFX変換＋Grass間接描画統合）、Virtual Geometry (VG)、Virtual Shadow Maps (VSM) をすべて **0.1 正式機能**として仕上げ、Quick Start（UPM Samples）と3大デモ（`EarthToMoon`, `SolarSystem`, `CosmicScale` の `.unitypackage`）および 29 サンプルのクリーン受入（R1〜R12）を完遂する。 |
+| **2. 0.1 では何をやろうとしているのか？** | **Unity `6000.6` 系（URP `17.6.0`）の単一環境**に集中し、**Windows (`Direct3D 12`) と Web (`WebGPU`)** を正式ターゲットとして、署名済み UPM Core パッケージ（`com.alonecraft.omni`）を初回リリースする。Logical（Timeline 段7含む）、Radial（Smooth Log $S=1$、交点方式＋CPU近傍切り出し）、Omni Manager（標準/SG/VFX変換＋Grass間接描画統合）、Virtual Geometry (VG)、Virtual Shadow Maps (VSM) をすべて **0.1 正式機能**として仕上げ、Quick Start（UPM Samples）と3大デモ（`EarthToMoon`, `SolarSystem`, `CosmicScale` の `.unitypackage`）および 29 サンプルのクリーン受入（R1〜R12）を完遂する。 |
 | **3. ロードマップは？** | **v0.1.0（基盤確立と初回公開）** → **v0.2.0（版別変換器の凍結分離による Unity 6.7/7.0 対応、DOTS / Entities Graphics 統合、2D/UI/Terrain Tree 拡張、VG/VO/Streaming アーキテクチャ再編）** → **v0.3.0〜v1.0.0（Asteria 惑星降下デモ・Moon 単体デモの公開、macOS Metal / コンソール等のマルチプラットフォーム拡大、Asset Store 正式展開）** の3段階で進める。 |
 | **4. 何を妥協するべきか？** | **「もっともらしい嘘の描画」を一切許さない（Fail Closed 原則）**。0.1 では、(1) 写像曲線の選択自由度（Smooth Log $S=1$ のみに固定）、(2) 木星・土星級の巨大単一球への極端な近接時の角張り、(3) WebGPU / Metal における長大三角形の近傍ラスタ崩れ（`barycentrics` 非対応環境での対数補間フォールバック）、(4) Deferred / 2D Renderer / DOTS / モバイル / WebGL 2、(5) 独自の品質プロファイル keyword（Shader Variant 爆発防止）、(6) 複数 Unity バージョンの同時サポートを明確に割り切る。 |
 | **5. 後方互換性の戦略は？** | **「数値データの維持」「元アセット非破壊と完全往復復元」「変換器の版別凍結」「最小公開 API」**の4層で守る。`Scalar` の 2-limb → 3-limb 拡張時も旧シリアライズ互換を維持し、`ProjectSettings/Omni/Generated.manifest.json` により生成物の再生成でも GUID を不変に保つ。標準レンダリングへの切り替え時は差分ゼロで元に戻す。Unity / URP の更新に対しては SHA-256 指紋台帳で検証し、0.2 以降は `Radial/<Unity完全版>/` ごとに旧版変換器をコピー凍結して既存動作を絶対に壊さない。 |
@@ -117,11 +117,11 @@ v0.1.0 は Omni の**初回公開リリース（Initial Public Release）**で�
 
 v0.1.0 の配布物は、Core の軽量性と導入のしやすさを両立するため、以下の**3階層**に分けて提供する。
 
-1. **Omni Core パッケージ (`com.omni.rendering-0.1.0.tgz`)**:
+1. **Omni Core パッケージ (`com.alonecraft.omni-0.1.0.tgz`)**:
    - Unity Package Manager (UPM) の「Add package from tarball...」で導入可能な、Attestation（署名）付きの Core パッケージ。
    - 含まれるモジュール：`Omni.Logical`、`Omni.Radial`、`Omni.VirtualGeometry`（VSM 含む）、`Omni.Streaming`、`Omni.Editor`（Omni Manager / 変換器 / Scene View 統合 / Timeline Editor）。
 2. **軽量サンプル (`Quick Start`)**:
-   - `com.omni.rendering` パッケージ内の UPM `Samples` タブからワンクリックでインポートする形式。
+   - `com.alonecraft.omni` パッケージ内の UPM `Samples` タブからワンクリックでインポートする形式。
    - リポジトリ内のコミット済み Quick Start 資産（`Packaging/QuickStart`）を正本とし、導入直後に Omni Manager による Radial 変換・プレビュー・復元を数分で体験できる最小構成。
 3. **大型デモ群（別配布 `.unitypackage`）**:
    - リポジトリのサンプル群から生成し、展開先を `Assets/Samples/Omni/<version>/Demos` とする `.unitypackage` として別配布する。
@@ -189,7 +189,7 @@ v0.1.0 の配布物は、Core の軽量性と導入のしやすさを両立す�
 2. **R4〜R6（EditMode / Interaction Stage S00〜S05 / 小規模描画）**: 座標・投影・Picking・BRG・Stage S00〜S05 の全テスト合格。
 3. **R7〜R9（全 29 サンプルの Radial 変換・PlayMode・GPU 画像検証・完全復元）**: `Grass`、`EarthToMoon`、`SolarSystem`、`CosmicScale` を含む全サンプルの変換・描画・復元でエラーゼロ。
 4. **R10〜R12（パッケージビルド・署名検証・クリーンプロジェクトでの Player 受入）**:
-   - `com.omni.rendering-0.1.0.tgz` の生成と署名検証。
+   - `com.alonecraft.omni-0.1.0.tgz` の生成と署名検証。
    - 別プロジェクトへの `.tgz` 導入、Quick Start サンプルと Demo `.unitypackage` の展開。
    - **Windows Player (`Direct3D 12`)** および **Web Player (`WebGPU`)** のビルド・起動・描画・性能計測の合格。
 

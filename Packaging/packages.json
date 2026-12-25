@@ -8,7 +8,7 @@
   "minimumUnity": "6000.7.1f1",
   "license": "SEE LICENSE IN LICENSE.md",
   "core": {
-    "name": "com.omni.rendering",
+    "name": "com.alonecraft.omni",
     "displayName": "Omni",
     "description": "Omni holds positions and orientations in Logical coordinates, from very small scales to astronomical ones, and projects them to finite display coordinates for the Scene View, Game View, Player and GPU.",
     "keywords": ["rendering", "large world", "logarithmic", "URP"],
@@ -55,7 +55,7 @@
     ]
   },
   "timeline": {
-    "name": "com.omni.rendering.timeline",
+    "name": "com.alonecraft.omni.timeline",
     "displayName": "Omni Timeline",
     "description": "Author and play high-precision Omni poses and paths in Unity Timeline.",
     "keywords": ["timeline", "large world"],
@@ -64,9 +64,9 @@
   },
   "experimental": {
     "_comment": "Experimental: 対数レンダリングを見せるための仕組み(Experimental/Core)と、それを使うデモ(Samples~)。本体と同じ版・同じ商用ライセンスで配るが、正式にはサポートしない。Experimental/Development は配らない。",
-    "name": "com.omni.rendering.experimental",
+    "name": "com.alonecraft.omni.experimental",
     "displayName": "Omni Experimental",
-    "description": "Experimental, unsupported building blocks and demos that show Omni's logarithmic rendering (virtual geometry, streaming, virtual objects, procedural generation). Install the Omni package (com.omni.rendering) first. APIs and behavior may change, and a part may move into Omni later.",
+    "description": "Experimental, unsupported building blocks and demos that show Omni's logarithmic rendering (virtual geometry, streaming, virtual objects, procedural generation). Install the Omni package (com.alonecraft.omni) first. APIs and behavior may change, and a part may move into Omni later.",
     "keywords": ["rendering", "large world", "logarithmic", "experimental"],
     "sourceRoot": "Assets/Omni/Experimental/Core",
     "roots": [
@@ -108,9 +108,9 @@
     ]
   },
   "samples": {
-    "name": "com.omni.rendering.samples",
+    "name": "com.alonecraft.omni.samples",
     "displayName": "Omni Samples",
-    "description": "Samples for Omni. Install the Omni package (com.omni.rendering) first, then import the samples from the Samples tab.",
+    "description": "Samples for Omni. Install the Omni package (com.alonecraft.omni) first, then import the samples from the Samples tab.",
     "keywords": ["rendering", "large world", "samples"],
     "items": [
       {
@@ -122,7 +122,7 @@
     ]
   },
   "demoSample": {
-    "name": "com.omni.rendering.demo-samples",
+    "name": "com.alonecraft.omni.demo-samples",
     "displayName": "Omni Demo Samples",
     "description": "Optional non-commercial Omni demonstration samples for an existing Omni installation.",
     "keywords": [

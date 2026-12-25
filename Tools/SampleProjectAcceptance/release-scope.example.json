@@ -1,7 +1,7 @@
 {
   "_comment": "verdict.py の入力の見本。実リリースでは複製して値を埋める。手入力の欄は証拠ファイルと SHA-256 を必ず付ける。",
   "receipt": "Distribution/0.1.0/receipt.json",
-  "archive": "Distribution/0.1.0/com.omni.rendering-0.1.0.tgz",
+  "archive": "Distribution/0.1.0/com.alonecraft.omni-0.1.0.tgz",
   "exportManifest": "Distribution/0.1.0/Omni-0.1.0.package-manifest.json",
   "formalRun": "TestResults/SampleProjects/<results>/<F の Run ID>",
   "sceneInventory": {

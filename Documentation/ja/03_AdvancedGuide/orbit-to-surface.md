@@ -21,7 +21,7 @@ Moon デモの WebGPU 撮影です。軌道では輪郭で見えていた月が�
 
 ## 前提
 
-- Omni 本体と、実験的機能のパッケージ `com.omni.rendering.experimental` が入っています。入れ方は[実験的機能](../02_UserGuide/experimental-features.md)を見ます。
+- Omni 本体と、実験的機能のパッケージ `com.alonecraft.omni.experimental` が入っています。入れ方は[実験的機能](../02_UserGuide/experimental-features.md)を見ます。
 - 描画は Windows の Direct3D 12、または Web の WebGPU です。そのほかの描画 API は対象外です。URP の Rendering Path は Forward か Forward+ で、MSAA は使いません。
 - URP の Renderer に、`Virtual Geometry` の Renderer Feature を足します(Add Renderer Feature)。Depth Copy の Shader には `Hidden/Universal Render Pipeline/CopyDepth` を入れます。
 - Moon の Scene は、大型デモを取り込んだ `Demos/Moon` の下にあります。[導入手順](../01_QuickStart/install.md)を確認してください。

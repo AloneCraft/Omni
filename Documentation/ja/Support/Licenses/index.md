@@ -11,7 +11,7 @@ Omni の使用条件は、3 つの文書に分かれています。このペー�
 
 | 文書 | 場所 | 定めること |
 | --- | --- | --- |
-| 商用ライセンス | `LICENSE.md`(リポジトリ直下) | Omni 本体(`com.omni.rendering`、`com.omni.rendering.samples`)と、そのソース、シェーダー、資産、文書の使用条件。使える場合と、使えない場合。 |
+| 商用ライセンス | `LICENSE.md`(リポジトリ直下) | Omni 本体(`com.alonecraft.omni`、`com.alonecraft.omni.samples`)と、そのソース、シェーダー、資産、文書の使用条件。使える場合と、使えない場合。 |
 | デモのライセンス | `Packaging/DEMO-LICENSE.md` | Omni のデモのプロジェクトの使用条件。非商用に限ります。デモの ZIP では `LICENSE.md` という名前で入ります。 |
 | 第三者の出典 | `Assets/Omni/Core/Documentation/Third-Party Notices.md` | 同梱する第三者のデータと資産の出典と、それぞれの条件。Unity、NASA、ESA の資産や、地球と月の画像などが対象です。 |
 

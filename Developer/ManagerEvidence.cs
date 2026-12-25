@@ -51,8 +51,8 @@ internal static class ManagerEvidence
         Require(IsStrictChild(sourceRoot, source), "The sample source is outside the configured input directory.");
         ValidateProject(source);
         var packages = ReadObject(Path.Combine(source, "Packages", "manifest.json"))["dependencies"]!.AsObject();
-        Require(!packages.ContainsKey("com.omni.rendering") &&
-            !Directory.Exists(Path.Combine(source, "Packages", "com.omni.rendering")), $"Sample must start without Omni: {source}");
+        Require(!packages.ContainsKey("com.alonecraft.omni") &&
+            !Directory.Exists(Path.Combine(source, "Packages", "com.alonecraft.omni")), $"Sample must start without Omni: {source}");
         if (!useOriginal)
         {
             Require(String(packages, "com.unity.render-pipelines.universal") == String(profile, "urp"),

@@ -331,7 +331,7 @@ namespace Omni.Editor.Manager.Tests
             string core = Omni.OmniProductPaths.AbsoluteRoot;
             string profiles = Path.GetFullPath(Path.Combine(core, "VersionedUrp~"));
             var names = Directory.EnumerateFiles(profiles, "*", SearchOption.AllDirectories)
-                .Select(path => "com.omni.rendering/VersionedUrp~" + path.Substring(profiles.Length).Replace('\\', '/')).ToArray();
+                .Select(path => "com.alonecraft.omni/VersionedUrp~" + path.Substring(profiles.Length).Replace('\\', '/')).ToArray();
             Assert.That(names, Is.Not.Empty);
             Assert.That(names.Where(name => name.Length >= 150), Is.Empty);
         }

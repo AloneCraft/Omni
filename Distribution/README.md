@@ -6,7 +6,7 @@
 
 ```
 Distribution/<version>/
-  com.omni.rendering-<version>.tgz          署名済みの配布物（受入に使ったものと同じファイル）
+  com.alonecraft.omni-<version>.tgz          署名済みの配布物（受入に使ったものと同じファイル）
   Omni-<version>.package-manifest.json      書き出し時の記録（署名の有無、署名前後の SHA-256）
   receipt.json                              Developer CLI の release receipt make で作る受取証（コミット、元ファイルが clean か）
 ```

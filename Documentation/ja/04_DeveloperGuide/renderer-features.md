@@ -38,7 +38,7 @@ description: "独自の Renderer Feature や全画面の Pass が Scene の深�
 
 ```hlsl
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpace.hlsl"
 
 // 画素のカメラ(目)からの相対位置(m、物理)。
 float3 VsmCameraRelative(float2 uv, float deviceDepth)

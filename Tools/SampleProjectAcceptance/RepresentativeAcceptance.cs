@@ -790,7 +790,7 @@ public static class RepresentativeAcceptance
     private static void Run(string stage, Action<Report> action, bool checkConverter = true)
     {
         var urp = PackageInfo.FindForAssetPath(Urp + "package.json");
-        var core = PackageInfo.FindForAssetPath("Packages/com.omni.rendering/package.json");
+        var core = PackageInfo.FindForAssetPath("Packages/com.alonecraft.omni/package.json");
         var report = new Report { unity = Application.unityVersion, urp = urp?.version,
             urpPath = urp?.resolvedPath, urpSource = urp?.source.ToString(), packageRoot = core?.resolvedPath,
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(), gpu = SystemInfo.graphicsDeviceName,

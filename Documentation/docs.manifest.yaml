@@ -135,7 +135,7 @@ sections:
           - Packaging/README.md
           - Distribution/README.md
           - Assets/Omni/Core/Documentation/README.md
-        brief: "Omni 本体(com.omni.rendering)、Samples、Experimental、デモのプロジェクトの 4 つが何で、どれが正式サポートの対象かを表にする。"
+        brief: "Omni 本体(com.alonecraft.omni)、Samples、Experimental、デモのプロジェクトの 4 つが何で、どれが正式サポートの対象かを表にする。"
       - id: overview.requirements
         file: requirements
         title: { ja: "対応環境", en: "Requirements" }

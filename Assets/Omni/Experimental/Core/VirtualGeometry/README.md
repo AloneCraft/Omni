@@ -3,7 +3,7 @@
 GPU で cull・描画する Virtualized Geometry（VG）です。入口は 2 つあります。
 - **ビルド済みメッシュ**（`Runtime/Mesh/`、`Editor/Mesh/`）: 高ポリゴンのモデルを Model Importer の「Virtual Geometry」で cluster の DAG へ変換し（`.vgpage`）、`VirtualGeometryRenderer` が GPU で LOD を選んで描く。
 - **実行時に生成する cluster**（`Runtime/Rendering/`、`Runtime/World/`）: 惑星の Cell（cube-sphere の四分木）や平面の地形を、実行時に cluster にして描く。Logical 精度の配置。
-試験段階の部品です（`Assets/Omni/Experimental`。2026-11-17 に本体から分けた）。本体（`com.omni.rendering`）と同じ版で、選んで取り込む部分として配ります。**API と動作は保証しません**（名前空間・型名は今後の名前の整理で変わることがあります。計画は `DevelopmentDocs/Plans/0.1.0/VirtualGeometryArchitecture.md`）。参照するのは本体の `Radial.Runtime` だけです。もとは別のリポジトリの VirtualGeometry から必要な部分を移植したものです。ストリーミングの部品（`Omni.Streaming.*`）は、使うのが VG だけなので `Streaming/Common/` にあります。
+試験段階の部品です（`Assets/Omni/Experimental`。2026-11-17 に本体から分けた）。本体（`com.alonecraft.omni`）と同じ版で、選んで取り込む部分として配ります。**API と動作は保証しません**（名前空間・型名は今後の名前の整理で変わることがあります。計画は `DevelopmentDocs/Plans/0.1.0/VirtualGeometryArchitecture.md`）。参照するのは本体の `Radial.Runtime` だけです。もとは別のリポジトリの VirtualGeometry から必要な部分を移植したものです。ストリーミングの部品（`Omni.Streaming.*`）は、使うのが VG だけなので `Streaming/Common/` にあります。
 
 ## 構成
 

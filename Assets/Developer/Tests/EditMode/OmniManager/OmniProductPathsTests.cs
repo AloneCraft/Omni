@@ -25,13 +25,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Decide_PackageManagerAnswerWins()
         {
-            string folder = Project + "/Library/PackageCache/com.omni.rendering@abc";
-            OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering",
+            string folder = Project + "/Library/PackageCache/com.alonecraft.omni@abc";
+            OmniProductPaths.RootResolution resolution = Decide("Packages/com.alonecraft.omni",
                 folder, new[] { folder + "/package.json" });
 
             Assert.That(resolution.Definitive, Is.True);
-            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
-            Assert.That(resolution.AbsoluteRoot, Is.EqualTo(Project + "/Library/PackageCache/com.omni.rendering@abc"));
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.alonecraft.omni"));
+            Assert.That(resolution.AbsoluteRoot, Is.EqualTo(Project + "/Library/PackageCache/com.alonecraft.omni@abc"));
             Assert.That(resolution.Source, Is.EqualTo("PackageManager"));
         }
 
@@ -43,24 +43,24 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Decide_PackageManagerWithoutAFolder_UsesTheRealPackageCacheFolder()
         {
-            string cache = Project + "/Library/PackageCache/com.omni.rendering@1bde2ef559a3";
+            string cache = Project + "/Library/PackageCache/com.alonecraft.omni@1bde2ef559a3";
 
-            OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering", null,
+            OmniProductPaths.RootResolution resolution = Decide("Packages/com.alonecraft.omni", null,
                 new[] { cache + "/package.json" }, cache);
 
             Assert.That(resolution.Definitive, Is.True);
-            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.alonecraft.omni"));
             Assert.That(resolution.AbsoluteRoot, Is.EqualTo(cache), "実在しない「プロジェクト/Packages/...」にしない");
         }
 
         [Test]
         public void Decide_PackageManagerFolderNotOnDisk_IsNotTrustedAndNotKept()
         {
-            OmniProductPaths.RootResolution resolution = Decide("Packages/com.omni.rendering",
-                Project + "/Library/PackageCache/com.omni.rendering@gone", null);
+            OmniProductPaths.RootResolution resolution = Decide("Packages/com.alonecraft.omni",
+                Project + "/Library/PackageCache/com.alonecraft.omni@gone", null);
 
             Assert.That(resolution.Definitive, Is.False, "実在しないフォルダを確定しない");
-            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"), "資産パスはPackage Managerの答えが正しい");
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.alonecraft.omni"), "資産パスはPackage Managerの答えが正しい");
         }
 
         [Test]
@@ -78,22 +78,22 @@ namespace Omni.Editor.Manager.Tests
         public void Decide_WithoutPackageManager_EmbeddedPackageIsFound()
         {
             OmniProductPaths.RootResolution resolution = Decide(null, null,
-                new[] { Project + "/Packages/com.omni.rendering/package.json" });
+                new[] { Project + "/Packages/com.alonecraft.omni/package.json" });
 
             Assert.That(resolution.Definitive, Is.True);
-            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
-            Assert.That(resolution.AbsoluteRoot, Is.EqualTo(Project + "/Packages/com.omni.rendering"));
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.alonecraft.omni"));
+            Assert.That(resolution.AbsoluteRoot, Is.EqualTo(Project + "/Packages/com.alonecraft.omni"));
         }
 
         [Test]
         public void Decide_WithoutPackageManager_ASinglePackageCacheFolderIsFound()
         {
-            string cache = Project + "/Library/PackageCache/com.omni.rendering@3b5e34d9d587";
+            string cache = Project + "/Library/PackageCache/com.alonecraft.omni@3b5e34d9d587";
 
             OmniProductPaths.RootResolution resolution = Decide(null, null, new[] { cache + "/package.json" }, cache);
 
             Assert.That(resolution.Definitive, Is.True);
-            Assert.That(resolution.Root, Is.EqualTo("Packages/com.omni.rendering"));
+            Assert.That(resolution.Root, Is.EqualTo("Packages/com.alonecraft.omni"));
             Assert.That(resolution.AbsoluteRoot, Is.EqualTo(cache));
             Assert.That(resolution.Source, Is.EqualTo("PackageCache"));
         }
@@ -101,8 +101,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Decide_AmbiguousPackageCache_IsNotResolved()
         {
-            string first = Project + "/Library/PackageCache/com.omni.rendering@aaa";
-            string second = Project + "/Library/PackageCache/com.omni.rendering@bbb";
+            string first = Project + "/Library/PackageCache/com.alonecraft.omni@aaa";
+            string second = Project + "/Library/PackageCache/com.alonecraft.omni@bbb";
 
             OmniProductPaths.RootResolution resolution = Decide(null, null,
                 new[] { first + "/package.json", second + "/package.json" }, first, second);

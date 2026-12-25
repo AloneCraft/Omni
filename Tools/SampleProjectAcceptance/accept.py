@@ -1109,7 +1109,7 @@ def source_project(config, profile, name):
         if not (source / folder).is_dir():
             raise ValueError(f"Missing sample input: {source / folder}")
     manifest = read(source / "Packages/manifest.json")["dependencies"]
-    if "com.omni.rendering" in manifest or (source / "Packages/com.omni.rendering").exists():
+    if "com.alonecraft.omni" in manifest or (source / "Packages/com.alonecraft.omni").exists():
         raise ValueError(f"Sample must start without Omni: {source}")
     if manifest.get("com.unity.render-pipelines.universal") != profile["urp"]:
         raise ValueError(f"Unexpected URP declaration: {source}")
@@ -1159,7 +1159,7 @@ def original_projects(root, target_unity):
             if not (source / folder).is_dir():
                 raise ValueError(f"Incomplete Unity project: {source / folder}")
         dependencies = read(source / "Packages/manifest.json")["dependencies"]
-        if ("com.omni.rendering" in dependencies or (source / "Packages/com.omni.rendering").exists()
+        if ("com.alonecraft.omni" in dependencies or (source / "Packages/com.alonecraft.omni").exists()
                 or (source / "Packages" / URP_PACKAGE).exists()):
             raise ValueError(f"Original must start without Omni or an embedded URP override: {source}")
         version = original_version(source)

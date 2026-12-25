@@ -19,7 +19,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// 配布物を2つ作ります。本体は UPM の <c>.tgz</c>（<c>com.omni.rendering</c>、検証を含む）、デモは別の
+    /// 配布物を2つ作ります。本体は UPM の <c>.tgz</c>（<c>com.alonecraft.omni</c>、検証を含む）、デモは別の
     /// <c>.unitypackage</c>（<c>Assets/Samples/Omni/&lt;version&gt;/Demos</c>へ取り込む）です。デモは UPM の上限
     /// （550 MB）を超えるため、パッケージに入れません。どちらも開発プロジェクトの <c>Assets/Omni/Core</c>（本体）と <c>Assets/Omni/Demos</c>（デモ）から、
     /// 明示した収録範囲だけを書き出します。
@@ -33,7 +33,7 @@ namespace Omni.Editor.Manager
         private const string QuickStartSourceRoot = "Assets/Omni/Samples/QuickStart";
         private const string TimelineSourceRoot = "Assets/Omni/Core/Runtime/Sequencer";
         private const string QuickStartTarget = "Samples~/QuickStart";
-        private const string ExperimentalPackageName = "com.omni.rendering.experimental";
+        private const string ExperimentalPackageName = "com.alonecraft.omni.experimental";
         private const string ExperimentalPackageRoot = "Packages/" + ExperimentalPackageName;
         private const string ExperimentalSourceRoot = "Assets/Omni/Experimental/Core";
         private const string DemoDevelopmentRoot = DemoSourceRoot + "/SolarSystem/Editor/Development";

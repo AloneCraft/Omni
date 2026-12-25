@@ -6,7 +6,7 @@ Copyright (c) 2026 AloneCraft. All rights reserved except as expressly granted b
 
 The Omni Demo distribution, including its demo scenes, demo code, imagery and derived datasets, is supplied for **non-commercial use only**. You may use and modify AloneCraft's demo contributions for non-commercial evaluation, education and research. You may share those contributions and their derived datasets for non-commercial purposes if you retain this license, the third-party notices and attribution, and identify your changes. This permission excludes independent redistribution of the embedded Omni Core package.
 
-You may run the embedded Core package solely to evaluate this demo for non-commercial purposes. Other use of Core is subject to the separate Omni Commercial License in `CORE-LICENSE.md` and the embedded package. This document does not change commercial rights granted for separately licensed `com.omni.rendering` or `com.omni.rendering.samples` packages.
+You may run the embedded Core package solely to evaluate this demo for non-commercial purposes. Other use of Core is subject to the separate Omni Commercial License in `CORE-LICENSE.md` and the embedded package. This document does not change commercial rights granted for separately licensed `com.alonecraft.omni` or `com.alonecraft.omni.samples` packages.
 
 Commercial use or distribution of this demo or its derived datasets is not granted. A purchase of Omni Core does not grant commercial rights to the demo imagery. For ESA data, including uses that directly or indirectly generate financial gain, request prior authorisation from ESA at data.licences@esa.int. Permission from AloneCraft alone cannot replace permission from third-party rights holders.
 

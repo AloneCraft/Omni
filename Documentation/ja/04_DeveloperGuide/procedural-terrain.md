@@ -17,7 +17,7 @@ description: "実験的機能の VirtualGeometry へ、自分の高さの関数�
 
 ## 前提
 
-- 実験的機能は、Omni 本体とは別のパッケージ `com.omni.rendering.experimental` で配られます。先に Omni 本体を入れ、同じ版の `Omni.Experimental-<版>.tgz` を Package Manager の「Add package from tarball」から入れます。
+- 実験的機能は、Omni 本体とは別のパッケージ `com.alonecraft.omni.experimental` で配られます。先に Omni 本体を入れ、同じ版の `Omni.Experimental-<版>.tgz` を Package Manager の「Add package from tarball」から入れます。
 - 実験的機能のアセンブリは、**自動では参照されません**(`autoReferenced: false`)。自分のスクリプトから使うときは、使う側の asmdef の `Assembly Definition References` に、次のアセンブリを足します。
 
   ```text

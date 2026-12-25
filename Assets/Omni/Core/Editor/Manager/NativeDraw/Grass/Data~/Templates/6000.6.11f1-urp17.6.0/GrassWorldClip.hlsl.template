@@ -1,6 +1,6 @@
 #ifndef OMNI_GRASS_WORLD_CLIP_INCLUDED
 #define OMNI_GRASS_WORLD_CLIP_INCLUDED
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl"
 float _OmniGrass_AnchorEnabled;
 float3 _OmniGrass_NativeCameraPosition;
 float4x4 _OmniGrass_NativeWorldToOwner;

@@ -20,7 +20,7 @@ Unity Editor と Python の各書き出し物の対象を照合する。利用�
 - バージョンは **Git のタグだけ**から決まる（`v0.1.0` → `0.1.0`）。`package.json` の version、ファイル名、Release の版が全てこれに一致する。タグの形式が違えば失敗する。
 - 依存のバージョンは、リポジトリの `Packages/manifest.json` から取る。
 - 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
-- 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.omni.rendering` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
+- 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.alonecraft.omni` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
 - デモの資産を使う検証 Scene を、Core では代わりの Scene に差し替える仕組み（`packages.json` の `standIns`）は、いまは差し替える Scene が無く空。
 - 開発ウィンドウは配布範囲外の `Assets/Developer/Editor` に置く。`Window → Omni Developer` は開発プロジェクトでの再表示用。個別の開発操作はウィンドウの各タブから呼び出す。導入試験では配布先の Editor に開発メニューが登録されていないことを確認する。
 - 出力は再現できる（時刻・所有者を固定）。同じ入力から同じバイト列ができる。
@@ -62,7 +62,7 @@ Unity 6.3 以降の Package Manager は、tarball パッケージの署名を確
 - **前提**: Unity Hub から起動した Editor に、その組織のメンバーとしてサインインしていること。Hub を使わないバッチの Editor には、署名に要る UPM のトークンが無いので署名できない（自動化コマンド `export-omni-package` は、これまでどおり**署名しない**。結果の末尾が `signed=false`）。
 - **CLI で Core のみ署名**: Hub から対象プロジェクトを開き、同じチェックアウトで `pwsh -File .\Packaging\Export-OmniSignedCore.ps1` を実行する。認証済み Editor が署名し、署名済み tgz・マニフェストのパスと SHA-256 を CLI に返す。出力は `TestResults/Distribution/cli/<要求ID>/` に分離する。認証がない場合、既定出力先に保存された前回の署名組織と異なる場合、署名中の場合はエラーで返る。CLI は既定で900秒応答を待つ。待ち時間を超えても Editor が受理した署名は継続し得るため、再実行前にエラーに示される要求IDの応答と出力を確認する。
 - **メニューから実行したとき**: 署名に失敗すると今回の出力を削除し、理由と対処をログとダイアログに表示する。成功するとエクスプローラーが署名済み tgz を選択し、ダイアログとコンソールに出力先を表示する。
-- **出力**: メニューの出力先は `TestResults/Distribution/`。メニューと CLI のどちらも、署名済みを `com.omni.rendering-<ver>.tgz`、照合用の署名前ファイルを `….unsigned.tgz` として保存する。`Omni-<ver>.package-manifest.json` に `signed`、`signingOrganizationId`、`unsignedPackageSha256` が入り、`packageSha256` は署名後の値になる。
+- **出力**: メニューの出力先は `TestResults/Distribution/`。メニューと CLI のどちらも、署名済みを `com.alonecraft.omni-<ver>.tgz`、照合用の署名前ファイルを `….unsigned.tgz` として保存する。`Omni-<ver>.package-manifest.json` に `signed`、`signingOrganizationId`、`unsignedPackageSha256` が入り、`packageSha256` は署名後の値になる。
 - **署名後の検証**: 署名した tgz の全ファイルの内容（sha256）が、署名前と一致し、署名のファイル（`.attestation.p7m`）がちょうど1つ増えただけであることを確かめる。`Samples~` や `Localization~` などが落ちていれば失敗にする。例外は `package.json` だけで、`Client.Pack` が整形し直したうえで、最上位の末尾に git の情報（`repository` の `url`・`type`・`revision`。プロジェクトの git から Unity が自動で付ける）を足す（2026-10-13 実測）。この「整形し直しと末尾への追加」だけを許し、既存の値の変更・削除や途中への挿入は失敗にする。署名に失敗した tgz は `Temp/OmniSign/last-rejected-signed.tgz` に残る（原因の調査用）。
 - **署名したら**: Package Manager の作成者欄に、組織名が出る（`package.json` の `author` は `packages.json` の `publisherName` だけ。個人名は入れない）。
 - **Release へ載せる Core**: 受入に合格した署名済み出力そのもの。`Distribution/<ver>/` に置き（git に入れない）、下の「リリースの手順」で手元から載せる（2026-11-07 決定）。

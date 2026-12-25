@@ -18,7 +18,7 @@ namespace Omni.Editor.Manager.Tests
         {
             byte[] output = OmniUrpProfileCandidateBuilder.RewriteShaderForDistribution(Encoding.UTF8.GetBytes(source));
             Assert.That(Encoding.UTF8.GetString(output),
-                Is.EqualTo(source.Replace("Assets/Omni/Core/", "Packages/com.omni.rendering/")));
+                Is.EqualTo(source.Replace("Assets/Omni/Core/", "Packages/com.alonecraft.omni/")));
             Assert.That(OmniUrpProfileCandidateBuilder.RewriteShaderForDistribution(output), Is.EqualTo(output));
         }
 
@@ -121,7 +121,7 @@ namespace Omni.Editor.Manager.Tests
                         "Assets/Omni/Demos/CosmicScale/A.shader と Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"),
                     Is.EqualTo(
                         "Assets/Samples/Omni/0.1.0/Demos/CosmicScale/A.shader と " +
-                        "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl"));
+                        "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl"));
             }
             {
                 //対象が無い本文は変わらない
@@ -168,7 +168,7 @@ namespace Omni.Editor.Manager.Tests
         public void PackageJson_NamesThePackageWithoutPersonalNames()
         {
             string json = OmniDistributionPackageBuilder.BuildPackageJson();
-            StringAssert.Contains("\"name\": \"com.omni.rendering\"", json);
+            StringAssert.Contains("\"name\": \"com.alonecraft.omni\"", json);
             StringAssert.Contains("\"displayName\": \"Omni\"", json);
             StringAssert.Contains("\"version\": \"0.1.0\"", json);
             StringAssert.Contains("\"unity\": \"6000.7\"", json);
@@ -189,7 +189,7 @@ namespace Omni.Editor.Manager.Tests
             string json = OmniDistributionPackageBuilder.BuildPackageJson();
             StringAssert.Contains("\"displayName\": \"Quick Start\"", json);
             StringAssert.Contains("\"path\": \"Samples~/QuickStart\"", json);
-            StringAssert.DoesNotContain("com.omni.rendering.experimental", json);
+            StringAssert.DoesNotContain("com.alonecraft.omni.experimental", json);
         }
 
         [Test]
@@ -199,7 +199,7 @@ namespace Omni.Editor.Manager.Tests
                 "Assets/Omni/Experimental/Core/VirtualGeometry/Runtime/Example.compute",
                 externalExperimental: true);
             Assert.That(rewritten, Is.EqualTo(
-                "Packages/com.omni.rendering.experimental/VirtualGeometry/Runtime/Example.compute"));
+                "Packages/com.alonecraft.omni.experimental/VirtualGeometry/Runtime/Example.compute"));
         }
 
         [Test]
@@ -341,13 +341,13 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void IsAcceptablePackageJsonChange_AllowsFormattingAndAdditionsButNotChangesOrRemovals()
         {
-            const string before = "{\n  \"name\": \"com.omni.rendering\",\n  \"version\": \"0.1.0\"\n}\n";
+            const string before = "{\n  \"name\": \"com.alonecraft.omni\",\n  \"version\": \"0.1.0\"\n}\n";
 
             //同じ・整形(空白、改行、字下げ)だけの違いは許す
             Assert.That(OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(before, before, out _), Is.True);
             Assert.That(
                 OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
-                    before, "{\"name\":\"com.omni.rendering\",\"version\":\"0.1.0\"}", out string formatting),
+                    before, "{\"name\":\"com.alonecraft.omni\",\"version\":\"0.1.0\"}", out string formatting),
                 Is.True);
             StringAssert.Contains("空白", formatting);
 
@@ -358,13 +358,13 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
 
             //項目が増えただけ(前の行のカンマが増える)は許し、増えた行を説明に出す
-            const string added = "{\n  \"name\": \"com.omni.rendering\",\n  \"version\": \"0.1.0\",\n  \"extra\": \"x\"\n}\n";
+            const string added = "{\n  \"name\": \"com.alonecraft.omni\",\n  \"version\": \"0.1.0\",\n  \"extra\": \"x\"\n}\n";
             Assert.That(OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(before, added, out string addedDetail), Is.True);
             StringAssert.Contains("\"extra\":\"x\"", addedDetail);
 
             //実測した Client.Pack の出力: 配列が複数行に整形し直され、末尾に repository(git の情報)が足される
-            const string packBefore = "{\n  \"name\": \"com.omni.rendering\",\n  \"keywords\": [\"rendering\", \"URP\"],\n  \"samples\": [\n    { \"displayName\": \"Quick Start\", \"path\": \"Samples~/QuickStart\" }\n  ]\n}\n";
-            const string packAfter = "{\n  \"name\": \"com.omni.rendering\",\n  \"keywords\": [\n    \"rendering\",\n    \"URP\"\n  ],\n  \"samples\": [\n    {\n      \"displayName\": \"Quick Start\",\n      \"path\": \"Samples~/QuickStart\"\n    }\n  ],\n  \"repository\": {\n    \"url\": \"https://github.com/AloneCraft/Omni.git\",\n    \"type\": \"git\",\n    \"revision\": \"3c688c4e71f888be84145e3bdfe275d470a6554b\"\n  }\n}";
+            const string packBefore = "{\n  \"name\": \"com.alonecraft.omni\",\n  \"keywords\": [\"rendering\", \"URP\"],\n  \"samples\": [\n    { \"displayName\": \"Quick Start\", \"path\": \"Samples~/QuickStart\" }\n  ]\n}\n";
+            const string packAfter = "{\n  \"name\": \"com.alonecraft.omni\",\n  \"keywords\": [\n    \"rendering\",\n    \"URP\"\n  ],\n  \"samples\": [\n    {\n      \"displayName\": \"Quick Start\",\n      \"path\": \"Samples~/QuickStart\"\n    }\n  ],\n  \"repository\": {\n    \"url\": \"https://github.com/AloneCraft/Omni.git\",\n    \"type\": \"git\",\n    \"revision\": \"3c688c4e71f888be84145e3bdfe275d470a6554b\"\n  }\n}";
             Assert.That(
                 OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(packBefore, packAfter, out string packDetail),
                 Is.True);
@@ -388,7 +388,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("\"version\":\"0.1.0\"", changedDetail);
             Assert.That(
                 OmniDistributionPackageBuilder.IsAcceptablePackageJsonChange(
-                    before, "{\n  \"name\": \"com.omni.rendering\"\n}\n", out _),
+                    before, "{\n  \"name\": \"com.alonecraft.omni\"\n}\n", out _),
                 Is.False);
         }
 

@@ -27,7 +27,7 @@ def write(path, data):
 
 
 def archive(path, revision="abc", attestations=(("package/.attestation.p7m", b"test attestation"),)):
-    body = json.dumps({"name": "com.omni.rendering", "version": "0.1.0",
+    body = json.dumps({"name": "com.alonecraft.omni", "version": "0.1.0",
                        "repository": {"revision": revision}}).encode()
     with tarfile.open(path, "w:gz") as tar:
         for name, content in (("package/package.json", body), *attestations):

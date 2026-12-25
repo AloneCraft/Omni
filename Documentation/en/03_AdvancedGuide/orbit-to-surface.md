@@ -2,7 +2,7 @@
 id: advanced.orbit-to-surface
 status: draft
 description: Using the Moon demo as teaching material, this page explains how to approach continuously from orbital height down to the sand and rocks of the surface (automatic choice of terrain detail, fetching heights, a logical near proportional to altitude, and advancing at the pace the ground can keep up with). It requires the experimental VirtualGeometry.
-translationOf: 7d5bbdbb665a672c
+translationOf: 595f3b20a7030eb8
 ---
 # Descend from orbit to the surface
 
@@ -22,7 +22,7 @@ These WebGPU captures are from the Moon demo. The orbital silhouette gives way t
 
 ## Prerequisites
 
-- The Omni core and the experimental features package `com.omni.rendering.experimental` are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md).
+- The Omni core and the experimental features package `com.alonecraft.omni.experimental` are installed. For how to install it, see [Experimental features](../02_UserGuide/experimental-features.md).
 - Rendering is Direct3D 12 on Windows or WebGPU on the web. Other graphics APIs are not supported. The URP Rendering Path is Forward or Forward+, and MSAA is not used.
 - A `Virtual Geometry` Renderer Feature is added to the URP Renderer (Add Renderer Feature). Set the Depth Copy Shader to `Hidden/Universal Render Pipeline/CopyDepth`.
 - Find the Moon scene under `Demos/Moon` after [importing the large demos](../01_QuickStart/install.md).

@@ -283,7 +283,7 @@
 **入る作り。ただし、入る先は `.unitypackage` ではない。**
 
 - `VersionedUrp~` は、名前の最後が `~` なので、`.unitypackage` には入れられない。
-- Core 本体の配布物は `com.omni.rendering-<版>.tgz`。ここに `VersionedUrp~` の全ファイルが入る(`OmniDistributionPackageBuilder.cs` の `CollectVersionedUrp`)。
+- Core 本体の配布物は `com.alonecraft.omni-<版>.tgz`。ここに `VersionedUrp~` の全ファイルが入る(`OmniDistributionPackageBuilder.cs` の `CollectVersionedUrp`)。
 - 正しい手順(`urp generate` → `urp plan` → `urp apply`)で足したものは、書き出しの道具を直さなくても入る。`Converter` と `Shaders/URP` に手で置いただけのファイルは、記録と合わないので書き出しが止まる。
 - **「25 本そろっているか」を確かめる検査は無い。** 最初から 1 本足りなくても、配布の検査は気づかない。
 - `.unitypackage` はデモ用だけ。標準シェーダーの対数版は 0 本(12-15 の候補で確認)。
@@ -692,7 +692,7 @@ Omni Manager に残った失敗 172 件の内訳:
 - 6.7 系では、SSAO の値の置き場所が、Renderer Feature から Volume へ移った。Unity が、既定・高・低の 3 つの Volume へ自動で書き写した。Feature に書いても効かない(順 6 の 11)。
 - 検証の道具の約 30 か所が、12-08 に移る前の場所 `Assets/Omni/Core/Verification/…` をまだ指している。うち 1 か所は、製品のビルドの検査。
 - 正規の作り直しの入口(`OmniRegenerateAll`)は、対象外の材質が 1 つでもあると、書く前に止まる。この Project では、試作の材質があるので最後まで動かない見込み。今回は、同じ処理を 1 つずつ呼んだ。
-- 配布のパッケージ名を `com.omni.rendering` から変える案がある。変えるなら、順 6 より前に済ませる。6000.7.1f1 用の同梱は、48 ファイルがこの名前を含む。
+- 配布のパッケージ名を `com.alonecraft.omni` から変える案がある。変えるなら、順 6 より前に済ませる。6000.7.1f1 用の同梱は、48 ファイルがこの名前を含む。
 - Unity を台本から直接起動する時は、環境変数 `BEE_BUILD_THREADS` で、同時に動くコンパイルの数を抑える(今回は 8)。`run.py` と `UrpManufacture.cs` は、自分で 1 か 2 を入れる。
 - 試験の台本が途中で落ちると、材質が対数用のシェーダーを指したまま残ることがある。Terminal の 37 個で起きたので、元へ戻した。**試験の後は、`git diff` で材質の `m_Shader` の変更を確かめる。**
 
