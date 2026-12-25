@@ -153,7 +153,7 @@ ShaderGraphは専用の変換・harness経路で扱います。vertex warpへ接
 - DOTS instancing: `#pragma multi_compile _ DOTS_INSTANCING_ON`とそのvariantでの`OMNI_BRG_SIDECAR`を持ち、Render Objectsの上書き（`OmniRenderObjectsBrgCompatibilityValidator`）とScene BRGのsidecarの両方の契約を満たします。MaterialのRadialの値は、Shader Graphの経路と同じく`UnityPerMaterial`に宣言します（`OMNI_RADIAL_SHADERGRAPH_PROPERTIES`。宣言はパッチャがPropertiesに足す20個と同じ一覧から作る）。
 - 描画の状態、Pass（番号と名前）、元のProperties、SubShaderの元のタグは変えません（足すのは、全ての変換と同じ`OmniRadial`タグとRadialの契約のPropertiesだけ。Render Objectsの上書きはPassの番号で選ぶ）。Scene Viewの選択・Pickingのパスは他のShaderと同じく後ろに足し、SubShaderから受け継ぐ`ColorMask`・`Blend`・`Stencil`だけを既定へ戻します（受け継ぐと、選択のIDの色を書けない）。
 - 確認: `OmniShaderPipelineValidatorTests`（変換の結果、描画の状態の保持、拒否の理由、生成物とScene BRGのsidecarの書き換えを通した本文の標準・DOTSのvariantのD3Dのコンパイル）。実際の描画（ステンシルの位置）は未確認です。
-- 同梱の`Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader`を代わりに使う経路は持ちません（以前の`RadialMaterialConverter.ResolveRadialShader`の、ファイル名がStencilOnlyなら同梱品へ差し替える特例は外した）。
+- 手書きの`Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader`は開発用の試験だけが使い、配布物には入りません。
 
 変換できないShader（固定機能の色の計算を使うもの、Built-in専用など）は、利用者が登録表 `OmniRadialShaderSubstitutes`（Create > Omni > Radial Shader Substitutes）で代わりのURP Shaderを指定できます。Materialを切り替えるときだけ代わりのShaderからRadial版を生成し、元のShaderとそのファイルは変えません（標準へ戻すと元のShaderへ戻る）。代わりのShaderは元の全Propertyを同じ名前・同じ型で宣言し、`Hidden/` 以外の名前で、通常の検証を通らなければなりません。表どうしが食い違う、Propertyが足りないなどの場合は理由を出して変換しません（`OmniRadialShaderSubstitutes.TryGetSubstitute`、`RadialMaterialPreparationService`）。
 

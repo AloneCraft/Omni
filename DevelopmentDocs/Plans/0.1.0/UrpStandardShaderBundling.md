@@ -487,7 +487,7 @@
 | 順 | 項目 | 作業量 | 壊れる危険 | 利用者への影響 |
 | --- | --- | --- | --- | --- |
 | 0 | **6.7 系へ移る(2026-12-25 に実施。結果は「移した結果」)。** 開発用の Project を 6000.7.1f1 へ移し、版の設定を変え、6.6 系の同梱を外す。詳しくは下の「順 0 で直す所」 | 中 | 中。一度開くと、設定や素材のファイルが新しい形に書き換わるので、`D:\Unity\6.7.1f1\Omni` に新しく作る。先に、ほかの作業の変更をコミットする | 6.6 系では使えなくなる。6.7 系で使うための土台 |
-| 1 | 漏れに気づく検査を足す。`Runtime/Materials` も調べ、同梱の一覧と本数を確かめる。6000.7.1f1 で増えた `Shadow2D` と `BatchingTypeDebug` も、分類の一覧に足す | 小 | 低。試験だけ。順 6 が終わるまでは、足りない本を「作り直し待ち」として名前で書いておく | 直接は無い。次の漏れを防ぐ |
+| 1 | 漏れに気づく検査を足す。`Runtime/Materials` も調べ、同梱の一覧と本数を確かめる。6000.7.1f1 で増えた `Shadow2D` と `BatchingTypeDebug` も、分類の一覧に足す | 小 | 低。試験だけ。順 6 が終わるまでは、足りない本を「作り直し待ち」として名前で書いておく。**済み(2026-12-26)。** 足りないのは 7 本(`UrpShaderCoverageTests.NotBundledYet`)。作り直したら、この一覧から消す | 直接は無い。次の漏れを防ぐ |
 | 2 | 照明の検査の抜け穴をふさぐ。範囲は 13 章の S22 まで広げる | 中 | 中。今まで通った自作シェーダーが断られることがある | 誤った照明が黙って出なくなる |
 | 3 | 物体の動きの計算(S1、S26)は**済み**(2026-12-25、13 章)。Arnold 2 種と 3ds Max 2 種を、同梱と保証の対象に足す。受入の代表にも加える。画面の影も一覧と規約に載せる | 中 | 低〜中。先に利用者の環境で作られた写しと、番号(GUID)がぶつからないかを確かめる | FBX を入れた時の最初の切替が速くなる。版ごとに確かめられる |
 | 4 | **0.1.0 の分は済み(2026-12-25)。** アを選び、`RadialTerrainGrass.shader` の霧、深度を書く処理の裏面、画像の透明度、17.7 で古くなった読み込み先を直した。草の板の枚数(2 枚)とデカールは変えていない。**次の版の分:** 草 2 種を変換版にする(2 章の 3)。変換器に規則を足し、草の材質が使うシェーダーを替え、風などの値を渡す。草の板を 1 枚にする(`RadialTerrainVegetationBackend.cs:476` と、CPU の見本)。**アを選んだ時**は、代わりに、霧、深度を書く処理の裏面、17.7 で古くなった読み込み先、デカールを直す(`RadialTerrainGrass.shader`) | 中〜大。アなら小 | 中。組み合わせの数が増える。霧と板の枚数を守る試験を足し、標準の草と直接比べる。アなら低 | 霧と SSAO が草に効く。草が今より少なく見える(標準の量)。DBuffer 方式のデカールが草に付かなくなる |
@@ -726,7 +726,7 @@ Omni Manager に残った失敗 172 件の内訳:
 5. `urp plan` と `urp apply` で反映し、書き出しが通ることを確かめてからコミットする。
 6. 製造の命令には、必ず `--unity 6000.7.1f1` を付ける。付けないと、6.6 系の候補も作る。
 7. 先に、作り直しの手順の文書を直す。`CoreAcceptance.md:142,146,199` と `UrpDistributionFolderUpdates.md:5,7,11` は、6000.6 系を前提にしている。
-8. 草の環境の表から 6.6 系を外す時は、試験 `RadialDepthTargetTests.cs:197-198` の読む先を `6000.7-urp17.7` のひな形に替える。替えないと落ちる。
+8. 作り直した後に、`UrpShaderCoverageTests.NotBundledYet` から、同梱した本を消す。消さないと試験が落ちる。
 9. 見本(Golden)は、順 3 の変換器の直しの後に、差を読んでから取り直す。先に取り直すと、誤った変換結果を正しいとしてしまう。
 10. デモの Project のひな形(`Packaging/demo-project/Assets/Settings/OmniDemoURP.asset`)は、設定の形式が 17.6 のまま(版 13。17.7 は 15)。デモの ZIP を作り直す前に、6000.7.1f1 で保存し直し、差分と見た目を確かめる。
 11. 受入の画像を撮る前に、検証の Scene を作る道具(`LightingVerificationSceneBuilder.cs:724-731`、`RenderingRegressionSceneBuilder.cs:782-794`、`CosmicScaleAutomation.cs:404-414`)を直す。SSAO の値を Feature に書いているが、17.7 では Volume に書かないと効かない。受入に、方式を GTAO にした場面も 1 つ足す。
@@ -850,8 +850,8 @@ Omni Manager に残った失敗 172 件の内訳:
 | S7 | 高 | デモの川のデータ(HydroRIVERS)。使用条件に当てはまるかが「未確認」のまま、配る対象に入っている | 【事実】`Data/Alps/ATTRIBUTION.md:25` に「製品へ同梱する前に確かめる」とある。`Packaging/demo-notices` には、アルプスの標高(Copernicus DEM)、川(HydroRIVERS)、湖(HydroLAKES)の出典が無い。声の出典も見つからない(別の作業が作成中) | 条件を原文で確かめる。だめなら外す。出典を表示に足す |
 | S8 | 中 | 古い変換器の写し `ConverterSources~` | 【事実】36 ファイル。配布物にも入っている。製品のコードは使っていない。中身は今の変換器と 11 ファイルで違う(名前空間だけの違いは除く) | **順 0 で消した(2026-12-25。まだコミットしていない)** |
 | S9 | 中 | 手書きの `Omni/RadialGlobalLit`。変換ずみの Lit と役目が重なる | 【事実】製品のコードは使わない。SSAO、Light Layers、APV などが無い。焼き付けた光を、違う場所から読む(`:216,274`)。ただし、2026-11-29 に公開 API として配ると決めてある(`UserDocumentation.md:240`) | 外すか残すかを決める(2 章の 12) |
-| S10 | 低 | `RadialStencilOnly`、`RadialBrgParticle` | 【事実】どの材質も使っていない。材質の選択画面には出る | 開発用の場所へ移すか、消す |
-| S11 | 低 | 開発用の Scene を決め打ちした道具 3 つ(`OmniRadialGoldenUpdater.cs`、`OmniPerformancePlayerBuilder.cs`、`OmniGardenGraphicsApiBuildTransaction.cs`)と、`RadialBaker.cs` の一部 | 【事実】呼ぶのは開発用の処理だけ | 開発用の場所へ移す。今、別の作業が同じ種類の移動をしている |
+| S10 | 低 | `RadialStencilOnly`、`RadialBrgParticle` | 【事実】どの材質も使っていない。材質の選択画面には出る | **済み(2026-12-26)。** `Assets/Developer/Verification/Core/Shaders` へ移した(番号は同じ)。`RadialBatchRendererAdapter` の既定の粒子を読むシェーダーは、配布物には無くなった。使う人は自分で用意する |
+| S11 | 低 | 開発用の Scene を決め打ちした道具 3 つ(`OmniRadialGoldenUpdater.cs`、`OmniPerformancePlayerBuilder.cs`、`OmniGardenGraphicsApiBuildTransaction.cs`)と、`RadialBaker.cs` の一部 | 【事実】呼ぶのは開発用の処理だけ | **済み(2026-12-26)。** `Assets/Developer/Editor/Manager` へ移した。`RadialBaker` の開発用の部分は `RadialBaker.Development.cs` に分け、開発用の Project だけで足す |
 | S12 | 低 | 惑星デモ用の切り替えが、草と `RadialGlobalLit` に残っている | 【事実】`RadialTerrainGrass.shader` の `_PLANET_ALBEDO_ARRAY`。値を入れるのは試験だけ | 消す。草を変換版に替えるなら、草の分は一緒に無くなる |
 
 **入れたままでよい物**: AR 用の `SpatialMapping` 2 本。物体の材質に付けられるので、「材質用のシェーダーは同梱する」に合う。ただし、AR や XR の画面そのものは対象外なので、そう書く必要がある(S47)。

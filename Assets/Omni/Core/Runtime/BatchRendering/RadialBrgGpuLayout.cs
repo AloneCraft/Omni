@@ -176,8 +176,7 @@ namespace Omni.BatchRendering
     /// Saturn Meso粒子の32 byte recordとBRG RawBufferの固定レイアウトです。
     /// <para>
     /// record自体の生成責務はSaturn Coreにあり、この型はDOTS metadataとbyte offsetだけを唯一の
-    /// 真実源として管理します。Shaderは同じoffsetをRadialBrgParticle.hlslから読むため、
-    /// C#とHLSLのlayoutずれを検出できます。
+    /// 真実源として管理します。Shaderも同じoffsetを使います（読み方の例は開発用のRadialBrgParticle.hlsl）。
     /// </para>
     /// </summary>
     public static class RadialBrgGpuLayout

@@ -6,7 +6,7 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
-#include "RadialWarp.hlsl"
+#include "Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl"
 
 #define RADIAL_BRG_PARTICLE_RECORD_BYTES 32u
 #define RADIAL_BRG_PROJECTION_ADDRESS 128u

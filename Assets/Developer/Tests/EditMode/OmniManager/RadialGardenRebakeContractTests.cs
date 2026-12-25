@@ -55,9 +55,7 @@ namespace Omni.Editor.Manager.Tests
             string projectRoot = Path.GetDirectoryName(Application.dataPath);
             string automation = File.ReadAllText(Path.Combine(
                 projectRoot,
-                "Assets", "Omni", "Development",
-                "Tools",
-                "Editor",
+                "Assets", "Developer", "Editor",
                 "ProjectAutomation",
                 "OmniOpenEditorAutomation.cs"));
             string invocationScript = File.ReadAllText(Path.Combine(
@@ -80,15 +78,15 @@ namespace Omni.Editor.Manager.Tests
         {
             string sourcePath = Path.Combine(
                 Application.dataPath,
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Manager",
-                "RadialBaker.cs");
+                "RadialBaker.Development.cs");
             string source = File.ReadAllText(sourcePath);
             int start = source.IndexOf(
                 "public static string RebakeGardenRadialData()",
                 StringComparison.Ordinal);
             int end = source.IndexOf(
-                "public static int BakeAllLoadedScenes()",
+                "internal static bool TryValidateGardenRendererSet(",
                 start,
                 StringComparison.Ordinal);
             Assert.That(start, Is.GreaterThanOrEqualTo(0));
@@ -272,15 +270,15 @@ namespace Omni.Editor.Manager.Tests
         {
             string sourcePath = Path.Combine(
                 Application.dataPath,
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Manager",
-                "RadialBaker.cs");
+                "RadialBaker.Development.cs");
             string source = File.ReadAllText(sourcePath);
             int start = source.IndexOf(
                 "private static bool TryBakeExistingGardenAssetOnly",
                 StringComparison.Ordinal);
             int end = source.IndexOf(
-                "public static int BakeAllLoadedScenes()",
+                "private static List<Renderer> CollectSceneTargetsReadOnly",
                 start,
                 StringComparison.Ordinal);
             Assert.That(start, Is.GreaterThanOrEqualTo(0));
@@ -305,9 +303,9 @@ namespace Omni.Editor.Manager.Tests
         {
             string sourcePath = Path.Combine(
                 Application.dataPath,
-                "Omni", "Core", "Editor",
+                "Developer", "Editor",
                 "Manager",
-                "RadialBaker.cs");
+                "RadialBaker.Development.cs");
             string source = File.ReadAllText(sourcePath);
             int start = source.IndexOf(
                 "private static List<Renderer> CollectSceneTargetsReadOnly",

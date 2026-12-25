@@ -600,7 +600,7 @@ namespace Omni.Editor.Manager.Tests
             Material source = CreateMaterial("Source");
             Material sidecar = CreateMaterial("Sidecar");
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader");
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader");
             EnsureStencilBrgShaderGenerated();
             Shader expectedShader = RadialSceneBrgEditorIntegration
                 .GetExpectedBrgShaderForTests(radialShader);
@@ -650,7 +650,7 @@ namespace Omni.Editor.Manager.Tests
             Material source = CreateMaterial("Queue Source");
             Material sidecar = CreateMaterial("Queue Sidecar");
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader");
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader");
             EnsureStencilBrgShaderGenerated();
             Shader expectedShader = RadialSceneBrgEditorIntegration
                 .GetExpectedBrgShaderForTests(radialShader);
@@ -678,7 +678,7 @@ namespace Omni.Editor.Manager.Tests
         public void IsEntryCurrent_StencilOnlyOriginalShaderReference_IsStale()
         {
             const string radialShaderPath =
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader";
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader";
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(radialShaderPath);
             Assert.That(radialShader, Is.Not.Null, radialShaderPath);
             EnsureStencilBrgShaderGenerated();
@@ -856,7 +856,7 @@ namespace Omni.Editor.Manager.Tests
         public void PrepareBrgShader_StencilOnlyRequiresDotsPathInEveryProgram()
         {
             const string sourcePath =
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader";
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader";
             string source = File.ReadAllText(sourcePath);
             string result = RadialSceneBrgEditorIntegration
                 .PrepareBrgShaderProgramsForTests(source);
@@ -871,11 +871,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 CountOccurrences(result, "#pragma editor_sync_compilation"),
                 Is.EqualTo(programCount));
-            // 本体のシェーダーは、同じフォルダのHLSLを相対パスでincludeする（置き場所に依存しないため）。
-            const string commonPassName = "RadialStencilPass.hlsl";
-            StringAssert.Contains("#include \"" + commonPassName + "\"", result);
-            string commonPass = File.ReadAllText(
-                "Assets/Omni/Core/Runtime/Sharders/" + commonPassName);
+            const string commonPassPath = "Assets/Omni/Core/Runtime/Sharders/RadialStencilPass.hlsl";
+            StringAssert.Contains("#include \"" + commonPassPath + "\"", result);
+            string commonPass = File.ReadAllText(commonPassPath);
             StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", commonPass);
             StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", commonPass);
         }
@@ -1722,7 +1720,7 @@ namespace Omni.Editor.Manager.Tests
             }
             m_TemporaryAssetFolders.Add(folder);
             var stencil = new Material(AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader"));
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader"));
             AssetDatabase.CreateAsset(stencil, folder + "/RadialStencil.mat");
             var owner = new GameObject("BRG Shader Source");
             try

@@ -23,7 +23,9 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class UrpShaderCoverageTests
     {
-        private const string UrpShaders = "Packages/com.unity.render-pipelines.universal/Shaders";
+        private const string Urp = "Packages/com.unity.render-pipelines.universal";
+        private const string UrpShaders = Urp + "/Shaders";
+        private const string UrpMaterials = Urp + "/Runtime/Materials";
 
         /// <summary>Material の表面ではないので変換しない（内部用・全画面用・デバッグ用・2D の内部 pass）。</summary>
         internal static readonly string[] NotSurfaceShaders =
@@ -43,6 +45,12 @@ namespace Omni.Editor.Manager.Tests
             UrpShaders + "/Debug/BatchingTypeDebug.shader", // URP 17.7
             UrpShaders + "/Debug/DebugReplacement.shader",
             UrpShaders + "/Debug/HDRDebugView.shader",
+            Urp + "/Runtime/Decal/DBuffer/DBufferClear.shader",
+            Urp + "/Runtime/MipGen/Shaders/ColorPyramidPS.shader",
+            Urp + "/Runtime/RendererFeatures/Fog/Shaders/ApplyVolumetricFog.shader",
+            Urp + "/Runtime/RendererFeatures/Fog/Shaders/ScreenSpaceMultipleScattering.shader",
+            Urp + "/Runtime/RendererFeatures/OnTileUberPost.shader",
+            Urp + "/Runtime/RendererFeatures/SurfaceCacheGIRendererFeature/FallbackMaterial.shader",
         };
 
         /// <summary>Terrain が内部で使う detail・草のシェーダー（Runtime の描画経路が未対応。Radial のカメラでは非表示にして警告する）。</summary>
@@ -53,17 +61,54 @@ namespace Omni.Editor.Manager.Tests
             UrpShaders + "/Terrain/WavingGrassBillboard.shader",
         };
 
+        /// <summary>
+        /// 材質に割り当てる URP のシェーダーのうち、まだ一式（<c>VersionedUrp~</c>）に入っていない物です。
+        /// 同梱の一覧（<c>OmniStandardUrpSources</c>）へ足した物も、一式を作り直すまではここに残します。
+        /// </summary>
+        internal static readonly string[] NotBundledYet =
+        {
+            UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph",
+            UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph",
+            UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph",
+            UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph",
+            UrpShaders + "/Terrain/TerrainDetailLit.shader",
+            UrpShaders + "/Terrain/WavingGrass.shader",
+            UrpShaders + "/Terrain/WavingGrassBillboard.shader",
+        };
+
+        /// <summary>
+        /// 一式の中身は、材質に割り当てる URP のシェーダーの全部と、Renderer Feature が使う SSAO・画面の影です。
+        /// 足りない物は <see cref="NotBundledYet"/> に名前で書いた物だけで、書いたまま同梱した物も失敗にします。
+        /// </summary>
+        [Test]
+        public void Bundle_ContainsEverySurfaceShader()
+        {
+            string[] expected = UrpShaderFiles()
+                .Where(path => Array.IndexOf(new[] { "カタログ", "一般の Shader Graph", "Runtime 未対応" }, Classify(path)) >= 0)
+                .Concat(OmniStandardUrpSources.ModuleSources)
+                .Concat(OmniStandardUrpSources.StandardGraphs)
+                .Append(OmniStandardUrpSources.DecalGraph)
+                .Append(OmniStandardUrpSources.Ssao)
+                .Append(OmniShaderGenerator.ScreenSpaceShadowsShaderSourcePath)
+                .Distinct()
+                .ToArray();
+            string root = Path.Combine(OmniProductPaths.AbsoluteRoot, "VersionedUrp~", "Shaders", "URP");
+            string[] profiles = Directory.GetDirectories(root);
+            Assert.That(profiles, Is.Not.Empty, root);
+            foreach (string profile in profiles)
+            {
+                string payload = Path.Combine(profile, "Urp");
+                string[] bundled = ShaderFiles(payload)
+                    .Select(file => Urp + file.Substring(payload.Length).Replace('\\', '/'))
+                    .ToArray();
+                Assert.That(bundled, Is.EquivalentTo(expected.Except(NotBundledYet)), Path.GetFileName(profile));
+            }
+        }
+
         [Test]
         public void EveryUrpShader_IsClassified()
         {
-            string[] files = Directory.GetFiles(Resolve(UrpShaders), "*.*", SearchOption.AllDirectories)
-                .Where(file => file.EndsWith(".shader", StringComparison.OrdinalIgnoreCase) ||
-                               file.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-                .Select(ToPackagePath)
-                // Utils・PostProcessing・XR は Material に割り当てない内部の Hidden シェーダーです。
-                .Where(path => !path.Contains("/Utils/") && !path.Contains("/PostProcessing/") && !path.Contains("/XR/"))
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .ToArray();
+            string[] files = UrpShaderFiles();
             Assert.That(files, Is.Not.Empty);
 
             var unclassified = new List<string>();
@@ -85,6 +130,10 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(UrpShaders + "/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph")]
         [TestCase(UrpShaders + "/Nature/SpeedTree8_PBRLit.shadergraph")]
         [TestCase(UrpShaders + "/Nature/SpeedTree9_URP.shadergraph")]
+        [TestCase(UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph")]
+        [TestCase(UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph")]
+        [TestCase(UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph")]
+        [TestCase(UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph")]
         public void UrpShaderGraph_UsesGeneralInjector(string path)
         {
             string text = ReadCurrentFormat(path);
@@ -113,6 +162,10 @@ namespace Omni.Editor.Manager.Tests
         [TestCase(UrpShaders + "/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph")]
         [TestCase(UrpShaders + "/Nature/SpeedTree8_PBRLit.shadergraph")]
         [TestCase(UrpShaders + "/Nature/SpeedTree9_URP.shadergraph")]
+        [TestCase(UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph")]
+        [TestCase(UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph")]
+        [TestCase(UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph")]
+        [TestCase(UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph")]
         public void UrpShaderGraph_ResolvesGeneratedRadialShader(string path)
         {
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(path);
@@ -174,11 +227,24 @@ namespace Omni.Editor.Manager.Tests
             return Path.Combine(info.resolvedPath, packagePath.Substring(root.Length).TrimStart('/'));
         }
 
-        private static string ToPackagePath(string absolute)
+        /// <summary>
+        /// URP の実行時のシェーダー（<c>Shaders</c> と <c>Runtime</c>）の資産パスです。Editor の画面用と Graph のひな形は含みません。
+        /// Utils・PostProcessing・XR は Material に割り当てない内部の Hidden シェーダーなので除きます。
+        /// </summary>
+        private static string[] UrpShaderFiles()
         {
-            string normalized = absolute.Replace('\\', '/');
-            int index = normalized.IndexOf("/Shaders/", StringComparison.Ordinal);
-            return UrpShaders + normalized.Substring(index + "/Shaders".Length);
+            string root = Resolve(Urp);
+            return new[] { "Shaders", "Runtime" }
+                .SelectMany(folder => ShaderFiles(Path.Combine(root, folder)))
+                .Select(file => Urp + file.Substring(root.Length).Replace('\\', '/'))
+                .Where(path => !path.Contains("/Utils/") && !path.Contains("/PostProcessing/") && !path.Contains("/XR/"))
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
         }
+
+        private static IEnumerable<string> ShaderFiles(string folder) =>
+            Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories)
+                .Where(file => file.EndsWith(".shader", StringComparison.OrdinalIgnoreCase) ||
+                               file.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase));
     }
 }

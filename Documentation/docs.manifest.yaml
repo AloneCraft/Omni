@@ -576,7 +576,6 @@ sections:
         editor: true
         sources:
           - Assets/Developer/Verification/Core/Examples
-          - Assets/Omni/Core/Runtime/Sharders/RadialBrgParticle.hlsl
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
         brief: "Particle System のシェーダー(Particles Lit、Simple Lit、Unlit)の対応を、検証用 Scene(Shader_07〜09)で確かめて書く。"
       - id: guide.soft-particles

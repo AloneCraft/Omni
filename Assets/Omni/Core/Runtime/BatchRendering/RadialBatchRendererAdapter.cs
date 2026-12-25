@@ -57,7 +57,7 @@ namespace Omni.BatchRendering
         /// 設定を作成します。
         /// </summary>
         /// <param name="mesh">共有Mesh。nullではBRGを初期化せずMacroOnlyへ縮退します。</param>
-        /// <param name="material">RadialBrgParticle.shader等のDOTS対応Material。nullでは縮退します。</param>
+        /// <param name="material">instance recordをRawBufferから読む、DOTS対応のMaterial。nullでは縮退します。</param>
         /// <param name="globalBounds">全粒子を包むworld bounds。非有限または退化boundsでは縮退します。</param>
         /// <param name="residentInstanceCount">sentinelを除く粒子数。Large/Residentでは100万を渡します。</param>
         /// <param name="submeshIndex">描画するsubmesh。通常は0です。</param>

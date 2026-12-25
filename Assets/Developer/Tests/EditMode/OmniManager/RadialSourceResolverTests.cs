@@ -48,7 +48,7 @@ namespace Omni.Editor.Manager.Tests
         public void IsRadialInjected_RecognizesCompleteHandWrittenContractOnly()
         {
             Shader radialShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialStencilOnly.shader");
+                "Assets/Developer/Verification/Core/Shaders/RadialStencilOnly.shader");
             // SharedAssets/Shaders/HLSL/StencilOnly.shader はRenderObjectsのoverride用に
             // 対数契約を直接実装しているので、通常のURP Shaderの例にはURP Litを使います。
             Shader sourceShader = Shader.Find("Universal Render Pipeline/Lit");
@@ -60,7 +60,7 @@ namespace Omni.Editor.Manager.Tests
             try
             {
                 Assert.That(RadialSourceResolver.IsRadialInjected(radial), Is.True,
-                    "Omni所有の手書き完全Radial Shaderを未ワープ扱いしてはいけません。");
+                    "手書きの完全なRadial Shaderを未ワープ扱いしてはいけません。");
                 Assert.That(RadialSourceResolver.IsRadialInjected(source), Is.False,
                     "通常URP Shaderを生成済みRadialと誤判定してはいけません。");
             }
