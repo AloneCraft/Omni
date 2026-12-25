@@ -615,11 +615,11 @@
 | 3 | 17.7 用の「変換ずみ」の判定が、6 つの文しか見ない。一部が欠けた写しを「変換ずみ」と認める(`HlslRewriteRules.cs:519-525`、SimpleLit は `HlslForwardFamilyRewrite.cs:134-141`) | 途中の生成物が残った時だけ。重さは低い | 順 7 |
 | 4 | 検証用の HLSL 5 ファイル(`DepthHistoryBrg` の 2 つ、`FacePlaneBrg`、`LegacyFloorUvNegative` の 2 つの `LitForwardPass.hlsl`)が、影の関数を 17.6 の形で呼ぶ。17.7 では引数が 1 つ増えた。【実験】一時的に直すと、巻き添えで落ちた 198 件のうち 194 件が合格した。今は元へ戻してある | 製品のシェーダーではない。ただし、直すまで多くの試験が落ち続ける。作り直しの道具 `Make-DepthHistoryVerificationShaders.py` と `Make-FacePlaneVerificationShaders.py` は、17.7 でも 6.6.12 でも止まる。変換結果に注釈が付くようになり、探す文が合わないため | 早い方がよい |
 
-**前からあった製品の間違い**(移したことが原因ではない。試験の失敗を読んで見つけた。6 のほかは、まだ直していない。7 は、台帳を確かめた時に見つけた)
+**前からあった製品の間違い**(移したことが原因ではない。試験の失敗を読んで見つけた。1 と 6 のほかは、まだ直していない。7 は、台帳を確かめた時に見つけた)
 
 | | 間違い | 影響 |
 | --- | --- | --- |
-| 1 | BRG の準備(`RadialSceneBatchBackend.Build.cs:712-713` の `PrepareBrgShader`)が、Pass の種類を 1 つに決め打ちしている(2026-12-23 から)。どの Pass にも `LightMode` が無いシェーダーが Scene に 1 つでもあると、例外で止まる | **Editor で、その Scene の BRG 全体が止まる。** Garden、Oasis、Terminal の Scene の材質が当てはまる |
+| 1 | BRG の準備(`RadialSceneBatchBackend.Build.cs` の `PrepareBrgShader`)が、Pass の種類を 1 つに決め打ちしていた(2026-12-23 から)。描く Pass に `LightMode` が無いシェーダーが Scene に 1 つでもあると、例外で止まった | **2026-12-25 に直した。** 直す前は、Editor で、その Scene の BRG 全体が止まった。直した後は、Garden、Oasis、Terminal で BRG が始まることを確かめた |
 | 2 | 自作シェーダーの判定(`OmniGeneratedShaderCompileCheck.cs:166`)が、DirectX 11 用の区分でコンパイルする | 正しく変換できた自作シェーダーが、判定で落ちることがある |
 | 3 | カメラの位置が有限でない時、有限でないカリング行列をカメラへ書き戻す(`RadialCameraProjectionOverrides.cs:299,327` の `PreserveAuthoredShadowFar`) | 異常な位置になった時だけ |
 | 4 | `CopyDepth` を使うという宣言が、`ExternalDrawPaths.Managed.cs:366` と、デモの `Earth2TerrainPass.cs:30` に無い | 重さは低い。宣言を求める試験が落ちる |
@@ -670,7 +670,7 @@ Omni Manager に残った失敗 172 件の内訳:
 | 移 2 比較表示 | 6.7 系でも写す。機能は非推奨になっただけで、まだ動く。警告を 2 か所だけ、理由を書いて止める。`Assets/Omni` で警告を止める最初の例になる | 小 | 要らない |
 | 移 3 変換ずみの判定 | 置き換えの表を、判定でも使う。「済んだ」「まだ」「混ざった」に分け、混ざった物は失敗にする | 小〜中 | 変換器の写しだけ(順 6 の前) |
 | 移 4 検証用の HLSL | `DepthHistoryBrg` の 2 つと `FacePlaneBrg` は、引数を 9 か所直す。`LegacyFloorUvNegative` は、`LegacyFloorUvDemoBuilder.Build()` で作り直す | 小 | 要らない |
-| 前 1 BRG が止まる | 使う Pass を実際に調べて、準備する種類を選ぶ。どの種類で準備できるかを、先に 6000.7.1f1 で測る。例外を握りつぶす直し方はしない | 小〜中 | 要らない |
+| 前 1 BRG が止まる(**済み**) | 実際にある Pass を見て、準備する種類を選ぶ(`TryGetWarmUpPassType`)。【実験】6000.7.1f1 の Direct3D 12 で、`LightMode` の無い Pass は `Normal`、`SRPDefaultUnlit` は `ScriptableRenderPipelineDefaultUnlit`、URP の印は今までと同じ種類で準備できた。Vulkan と、初回の描画で色と深度が欠けないことの画素での確認は、していない。試験は `RadialBrgWarmUpPassTypeTests` | 小 | 要らない |
 | 前 2 自作の判定 | Direct3D 12 の時は、D3D12 の区分でコンパイルする。調べられない環境は「未検査」にする。同じ使い方が `RepresentativeAcceptance.cs:576` と `OmniVfxCopyInspector.cs:180` にもある | 小 | 要らない |
 | 前 3 カリング行列 | 読んだ直後に有限かを調べ、有限でなければ何も変えずに戻る | 小 | 要らない |
 | 前 4 `CopyDepth` | 宣言を 2 か所に足す。または、URP の資源から受け取る形に変える | 小 | 要らない |

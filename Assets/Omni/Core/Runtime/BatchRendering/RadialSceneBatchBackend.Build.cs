@@ -695,6 +695,51 @@ namespace Omni.BatchRendering
 
 #if UNITY_EDITOR
         private readonly HashSet<Shader> m_PreparedBrgShaders = new();
+        private static readonly ShaderTagId s_LightModeTagId = new("LightMode");
+        private static readonly ShaderTagId s_AlwaysTagId = new("Always");
+        private static readonly ShaderTagId s_DefaultUnlitTagId = new("SRPDefaultUnlit");
+
+        // Unity が専用の種類を割り当てる印です。URP の描画の Pass ではないため、準備の対象にしません。
+        private static readonly HashSet<ShaderTagId> s_BuiltInLightModes = new()
+        {
+            new("ForwardBase"), new("ForwardAdd"), new("Deferred"), new("ShadowCaster"),
+            new("MotionVectors"), new("Meta"), new("Vertex"), new("VertexLM"), new("VertexLMRGBM"),
+            new("PrepassBase"), new("PrepassFinal"),
+        };
+
+        /// <summary>
+        /// 初回の描画の前に準備する Pass の種類を、実際にある Pass から選びます。
+        /// 無い種類を <see cref="ShaderVariantCollection.ShaderVariant"/> へ渡すと例外になり、Scene 全体の BRG が止まります。
+        /// </summary>
+        /// <remarks>
+        /// Unity が返す印の名前は、シェーダーに書いた大文字と小文字のままとは限りません。文字列でなく番号で比べます。
+        /// </remarks>
+        /// <returns>準備できる種類があれば true です。影だけを描くシェーダーなど、準備の対象が無ければ false です。</returns>
+        internal static bool TryGetWarmUpPassType(Shader shader, out PassType passType)
+        {
+            bool hasUntagged = false;
+            bool hasDefaultUnlit = false;
+            for (int pass = 0; pass < shader.passCount; pass++)
+            {
+                ShaderTagId lightMode = shader.FindPassTagValue(pass, s_LightModeTagId);
+                if (lightMode == ShaderTagId.none || lightMode == s_AlwaysTagId)
+                {
+                    hasUntagged = true;
+                }
+                else if (lightMode == s_DefaultUnlitTagId)
+                {
+                    hasDefaultUnlit = true;
+                }
+                else if (!s_BuiltInLightModes.Contains(lightMode))
+                {
+                    passType = PassType.ScriptableRenderPipeline;
+                    return true;
+                }
+            }
+
+            passType = hasUntagged ? PassType.Normal : PassType.ScriptableRenderPipelineDefaultUnlit;
+            return hasUntagged || hasDefaultUnlit;
+        }
 
         // Editor の D3D12 と Vulkan で生成 BRG shader の初回に色と深度の欠落を確認。
         // カメラ描画や材質ごとに繰り返さず、登録時に共通の DOTS variant を準備する。
@@ -706,11 +751,17 @@ namespace Omni.BatchRendering
                 !shader.keywordSpace.FindKeyword("DOTS_INSTANCING_ON").isValid)
                 return;
 
+            if (!TryGetWarmUpPassType(shader, out PassType passType))
+            {
+                m_PreparedBrgShaders.Add(shader);
+                return;
+            }
+
             var variants = new ShaderVariantCollection();
             try
             {
                 variants.Add(new ShaderVariantCollection.ShaderVariant(
-                    shader, PassType.ScriptableRenderPipeline, "DOTS_INSTANCING_ON"));
+                    shader, passType, "DOTS_INSTANCING_ON"));
                 if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
                 {
                     var previous = RenderTexture.active;
