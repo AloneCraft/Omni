@@ -134,6 +134,8 @@ Material:
     - _ScaleRatioC: 0.73125
     - _ScaleX: 1
     - _ScaleY: 1
+    - _ScreenSpaceReflections: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _ShaderFlags: 0
     - _Sharpness: 0
     - _SmoothnessTextureChannel: 0

@@ -47,7 +47,9 @@ Material:
     - _Offset: 0
     - _QueueControl: 1
     - _QueueOffset: 2
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _SoftFade: 2
+    - _WritesColor: 1
     m_Colors:
     - _Tint: {r: 0.7830189, g: 0.28402564, b: 0.04801533, a: 0}
   m_BuildTextureStacks: []
@@ -64,4 +66,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11

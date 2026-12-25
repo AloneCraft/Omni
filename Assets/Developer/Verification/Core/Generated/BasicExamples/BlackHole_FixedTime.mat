@@ -41,6 +41,8 @@ Material:
     - _FixedTime: 0
     - _QueueControl: 0
     - _QueueOffset: 0
+    - _ScreenSpaceReflectionsContributeTransparent: 1
+    - _WritesColor: 1
     m_Colors:
     - _Disk: {r: 7000, g: 0.9, b: 73, a: 5}
     - _Look: {r: 1, g: 5, b: 6, a: 280}
@@ -60,4 +62,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Editor::UnityEditor.Rendering.Universal.AssetVersion
-  version: 10
+  version: 11

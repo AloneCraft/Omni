@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d008ea87de90a24a917985904b35abd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Editor::Omni.Editor.State.OmniEditorSettings
+  m_StandardWindowsPlayerBrg: 0
   m_UiLanguage: 
   m_DefaultEditorAnchorX:
     m_Limbs: 000000000000000000000000000000000000000000000000q

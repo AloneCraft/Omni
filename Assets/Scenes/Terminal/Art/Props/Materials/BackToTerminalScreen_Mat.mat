@@ -155,6 +155,7 @@ Material:
     - _ScreenAspectRatio: 1.14
     - _ScreenLEDPattern: 500
     - _ScreenOverlay: 0
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothness: 0.5
     - _SmoothnessTextureChannel: 0
     - _SpecularHighlights: 1
@@ -163,6 +164,7 @@ Material:
     - _SwitchAnimation: 0
     - _UIAspectRatio: 1
     - _WorkflowMode: 1
+    - _WritesColor: 1
     - _ZWrite: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
@@ -188,4 +190,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11

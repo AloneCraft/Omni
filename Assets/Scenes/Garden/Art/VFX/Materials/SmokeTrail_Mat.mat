@@ -50,10 +50,12 @@ Material:
     - _Offset: 0.95
     - _QueueControl: 0
     - _QueueOffset: 0
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _SineFreq: 4.59
     - _SineOffset: 0.5
     - _SineSpeed: -1
     - _TopFadePower: 2.27
+    - _WritesColor: 1
     m_Colors:
     - _Color: {r: 0.7924528, g: 0.7924528, b: 0.7924528, a: 1}
     - _NoiseSpeed: {r: 0.1, g: -0.2, b: 0, a: 0}
@@ -72,4 +74,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11
