@@ -3,6 +3,7 @@
   対数の写像を 3D で確かめる図。左は主観カメラ(目 = 写像の中心)、右は客観カメラ(写像後の世界を外から見る)。
   単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない。WebGL を使う)。
   写像の式は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ F(d) = log2(1 + d·M)。頂点ごとに写像する。
+  枠の名前を omni-eye-view にして埋め込むと、絵だけを出す。目の位置などは、親のページが postMessage で送る(EXTERNAL)。
   この図は説明用の小さな描画で、Omni の実装そのものではない(深度の扱い、影、照明のデータの渡し方は含まない)。
 -->
 <html lang="en">
@@ -39,6 +40,21 @@
 		#capObs { left: 8px; top: calc(50% + 8px); }
 		.divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
 	}
+	#capTruth { display: none; top: auto; right: calc(50% + 10px); bottom: 8px; }
+	body.embed { padding: 0; }
+	body.embed > :not(.stage) { display: none; }
+	body.embed .stage { margin: 0; border-radius: 0; aspect-ratio: auto; height: 100vh; touch-action: pan-y; }
+	@media (max-width: 640px) { #capTruth { right: 8px; bottom: calc(50% + 8px); } }
+	/* 埋め込みでは、左右に並べるか上下に並べるかを、枠の縦横の比で決める(描画の側と同じ決め方)。 */
+	body.embed .cap { font-size: 11px; }
+	body.embed #capObs { left: calc(50% + 8px); top: 8px; }
+	body.embed #capTruth { right: calc(50% + 10px); bottom: 8px; }
+	body.embed .divider { left: 50%; top: 0; right: auto; bottom: 0; width: 2px; height: auto; }
+	@media (max-aspect-ratio: 1/1) {
+		body.embed #capObs { left: 8px; top: calc(50% + 8px); }
+		body.embed #capTruth { right: 8px; bottom: calc(50% + 8px); }
+		body.embed .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
+	}
 	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
 	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); }
 	td.num, th.num { text-align: right; white-space: nowrap; }
@@ -57,7 +73,7 @@
 	<button class="lang" id="lang" type="button"></button>
 </div>
 
-<div class="controls">
+<div class="controls" data-dock>
 	<label class="check"><input id="on" type="checkbox" checked> <span data-t="mapOn"></span></label>
 	<div class="slider">
 		<label for="m"><span data-t="viewScale"></span> <output id="mOut"></output></label>
@@ -73,6 +89,7 @@
 	<div class="divider"></div>
 	<div class="cap" id="capEye"></div>
 	<div class="cap" id="capObs"></div>
+	<div class="cap" id="capTruth"></div>
 </div>
 
 <table>
@@ -99,6 +116,8 @@ const TEXT = {
 		off: '写像なし',
 		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。',
 		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。明るさは、写像の前の形で計算しています。',
+		capEyeShort: '<b>目から見た絵</b>', capObsShort: '<b>外から見た絵</b>(ドラッグで回す)',
+		capTruth: '小さい絵: 縮めない場合の正しい絵',
 		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
 		other: 'English',
 	},
@@ -116,11 +135,15 @@ const TEXT = {
 		off: 'no mapping',
 		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view.',
 		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. Brightness is computed from the shapes before the mapping.',
+		capEyeShort: '<b>From the eye</b>', capObsShort: '<b>From outside</b> (drag to orbit)',
+		capTruth: 'Inset: the correct picture without the mapping',
 		noGl: 'This tool uses WebGL, which your browser cannot display.',
 		other: '日本語',
 	},
 };
 
+// 枠の名前が omni-eye-view なら、絵だけを出す。
+const embedded = window.name === 'omni-eye-view';
 let lang = 'en';
 try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
 if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
@@ -250,15 +273,16 @@ const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl', { antialias: true });
 const VS = `
 attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
-uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform vec3 uCenter;
 varying vec3 vColor; varying vec3 vNormal;
 float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
 float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
 void main() {
-	vec3 p = aPos;
-	float d = length(aPos);
+	// uCenter は写像の中心。目を中心に写像し直すときは、目の位置になる。
+	vec3 p = aPos - uCenter;
+	float d = length(p);
 	// 向きは変えず、距離だけを F(d) = log2(1 + d M) へ写す。
-	if (uMapped > 0.5 && d > 0.0) p = aPos * (mapLog2(log2(d) + uLog2M) / d);
+	if (uMapped > 0.5 && d > 0.0) p *= mapLog2(log2(d) + uLog2M) / d;
 	vColor = aColor; vNormal = aNormal;
 	gl_Position = uViewProj * vec4(p, 1.0);
 }`;
@@ -280,7 +304,7 @@ function setup() {
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
 	gl.useProgram(program);
-	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
+	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
 	sceneBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
 	lineBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
 	gizmoBuffer = gl.createBuffer();
@@ -296,13 +320,15 @@ function bind(buffer) {
 
 // ───────────────────────── 状態と描画
 const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 };
-const state = { ...DEFAULTS, spin: false };
+// eyeX は目を右へ動かした距離(m)。recenter が false なら、原点を中心に写像した世界を作り置きして、目だけを動かす。
+const state = { ...DEFAULTS, spin: false, eyeX: 0, recenter: true };
 const mInput = document.getElementById('m');
 const onInput = document.getElementById('on');
 const stage = document.getElementById('stage');
 const EYE_FOV = 56 * Math.PI / 180;
 
-function drawScene(viewProj, mapped, log2M) {
+function drawScene(viewProj, mapped, log2M, center = 0) {
+	gl.uniform3f(uniforms.uCenter, center, 0, 0);
 	gl.uniformMatrix4fv(uniforms.uViewProj, false, viewProj);
 	gl.uniform1f(uniforms.uLog2M, log2M);
 	gl.uniform1f(uniforms.uMapped, mapped ? 1 : 0);
@@ -332,9 +358,22 @@ function render() {
 	gl.viewport(...eyeRect); gl.scissor(...eyeRect);
 	gl.clearColor(0.62, 0.78, 0.93, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 	const forward = eyeDirection(state.eyeYaw, state.eyePitch);
-	const eyeView = lookAt([0, 0, 0], forward, [0, 1, 0]);
-	const eyeProj = perspective(EYE_FOV, vw / vh, scale(0.8) * 0.5, scale(4e5) * 1.3);
-	drawScene(mul(eyeProj, eyeView), mapped, log2M);
+	const center = state.recenter ? state.eyeX : 0;
+	const from = state.eyeX - center;
+	const eyeAt = from === 0 ? [0, 0, 0] : [Math.sign(from) * scale(Math.abs(from)), 0, 0]; // 描画空間での目の位置
+	const ahead = (at) => lookAt(at, [at[0] + forward[0], at[1] + forward[1], at[2] + forward[2]], [0, 1, 0]);
+	const eyeProj = (f) => perspective(EYE_FOV, vw / vh, f(0.8) * 0.5, f(4e5) * 1.3);
+	drawScene(mul(eyeProj(scale), ahead(eyeAt)), mapped, log2M, center);
+	const showTruth = mapped && from !== 0;
+	document.getElementById('capTruth').style.display = showTruth ? 'block' : 'none';
+	if (showTruth) {
+		const pad = Math.round(h * 0.012), iw = Math.round(vw * 0.4), ih = Math.round(vh * 0.4);
+		const inset = [eyeRect[0] + vw - iw - pad, eyeRect[1] + pad, iw, ih];
+		gl.scissor(inset[0] - 3, inset[1] - 3, iw + 6, ih + 6); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+		gl.viewport(...inset); gl.scissor(...inset);
+		gl.clearColor(0.62, 0.78, 0.93, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		drawScene(mul(eyeProj((d) => d), ahead([0, 0, 0])), false, log2M, state.eyeX);
+	}
 
 	// 客観カメラ: 写像後(または写像なし)の世界の外から、世界の全体が入るように見る。
 	gl.viewport(...obsRect); gl.scissor(...obsRect);
@@ -344,7 +383,7 @@ function render() {
 	const dist = R * 2.5;
 	const obsEye = [target[0] + dist * Math.cos(state.obsPitch) * Math.sin(state.obsYaw), target[1] + dist * Math.sin(state.obsPitch), target[2] + dist * Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
 	const obsViewProj = mul(perspective(38 * Math.PI / 180, vw / vh, R * 0.02, R * 12), lookAt(obsEye, target, [0, 1, 0]));
-	drawScene(obsViewProj, mapped, log2M);
+	drawScene(obsViewProj, mapped, log2M, center);
 
 	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
 	const g = [];
@@ -353,13 +392,13 @@ function render() {
 	const ty = Math.tan(EYE_FOV / 2), tx = ty * (vw / vh);
 	const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => norm([forward[0] + right[0] * tx * sx + up[0] * ty * sy, forward[1] + right[1] * tx * sx + up[1] * ty * sy, forward[2] + right[2] * tx * sx + up[2] * ty * sy]));
 	const reach = R * 1.02;
-	const line = (a, b) => g.push(a[0], a[1], a[2], 0, 1, 0, ...red, b[0], b[1], b[2], 0, 1, 0, ...red);
+	const line = (a, b) => g.push(a[0] + eyeAt[0], a[1], a[2], 0, 1, 0, ...red, b[0] + eyeAt[0], b[1], b[2], 0, 1, 0, ...red);
 	corners.forEach((c, i) => { const p = [c[0] * reach, c[1] * reach, c[2] * reach], n = corners[(i + 1) % 4]; line([0, 0, 0], p); line(p, [n[0] * reach, n[1] * reach, n[2] * reach]); });
 	const s = R * 0.022; // 目の印(小さな十字)
 	line([-s, 0, 0], [s, 0, 0]); line([0, -s, 0], [0, s, 0]); line([0, 0, -s], [0, 0, s]);
 	gl.bindBuffer(gl.ARRAY_BUFFER, gizmoBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.DYNAMIC_DRAW);
 	bind(gizmoBuffer);
-	gl.uniform1f(uniforms.uMapped, 0); gl.uniform1f(uniforms.uUnlit, 1);
+	gl.uniform1f(uniforms.uMapped, 0); gl.uniform1f(uniforms.uUnlit, 1); gl.uniform3f(uniforms.uCenter, 0, 0, 0);
 	gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.LINES, 0, g.length / 9); gl.enable(gl.DEPTH_TEST);
 	gl.disable(gl.SCISSOR_TEST);
 }
@@ -379,8 +418,9 @@ function update() {
 	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
 	document.getElementById('lang').textContent = t.other;
 	document.getElementById('spin').textContent = state.spin ? t.spinOn : t.spinOff;
-	document.getElementById('capEye').innerHTML = t.capEye;
-	document.getElementById('capObs').innerHTML = t.capObs;
+	document.getElementById('capEye').innerHTML = embedded ? t.capEyeShort : t.capEye;
+	document.getElementById('capObs').innerHTML = embedded ? t.capObsShort : t.capObs;
+	document.getElementById('capTruth').textContent = t.capTruth;
 	const mapped = onInput.checked;
 	mInput.disabled = !mapped;
 	const log2M = Number(mInput.value) * Math.log2(10);
@@ -440,15 +480,28 @@ if (!gl) {
 	};
 	document.getElementById('spin').addEventListener('click', () => { state.spin = !state.spin; update(); if (state.spin) { last = performance.now(); requestAnimationFrame(tick); } });
 	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); update(); });
-	window.addEventListener('resize', () => { render(); fitFrame(); });
+	window.addEventListener('resize', () => { render(); if (!embedded) fitFrame(); });
 }
 mInput.addEventListener('input', update);
 onInput.addEventListener('change', update);
 document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; update(); fitFrame(); });
+// EXTERNAL: 絵だけを埋め込むとき。親のページのつまみで動かす。
+if (embedded) {
+	document.body.classList.add('embed');
+	window.addEventListener('message', (e) => {
+		if (e.source !== window.parent || !e.data || e.data.type !== 'omni-eye-view') return;
+		if (Number.isFinite(e.data.eyeX)) state.eyeX = e.data.eyeX;
+		if (typeof e.data.recenter === 'boolean') state.recenter = e.data.recenter;
+		if (e.data.lang in TEXT) lang = e.data.lang;
+		update();
+	});
+	window.parent.postMessage({ type: 'omni-eye-view-ready' }, '*');
+}
 update();
-fitFrame();
+if (!embedded) fitFrame();
 // 検査用: いまの状態で描いた画素を読む(主観の絵が写像で変わらないことを確かめるために使う)。
 window.omniExplorer = { state, render, update, canvas, gl };
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>

@@ -222,7 +222,16 @@ function checkReferences(manifest, pages, mediaFiles, report) {
 	}
 
 	// V06: 使われていない素材。操作できる図は、フォルダの index.html が使われていれば、同じフォルダのファイルも使用中とする。
+	// 使われている図が <script src="…"> で読む共通の部品(figure-dock.js)も、使用中とする。
 	const sharedDir = path.join(docsDir, 'Shared');
+	for (const page of [...usedShared].filter((f) => f.startsWith('Shared/Interactive/') && f.endsWith('.html'))) {
+		const html = fs.readFileSync(path.join(docsDir, page), 'utf8');
+		for (const [, src] of html.matchAll(/<script src="([^":]+)"/g)) {
+			const part = path.posix.join(path.posix.dirname(page), src);
+			if (fs.existsSync(path.join(docsDir, part))) usedShared.add(part);
+			else report.error('V05', page, `図が読む部品がありません: ${src}`);
+		}
+	}
 	const usedDirs = new Set([...usedShared].filter((f) => f.startsWith('Shared/Interactive/')).map((f) => path.posix.dirname(f)));
 	for (const file of walk(sharedDir)) {
 		const rel = posix(path.relative(docsDir, file));

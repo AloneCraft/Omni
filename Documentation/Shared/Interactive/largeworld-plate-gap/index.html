@@ -6,11 +6,11 @@
   <title>LargeWorld</title>
 </head>
 <body>
-<section id="omni-depth-preview">
+<section id="omni-depth-preview" data-dock-host>
   <h2><span data-label="title"></span></h2>
   <p class="text-small text-muted"><span data-label="authored"></span></p>
   <output class="camera-projection tabular-nums" for="omni-gap-logical-near omni-gap-logical-far" aria-live="polite"></output>
-  <div class="viz-controls clip-inputs">
+  <div class="viz-controls clip-inputs" data-dock>
     <label class="form-label"><span data-label="format"></span><select class="form-select" id="omni-demo-format"><option>D24</option><option>D32</option></select></label>
   </div>
   <svg class="depth-scene" role="img" data-aria="scene" viewBox="0 0 320 148">
@@ -51,7 +51,7 @@
       </foreignObject>
     </g>
   </svg>
-  <div class="axis-editors" role="group" data-aria="range">
+  <div class="axis-editors" data-dock role="group" data-aria="range">
     <div class="axis-editor">
       <label class="form-label" for="omni-gap-logical-near"><span data-label="near"></span></label>
       <input class="form-control tabular-nums" id="omni-gap-logical-near" type="text" value="0.3" spellcheck="false" autocomplete="off" aria-describedby="omni-gap-scrub-hint omni-gap-near-error">
@@ -114,7 +114,7 @@ h2 {font-size:1.16em}
   #omni-depth-preview .depth-legend i {display:inline-block; width:1.35em; border-top:2px solid var(--viz-series-1)}
   #omni-depth-preview .depth-legend .depth-d32 {border-top:2px dashed var(--viz-series-2)}
   #omni-depth-preview .depth-plot {display:block; width:100%; height:252px; overflow:visible; color:var(--foreground)}
-  #omni-depth-preview .axis-editors {display:grid; grid-template-columns:repeat(2,minmax(0,12rem)); justify-content:space-between; gap:8px; margin-inline:59px 27px}
+  #omni-depth-preview .axis-editors {display:grid; grid-template-columns:repeat(2,minmax(0,12rem)); gap:8px 16px}
   #omni-depth-preview .axis-editor {min-width:0}
   #omni-depth-preview .axis-editor:last-child {text-align:right}
   #omni-depth-preview .axis-editor input {width:100%; min-width:0; box-sizing:border-box; touch-action:pan-y}
@@ -686,5 +686,6 @@ h2 {font-size:1.16em}
   render();
 })();
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>

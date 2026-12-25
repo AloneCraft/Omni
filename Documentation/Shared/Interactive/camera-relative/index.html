@@ -49,15 +49,15 @@
 	<button class="lang" id="lang" type="button"></button>
 </div>
 
-<div class="presets" id="presets"></div>
+<div class="presets" id="presets" data-dock></div>
 
-<div class="controls">
+<div class="controls" data-dock="line">
 	<label for="w"><span data-t="offset"></span> <output id="wOut"></output></label>
 	<input id="w" type="range" min="0" max="16" step="0.05" value="6.8">
 	<small data-t="offsetHelp"></small>
 </div>
 
-<div class="row">
+<div class="row" data-dock>
 	<button id="move" type="button"></button>
 	<span class="note" style="margin:0" data-t="moveHelp"></span>
 </div>
@@ -218,5 +218,6 @@ $('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; 
 window.addEventListener('resize', fitFrame);
 render();
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>
