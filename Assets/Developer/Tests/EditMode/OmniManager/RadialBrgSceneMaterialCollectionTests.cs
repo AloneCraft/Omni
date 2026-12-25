@@ -1097,7 +1097,7 @@ namespace Omni.Editor.Manager.Tests
                         ShaderData.VariantCompileInfo compiled = pass.CompileVariant(
                             stage,
                             new[] { "DOTS_INSTANCING_ON" },
-                            UnityEditor.Rendering.ShaderCompilerPlatform.D3D,
+                            UnityEditor.Rendering.ShaderCompilerPlatform.D3D12,
                             BuildTarget.StandaloneWindows64);
                         Assert.That(
                             compiled.Success,

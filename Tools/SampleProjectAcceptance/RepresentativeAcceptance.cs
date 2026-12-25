@@ -573,7 +573,7 @@ public static class RepresentativeAcceptance
                 foreach (string[] keywords in variants)
                 {
                     var compiled = pass.CompileVariant(stage, keywords,
-                        ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                        ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64);
                     compiledStages++;
                     string label = name + " pass " + passIndex + " " + pass.Name + " " + stage
                         + " keywords=[" + string.Join(",", keywords) + "]";

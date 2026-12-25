@@ -161,9 +161,14 @@ namespace Omni.Editor.Manager.AiConversion
                 case GraphicsDeviceType.OpenGLCore:
                     target = EditorUserBuildSettings.activeBuildTarget;
                     return ShaderCompilerPlatform.OpenGLCore;
-                default:
+                case GraphicsDeviceType.Direct3D11:
                     target = BuildTarget.StandaloneWindows64;
-                    return ShaderCompilerPlatform.D3D;
+                    return ShaderCompilerPlatform.D3D11;
+                default:
+                    // ShaderCompilerPlatform.D3D は Direct3D 11 用です。Direct3D 12 の Editor で使うと、
+                    // 正しい Shader でも、メッセージなしで失敗することがあります（Unity 6000.7.1f1）。
+                    target = BuildTarget.StandaloneWindows64;
+                    return ShaderCompilerPlatform.D3D12;
             }
         }
     }

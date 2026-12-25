@@ -123,10 +123,10 @@ namespace Omni.Editor.Manager.Tests
         {
             BuildTarget target;
             Assert.That(OmniGeneratedShaderCompileCheck.ToCompilerPlatform(GraphicsDeviceType.Direct3D11, out target),
-                Is.EqualTo(UnityEditor.Rendering.ShaderCompilerPlatform.D3D));
+                Is.EqualTo(UnityEditor.Rendering.ShaderCompilerPlatform.D3D11));
             Assert.That(target, Is.EqualTo(BuildTarget.StandaloneWindows64));
             Assert.That(OmniGeneratedShaderCompileCheck.ToCompilerPlatform(GraphicsDeviceType.Direct3D12, out _),
-                Is.EqualTo(UnityEditor.Rendering.ShaderCompilerPlatform.D3D));
+                Is.EqualTo(UnityEditor.Rendering.ShaderCompilerPlatform.D3D12));
             Assert.That(OmniGeneratedShaderCompileCheck.ToCompilerPlatform(GraphicsDeviceType.Vulkan, out _),
                 Is.EqualTo(UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan));
             Assert.That(OmniGeneratedShaderCompileCheck.ToCompilerPlatform(GraphicsDeviceType.Metal, out target),

@@ -594,7 +594,7 @@ fragdata frag(v2f i) {
                          })
                 {
                     ShaderData.VariantCompileInfo info = pass.CompileVariant(
-                        stage, plan.Value, UnityEditor.Rendering.ShaderCompilerPlatform.D3D,
+                        stage, plan.Value, UnityEditor.Rendering.ShaderCompilerPlatform.D3D12,
                         BuildTarget.StandaloneWindows64);
                     Assert.IsTrue(info.Success,
                         $"{shader.name} pass={plan.Key} ({pass.Name}) [{string.Join(",", plan.Value)}] {stage}: " +

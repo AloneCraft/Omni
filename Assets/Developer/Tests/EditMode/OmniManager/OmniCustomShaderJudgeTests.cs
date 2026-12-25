@@ -124,7 +124,10 @@ namespace Omni.Editor.Manager.Tests
         {
             string folder = Path.GetFullPath(CustomShaderFixtureManifest.FixtureFolder);
             Assert.That(Directory.Exists(folder), Is.True, folder);
-            var onDisk = Directory.GetFiles(folder, "*.shader").Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal).ToList();
+            // RadialD24StencilWindowTests の描画の部品です。判定の見本ではないので、表に載せません。
+            const string notAJudgeFixture = "D24StencilWindow.shader";
+            var onDisk = Directory.GetFiles(folder, "*.shader").Select(Path.GetFileName)
+                .Where(name => name != notAJudgeFixture).OrderBy(name => name, StringComparer.Ordinal).ToList();
             var listed = CustomShaderFixtureManifest.All.Where(entry => !entry.IsReference).Select(entry => entry.Path)
                 .OrderBy(name => name, StringComparer.Ordinal).ToList();
             Assert.That(listed, Is.EqualTo(onDisk), "Fixture のファイルと表が食い違っています");

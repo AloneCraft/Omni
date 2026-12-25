@@ -179,7 +179,6 @@ namespace Omni.Editor.Performance{
                         " BuildはShader処理へ入る前に中止しました。");
                 }
 
-                // UnityのShaderCompilerPlatform.D3DはD3D11/D3D12共通です。
                 // Shaderログの`d3d11`表記ではPlayerの実APIを判定しません。
                 buildAction();
             }finally{

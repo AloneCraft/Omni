@@ -457,14 +457,14 @@ namespace Omni.Editor.Manager.Tests
             };
             var targets = new[]
             {
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "DOTS_INSTANCING_ON" }),
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new string[0]),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new[] { "DOTS_INSTANCING_ON" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new string[0]),
                 (UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, BuildTarget.StandaloneWindows64, new string[0]),
                 (UnityEditor.Rendering.ShaderCompilerPlatform.WebGPU, BuildTarget.WebGL, new string[0]),
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "LIGHTMAP_ON", "DYNAMICLIGHTMAP_ON" }),
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "_ADDITIONAL_LIGHTS_VERTEX", "_MAIN_LIGHT_SHADOWS" }),
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "_MAIN_LIGHT_SHADOWS_SCREEN" }),
-                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64, new[] { "PROBE_VOLUMES_L1" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new[] { "LIGHTMAP_ON", "DYNAMICLIGHTMAP_ON" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new[] { "_ADDITIONAL_LIGHTS_VERTEX", "_MAIN_LIGHT_SHADOWS" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new[] { "_MAIN_LIGHT_SHADOWS_SCREEN" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64, new[] { "PROBE_VOLUMES_L1" }),
             };
             ShaderData.Subshader subshader = ShaderUtil.GetShaderData(graph).GetSubshader(0);
             var seen = new HashSet<string>();
@@ -473,7 +473,7 @@ namespace Omni.Editor.Manager.Tests
                 ShaderData.Pass pass = subshader.GetPass(passIndex);
                 bool expectWrapped = wrapped.Contains(pass.Name);
                 if (expectWrapped) seen.Add(pass.Name);
-                var platform = UnityEditor.Rendering.ShaderCompilerPlatform.D3D;
+                var platform = UnityEditor.Rendering.ShaderCompilerPlatform.D3D12;
                 string code = pass.PreprocessVariant(UnityEditor.Rendering.ShaderType.Fragment, new string[0],
                     platform, BuildTarget.StandaloneWindows64, false).PreprocessedCode;
                 Assert.That(code.Contains("OmniRadialGraphDepthVaryings"), Is.EqualTo(expectWrapped),
@@ -1426,7 +1426,7 @@ namespace Omni.Editor.Manager.Tests
                             foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
                             {
                                 var compiled = subshader.GetPass(pass).CompileVariant(stage, keywords.ToArray(),
-                                    UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                                    UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64);
                                 Assert.That(compiled.Success, Is.True, path + " BRG " + subshader.GetPass(pass).Name + " " + stage + ": " +
                                     string.Join(" | ", Array.ConvertAll(compiled.Messages, message => message.message)));
                             }

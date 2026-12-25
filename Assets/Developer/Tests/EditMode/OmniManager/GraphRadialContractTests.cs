@@ -370,7 +370,7 @@ ENDHLSL
                     foreach (UnityEditor.Rendering.ShaderType stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
                     {
                         ShaderData.VariantCompileInfo info = pass.CompileVariant(
-                            stage, keywords, UnityEditor.Rendering.ShaderCompilerPlatform.D3D, BuildTarget.StandaloneWindows64);
+                            stage, keywords, UnityEditor.Rendering.ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64);
                         Assert.That(info.Success, Is.True,
                             $"{sourcePath} pass={pass.Name} [{string.Join(",", keywords)}] {stage}: " +
                             string.Join("; ", System.Array.ConvertAll(info.Messages, message => message.message)));
