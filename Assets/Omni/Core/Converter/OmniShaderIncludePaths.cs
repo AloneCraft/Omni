@@ -59,6 +59,8 @@ namespace Omni.Converter
         internal static string Resolve(string sourceDirectory, string relativePath)
         {
             var segments = new List<string>(sourceDirectory.Split('/'));
+            // Assets の中では、直下の別のフォルダーへも行けます。Packages は、パッケージの名前までを根とします。
+            int rootLength = segments[0].Equals("Packages", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
             foreach (string part in relativePath.Replace('\\', '/').Split('/'))
             {
                 if (part.Length == 0 || part == ".")
@@ -68,8 +70,7 @@ namespace Omni.Converter
 
                 if (part == "..")
                 {
-                    // 最初の2要素（Assets/Packages と、その直下の名前）は残す。
-                    if (segments.Count <= 2)
+                    if (segments.Count <= rootLength)
                     {
                         return null;
                     }

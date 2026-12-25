@@ -40,11 +40,30 @@ namespace Omni.Editor.Manager.Tests
                 OmniShaderIncludePaths.AbsolutizeRelativeIncludes(rooted, "Assets/Omni/Core/Runtime/Sharders/A.shader"),
                 Is.EqualTo(rooted));
 
-            // 根（Assets/Omni）より上へ出る相対パスは、解決できないのでそのまま残す。
-            const string tooHigh = "#include \"../../../Z.hlsl\"\n";
+            // 根（Assets）より上へ出る相対パスは、解決できないのでそのまま残す。
+            const string tooHigh = "#include \"../../../../Z.hlsl\"\n";
             Assert.That(
                 OmniShaderIncludePaths.AbsolutizeRelativeIncludes(tooHigh, "Assets/Omni/Core/Runtime/A.shader"),
                 Is.EqualTo(tooHigh));
+        }
+
+        [Test]
+        public void AbsolutizeRelativeIncludes_ReachesAnotherFolderDirectlyUnderAssets()
+        {
+            Assert.That(
+                OmniShaderIncludePaths.AbsolutizeRelativeIncludes(
+                    "#include \"../../Shared/Noise.hlsl\"\n", "Assets/MyGame/Shaders/Rock.shader"),
+                Is.EqualTo("#include \"Assets/Shared/Noise.hlsl\"\n"));
+        }
+
+        [Test]
+        public void AbsolutizeRelativeIncludes_DoesNotLeaveThePackage()
+        {
+            // パッケージの根（Packages/名前）より上は、別のパッケージの置き場所が決まらないので解決しない。
+            const string outside = "#include \"../../com.other/Noise.hlsl\"\n";
+            Assert.That(
+                OmniShaderIncludePaths.AbsolutizeRelativeIncludes(outside, "Packages/com.my.package/Shaders/Rock.shader"),
+                Is.EqualTo(outside));
         }
 
         [Test]
