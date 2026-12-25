@@ -97,6 +97,7 @@
 	<tbody id="rows"></tbody>
 </table>
 <p class="note" data-t="note1"></p>
+<p class="note" data-t="noteDish"></p>
 <p class="note" data-t="note2"></p>
 
 <script>
@@ -112,10 +113,11 @@ const TEXT = {
 		capEye: '<b>主観カメラ</b> 目から見た絵(ドラッグで見回す)',
 		capObs: '<b>客観カメラ</b> 同じ世界を外から見た絵(ドラッグで回す)',
 		hObject: '物体', hLogical: '目からの距離(写像前)', hMapped: '描画の距離(写像後)', hThin: '奥行きの縮み(横の何分の 1 か)',
-		objects: ['人(高さ 1.7 m)', '木(高さ 6.5 m)', '家(高さ 11 m)', '塔(高さ 160 m)', '山(高さ 2.5 km)', '巨大な球(直径 50 km)'],
+		objects: ['人(高さ 1.7 m)', '木(高さ 6.5 m)', '家(高さ 11 m)', '塔(高さ 160 m)', '山(高さ 2.5 km)', '巨大な球(直径 100 km)'],
 		off: '写像なし',
 		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。',
-		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。明るさは、写像の前の形で計算しています。',
+		noteDish: '強く縮んだ巨大な球を外から見ると、平たい円ではなく、目の側がへこんだ皿になります。どの向きも同じように距離を縮めるので、球の表側の点は、目からほぼ同じ距離に並ぶからです。小さい物では、へこみは見えません。',
+		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。左の絵の明るさは写像の前の形で、右の絵の明るさは縮んだ形で計算しています。',
 		capEyeShort: '<b>目から見た絵</b>', capObsShort: '<b>外から見た絵</b>(ドラッグで回す)',
 		capTruth: '小さい絵: 縮めない場合の正しい絵',
 		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
@@ -131,10 +133,11 @@ const TEXT = {
 		capEye: '<b>Eye camera</b> What the eye sees (drag to look around)',
 		capObs: '<b>Observer camera</b> The same world seen from outside (drag to orbit)',
 		hObject: 'Object', hLogical: 'Distance from the eye (unmapped)', hMapped: 'Render distance (mapped)', hThin: 'Depth squeeze (relative to width)',
-		objects: ['Person (1.7 m tall)', 'Tree (6.5 m tall)', 'House (11 m tall)', 'Tower (160 m tall)', 'Mountain (2.5 km tall)', 'Giant sphere (50 km across)'],
+		objects: ['Person (1.7 m tall)', 'Tree (6.5 m tall)', 'House (11 m tall)', 'Tower (160 m tall)', 'Mountain (2.5 km tall)', 'Giant sphere (100 km across)'],
 		off: 'no mapping',
 		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view.',
-		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. Brightness is computed from the shapes before the mapping.',
+		noteDish: 'Seen from outside, the strongly compressed giant sphere is not a flat disk. It is a dish whose hollow side faces the eye. The distance shrinks the same way in every direction, so the points on the near side of the sphere end up at almost the same distance from the eye. On small objects the hollow is too shallow to see.',
+		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. The left picture is shaded from the shapes before the mapping, and the right picture from the compressed shapes.',
 		capEyeShort: '<b>From the eye</b>', capObsShort: '<b>From outside</b> (drag to orbit)',
 		capTruth: 'Inset: the correct picture without the mapping',
 		noGl: 'This tool uses WebGL, which your browser cannot display.',
@@ -168,6 +171,9 @@ function tri(a, b, c, color) {
 	if (n[0] * (a[0] - inside[0]) + n[1] * (a[1] - inside[1]) + n[2] * (a[2] - inside[2]) < 0) n = [-n[0], -n[1], -n[2]];
 	push(a, n, color); push(b, n, color); push(c, n, color);
 }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 // 四角形を n×n に分ける(写像は曲がるので、大きな面は細かく分ける)。
 function quad(p00, p10, p11, p01, color, n) {
@@ -197,10 +203,12 @@ function cone(c, r0, r1, height, colorAt, seg, rings) {
 		tri(lo(a0), hi(a0), hi(a1), color); tri(lo(a0), hi(a1), lo(a1), color);
 	}
 }
-function sphere(c, r, colorAt, seg) {
+// axis は、模様の極を向ける向き。
+function sphere(c, r, colorAt, seg, axis = [0, 1, 0]) {
 	inside = c;
+	const side = norm(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), rest = cross(side, axis);
 	for (let j = 0; j < seg; j++) for (let i = 0; i < seg * 2; i++) {
-		const at = (u, v) => { const th = (u / (seg * 2)) * Math.PI * 2, ph = (v / seg) * Math.PI; return [c[0] + r * Math.sin(ph) * Math.cos(th), c[1] + r * Math.cos(ph), c[2] + r * Math.sin(ph) * Math.sin(th)]; };
+		const at = (u, v) => { const th = (u / (seg * 2)) * Math.PI * 2, ph = (v / seg) * Math.PI; const a = r * Math.sin(ph) * Math.cos(th), b = r * Math.cos(ph), e = r * Math.sin(ph) * Math.sin(th); return [0, 1, 2].map((k) => c[k] + side[k] * a + axis[k] * b + rest[k] * e); };
 		const color = colorAt(j / seg, i);
 		tri(at(i, j), at(i, j + 1), at(i + 1, j + 1), color); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j), color);
 	}
@@ -239,11 +247,12 @@ const OBJECTS = [
 	{ d: 60, color: [0.82, 0.30, 0.24], build(p) { box(p, [12, 7, 10], [0.92, 0.90, 0.84], 5); cone([p[0], p[1] + 7, p[2]], 8.6, 0.05, 4, flat(this.color), 4, 3); } },
 	{ d: 400, color: [0.62, 0.66, 0.72], build(p) { box(p, [40, 160, 40], this.color, 8); } },
 	{ d: 6000, color: [0.55, 0.43, 0.32], build(p) { cone(p, 3500, 20, 2500, (t) => (t > 0.72 ? [0.95, 0.96, 0.98] : [0.55 - t * 0.12, 0.43 - t * 0.08, 0.32]), 40, 10); } },
-	{ d: 120000, color: [0.93, 0.82, 0.45], build(p) { sphere([p[0], p[1] + 25000, p[2]], 25000, (v, i) => ((i >> 2) + Math.floor(v * 6)) % 2 ? [0.93, 0.82, 0.45] : [0.86, 0.70, 0.36], 28); } },
+	{ d: 120000, color: [0.93, 0.82, 0.45], build(p) { const c = [p[0], p[1] + 50000, p[2]]; /* 目を向いた同心円の模様。へこみが読み取れる。 */ sphere(c, 50000, (v, i) => ((i >> 3) + Math.floor(v * 16)) % 2 ? [0.95, 0.85, 0.50] : [0.74, 0.56, 0.24], 48, norm(c.map((x) => -x))); } },
 ];
-const YAWS = [-19, -9, 3, 14, -15, 7];
+// 巨大な球は、最初の客観カメラからへこんだ側が見える向きに置く。
+const YAWS = [19, 9, -3, -13, 15, -25];
 OBJECTS.forEach((o, i) => o.build(place(YAWS[i], o.d)));
-const FAR = 145000; // 巨大な球の向こう側までの距離。客観カメラの距離を決めるのに使う
+const FAR = 180000; // 巨大な球の向こう側までの距離。客観カメラの距離を決めるのに使う
 
 // ───────────────────────── 行列(列を先に並べる。WebGL の並び)
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
@@ -262,9 +271,6 @@ function lookAt(eye, target, up) {
 	o[15] = 1;
 	return o;
 }
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 // 目の向き(yaw は左右、pitch は上下)。-Z が正面。
 const eyeDirection = (yaw, pitch) => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
@@ -273,7 +279,7 @@ const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl', { antialias: true });
 const VS = `
 attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
-uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform vec3 uCenter;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform float uShape; uniform vec3 uCenter;
 varying vec3 vColor; varying vec3 vNormal;
 float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
 float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
@@ -282,8 +288,17 @@ void main() {
 	vec3 p = aPos - uCenter;
 	float d = length(p);
 	// 向きは変えず、距離だけを F(d) = log2(1 + d M) へ写す。
-	if (uMapped > 0.5 && d > 0.0) p *= mapLog2(log2(d) + uLog2M) / d;
 	vColor = aColor; vNormal = aNormal;
+	if (uMapped > 0.5 && d > 0.0) {
+		float x = log2(d) + uLog2M, f = mapLog2(x);
+		// 縮んだ形の法線。放射方向の成分へ、接線と放射の倍率の比 (F/d) / F' を掛ける。
+		if (uShape > 0.5) {
+			vec3 u = p / d;
+			float r = dot(aNormal, u);
+			vNormal = normalize(aNormal + u * r * (f * 0.6931471805599453 * (1.0 + exp2(-x)) - 1.0));
+		}
+		p *= f / d;
+	}
 	gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 const FS = `
@@ -304,7 +319,7 @@ function setup() {
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
 	gl.useProgram(program);
-	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
+	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uShape', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
 	sceneBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
 	lineBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
 	gizmoBuffer = gl.createBuffer();
@@ -327,7 +342,8 @@ const onInput = document.getElementById('on');
 const stage = document.getElementById('stage');
 const EYE_FOV = 56 * Math.PI / 180;
 
-function drawScene(viewProj, mapped, log2M, center = 0) {
+function drawScene(viewProj, mapped, log2M, center = 0, shape = false) {
+	gl.uniform1f(uniforms.uShape, shape ? 1 : 0);
 	gl.uniform3f(uniforms.uCenter, center, 0, 0);
 	gl.uniformMatrix4fv(uniforms.uViewProj, false, viewProj);
 	gl.uniform1f(uniforms.uLog2M, log2M);
@@ -383,7 +399,7 @@ function render() {
 	const dist = R * 2.5;
 	const obsEye = [target[0] + dist * Math.cos(state.obsPitch) * Math.sin(state.obsYaw), target[1] + dist * Math.sin(state.obsPitch), target[2] + dist * Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
 	const obsViewProj = mul(perspective(38 * Math.PI / 180, vw / vh, R * 0.02, R * 12), lookAt(obsEye, target, [0, 1, 0]));
-	drawScene(obsViewProj, mapped, log2M, center);
+	drawScene(obsViewProj, mapped, log2M, center, true);
 
 	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
 	const g = [];
