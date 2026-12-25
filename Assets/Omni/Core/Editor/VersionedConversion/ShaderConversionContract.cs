@@ -4,6 +4,7 @@ using System.Collections.Generic;
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Converter")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.ShaderManufacturing")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.ActiveShaderConverter")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Omni.Manager.Tests")]
 
 namespace Omni.VersionedConversion
 {

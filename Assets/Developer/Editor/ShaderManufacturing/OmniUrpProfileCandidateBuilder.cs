@@ -28,15 +28,12 @@ namespace Omni.Development.ShaderManufacturing
             var args = Environment.GetCommandLineArgs();
             int option = Array.IndexOf(args, "-omniUrpCandidateOutput");
             if (option < 0 || option == args.Length - 1) throw new ArgumentException("Supply -omniUrpCandidateOutput.");
-            int metadata = Array.IndexOf(args, "-omniUrpPublishedShaderMetadata");
-            if (metadata == args.Length - 1) throw new ArgumentException("Supply -omniUrpPublishedShaderMetadata.");
-            Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0,
-                metadata < 0 ? null : args[metadata + 1]);
+            Build(args[option + 1], Array.IndexOf(args, "-omniUrpCandidateForDistribution") >= 0);
         }
 
         public static void Build(string outputPath) => Build(outputPath, forDistribution: false);
 
-        private static void Build(string outputPath, bool forDistribution, string metadataRoot = null)
+        private static void Build(string outputPath, bool forDistribution)
         {
             string output = Path.GetFullPath(outputPath);
             if (Directory.Exists(output) || File.Exists(output))
@@ -60,8 +57,8 @@ namespace Omni.Development.ShaderManufacturing
             var converter = CaptureConverter(unity, urp, forDistribution);
             var shaders = CaptureShaders(forDistribution);
             if (forDistribution)
-                PreservePublishedShaderGuids(shaders, metadataRoot == null
-                    ? ReadPublishedShaderMetadata() : ReadShaderMetadataSnapshot(metadataRoot));
+                UseComputedShaderGuids(shaders, path =>
+                    OmniGeneratedShaderGuid.TryCompute(RadialRoot + path, out string guid) ? guid : null);
             string converterManifest = "Converter/" + id + "/manifest.json";
             string shadersManifest = "Shaders/URP/" + id + "/manifest.json";
             string converterHash = WriteLayer(output, converterManifest, id, "converter", converter);
@@ -154,52 +151,16 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
             return ReferenceEquals(text, rewritten) ? source : Utf8.GetBytes(rewritten);
         }
 
-        private static IEnumerable<KeyValuePair<string, byte[]>> ReadPublishedShaderMetadata()
+        // 利用者の Project でその場で変換した写しと同じ GUID にします（OmniGeneratedShaderGuid）。
+        internal static void UseComputedShaderGuids(Dictionary<string, byte[]> shaders, Func<string, string> computeGuid)
         {
-            var store = new UrpProfileStore(Path.Combine(OmniProductPaths.AbsoluteRoot, "VersionedUrp~"));
-            foreach (var candidate in store.ReadCandidates())
-            {
-                if (candidate.IntegrityError != null)
-                    throw new InvalidDataException(candidate.IntegrityError);
-                var files = store.Resolve(candidate.Profile.shadersManifest, "shaders");
-                if (!UrpProfileManifestResolver.HashesMatch(files.Hash, candidate.Profile.shadersResolvedHash))
-                    throw new InvalidDataException("Published shader manifest differs from its profile: " + candidate.Profile.profileId);
-                foreach (string path in files.Paths.Where(path => path.EndsWith(".meta", StringComparison.Ordinal)))
-                    yield return new KeyValuePair<string, byte[]>(path, files.ReadFile(path));
-            }
-        }
-
-        private static IEnumerable<KeyValuePair<string, byte[]>> ReadShaderMetadataSnapshot(string source)
-        {
-            string root = PackageContentDigest.ToLongPath(Path.GetFullPath(source)).TrimEnd(Path.DirectorySeparatorChar);
-            _ = PackageContentDigest.Compute(root);
-            foreach (string path in Directory.EnumerateFiles(root, "*.meta", SearchOption.AllDirectories))
-            {
-                string relative = path.Substring(root.Length + 1).Replace('\\', '/');
-                UrpProfileManifestResolver.ValidatePath(relative);
-                yield return new KeyValuePair<string, byte[]>(relative, File.ReadAllBytes(path));
-            }
-        }
-
-        internal static void PreservePublishedShaderGuids(Dictionary<string, byte[]> shaders,
-            IEnumerable<KeyValuePair<string, byte[]>> publishedMetadata)
-        {
-            var published = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var file in publishedMetadata)
-            {
-                string guid = GuidField(Utf8.GetString(file.Value), file.Key).Value.ToLowerInvariant();
-                if (published.TryGetValue(file.Key, out string other) && other != guid)
-                    throw new InvalidDataException("Published profiles disagree on the GUID for " + file.Key);
-                published[file.Key] = guid;
-            }
-
             var retainedGuids = new HashSet<string>(StringComparer.Ordinal);
             foreach (string path in shaders.Keys.Where(path => path.EndsWith(".meta", StringComparison.Ordinal)).ToArray())
             {
                 string text = Utf8.GetString(shaders[path]);
                 Group field = GuidField(text, path);
                 string imported = field.Value.ToLowerInvariant();
-                string intended = published.TryGetValue(path, out string prior) ? prior : imported;
+                string intended = computeGuid(UrpProfileDeployment.AssetPath(path)) ?? imported;
                 if (!retainedGuids.Add(intended))
                     throw new InvalidDataException("Distribution would reuse a Shader GUID: " + path);
                 if (intended == imported)

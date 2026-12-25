@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 840e65031c391192
+translationOf: fe6b169f8d1a30b8
 ---
 # Shader analysis, conversion and injection
 
@@ -47,7 +47,7 @@ Under **Compare fixed-condition Unity captures**, select **Use the captured poin
 | 2 Choose rules | Chooses a rule set from the installed package versions. Example: `Urp.17_6` is URP 17.6.0 or later and earlier than 17.7.0 | If only a retired rule set matches, or none does, it is unconvertible |
 | 3 Rewrite and inject | Inserts vertex mapping, per-pixel depth, physical lighting data and selection Passes (see "What is rewritten" below) | If the anchors to replace are not found, it is unconvertible |
 | 4 Check | Checks that the output has the required Passes, Properties, tags, and the depth and lighting contracts | Unconvertible |
-| 5 Output | Writes under `Assets/Radial` and pins GUIDs in the ledger (see "Generated files and GUIDs" below) | — |
+| 5 Output | Writes under `Assets/Radial`. GUIDs are computed from the GUID of the original Asset (see "Generated files and GUIDs" below) | — |
 | 6 Match | Compares the source and output fingerprints and the contract version with a row of the guarantee table and assigns a verdict | — |
 
 A Material that is unconvertible is not replaced by a similar shader by guesswork. It is shown as a **diagnostic display** of yellow-and-black stripes with a red ×, and Omni Manager shows which Material cannot be converted and why ([The fail-closed policy](fail-closed.md)).
@@ -122,6 +122,8 @@ Use "For developers: choose an Omni converter manually" under "Compatibility det
 - A profile is chosen automatically only when there is no record of a manual choice and exactly one candidate is "Exact match and rendering verified". With zero or two or more, nothing is chosen automatically.
 - To activate a profile manually, press "Activate selected profile". For a candidate whose rendering has not been verified, one confirmation is shown.
 - "Restore previous URP profile" returns the converter and shaders to the previous state. Material references are restored by switching the rendering method.
+- When a profile is activated, shaders that were already converted into `Assets/Radial` are backed up and then replaced with the shaders of the profile. Copies that you edited by hand are replaced in the same way.
+- If a Material or another asset still uses a shader whose GUID would change, Omni stops without changing anything and shows the name of what uses it. Switch back to Standard Rendering and save, then switch to logarithmic again.
 
 ### Generated files and GUIDs
 
@@ -130,10 +132,12 @@ Use "For developers: choose an Omni converter manually" under "Compatibility det
 | Converted shaders and Graphs (from Assets) | `Assets/Radial/User/...` | No |
 | Converted shaders and Graphs (from Packages) | `Assets/Radial/Packages/<package name>/...` | No |
 | Materials and shaders for Scene BRG | `Assets/Radial/BRG/...` | No |
-| The GUID ledger | `ProjectSettings/Omni/Generated.manifest.json` | Yes |
+| The GUID ledger for Materials and bake records | `ProjectSettings/Omni/Generated.manifest.json` | Yes |
 
-- The ledger records a GUID for each generated path. The `.meta` is written before generation to pin the GUID, so references from Scenes and Materials do not break when files are regenerated.
-- When you commit the `.mat` and `.unity` files that were rewritten by switching to logarithmic, put the ledger in the same commit. If a generated file that is not in the ledger is referenced, another environment cannot resolve the reference.
+- The GUIDs of converted shaders and Graphs, and of the copies under `Assets/Radial/Hlsl`, are computed only from the GUID of the original Asset and the kind of copy. The original path is not used, so moving the original file does not change them. The `.meta` is written with that GUID before the file is written. GUIDs of copies that already exist are not changed.
+- If a shader used by a Material that was saved in the logarithmic state is missing, switching to logarithmic and the preparation before a build find the original shader with the same computation and create it again.
+- The ledger records the GUIDs of generated Materials and bake records for each path. The `.meta` is written before generation to pin the GUID, so references from Scenes do not break when they are regenerated.
+- When you commit the `.mat` and `.unity` files that were rewritten by switching to logarithmic, put the ledger in the same commit. If a Material that is not in the ledger is referenced, another environment cannot resolve the reference.
 - Generated files are regenerated with the current rule set at every switch preparation. If the contents are the same, nothing is written.
 - The preparation before a Player Build that uses logarithmic rendering requests a regeneration once per Editor domain even if the generated files are already complete, and writes the verdict for each family to the build log. If anything is unconvertible, the build stops. From a build script, call `Prepare` of [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md).
 - When you return to standard rendering, the recorded original state is restored. Just reverting with Git leaves the ledger inconsistent with the actual files.
@@ -175,7 +179,9 @@ Other shaders that use the same buffer name do not automatically receive this co
 | URP profile ranking and automatic selection | `Assets/Omni/Core/Editor/VersionedConversion/UrpProfileCompatibility.cs` | `Rank`, `SelectAutomatically`, `Reason` |
 | How a converter is chosen (Editor version and revision, agreement of dependency versions and contents) | `Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterSelection.cs` | `TrySelect` |
 | The conversion result for each Pass | `Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs` | `ShaderPassOutcome` |
-| The GUID ledger | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
+| Computing the GUIDs of shader copies | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
+| Recreating missing shaders | `Assets/Omni/Core/Converter/OmniMissingShaderCopies.cs` | `Restore` |
+| The GUID ledger for Materials and bake records | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | Registering replacement shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
 | Why shipping was dropped, and the idea of the guarantee | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
 | Words on screen | `Assets/Omni/Core/Localization~/ja.po` | "For developers: choose an Omni converter manually", "Activate selected profile" and others |

@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEditor.Compilation;
@@ -18,6 +16,7 @@ namespace Omni.VersionedConversion
     [InitializeOnLoad]
     internal static class UrpProfileActivation
     {
+        private const string BrgRoot = "Assets/Radial/BRG/";
         private const string SessionKey = "Omni.UrpProfileActivation.Compilation";
         private const string CompiledDomainKey = SessionKey + ".Domain";
         private const string Writing = "writing";
@@ -155,7 +154,9 @@ namespace Omni.VersionedConversion
             UrpProfileDeployment.Journal journal, bool reverting, bool manual, bool codeAlreadyRestored = false,
             Action stageAdditionalScripts = null)
         {
-            ValidateShaderRemovals(journal, forward: !reverting);
+            // 終わらなかった入れ替えを戻す時は、始める前の状態へ戻るだけなので、新しく切れる参照はありません。
+            // 前から切れていた参照が途中の Shader とつながっていても、ここで止めると途中の状態が残ります。
+            if (!reverting || manual) ValidateShaderRemovals(deployment, journal, forward: !reverting);
             state.pendingJournal = journal.id;
             state.reverting = reverting;
             state.manual = manual;
@@ -182,7 +183,7 @@ namespace Omni.VersionedConversion
                         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
                     else
                     {
-                        ImportChanges(journal, forward: !reverting, codeAlreadyRestored);
+                        ImportChanges(deployment, journal, forward: !reverting, codeAlreadyRestored);
                         if (changedCode) CompilationPipeline.RequestScriptCompilation();
                     }
                 }
@@ -201,12 +202,13 @@ namespace Omni.VersionedConversion
             }
         }
 
-        private static void ImportChanges(UrpProfileDeployment.Journal journal, bool forward, bool codeAlreadyRestored)
+        private static void ImportChanges(UrpProfileDeployment deployment, UrpProfileDeployment.Journal journal,
+            bool forward, bool codeAlreadyRestored)
         {
             var changes = journal.changes.Where(c => c.Modified &&
                 (!codeAlreadyRestored || !c.path.StartsWith(UrpProfileDeployment.ConverterRoot, StringComparison.Ordinal))).ToArray();
-            // UnityのAssetDatabaseから外部削除を反映するAPIはRefreshです。版切替で削除がある場合だけ使用します。
-            if (changes.Any(c => !c.path.EndsWith(".meta", StringComparison.Ordinal) &&
+            // Unityの外で行った削除とGUIDの変更を反映するAPIはRefreshです。版切替でどちらかがある場合だけ使用します。
+            if (deployment.ShadersWithChangedGuid(journal).Count > 0 || changes.Any(c => !c.path.EndsWith(".meta", StringComparison.Ordinal) &&
                 string.IsNullOrEmpty(forward ? c.after : c.before)))
             {
                 AssetDatabase.Refresh();
@@ -332,7 +334,7 @@ namespace Omni.VersionedConversion
             string converterProfile = JournalConverterProfile(journal, forward);
             string loaded = ValidateLoadedConverter(expectAssembly: !string.IsNullOrEmpty(converterProfile));
             if (forward || state.manual || !string.IsNullOrEmpty(next))
-                ValidateImportedShaders(journal, forward);
+                ValidateImportedShaders(deployment, journal, forward);
             state.activeProfile = next;
             state.activeConverterProfile = converterProfile;
             state.activeAssemblyMvid = loaded;
@@ -376,11 +378,12 @@ namespace Omni.VersionedConversion
             throw new InvalidDataException($"The active Converter exposes {types.Length} compatible entry points. Expected one.");
         }
 
-        private static bool IsShader(string path) =>
-            path.EndsWith(".shader", StringComparison.Ordinal) || path.EndsWith(".shadergraph", StringComparison.Ordinal);
+        private static bool IsShader(string path) => UrpProfileDeployment.IsShader(path);
 
-        private static void ValidateImportedShaders(UrpProfileDeployment.Journal journal, bool forward)
+        private static void ValidateImportedShaders(UrpProfileDeployment deployment, UrpProfileDeployment.Journal journal,
+            bool forward)
         {
+            var renumbered = deployment.ShadersWithChangedGuid(journal);
             foreach (var entry in journal.changes)
             {
                 if (!IsShader(entry.path) || string.IsNullOrEmpty(forward ? entry.after : entry.before)) continue;
@@ -393,7 +396,7 @@ namespace Omni.VersionedConversion
                 {
                     if (old.path == entry.path && !shaders.Any(shader => shader.name == old.name &&
                         AssetDatabase.TryGetGUIDAndLocalFileIdentifier(shader, out string guid, out long localId) &&
-                        guid == old.guid && localId == old.localId))
+                        (guid == old.guid || renumbered.Contains(entry.path)) && localId == old.localId))
                         throw new InvalidDataException("Shader GUID or local file ID changed: " + entry.path);
                 }
             }
@@ -410,7 +413,8 @@ namespace Omni.VersionedConversion
         {
             string next = ReadGuid(after);
             string asset = UrpProfileDeployment.AssetPath(path);
-            if (guids.ContainsKey(next) || (before != null && ReadGuid(before) != next))
+            if (guids.ContainsKey(next) ||
+                (before != null && UrpProfileDeployment.IsConverterFile(path) && ReadGuid(before) != next))
                 throw new InvalidDataException("Deployment would reuse or replace a GUID: " + path);
             string imported = AssetDatabase.GUIDToAssetPath(next);
             if (!string.IsNullOrEmpty(imported) && imported != asset)
@@ -418,32 +422,50 @@ namespace Omni.VersionedConversion
             guids.Add(next, asset);
         }
 
-        private static string ReadGuid(byte[] meta)
-        {
-            Match match = Regex.Match(Encoding.UTF8.GetString(meta), @"(?m)^guid: ([0-9a-fA-F]{32})[ \t]*\r?$");
-            if (!match.Success) throw new InvalidDataException("Missing GUID in deployment metadata.");
-            return match.Groups[1].Value.ToLowerInvariant();
-        }
+        private static string ReadGuid(byte[] meta) => UrpProfileDeployment.FindGuid(meta) ??
+            throw new InvalidDataException("Missing GUID in deployment metadata.");
 
-        private static void ValidateShaderRemovals(UrpProfileDeployment.Journal journal, bool forward)
+        private static void ValidateShaderRemovals(UrpProfileDeployment deployment, UrpProfileDeployment.Journal journal,
+            bool forward)
         {
             var removed = new HashSet<string>(journal.changes.Where(c => c.Modified && IsShader(c.path) &&
                 string.IsNullOrEmpty(forward ? c.after : c.before)).Select(c => c.path), StringComparer.Ordinal);
-            if (removed.Count == 0) return;
+            var renumbered = deployment.ShadersWithChangedGuid(journal);
+            if (removed.Count == 0 && renumbered.Count == 0) return;
             for (int i = 0; i < SceneManager.sceneCount; i++)
                 if (SceneManager.GetSceneAt(i).isDirty)
                     throw new InvalidOperationException("Cannot check profile Shader removals while a loaded Scene has unsaved edits.");
             foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
-                if (material.shader != null && removed.Contains(AssetDatabase.GetAssetPath(material.shader)))
+            {
+                string shader = ShaderFileUsedBy(material);
+                if (shader == null) continue;
+                if (removed.Contains(shader))
                     throw new InvalidOperationException("A Shader to remove is referenced by a loaded Material: " + material.name + ".");
+                if (renumbered.Contains(shader)) throw new RenumberedShaderInUseException(material.name);
+            }
             foreach (string path in AssetDatabase.GetAllAssetPaths())
             {
                 if ((!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal)) ||
                     removed.Contains(path) || AssetDatabase.IsValidFolder(path))
                     continue;
-                if (AssetDatabase.GetDependencies(path, false).Any(removed.Contains))
+                string[] dependencies = AssetDatabase.GetDependencies(path, false);
+                if (dependencies.Any(removed.Contains))
                     throw new InvalidOperationException("A Shader to remove is referenced by " + path + ".");
+                // BRG 用の生成物は、Shader の GUID ごとに作り直すので、前の GUID への参照が残っていてもかまいません。
+                if (!renumbered.Contains(path) && !path.StartsWith(BrgRoot, StringComparison.Ordinal) &&
+                    dependencies.Any(renumbered.Contains))
+                    throw new RenumberedShaderInUseException(path);
             }
+        }
+
+        /// <summary>
+        /// Material が使う Shader のファイルです。Shader Graph のファイルは、自分の Shader を使う Material を中に持ちます。
+        /// それはファイルと一緒に入れ替わるので、null を返します。
+        /// </summary>
+        internal static string ShaderFileUsedBy(Material material)
+        {
+            string shader = material.shader != null ? AssetDatabase.GetAssetPath(material.shader) : null;
+            return string.IsNullOrEmpty(shader) || AssetDatabase.GetAssetPath(material) == shader ? null : shader;
         }
 
         private static void RequireIdleEditor()

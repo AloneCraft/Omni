@@ -435,9 +435,11 @@ namespace Omni.Converter
                 string[] expectedPasses = requiresDecalProjector && sourceShader != null &&
                     sourceShader.isSupported && !ShaderUtil.ShaderHasError(sourceShader)
                     ? ReadShaderPassNames(sourceShader) : null;
+                OmniGeneratedShaderGuid.MoveExistingCopy(dstPath);
                 previousAsset = File.Exists(fullDstPath) ? File.ReadAllBytes(fullDstPath) : null;
                 previousMeta = File.Exists(fullMetaPath) ? File.ReadAllBytes(fullMetaPath) : null;
-                previousGuid = AssetDatabase.AssetPathToGUID(dstPath);
+                // 写しが消えた後も、Unity は前の GUID をしばらく返すので、.meta がある時だけ使います。
+                previousGuid = previousMeta != null ? AssetDatabase.AssetPathToGUID(dstPath) : string.Empty;
                 previousShaderWasLoaded = AssetDatabase.LoadAssetAtPath<Shader>(dstPath) != null;
                 // IDは生成先asset pathから導出されるため、そのパスを使って完成形を先に計算します。
                 // 同一内容の再生成でShaderを破棄・再importすると、同一Editor描画中のBRGが
@@ -479,6 +481,7 @@ namespace Omni.Converter
                     if (File.Exists(fullMetaPath)) File.Delete(fullMetaPath);
                 }
                 if (previousMeta != null) File.WriteAllBytes(fullMetaPath, previousMeta);
+                else OmniGeneratedShaderGuid.WriteMeta(dstPath);
                 File.WriteAllBytes(fullDstPath, generatedBytes);
                 EndShaderGraphEditing(ref assetEditing);
                 AssetDatabase.ImportAsset(dstPath,

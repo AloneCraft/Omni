@@ -432,7 +432,7 @@ GitHub Releases への配布は、`Packaging/`（Python のスクリプト。`Pa
   - 既定: `Assets/Radial`（と `.meta`）、`ProjectSettings/Omni`、`Library`、`Temp`、`obj`、ルート直下の `*.csproj`／`*.sln`／`*.slnx`
   - 任意: `Logs`、`TestResults`
   - `Assets/Omni`（同梱の正本）、`UserSettings`、ルートの外、リンクとジャンクションは拒否します（`OmniProjectCleanerTests`）。
-- GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したRadial資産のGUIDは変わります。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。`Assets/Radial` と `Generated.manifest.json` は追跡しない生成物なので（`RadialGenerator.md`）、Gitからは戻らず、統合切替で作り直されます。
+- GUIDの対応表（`Generated.manifest.json`）も消えるため、作り直したMaterialとベイクの記録のGUIDは変わります（変換したShaderのGUIDは、元のGUIDから計算するので変わりません）。実行前に現状をコミットしてください。戻すときは `git restore` と `git clean` を使います。`Assets/Radial` と `Generated.manifest.json` は追跡しない生成物なので（`RadialGenerator.md`）、Gitからは戻らず、統合切替で作り直されます。
 - 共有Editorを終了させるため、自動化コマンドは用意していません。実行は利用者の明示操作だけで行います。Windows Editorのみ対応です。
 
 ## 観測の前提ゲート

@@ -110,15 +110,14 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Prepare_RegeneratesAMissingShaderWithTheSameGuid()
+        public void Prepare_RegeneratesAMissingShaderWithTheComputedGuid()
         {
             OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
             Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
-            // 参照されることの少ない1本を消し、ビルドの前の準備が同じGUIDで作り直すことを確かめる。
+            // 参照されることの少ない1本を消し、ビルドの前の準備が、元のGUIDから計算したGUIDで作り直すことを確かめる。
             string source = OmniStandardUrpSources.UrpPrefix + "Shaders/SpatialMappingWireframe.shader";
             string output = RadialMaterialConverter.GetOmniOutputPath(source);
-            string guid = AssetDatabase.AssetPathToGUID(output);
-            Assert.IsNotEmpty(guid, output);
+            Assert.IsTrue(OmniGeneratedShaderGuid.TryCompute(output, out string guid), output);
             try
             {
                 Assert.IsTrue(AssetDatabase.DeleteAsset(output), output);

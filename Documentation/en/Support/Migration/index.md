@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: 1cabf154a558523f
+translationOf: 32a1e9eacc4da25a
 ---
 # Migration guide
 
@@ -10,10 +10,12 @@ translationOf: 1cabf154a558523f
 
 Projects using Timeline tracks from the previous Core need the matching Omni Timeline package. Follow [Install](../../01_QuickStart/install.md) to resolve Core and the integration together. Use the following checks for generated shaders.
 
+Before you upgrade, we recommend that you switch back to Standard Rendering and save, and then switch to logarithmic again after the upgrade. If Materials still use logarithmic Shaders created by the previous version, switching to a [URP profile](../../05_TechnicalReference/shader-conversion.md) may stop. If it stops, Omni shows the name of what uses them.
+
 | Prerequisite | Content |
 | --- | --- |
 | Generated files are separate from the package itself | The logarithmic versions that Omni creates from the URP Shaders in your project are saved in `Assets/Radial`. This location is separate from the purchased package, so updating the package does not overwrite them. |
-| The manifest keeps the GUIDs of generated files | `ProjectSettings/Omni/Generated.manifest.json` records the correspondence between the GUIDs of generated files and the original Assets. In a project where a Scene refers to generated Materials and similar, include this file in version control and backups. Even if you delete the generated folder, the same GUIDs are restored at regeneration as long as the manifest remains. The old `Assets/Radial/Generated.manifest.json` remains as the source for the first migration read, but Omni does not rewrite or delete it. |
+| The manifest keeps the GUIDs of generated Materials | `ProjectSettings/Omni/Generated.manifest.json` records the correspondence between the GUIDs of generated Materials and bake records and the original Assets. The GUIDs of converted Shaders are computed from the GUID of the original Asset, so they are not recorded. In a project where a Scene refers to generated Materials and similar, include this file in version control and backups. Even if you delete the generated folder, the same GUIDs are restored at regeneration as long as the manifest remains. The old `Assets/Radial/Generated.manifest.json` remains as the source for the first migration read, but Omni does not rewrite or delete it. |
 | Old generated files are shown as "Needs Regeneration" | In the Shaders tab of the Omni Manager, the state of each generated Shader is shown as one of `Exists`, `Omni-Ready`, `Not Generated` or `Needs Regeneration`. `Needs Regeneration` means the generated file no longer matches the output of the current generator. |
 
 ## When you upgrade Unity and URP

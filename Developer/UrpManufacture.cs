@@ -17,7 +17,6 @@ internal static class UrpManufacture
     private static readonly string[] Dependencies = ["com.unity.render-pipelines.universal",
         "com.unity.render-pipelines.core", "com.unity.render-pipelines.universal-config", "com.unity.shadergraph"];
     private static readonly Regex EditorVersion = new(@"\A[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+\z", RegexOptions.CultureInvariant);
-    private static readonly Regex ShaderGuid = new(@"^guid:\s*([0-9a-fA-F]{32})\s*$", RegexOptions.Multiline);
     private sealed record ReusedVariant(string identity, string sha256);
     private sealed record Request(Dictionary<string, string> editors, Dictionary<string, JsonObject[]> editorsToGenerate,
         string[] packageRoots, ReusedVariant? reuse = null, bool lowMemory = false);
@@ -203,8 +202,6 @@ internal static class UrpManufacture
         File.WriteAllText(Path.Combine(run, "work-folder.txt"), host.WorkRoot + "\n");
         var request = JsonSerializer.Deserialize<Request>(File.ReadAllBytes(Path.Combine(run, "request.json")))
             ?? throw new InvalidDataException("同梱候補の生成条件がありません。");
-        string metadata = Path.Combine(run, "metadata");
-        WriteTree(metadata, ShaderMetadata(UrpDistribution.ObserveTree(Path.Combine(run, "input"), strict: false)));
         var outcomes = new List<Outcome>();
         int workspaceIndex = 0;
         foreach ((string unity, JsonObject[] requested) in request.editorsToGenerate)
@@ -230,8 +227,6 @@ internal static class UrpManufacture
                         var observed = Identities(Compatibility(files).Single().Data);
                         Require(reusedProfile == BaseId(request.reuse.identity) &&
                             Identities(record!).All(entry => observed[entry.Key] == entry.Value), "Reused variant dependencies differ.");
-                        foreach ((string file, byte[] data) in ShaderMetadata(files))
-                            if (!File.Exists(Path.Combine(metadata, file))) WriteFile(metadata, file, data);
                         if (!variants.TryGetValue(reusedProfile, out var reusedGroup)) variants.Add(reusedProfile, reusedGroup = []);
                         reusedGroup.Add((request.reuse.identity, files));
                         continue;
@@ -241,13 +236,11 @@ internal static class UrpManufacture
                     string label = $"{unity}-{++number}";
                     var generated = Manufacture(host, activity, job, project, run, label,
                         (++workspaceIndex).ToString(System.Globalization.CultureInfo.InvariantCulture), editor, unity, revision,
-                        packages, metadata, expected, request.lowMemory);
+                        packages, expected, request.lowMemory);
                     activity.Check();
                     string profile = CompleteCandidate(generated);
                     string identity = requestedId ?? profile;
                     Require(profile == BaseId(identity), $"Unexpected generated profile: {profile}; expected {identity}");
-                    foreach ((string path, byte[] data) in ShaderMetadata(generated))
-                        if (!File.Exists(Path.Combine(metadata, path))) WriteFile(metadata, path, data);
                     if (!variants.TryGetValue(profile, out var list)) variants.Add(profile, list = []);
                     list.Add((identity, generated));
                 }
@@ -323,28 +316,6 @@ internal static class UrpManufacture
 
     private static string BuiltInPackages(string editor) => Path.GetFullPath("Data/Resources/PackageManager/BuiltInPackages", Path.GetDirectoryName(editor)!);
 
-    private static Dictionary<string, byte[]> ShaderMetadata(Dictionary<string, byte[]> files)
-    {
-        const string prefix = "Shaders/URP/";
-        var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var guids = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach ((string name, byte[] data) in files)
-        {
-            if (!name.StartsWith(prefix, StringComparison.Ordinal) || !name.EndsWith(".meta", StringComparison.Ordinal)) continue;
-            int slash = name.IndexOf('/', prefix.Length);
-            if (slash < 0) continue;
-            _ = ParseVersion(name[prefix.Length..slash]);
-            string path = ManifestPath(name[(slash + 1)..]);
-            Match match = ShaderGuid.Match(Encoding.UTF8.GetString(data));
-            Require(match.Success, $"No GUID for published shader metadata: {path}");
-            string guid = match.Groups[1].Value.ToLowerInvariant();
-            Require(!guids.TryGetValue(path, out string? previous) || previous == guid, $"Conflicting published shader GUIDs: {path}");
-            guids[path] = guid;
-            result[path] = data;
-        }
-        return result;
-    }
-
     private static Dictionary<string, byte[]> Combine(string profile, List<(string Identity, Dictionary<string, byte[]> Files)> variants)
     {
         var first = variants.FirstOrDefault(entry => entry.Identity == profile);
@@ -370,7 +341,7 @@ internal static class UrpManufacture
 
     private static Dictionary<string, byte[]> Manufacture(UrpManufactureHost host, UrpManufactureHost.MemoryLease activity, string job,
         string source, string run, string label, string workspace, string editor, string unity, string revision, Dictionary<string, string> packagePaths,
-        string metadata, Dictionary<string, (string Version, string Digest)>? expected, bool lowMemory)
+        Dictionary<string, (string Version, string Digest)>? expected, bool lowMemory)
     {
         string work = Directory.CreateDirectory(Path.Combine(host.WorkRoot, workspace)).FullName;
         string project = Path.Combine(work, "p");
@@ -411,7 +382,7 @@ internal static class UrpManufacture
         string candidate = Path.Combine(work, "candidate");
         string temp = Directory.CreateDirectory(Path.Combine(work, "temp")).FullName;
         activity.Check();
-        var (process, log) = RunUnity(editor, project, result, temp, candidate, metadata, job, lowMemory);
+        var (process, log) = RunUnity(editor, project, result, temp, candidate, job, lowMemory);
         bool failed = process.exitCode != 0 || process.lastTundraSuccess <= process.lastCompileError ||
             Regex.IsMatch(log, @"^\s*Shader error\b", RegexOptions.IgnoreCase | RegexOptions.Multiline);
         VerifyIsolation(result, job, process, failed);
@@ -480,13 +451,13 @@ internal static class UrpManufacture
     }
 
     private static (UnityProcess Process, string Log) RunUnity(string editor, string project, string result, string temp, string candidate,
-        string metadata, string job, bool lowMemory)
+        string job, bool lowMemory)
     {
         string log = Path.Combine(result, "manufacture.log");
         string[] args = ["-batchmode", "-projectPath", project, "-logFile", log,
             "-job-worker-count", lowMemory ? "1" : "4", "-background-job-worker-count", lowMemory ? "1" : "2",
             "-acceptanceOutput", result, "-acceptanceStep", "manufacture", "-force-d3d12", "-executeMethod", "RepresentativeAcceptance.ManufactureLocalProfile",
-            "-acceptanceLocalProfile", "-omniUrpCandidateOutput", candidate, "-omniUrpCandidateForDistribution", "-omniUrpPublishedShaderMetadata", metadata];
+            "-acceptanceLocalProfile", "-omniUrpCandidateOutput", candidate, "-omniUrpCandidateForDistribution"];
         ProcessStartInfo start = UrpManufactureHost.StartInfo(editor, args, project, temp);
         string buildWorkers = lowMemory ? "1" : "2";
         start.Environment["BEE_BUILD_THREADS"] = buildWorkers;

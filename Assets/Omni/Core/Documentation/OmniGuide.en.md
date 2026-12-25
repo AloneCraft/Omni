@@ -162,9 +162,9 @@ public sealed class OmniSetup : MonoBehaviour
 | Location | Contents | Version control |
 | --- | --- | --- |
 | `Assets/Radial` | Logarithmic Shaders, Materials and records for restoring them | Include |
-| `ProjectSettings/Omni` | The chosen rendering mode, and the GUIDs of the generated files | Include |
+| `ProjectSettings/Omni` | The chosen rendering mode, and the GUIDs of the generated Materials and bake records | Include |
 
-Updating the package does not overwrite these files. Keep `ProjectSettings/Omni/Generated.manifest.json`. With it, Omni can generate files again with the same GUIDs, and your Scenes keep their references.
+Updating the package does not overwrite these files. Keep `ProjectSettings/Omni/Generated.manifest.json`. With it, Omni can generate Materials again with the same GUIDs, and your Scenes keep their references. The GUIDs of generated shaders are computed from the original shaders, so they stay the same without this file.
 
 ## Limitations
 

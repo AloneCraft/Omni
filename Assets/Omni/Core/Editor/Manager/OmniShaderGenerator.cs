@@ -921,6 +921,7 @@ namespace Omni.Editor.Manager
                 return false;
             }
 
+            Omni.Converter.OmniGeneratedShaderGuid.Prepare(assetPath);
             File.WriteAllText(fullPath, NormalizeLineEndings(content ?? string.Empty),
                 new UTF8Encoding(false));
             return true;

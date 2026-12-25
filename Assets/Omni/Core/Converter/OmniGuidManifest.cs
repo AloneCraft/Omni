@@ -389,7 +389,9 @@ namespace Omni.Converter
                 string next = current + "/" + parts[index];
                 if (!AssetDatabase.IsValidFolder(next))
                 {
-                    AssetDatabase.CreateFolder(current, parts[index]);
+                    // ディスクにだけあるフォルダーへ CreateFolder を呼ぶと、別名のフォルダーができます。
+                    if (Directory.Exists(Path.GetFullPath(next))) AssetDatabase.ImportAsset(next);
+                    else AssetDatabase.CreateFolder(current, parts[index]);
                 }
 
                 current = next;

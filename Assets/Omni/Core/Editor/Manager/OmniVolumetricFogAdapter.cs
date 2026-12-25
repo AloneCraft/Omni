@@ -140,6 +140,7 @@ namespace Omni.Editor.Manager
             Replace("DepthAwareUpsample.hlsl", "LinearEyeDepthConsiderProjection(downsampledDepths[i])", "OmniVolumetricFogEyeDepth(uvs[i], downsampledDepths[i])", 1);
             Replace("VolumetricFog.shader", "Hidden/VolumetricFog", "Hidden/Omni/CQF Volumetric Fog", 4);
             Directory.CreateDirectory(folder);
+            foreach (string name in names) OmniGeneratedShaderGuid.Prepare(folder + name);
             using (new AssetDatabase.AssetEditingScope())
             {
                 foreach (string name in names)

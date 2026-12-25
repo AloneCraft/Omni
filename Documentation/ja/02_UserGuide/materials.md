@@ -43,7 +43,7 @@ Material には、切り替えのための設定の項目はありません。�
 | もの | 場所 | 中身 | バージョン管理 |
 | --- | --- | --- | --- |
 | 復元の記録(台帳) | `Assets/Radial/Mappings/MaterialShaderMappings.asset` | どの Material を、どの Shader から、どの対数 Shader へ替えたか | 標準へ戻すために要ります。`Assets/Radial` ごと、バージョン管理かバックアップへ入れます |
-| 生成物の GUID の記録 | `ProjectSettings/Omni/Generated.manifest.json` | 生成した Shader と HLSL の GUID と、元の Asset の対応 | Scene が生成した Material などを参照しているプロジェクトでは、必ず入れます |
+| 生成物の GUID の記録 | `ProjectSettings/Omni/Generated.manifest.json` | 生成した Material とベイクの記録の GUID と、元の Asset の対応(Shader と HLSL の GUID は、元の Asset の GUID から計算するので、記録しません) | Scene が生成した Material などを参照しているプロジェクトでは、必ず入れます |
 | 描画方式の記録 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(`Logarithmic` か `Standard`) | 記録のみ |
 | 自作 Shader の対数版 | `Assets/Radial/User` | 自作の Shader と Shader Graph の対数版 | 切り替えで再生成できます。`Assets/Radial` ごと入れておくと安全です |
 | 変換した独自の HLSL | `Assets/Radial/Hlsl` | 元の論理パスを保った HLSL の写し | 同上 |

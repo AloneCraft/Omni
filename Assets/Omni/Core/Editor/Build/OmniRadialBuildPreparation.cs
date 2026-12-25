@@ -77,6 +77,7 @@ namespace Omni.Editor.Build
 
             // 旧配置（User/<パッケージ名>）の生成物が残っていれば、先に新配置へ移す（GUID を保つため移動する）。
             OmniRadialOutputMigration.EnsureMigrated();
+            OmniMissingShaderCopies.Restore();
 
             // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
             // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。

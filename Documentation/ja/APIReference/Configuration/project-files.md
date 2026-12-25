@@ -52,20 +52,20 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 
 - Scene や Prefab は、管理 Material と診断用の Material を、GUID で参照します。Scene は、ベイクのデータも GUID で参照します。これらが無いと、参照が切れます。
 - 復元の台帳(`Mappings/`)が無いと、「標準レンダリング」で元に戻せません。
-- 変換した Shader と sidecar は、作り直せます。作り直したときの GUID は、`Generated.manifest.json` に頼ります。台帳や Scene と同じ時点の生成物を、そろえて持つほうが安全です。
+- 変換した Shader と sidecar は、作り直せます。GUID は元の Asset の GUID から計算するので、作り直しても同じです。管理 Material とベイクの記録の GUID は、`Generated.manifest.json` に頼ります。台帳や Scene と同じ時点の生成物を、そろえて持つほうが安全です。
 - `Diagnostics/` の診断結果は、入れなくてもかまいません。
 
 ### 消したとき
 
-`Assets/Radial` を消すと、生成物を参照していた Scene と Prefab の参照が切れます。`ProjectSettings/Omni/Generated.manifest.json` が残っていれば、対数への切り替えで作り直したときに、同じ GUID を復元します。ただし、復元の台帳(`Mappings/`)を消すと、元の Shader と値の記録が失われます。
+`Assets/Radial` を消すと、生成物を参照していた Material、Scene、Prefab の参照が切れます。変換した Shader は、対数への切り替えで、同じ GUID のまま作り直します。管理 Material などは、`ProjectSettings/Omni/Generated.manifest.json` が残っていれば、作り直したときに、同じ GUID を復元します。ただし、復元の台帳(`Mappings/`)を消すと、元の Shader と値の記録が失われます。
 
 ## ProjectSettings/Omni/Generated.manifest.json
 
-`Assets/Radial` の生成物のパスと GUID、元の Asset との対応を記録するファイルです。Unity の Asset ではないので、Unity の取り込みの対象になりません。
+`Assets/Radial` の Material とベイクの記録のパスと GUID、元の Asset との対応を記録するファイルです。変換した Shader と HLSL の GUID は、元の Asset の GUID から計算するので、ここには記録しません。Unity の Asset ではないので、Unity の取り込みの対象になりません。
 
 | 項目 | 内容 |
 | --- | --- |
-| 書くもの | 生成物を作る処理(Shader と Material の生成、ベイク、Scene BRG の準備など) |
+| 書くもの | 生成物を作る処理(Material の生成、ベイク、Scene BRG の準備など) |
 | 中身 | JSON。`version` と、生成物ごとの `path`、`guid`、元の Asset の `sourceGuid`、`sourceLocalId`、`sourceName` |
 | 使い方 | 生成物を作り直すとき、記録した GUID を使い、同じ GUID で作り直す |
 | バージョン管理 | 入れる |

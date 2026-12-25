@@ -76,7 +76,19 @@ namespace Omni.Editor.Manager
                 var converter = includeConverter ? Store.Resolve(Profile.converterManifest, "converter") : null;
                 if (converter != null && !UrpProfileManifestResolver.HashesMatch(converter.Hash, Profile.converterResolvedHash))
                     throw new InvalidDataException("The candidate files changed during profile validation.");
-                return UrpProfileActivation.Activate(Profile.profileId, converter, shaders, stageAdditionalScripts);
+                return OmniUrpProfiles.Activate(Profile.profileId, converter, shaders, stageAdditionalScripts);
+            }
+        }
+
+        private static string Activate(string profileId, ResolvedUrpProfileFiles converter, ResolvedUrpProfileFiles shaders,
+            Action stageAdditionalScripts = null)
+        {
+            try { return UrpProfileActivation.Activate(profileId, converter, shaders, stageAdditionalScripts); }
+            catch (RenumberedShaderInUseException error)
+            {
+                throw new InvalidOperationException(OmniL10n.Tr(
+                    "Logarithmic shaders made by an earlier Omni version are still used by {0}. Switch the project to the standard " +
+                    "display, save it, and then switch to the logarithmic display again.", error.User), error);
             }
         }
 
@@ -297,7 +309,7 @@ namespace Omni.Editor.Manager
                 if (!UrpProfileManifestResolver.HashesMatch(converter.Hash, profile.converterResolvedHash) ||
                     !UrpProfileManifestResolver.HashesMatch(shaders.Hash, profile.shadersResolvedHash))
                     throw new InvalidDataException("The candidate files changed during profile validation.");
-                UrpProfileActivation.Activate(profile.profileId, converter, shaders);
+                Activate(profile.profileId, converter, shaders);
                 status = OmniL10n.Tr("URP profile activation requested.");
                 pending = !string.IsNullOrEmpty(UrpProfileActivation.ReadStatus().pendingJournal);
                 if (!pending) Refresh();

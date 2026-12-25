@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: 4e73cca72a208c12
+translationOf: b82139335dae4c04
 ---
 # Using the shader conversion and injection system
 
@@ -42,7 +42,9 @@ Trace a failed shader from input analysis through pass processing to generated-o
 | Duplicated URP Pass files | `Assets/Radial/Hlsl/` (the original logical path is kept) |
 | The GUID ledger | `ProjectSettings/Omni/Generated.manifest.json` |
 
-The ledger records a GUID for each generated path. Before regeneration it writes the `.meta` files with the ledger's GUIDs to fix the GUIDs, so even if you commit Materials and Scenes saved in the logarithmic state, the references do not break in another clone. **If a Scene references generated files, include `Generated.manifest.json` in version control.**
+The GUIDs of converted Shaders, and of the copies under `Assets/Radial/Hlsl`, are computed only from the GUID of the original Asset and the kind of copy. Omni writes the `.meta` file with that GUID before it writes the file, so even if you commit Materials saved in the logarithmic state, the references do not break in another clone. Missing Shaders are created again when you switch to logarithmic and before a build.
+
+The ledger records the GUIDs of generated Materials and bake records for each path. **If a Scene references generated Materials, include `Generated.manifest.json` in version control.**
 
 The contents of `Assets/Radial/` themselves can be regenerated, so by default they are not included in version control.
 

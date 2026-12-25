@@ -935,6 +935,7 @@ namespace Omni.Editor.Manager
                 for (int i = 0; i < artifacts.Count; i++)
                 {
                     StagedArtifact artifact = artifacts[i];
+                    OmniGeneratedShaderGuid.MoveExistingCopy(artifact.OutputPath);
                     string fullOutputPath = Path.GetFullPath(artifact.OutputPath);
                     // 元の本文（LF）と注入した行（この環境の改行）が混ざった TerrainLit.shader は、Unity の ShaderImporter が
                     // 「改行が混在」と「inconsistent result」を出す。ほかの生成物と同じく、この環境の改行1種類にそろえる。
@@ -954,7 +955,7 @@ namespace Omni.Editor.Manager
                     string temporaryPath = fullOutputPath + token + ".tmp";
                     string backupPath = fullOutputPath + token + ".bak";
                     File.WriteAllText(temporaryPath, content, new UTF8Encoding(false));
-                    pending.Add(new PendingFile(fullOutputPath, temporaryPath, backupPath));
+                    pending.Add(new PendingFile(artifact.OutputPath, fullOutputPath, temporaryPath, backupPath));
                 }
 
                 for (int i = 0; i < pending.Count; i++)
@@ -967,6 +968,7 @@ namespace Omni.Editor.Manager
 
                     // 本体のコピーが途中で失敗しても巻き戻せるよう、コピーの前に記録する（元が無ければ中途半端な出力を消す）。
                     published.Add(file);
+                    OmniGeneratedShaderGuid.WriteMeta(file.AssetPath);
                     File.Copy(file.TemporaryPath, file.OutputPath, true);
                 }
 
@@ -983,9 +985,10 @@ namespace Omni.Editor.Manager
                         {
                             File.Copy(file.BackupPath, file.OutputPath, true);
                         }
-                        else if (File.Exists(file.OutputPath))
+                        else
                         {
                             File.Delete(file.OutputPath);
+                            File.Delete(file.OutputPath + ".meta");
                         }
                     }
                     catch
@@ -1143,13 +1146,15 @@ namespace Omni.Editor.Manager
 
         private readonly struct PendingFile
         {
-            internal PendingFile(string outputPath, string temporaryPath, string backupPath)
+            internal PendingFile(string assetPath, string outputPath, string temporaryPath, string backupPath)
             {
+                AssetPath = assetPath;
                 OutputPath = outputPath;
                 TemporaryPath = temporaryPath;
                 BackupPath = backupPath;
             }
 
+            internal string AssetPath { get; }
             internal string OutputPath { get; }
             internal string TemporaryPath { get; }
             internal string BackupPath { get; }

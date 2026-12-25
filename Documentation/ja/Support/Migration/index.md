@@ -9,10 +9,12 @@ description: "既存の Timeline 資産を引き継ぐ手順と Unity・URP を�
 
 旧本体に含まれていた Timeline トラックを使う場合、更新時に同じ版の Omni Timeline を追加します。[導入手順](../../01_QuickStart/install.md) に従い、Core と連携を一緒に解決してください。次の表は生成シェーダーを更新するときの確認項目です。
 
+版を上げる前に、標準レンダリングへ戻して保存し、上げた後で、もう一度対数へ切り替えることをすすめます。前の版が作った対数用の Shader を使ったままだと、[URP プロファイル](../../05_TechnicalReference/shader-conversion.md)への切り替えが止まることがあります。止まったときは、使っている物の名前が出ます。
+
 | 前提 | 内容 |
 | --- | --- |
 | 生成物は、パッケージ本体と分かれている | Omni が、プロジェクトの URP の Shader から作った対数版は、`Assets/Radial` に保存されます。購入したパッケージ本体とは別の場所なので、パッケージを更新しても、上書きされません |
-| 生成物の GUID を、マニフェストが保つ | `ProjectSettings/Omni/Generated.manifest.json` が、生成物の GUID と、元の Asset の対応を記録します。Scene が、生成した Material などを参照しているプロジェクトでは、このファイルを、バージョン管理とバックアップに含めてください。生成フォルダを消しても、マニフェストが残っていれば、再生成のときに同じ GUID を復元します。古い `Assets/Radial/Generated.manifest.json` は、最初の移行の読み取り元として残りますが、Omni は、書き換えたり消したりしません |
+| 生成した Material の GUID を、マニフェストが保つ | `ProjectSettings/Omni/Generated.manifest.json` が、生成した Material とベイクの記録の GUID と、元の Asset の対応を記録します。変換した Shader の GUID は、元の Asset の GUID から計算するので、記録しません。Scene が、生成した Material などを参照しているプロジェクトでは、このファイルを、バージョン管理とバックアップに含めてください。生成フォルダを消しても、マニフェストが残っていれば、再生成のときに同じ GUID を復元します。古い `Assets/Radial/Generated.manifest.json` は、最初の移行の読み取り元として残りますが、Omni は、書き換えたり消したりしません |
 | 古い生成物は、「要再生成」と表示される | Omni Manager のシェーダータブで、Shader の生成物の状態が、`対数版あり`、`対応済`、`未生成`、`要再生成` のどれかで表示されます。`要再生成` は、生成物が、現在の生成器の出力と食い違う状態です |
 
 ## Unity と URP の版を上げるとき

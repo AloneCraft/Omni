@@ -2,7 +2,7 @@
 id: guide.shader-conversion
 status: draft
 description: "What shader conversion does from the user's point of view: when it runs, what it adds, where the output goes, and how failure looks. For the rules on how to write shaders, it points to the Developer Guide."
-translationOf: 8fb57ace10cdba54
+translationOf: 573a1a1356ac5534
 ---
 # Shader conversion
 
@@ -48,7 +48,8 @@ When you call `BuildPipeline.BuildPlayer` from your own script, call `Omni.Edito
 
 - The original Shader and HLSL files are not rewritten. Package includes that you have not changed are not duplicated; they reference the original `Packages/...`.
 - When you go back to Standard, it returns to the original Shader.
-- The GUIDs of generated assets are kept by `ProjectSettings/Omni/Generated.manifest.json`. Even when you regenerate, they are overwritten with the same GUID, so references do not break.
+- The GUIDs of generated Shaders and HLSL are computed from the GUID of the original Asset. They stay the same even if you delete `Assets/Radial` and regenerate, or move the original file, so references do not break. However, `Assets/Radial` also holds the ledger that is needed to go back to standard. Go back to Standard Rendering before you delete it ([Managing materials](materials.md)).
+- If a Shader used by a Material that was saved in the logarithmic state is missing from `Assets/Radial`, Omni creates it again when you switch to logarithmic and before a build.
 - The generated text does not contain dates or absolute paths of the machine it was developed on.
 - If you edit a generated asset by hand, it stops overwriting it, because the output hash does not match.
 

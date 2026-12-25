@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: e114420d8ceba9dd
+translationOf: eeffcf3e30bb5f33
 ---
 # Files Omni creates in your project
 
@@ -53,20 +53,20 @@ Put all of `Assets/Radial`, including the `.meta` files, under version control.
 
 - Scenes and Prefabs refer to managed Materials and diagnostic Materials by GUID. A Scene also refers to bake data by GUID. Without them, the references break.
 - Without the restore ledger (`Mappings/`), you cannot return to the original state with "Standard Rendering".
-- Converted Shaders and sidecars can be regenerated. When they are regenerated, their GUIDs depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the ledger and the Scenes.
+- Converted Shaders and sidecars can be regenerated. Their GUIDs are computed from the GUID of the original Asset, so they stay the same. The GUIDs of managed Materials and bake records depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the ledger and the Scenes.
 - You do not need to commit the diagnostic results in `Diagnostics/`.
 
 ### If you delete it
 
-If you delete `Assets/Radial`, the references in Scenes and Prefabs that used the generated items break. If `ProjectSettings/Omni/Generated.manifest.json` remains, the same GUIDs are restored when the items are recreated by switching to logarithmic rendering. However, if you delete the restore ledger (`Mappings/`), the records of the original Shaders and values are lost.
+If you delete `Assets/Radial`, the references in Materials, Scenes, and Prefabs that used the generated items break. Converted Shaders are recreated with the same GUIDs when you switch to logarithmic rendering. For managed Materials and similar items, the same GUIDs are restored when they are recreated, if `ProjectSettings/Omni/Generated.manifest.json` remains. However, if you delete the restore ledger (`Mappings/`), the records of the original Shaders and values are lost.
 
 ## ProjectSettings/Omni/Generated.manifest.json
 
-This file records the paths and GUIDs of the items in `Assets/Radial`, and their correspondence with the original Assets. It is not a Unity Asset, so Unity does not import it.
+This file records the paths and GUIDs of the Materials and bake records in `Assets/Radial`, and their correspondence with the original Assets. The GUIDs of converted Shaders and HLSL are computed from the GUID of the original Asset, so they are not recorded here. It is not a Unity Asset, so Unity does not import it.
 
 | Item | Details |
 | --- | --- |
-| Written by | The processes that create generated items (creating Shaders and Materials, baking, preparing Scene BRG, and so on) |
+| Written by | The processes that create generated items (creating Materials, baking, preparing Scene BRG, and so on) |
 | Contents | JSON. `version`, and for each generated item, `path`, `guid`, and the original Asset's `sourceGuid`, `sourceLocalId`, and `sourceName` |
 | How it is used | When regenerating a generated item, the recorded GUID is used, so it is recreated with the same GUID |
 | Version control | Commit |

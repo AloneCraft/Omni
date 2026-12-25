@@ -5625,6 +5625,15 @@ msgstr "このプロジェクトに合う検証済みの Omni 変換器が複数
 msgid "Could not check Omni compatibility: {0}"
 msgstr "Omni の対応状況を確認できませんでした。{0}"
 
+msgid "Logarithmic shaders made by an earlier Omni version are still used by {0}. Switch the project to the standard display, save it, and then switch to the logarithmic display again."
+msgstr "前の版の Omni が作った対数用シェーダーを、{0} がまだ使っています。標準の表示に切り替えて保存してから、もう一度、対数の表示に切り替えてください。"
+
+msgid "[Omni] Recreated the logarithmic versions of {0} shaders that Materials refer to:\n{1}"
+msgstr "[Omni] マテリアルが使っている対数用シェーダーが無かったので、{0} 個を作り直しました。\n{1}"
+
+msgid "[Omni] Could not recreate the logarithmic version of {0}. {1}"
+msgstr "[Omni] {0} の対数用シェーダーを作り直せませんでした。{1}"
+
 msgid "A converter change is pending. Check its status before switching."
 msgstr "変換器の変更が保留中です。描画を切り替える前に状態を確認してください。"
 

@@ -39,10 +39,10 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 3. 生成は、対数レンダリングへの切替時だけです。インポート時や起動時に先に作りません。
 4. デモの資産は標準状態で保存します。開いた直後は「対数への切替が必要」と案内し、自動では切り替えません。
 5. `Assets/Developer` の Scene と Material、`Assets/Developer/Verification/Core` の比較列も、既定は標準状態（元の Material）で保存します。
-6. （2026-10-18 に「追跡済み資産の Radial 生成物への参照は 0 件」から置き換え）追跡済み資産が Radial の生成物を参照してよいのは、参照先の GUID が追跡された GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）に載っているときだけです。
+6. （2026-10-18 に「追跡済み資産の Radial 生成物への参照は 0 件」から置き換え）追跡済み資産が Radial の生成物を参照してよいのは、参照先の GUID が、別の clone でも同じになるときだけです。Shader は元の Shader の GUID から計算した GUID（2026-12-26 から。`OmniGeneratedShaderGuid`）、Material とベイクの記録は追跡された GUID 台帳（`ProjectSettings/Omni/Generated.manifest.json`）に載っている GUID です。
    - 対数へ切り替えて書き換わった `.mat` と `.unity` は、コミットしてかまいません。台帳も同じコミットに含めます。
-   - 台帳があれば、別の clone でも再生成した Shader と Material に同じ GUID が与えられ、参照は切れません（`OmniGuidManifest.PinGuidIfKnown`）。生成した Shader 自体は追跡しません。
-   - 台帳に載らない生成物への参照と、解決できない参照は、`GeneratedShaderReferenceTests` が止めます。
+   - Shader は計算で、Material は台帳で（`OmniGuidManifest.PinGuidIfKnown`）、別の clone でも再生成した物に同じ GUID が与えられ、参照は切れません。生成した Shader 自体は追跡しません。
+   - どちらでもない生成物への参照と、解決できない参照は、`GeneratedShaderReferenceTests` が止めます。
    - 比較 Scene の URP 列は、引き続き常に元の Material です（下の「不変条件」）。
 7. 利用者向けに「変換しない Material」や「写像しない Renderer」を指定する手段は作りません。標準と Radial の比較は、検証 Scene の中でできればよいとします。
 8. 比較 Scene で上部の全体切替が押されたら、理由を出して止め、比較スコープを使うよう案内します。
@@ -105,8 +105,8 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 ### 追跡済み資産の規則
 
-- 追跡済みの資産（Scene、Prefab、Material、ScriptableObject、Settings）が Radial の生成物を参照してよいのは、その GUID が追跡された GUID 台帳に載っているときだけです（決定 6）。
-  - 検査は `GeneratedShaderReferenceTests` が全資産を走査して行います。台帳に載らない参照は、どの clone でも解決できないので止めます。
+- 追跡済みの資産（Scene、Prefab、Material、ScriptableObject、Settings）が Radial の生成物を参照してよいのは、その GUID が、計算した GUID（Shader）か、追跡された GUID 台帳に載っている GUID（Material とベイクの記録）のときだけです（決定 6）。
+  - 検査は `GeneratedShaderReferenceTests` が全資産を走査して行います。どちらでもない参照は、どの clone でも解決できないので止めます。
 - デモの 4 Scene は RadialCamera を有効にして標準状態のまま保存します。Material が標準の間は対象が非表示になるので、開いた直後の案内で切替を促します。
 
 ### URP GlobalSettings の SSAO

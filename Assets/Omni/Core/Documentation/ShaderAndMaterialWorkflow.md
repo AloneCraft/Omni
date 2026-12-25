@@ -44,7 +44,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 
 遠い位置の2Dを出したいときは、RadialCameraを付けない別カメラで2DをRenderTextureへ描き、メインカメラで合成します。2D用カメラの`cullingMask`を2D専用のレイヤーに絞り、2Dの物体は`Omni.Logical.Transform`の下に置かず、2Dカメラの近く（局所座標）に置きます。合成はFullscreenパス（Radialの変換対象外）か画面固定のクアッドで行います。Camera Stackingは、BaseとOverlayのRendererの種類が違うとURPが描かないため、2D RendererとUniversal Rendererを混ぜるときは使えません。3Dとの前後関係（深度）は付きません。
 
-生成した対数Shaderと生成したHLSLのGUIDは、`ProjectSettings/Omni/Generated.manifest.json`が保ちます（再生成しても同じGUIDで上書きし、参照が切れません）。生成本文には日時や開発機の絶対パスを入れません。
+生成した対数Shaderと生成したHLSLのGUIDは、元のAssetのGUIDから計算します（`Assets/Radial`を消して再生成しても、元のファイルを移動しても同じGUIDになり、参照が切れません）。対数のまま保存したMaterialが使うShaderが無いときは、対数への切替とビルドの前の準備で作り直します。生成本文には日時や開発機の絶対パスを入れません。
 
 ### 変換保証の表示
 
@@ -122,7 +122,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照、台帳を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も台帳から診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
 
-生成物GUIDの正本は`ProjectSettings/Omni/Generated.manifest.json`です。既存生成物の逆引き補完やBake由来情報は補助メタデータなので、一時的なIO失敗ではSceneの標準復元を止めず、Managerに保存保留と手動再試行を表示します。一方、新しいShader／Material生成で再起動後の復元可能性を作る保存は必須であり、保存できなければ変換を成功扱いにしません。manifestは同一ディレクトリの一時ファイルを完成させてから置換し、Unity Asset Pipelineへimportしません。
+生成したMaterialとベイクの記録のGUIDの正本は`ProjectSettings/Omni/Generated.manifest.json`です（ShaderとHLSLのGUIDは計算で決まるので、記録しません）。既存生成物の逆引き補完やBake由来情報は補助メタデータなので、一時的なIO失敗ではSceneの標準復元を止めず、Managerに保存保留と手動再試行を表示します。一方、新しいMaterialの生成で再起動後の復元可能性を作る保存は必須であり、保存できなければ変換を成功扱いにしません。manifestは同一ディレクトリの一時ファイルを完成させてから置換し、Unity Asset Pipelineへimportしません。
 
 ## 独自Shader、Shader Graph、VFX
 

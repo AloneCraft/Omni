@@ -41,7 +41,9 @@ Omni は、対数描画へ切り替えるときに、シェーダーと Shader G
 | 複製した URP の Pass ファイル | `Assets/Radial/Hlsl/`(元の論理パスを保つ) |
 | GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` |
 
-台帳は、生成物のパスごとに GUID を記録します。再生成の前に、台帳の GUID で `.meta` を書いて GUID を固定するので、対数の状態で保存した Material や Scene をコミットしても、別のクローンで参照が切れません。**生成物を参照する Scene があるときは、`Generated.manifest.json` をバージョン管理へ含めてください。**
+変換した Shader と、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。書き出す前に、その GUID で `.meta` を書くので、対数の状態で保存した Material をコミットしても、別のクローンで参照が切れません。足りない Shader は、対数へ切り替えるときと、ビルドの前に、作り直します。
+
+台帳は、生成した Material とベイクの記録の GUID を、パスごとに記録します。**生成した Material を参照する Scene があるときは、`Generated.manifest.json` をバージョン管理へ含めてください。**
 
 `Assets/Radial/` の中身そのものは、再生成できるので、バージョン管理に含めないのが標準です。
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Omni.VersionedConversion
@@ -165,7 +166,8 @@ namespace Omni.VersionedConversion
                     if (expected.path != path || !SameHash(expected.hash, beforeHash))
                         throw new InvalidDataException("Active file was changed outside the deployment: " + path);
                 }
-                else if (before != null && !SameHash(beforeHash, afterHash))
+                // Assets/Radial にあるのは作り直せる写しなので、違っていても、下で控えを取って同梱の写しに入れ替えます。
+                else if (before != null && !SameHash(beforeHash, afterHash) && IsConverterFile(path))
                 {
                     throw new InvalidDataException("Existing asset must be adopted without overwriting differing contents: " + path);
                 }
@@ -188,6 +190,33 @@ namespace Omni.VersionedConversion
                 return null;
             WriteFile(SafePath(directory, "journal.json"), System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(journal)));
             return journal;
+        }
+
+        /// <summary>切り替えの前後で GUID が変わる Shader です。前の GUID を使う参照は切れます。</summary>
+        internal HashSet<string> ShadersWithChangedGuid(Journal journal)
+        {
+            string directory = JournalDirectory(journal.id);
+            var result = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < journal.changes.Length; i++)
+            {
+                Change change = journal.changes[i];
+                string asset = AssetPath(change.path);
+                if (change.Modified && asset != change.path && IsShader(asset) &&
+                    !string.IsNullOrEmpty(change.before) && !string.IsNullOrEmpty(change.after) &&
+                    FindGuid(File.ReadAllBytes(BackupPath(directory, i, false))) !=
+                    FindGuid(File.ReadAllBytes(BackupPath(directory, i, true))))
+                    result.Add(asset);
+            }
+            return result;
+        }
+
+        internal static bool IsShader(string path) =>
+            path.EndsWith(".shader", StringComparison.Ordinal) || path.EndsWith(".shadergraph", StringComparison.Ordinal);
+
+        internal static string FindGuid(byte[] meta)
+        {
+            Match match = Regex.Match(System.Text.Encoding.UTF8.GetString(meta), @"(?m)^guid: ([0-9a-fA-F]{32})[ \t]*\r?$");
+            return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
         }
 
         internal static bool IsConverterFile(string path) => path.StartsWith(ConverterRoot, StringComparison.Ordinal);

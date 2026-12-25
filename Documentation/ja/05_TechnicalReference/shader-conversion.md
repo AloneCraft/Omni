@@ -46,7 +46,7 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 | 2 規則の選択 | 入っているパッケージの版で規約を選ぶ。例: `Urp.17_6` は URP 17.6.0 以上 17.7.0 未満 | 引退した規約しか合わない、または規約が無いときは変換不能 |
 | 3 書き換え・注入 | 頂点の写像、画素ごとの深度、物理の照明データ、選択用の Pass を入れる(下の「書き換える内容」) | 置き換える目印(アンカー)が見つからなければ変換不能 |
 | 4 検査 | 生成物が必要な Pass、Property、タグ、深度と照明の約束を持つかを調べる | 変換不能 |
-| 5 生成物 | `Assets/Radial` の下へ書き、GUID を台帳で固定する(下の「生成物と GUID」) | — |
+| 5 生成物 | `Assets/Radial` の下へ書く。GUID は元の Asset の GUID から計算する(下の「生成物と GUID」) | — |
 | 6 照合 | 元と出力の指紋、約束の版を保証表の行と比べて判定を付ける | — |
 
 変換不能の Material は、似たシェーダーへ推測で置き換えません。黄色と黒の斜線に赤い × の**診断表示**にして、どの Material がなぜ変換できないかを Omni Manager に出します([Fail Closed の方針](fail-closed.md))。
@@ -121,6 +121,8 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 - 自動で選ぶのは、手で選んだ記録が無く、「完全一致・描画確認済み」の候補がちょうど 1 つのときだけです。0 個や 2 個以上なら、自動では選びません。
 - 手動で有効にするときは「選択したプロファイルを有効化」を押します。描画を確かめていない候補では、確認を 1 回出します。
 - 「前のプロファイルに戻す」で、変換器とシェーダーを前の状態へ戻せます。Material の参照は、描画方式の切替で戻します。
+- プロファイルを有効にすると、先に `Assets/Radial` へ変換したシェーダーは、控えを取ってから、プロファイルのシェーダーに入れ替わります。手で書き換えた写しも、同じように入れ替わります。
+- 入れ替えで GUID が変わるシェーダーを Material などがまだ使っているときは、何も変えずに止まり、使っている物の名前を示します。標準レンダリングへ戻して保存してから、もう一度対数へ切り替えてください。
 
 ### 生成物と GUID
 
@@ -129,10 +131,12 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 | 変換したシェーダーと Graph(Assets 由来) | `Assets/Radial/User/...` | しない |
 | 変換したシェーダーと Graph(Packages 由来) | `Assets/Radial/Packages/<パッケージ名>/...` | しない |
 | Scene BRG 用の Material とシェーダー | `Assets/Radial/BRG/...` | しない |
-| GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` | する |
+| Material とベイクの記録の GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` | する |
 
-- 台帳は、生成物のパスごとに GUID を記録します。生成の前に `.meta` を書いて GUID を固定するので、作り直しても Scene と Material の参照が切れません。
-- 対数へ切り替えて書き換わった `.mat` と `.unity` をコミットするときは、台帳も同じコミットに入れます。台帳に無い生成物を参照すると、別の環境では参照を解決できません。
+- 変換したシェーダーと Graph、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。元のパスは使わないので、元のファイルを移動しても変わりません。書き出す前に、その GUID で `.meta` を書きます。すでにある写しの GUID は変えません。
+- 対数のまま保存した Material が使うシェーダーが無いときは、対数への切替と、ビルドの前の準備で、同じ計算から元のシェーダーを探して作り直します。
+- 台帳は、生成した Material とベイクの記録の GUID を、パスごとに記録します。生成の前に `.meta` を書いて GUID を固定するので、作り直しても Scene の参照が切れません。
+- 対数へ切り替えて書き換わった `.mat` と `.unity` をコミットするときは、台帳も同じコミットに入れます。台帳に無い Material を参照すると、別の環境では参照を解決できません。
 - 生成物は、切替の準備のたびに今の規約で作り直します。中身が同じなら書き込みません。
 - 対数を使う Player Build の前の準備は、生成物がそろっていても、Editor のドメインにつき 1 回作り直しを頼み、系統ごとの判定をビルドログに出します。変換不能があればビルドを止めます。ビルドスクリプトからは [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md) の `Prepare` を呼びます。
 - 標準へ戻すときは、記録した元の状態へ戻します。Git で元へ戻すだけでは、台帳が実際のファイルと食い違います。
@@ -174,7 +178,9 @@ Shading Rate サンプルの草は、バッファから組み立てたワール�
 | URP プロファイルの順位と自動選択 | `Assets/Omni/Core/Editor/VersionedConversion/UrpProfileCompatibility.cs` | `Rank`、`SelectAutomatically`、`Reason` |
 | 変換器の選び方(Editor の版と revision、依存の版と内容の一致) | `Assets/Omni/Core/Editor/VersionedConversion/VersionedConverterSelection.cs` | `TrySelect` |
 | Pass ごとの変換の結果 | `Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs` | `ShaderPassOutcome` |
-| GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
+| シェーダーの写しの GUID の計算 | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
+| 足りないシェーダーの作り直し | `Assets/Omni/Core/Converter/OmniMissingShaderCopies.cs` | `Restore` |
+| Material とベイクの記録の GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
 | 同梱を廃止した理由と保証の考え方 | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
 | 画面の言葉 | `Assets/Omni/Core/Localization~/ja.po` | 「開発者向け：Omni の変換器を手動で選ぶ」「選択したプロファイルを有効化」など |

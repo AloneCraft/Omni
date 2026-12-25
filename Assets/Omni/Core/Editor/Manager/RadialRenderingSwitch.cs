@@ -265,6 +265,7 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
+                Omni.Converter.OmniMissingShaderCopies.Restore();
                 RadialRenderingSwitchResult result = mode == RenderingMode.Logarithmic
                     ? TrySwitchToRadial(bakeAfterSwitch)
                     : TrySwitchToUnity();
@@ -355,6 +356,7 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
+                Omni.Converter.OmniMissingShaderCopies.Restore();
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
                     ?EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique))
                     :TrySwitchProjectToStandard(unique));
@@ -385,6 +387,8 @@ namespace Omni.Editor.Manager
         {
             try
             {
+                // Omni Manager の Project 範囲は、切り替える Material が無ければここだけを呼びます。
+                if (mode == RenderingMode.Logarithmic) Omni.Converter.OmniMissingShaderCopies.Restore();
                 var missing = new List<Camera>();
                 var disabled = new List<RadialCamera>();
                 var enabled = new List<RadialCamera>();
