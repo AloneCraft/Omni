@@ -513,16 +513,80 @@ namespace Omni.Editor.Manager.Hlsl
         internal const string Urp177PhysicalFog =
             "BlendDistanceFogFromEyeDepth(color.rgb, -TransformWorldToView(inputData.positionWS).z)";
 
+        /// <summary>URP 17.7 の Lit の置き換えの表です。書き換えと、変換済みかどうかの判定の両方に使います。</summary>
+        internal static readonly (string Before, string After, int ExpectedCount)[] Urp177LitEdits =
+        {
+            ("#if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)\n    inputData.positionWS = input.positionWS;\n#endif",
+             "    float3 omniFragmentPositionWSTrue =\n        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
+            ("GetWorldSpaceNormalizeViewDir(input.positionWS)",
+             "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+            ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+             "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+            ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+             "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+            ("    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);",
+             "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n    float3 omniPositionWSTrue = _OmniRadialTrueWS;", 1),
+            ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
+             "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
+            ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
+             "VertexLighting(omniPositionWSTrue, normalInput.normalWS)", 1),
+            ("GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
+             "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
+            ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, viewDirWS",
+             "SampleProbeSHVertex(omniPositionWSTrue, output.normalWS.xyz, viewDirWS", 2),
+            ("output.positionWS = vertexInput.positionWS;",
+             "output.positionWS = omniPositionWSTrue;", 1),
+            ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+             "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+            // SV_Position belongs to the radial raster. URP fog needs physical eye depth.
+            (Urp177ScreenFog, Urp177PhysicalFog, 1),
+        };
+
+        private enum RewriteState { NotApplied, Partial, Complete }
+
+        /// <summary>
+        /// 置き換えの表の全項目を数え、変換済み・未変換・途中を見分けます。
+        /// 変換の説明でコメントに残した元の行は、数えません。
+        /// </summary>
+        private static RewriteState GetUrp177LitState(string src)
+        {
+            string code = CodeWithoutCommentsAndSpaces(src);
+            bool any = false;
+            bool all = code.Contains("#include\"" + ShadowSpaceIncludePath + "\"", StringComparison.Ordinal);
+            foreach (var edit in Urp177LitEdits)
+            {
+                string after = CodeWithoutCommentsAndSpaces(edit.After);
+                int expected = 0;
+                // ほかの項目の置き換え後にも同じ文字が含まれるので、表全体から期待する数を求めます。
+                foreach (var other in Urp177LitEdits)
+                    expected += CountOf(CodeWithoutCommentsAndSpaces(other.After), after) * other.ExpectedCount;
+                int found = CountOf(code, after);
+                any |= found > 0;
+                all &= found == expected;
+            }
+            return all ? RewriteState.Complete : any ? RewriteState.Partial : RewriteState.NotApplied;
+        }
+
+        private static string CodeWithoutCommentsAndSpaces(string text) =>
+            System.Text.RegularExpressions.Regex.Replace(text, @"//[^\r\n]*|/\*[\s\S]*?\*/|\s+", string.Empty);
+
+        private static int CountOf(string text, string value)
+        {
+            int count = 0;
+            for (int at = 0; (at = text.IndexOf(value, at, StringComparison.Ordinal)) >= 0; at += value.Length)
+                count++;
+            return count;
+        }
+
         private static RuleResult ApplyUrp177LitLightingSpaceRules(string src)
         {
-            const string shadow = "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())";
-            if (src.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
-                src.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
-                src.Contains("SampleProbeSHVertex(omniPositionWSTrue,", StringComparison.Ordinal) &&
-                src.Contains("OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", StringComparison.Ordinal) &&
-                src.Contains(shadow, StringComparison.Ordinal) &&
-                src.Contains(Urp177PhysicalFog, StringComparison.Ordinal))
-                return new RuleResult { Text = src, MatchCount = 0 };
+            switch (GetUrp177LitState(src))
+            {
+                case RewriteState.Complete:
+                    return new RuleResult { Text = src, MatchCount = 0 };
+                case RewriteState.Partial:
+                    return Fail(OmniL10n.Tr("The URP 17.7 Lit lighting conversion is incomplete."));
+            }
 
             if (src.Contains("InitializeInputDataFog(", StringComparison.Ordinal) ||
                 !src.Contains("DistanceFog.hlsl", StringComparison.Ordinal))
@@ -532,34 +596,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (included.Failed) return included;
             string text = included.Text;
             int matches = included.MatchCount;
-            var edits = new (string Before, string After, int ExpectedCount)[]
-            {
-                ("#if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)\n    inputData.positionWS = input.positionWS;\n#endif",
-                 "    float3 omniFragmentPositionWSTrue =\n        OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
-                ("GetWorldSpaceNormalizeViewDir(input.positionWS)",
-                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
-                ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
-                 "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
-                ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
-                 "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
-                ("    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);",
-                 "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n    float3 omniPositionWSTrue = _OmniRadialTrueWS;", 1),
-                ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
-                 "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
-                ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
-                 "VertexLighting(omniPositionWSTrue, normalInput.normalWS)", 1),
-                ("GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
-                 "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
-                ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, viewDirWS",
-                 "SampleProbeSHVertex(omniPositionWSTrue, output.normalWS.xyz, viewDirWS", 2),
-                ("output.positionWS = vertexInput.positionWS;",
-                 "output.positionWS = omniPositionWSTrue;", 1),
-                ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
-                 "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
-                // SV_Position belongs to the radial raster. URP fog needs physical eye depth.
-                (Urp177ScreenFog, Urp177PhysicalFog, 1),
-            };
-            foreach (var edit in edits)
+            foreach (var edit in Urp177LitEdits)
             {
                 if (!ReplaceAllExactly(ref text, edit.Before, edit.After, "URP 17.7 Lit", edit.ExpectedCount, out int count))
                     return Fail(OmniL10n.Tr("URP 17.7 Lit anchor mismatch ({0}): {1}", count, edit.Before));

@@ -726,13 +726,41 @@ namespace Omni.Editor.Manager.Tests
                 HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
             Assert.IsFalse(result.Failed, result.FailureReason);
 
-            string partial = result.Text.Replace(
-                "output.positionWS = output.omniPositionWSTrue;",
-                "output.positionWS = output.positionWS;");
-            HlslRewriteRules.RuleResult retry =
-                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(partial);
-            Assert.IsTrue(retry.Failed,
-                "物理ライティング契約の一部が欠落したsidecarを完了済みとして扱っています。");
+            // 置き換えを 1 か所ずつ元へ戻し、どれが欠けても失敗になることを確かめます。
+            var missed = new System.Collections.Generic.List<string>();
+            foreach ((string before, string after, int _) in HlslRewriteRules.Urp177LitEdits)
+            {
+                int at = result.Text.IndexOf(after, System.StringComparison.Ordinal);
+                Assert.That(at, Is.GreaterThanOrEqualTo(0), "前提: 変換した結果に置き換えがありません: " + after);
+                string partial = result.Text.Substring(0, at) + before + result.Text.Substring(at + after.Length);
+                Assert.That(partial, Is.Not.EqualTo(result.Text), "前提: 何も欠けさせていません。");
+                if (!HlslRewriteRules.ApplyAllRadialLightingSpaceRules(partial).Failed) missed.Add(after);
+            }
+            Assert.That(missed, Is.Empty,
+                "物理ライティング契約の一部が欠落したsidecarを完了済みとして扱っています:\n" + string.Join("\n", missed));
+        }
+
+        /// <summary>全部そろった物は、元の行をコメントで残した形でも変換済みと判定し、内容を変えないこと。</summary>
+        [Test]
+        public void RadialLightingRewrite_AcceptsCompleteSidecar([Values(false, true)] bool annotate)
+        {
+            string source = Read(Urp + "Shaders/LitForwardPass.hlsl");
+            HlslRewriteRules.RuleResult result = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            Assert.That(result.MatchCount, Is.GreaterThan(0), "まだ変換していない物を、変換済みと判定しています。");
+            string complete = result.Text;
+            if (annotate)
+            {
+                var annotations = new ShaderConversionAnnotations(source);
+                complete = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(annotations.Source).Text;
+                annotations.Track(complete, "0.1.0", "Keep forward lighting and shadow coordinates in physical space.");
+                complete = annotations.Render();
+                StringAssert.Contains("Removed in Omni", complete);
+            }
+            HlslRewriteRules.RuleResult retry = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(complete);
+            Assert.IsFalse(retry.Failed, retry.FailureReason);
+            Assert.That(retry.MatchCount, Is.Zero);
+            Assert.That(retry.Text, Is.EqualTo(complete));
         }
 
         [Test]

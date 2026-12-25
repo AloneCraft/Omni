@@ -5319,6 +5319,9 @@ msgstr "[RadialSwitch] {0} を標準の URP の Shader へ戻せませんでし�
 msgid "[RadialSwitch] Decal materials cannot be converted, so nothing was switched.\n{0}"
 msgstr "[RadialSwitch] Decal の Material を変換できないので、何も切り替えませんでした。\n{0}"
 
+msgid "The URP 17.7 Lit lighting conversion is incomplete."
+msgstr "URP 17.7 の Lit の照明の変換が、途中までしか済んでいません。"
+
 msgid "The URP 17.7 Lit fog contract has changed."
 msgstr "URP 17.7 の Lit の霧の約束が変わっています。"
 

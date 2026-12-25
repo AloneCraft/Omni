@@ -668,7 +668,7 @@ Omni Manager に残った失敗 172 件の内訳:
 | --- | --- | --- | --- |
 | 移 1 物体の動き | 置き換える元の場所に 17.7 の道を足す。Omni の側の切り抜きの計算を、5 本すべてで使える形に直す(道だけ直すと、Unlit と BakedLit が誤りになる見込み)。`ObjectMotionVectors.hlsl` が知らない置き場所にあれば、変換をエラーにする。ファイル名そのものが変わった時は気づけないので、URP の版を上げる時に `RadialObjectMotionVectorGpuTests` で確かめる | 中 | **済み**(2026-12-25、13 章の S1) |
 | 移 2 比較表示 | 6.7 系でも写す。機能は非推奨になっただけで、まだ動く。警告を 2 か所だけ、理由を書いて止める。`Assets/Omni` で警告を止める最初の例になる | 小 | 要らない |
-| 移 3 変換ずみの判定 | 置き換えの表を、判定でも使う。「済んだ」「まだ」「混ざった」に分け、混ざった物は失敗にする | 小〜中 | 変換器の写しだけ(順 6 の前) |
+| 移 3 変換ずみの判定 | **Lit(17.7)は済み(2026-12-25)。** 直す前は、12 種類の置き換えのうち 8 種類が欠けても「済んだ」と判定した【実験】。BakedLit・Unlit などのほかの本の判定(`HlslForwardFamilyRewrite.cs`)は、まだ一部の文字だけを見ている。元の案: 置き換えの表を、判定でも使う。「済んだ」「まだ」「混ざった」に分け、混ざった物は失敗にする | 小〜中 | 変換器の写しだけ(順 6 の前) |
 | 移 4 検証用の HLSL | `DepthHistoryBrg` の 2 つと `FacePlaneBrg` は、引数を 9 か所直す。`LegacyFloorUvNegative` は、`LegacyFloorUvDemoBuilder.Build()` で作り直す | 小 | 要らない |
 | 前 1 BRG が止まる(**済み**) | 実際にある Pass を見て、準備する種類を選ぶ(`TryGetWarmUpPassType`)。【実験】6000.7.1f1 の Direct3D 12 で、`LightMode` の無い Pass は `Normal`、`SRPDefaultUnlit` は `ScriptableRenderPipelineDefaultUnlit`、URP の印は今までと同じ種類で準備できた。Vulkan と、初回の描画で色と深度が欠けないことの画素での確認は、していない。試験は `RadialBrgWarmUpPassTypeTests` | 小 | 要らない |
 | 前 2 自作の判定 | Direct3D 12 の時は、D3D12 の区分でコンパイルする。調べられない環境は「未検査」にする。同じ使い方が `RepresentativeAcceptance.cs:576` と `OmniVfxCopyInspector.cs:180` にもある | 小 | 要らない |
