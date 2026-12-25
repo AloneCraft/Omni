@@ -2,52 +2,20 @@
   "schema": "grass-environment-v1",
   "profiles": [
     {
-      "id": "6000.6-urp17.6",
-      "qualified": true,
-      "editorVersion": "6000.6.8f1",
-      "editorFullVersion": "6000.6.8f1 (237b6593792b)",
-      "urpVersion": "17.6.0",
-      "urpContentSha256": "8aa18fbe5fae6f920fff289c4cc811af5a619a0cbf3be920c56dd09883079ae8"
-    },
-    {
-      "id": "6000.6.9f1-urp17.6.0",
-      "qualified": true,
-      "editorVersion": "6000.6.9f1",
-      "editorFullVersion": "6000.6.9f1 (8c45277fb9c5)",
-      "urpVersion": "17.6.0",
-      "urpContentSha256": "a922ec6cb4b970a96e88d28b5ca9fae674e36c7bb30f3f22a92a8e484a60bf46"
-    },
-    {
-      "id": "6000.6.10f1-urp17.6.0",
-      "qualified": true,
-      "editorVersion": "6000.6.10f1",
-      "editorFullVersion": "6000.6.10f1 (40e81493c67d)",
-      "urpVersion": "17.6.0",
-      "urpContentSha256": "468424d0f59dfbe2074dcb035244c3848d31c6924183933ef8669a1c1806c9a2"
-    },
-    {
-      "id": "6000.6.11f1-urp17.6.0",
-      "qualified": true,
-      "editorVersion": "6000.6.11f1",
-      "editorFullVersion": "6000.6.11f1 (34837772f4f8)",
-      "urpVersion": "17.6.0",
-      "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88"
-    },
-    {
-      "id": "6000.6.12f1-urp17.6",
-      "qualified": true,
-      "editorVersion": "6000.6.12f1",
-      "editorFullVersion": "6000.6.12f1 (ab2f669eaf9f)",
-      "urpVersion": "17.6.0",
-      "urpContentSha256": "6d67466a6335df741a5b0791fc2f0cb589187c16d43abe3517a3d2cb850bfb88"
-    },
-    {
       "id": "6000.7-urp17.7",
       "qualified": true,
       "editorVersion": "6000.7.0f1",
       "editorFullVersion": "6000.7.0f1 (ea2b73bb28cf)",
       "urpVersion": "17.7.0",
       "urpContentSha256": "42bd5853662c9aa1900c83043bb55f4f4c48a564d310f6008c0d4402b7e9235e"
+    },
+    {
+      "id": "6000.7.1f1-urp17.7",
+      "qualified": true,
+      "editorVersion": "6000.7.1f1",
+      "editorFullVersion": "6000.7.1f1 (d6f3d73be958)",
+      "urpVersion": "17.7.0",
+      "urpContentSha256": "a92fce2c04c957a213f63e6320759db4b955edcac5d52d31d04d9c5771317943"
     }
   ]
 }

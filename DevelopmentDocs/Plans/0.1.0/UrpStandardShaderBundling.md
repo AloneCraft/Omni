@@ -575,7 +575,7 @@
 | 依存の版 | `OmniDistributionPackageBuilder.cs:80-90` | 上の部品の版に合わせる | 同じ |
 | 6.6 系の同梱 | `VersionedUrp~` の `Converter` と `Shaders/URP` にある、6000.6 の 5 版のフォルダー | 対で消し、`urp plan` と `urp apply` で `Compatibility` の記録も整える。6000.7.1f1 用は自分だけで完結していて、6.6 系を親にしていないので残る | 同じ。残すと書き出しが止まる |
 | 比較用の写し | `Editor/VersionedConversion/ConverterSources~` | 消す(S8) | 同じ |
-| 草の環境の表 | `NativeDraw/Grass/Data~/environment-profiles.json`、`source-profiles.json` | 6000.7.1f1 を足し、6.6 系を外す(S5) | 順 6 と一緒 |
+| 草の環境の表 | `NativeDraw/Grass/Data~/environment-profiles.json`、`source-profiles.json` | 6000.7.1f1 を足し、6.6 系を外す(S5) | **済み**(2026-12-26) |
 | 変換の規約 | `OmniConversionRules.cs:28,41,46,57` | 17.7 用の規約を作り、17.6 用は引退させる | 順 7 |
 | 保証表の道具 | `OmniConversionGuaranteeUpdater.cs:33` | 6000.7.1f1 にする。古い 23 行は消して作り直す | 順 7 |
 | 受入 | `Tools/SampleProjectAcceptance` の `profiles.json`、`accept.py:140`、`work_plan.py:16-21`、`SampleAcceptance.cs`、`visual-policy.json`、`config.example.json` | `OmniRelease` の既定を 6000.7.1f1 にする。見本の置き場所 `…/17.6.0/…` を 17.7.0 にする。見た目の許容は、撮り直して決める | 受入の前 |
@@ -835,7 +835,7 @@ Omni Manager に残った失敗 172 件の内訳:
 | S3 | 中 | 6000.7.1f1 で SSAO の方式を GTAO にして、「計算シェーダー」か、Depth Sampling の Depth Pyramid(深度の縮小版)を選ぶと、対数用に直らない。知らせも無く、ビルドの検査も通る | 【コードの読み】つなぐのは普通の SSAO だけ(`OmniSsaoResourceAdapter.cs:57`)。`GTAO.compute:177,269,307` は深度をそのまま読む。Depth Pyramid は、計算シェーダーを切っていても `GTAODepthPrefilter.compute:19,79,101` が標準の式で距離に戻す(`GTAOPass.cs:535,560`)。時間方向のフィルターも、計算シェーダーの経路だけ。どちらも初期の設定はオフ | まず、有効な Volume の設定を見て、どちらかが入っていたら知らせる。その後、変換するかを決める |
 | S48 | 中 | 6000.7.1f1 で SSAO の方式を GTAO にすると、普通の描き方でも、分割投影のカメラで影の距離が狂う見込み | 【コードの読み】差し替え用の処理は `GetLinearEyeDepth` を Omni の関数に替えるが、その後で共通部分(`SSAOCommon.hlsl`)を埋め込むので、GTAO の側は標準の `_ZBufferParams` のまま残る(`HlslSsaoFamilyRewrite.cs:149-158`、`HlslSidecarMaterializer.cs:243-263`)。17.6 では GTAO が組み込まれていなかった。画像では未確認 | 先に、標準と対数の画像を比べて症状を確かめる。確かめられたら、`ApplyModernCommon` で共通部分も対応させる。変換器が変わるので、順 6 の前 |
 | S4 | 高 | 草 2、小物 1、Arnold 2、3ds Max 2 が無い | この文書の 4 章と 5 章 | 9 章の順 3〜5 |
-| S5 | 高 | 間接描画の草(Terrain Tools の Grass Instancer)の対応表に、6000.7.1f1 が無い | 【事実】`environment-profiles.json` にあるのは 6000.6.8f1〜12f1 と 6000.7.0f1 だけ。【コードの読み】無い版では切替が止まる | 6000.7.1f1 を確かめて表に足す。シェーダーの同梱と同じ時に行う |
+| S5 | 高 | 間接描画の草(Terrain Tools の Grass Instancer)の対応表に、6000.7.1f1 が無い | 【事実】`environment-profiles.json` にあるのは 6000.6.8f1〜12f1 と 6000.7.0f1 だけ。【コードの読み】無い版では切替が止まる | **済み(2026-12-26)。** 表に足し、6.6 系を外した。【実験】6.7.1 用のサンプルの写しで、切り替え、繰り返し、復元、再適用が通り、Play で撮った草と影が標準と合った(16 段階を超えて違う画素は、元の視点で 0.00%、近い視点で 0.12%)。Player では未確認(受入で確かめる) |
 | S6 | 中 | URP のコードを元にした共通シェーダー 5 本が、第三者の表示に無い | 【事実】表示は `VersionedUrp~` だけを挙げる(`Third-Party Notices.txt:7-8`)。例えば `RadialShadowCasterPass.hlsl` は、コメントと空行を除く 63 行のうち、56 行が URP 17.6 と、53 行が 17.7 と同じ | ファイル名を表示に足す。要るかどうかの最後の判断は、法律の読み方なので利用者が決める |
 
 **同梱しなくてよい物**
