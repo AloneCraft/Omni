@@ -150,7 +150,8 @@ namespace Omni.Editor.Manager
             string source,
             string sourcePath,
             ShaderConversionResult patched,
-            out string error)
+            out string error,
+            IShaderFileSystem fileSystem = null)
         {
             error = null;
             source = OmniFixedFunctionShaderConversion.TranslateKnownUrpSample(source);
@@ -234,7 +235,7 @@ namespace Omni.Editor.Manager
                 if (IsUniversalPipeline(pipeline))
                 {
                     return TryValidateLitLightingContract(
-                        sourcePath, source, out error);
+                        sourcePath, source, patched, fileSystem, out error);
                 }
                 if (!string.IsNullOrWhiteSpace(pipeline)) hasExplicitOtherPipeline = true;
 
@@ -246,7 +247,7 @@ namespace Omni.Editor.Manager
             if (HasUrpReachability(patched))
             {
                 return TryValidateLitLightingContract(
-                    sourcePath, source, out error);
+                    sourcePath, source, patched, fileSystem, out error);
             }
 
             string shaderName = OmniShaderGenerator.ReadDeclaredShaderName(source) ?? "(unknown)";
@@ -291,9 +292,11 @@ namespace Omni.Editor.Manager
             shaderName != null && shaderName.StartsWith("TextMeshPro/", StringComparison.Ordinal);
 
         private static bool TryValidateLitLightingContract(
-            string sourcePath, string source, out string error)
+            string sourcePath, string source, ShaderConversionResult patched,
+            IShaderFileSystem fileSystem, out string error)
         {
             error = null;
+            fileSystem ??= new UnityShaderFileSystem();
             if (string.IsNullOrEmpty(source))
             {
                 return true;
@@ -314,7 +317,6 @@ namespace Omni.Editor.Manager
                 "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl",
             };
 
-            bool matchedSupportedForwardPass = false;
             for (int passIndex = 0; passIndex < supportedForwardPasses.Length; passIndex++)
             {
                 string logicalPass = supportedForwardPasses[passIndex];
@@ -322,14 +324,13 @@ namespace Omni.Editor.Manager
                 if (source.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                matchedSupportedForwardPass = true;
                 bool requiresPhysicalLighting =
                     !fileName.Equals("UnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase) &&
                     !fileName.Equals("ParticlesUnlitForwardPass.hlsl", StringComparison.OrdinalIgnoreCase);
                 if (!TryValidateRadialSidecarClosure(
                         logicalPass,
                         requiresPhysicalLighting,
-                        new UnityShaderFileSystem(),
+                        fileSystem,
                         new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                         out string failureReason))
                 {
@@ -341,25 +342,22 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            // Inline Lit は既知 pass sidecar の physical lighting 契約を経由しません。
-            // 頂点だけ Radial 化して成功扱いにすると圧縮位置で照明されるため、
-            // 専用 rewrite が実装されるまでは生成前に fail-closed とします。
-            if (!matchedSupportedForwardPass && LooksLikeInlineUrpLit(source))
+            // 利用者が書いた照明は、変換ずみの URP の Pass を通らないので、物理の位置を受け取れません。
+            // 頂点だけを変換して成功扱いにすると、写像後の位置で照明されるため、生成の前に断ります。
+            if (OmniUnconvertedLightingScanner.TryFind(
+                    patched, sourcePath, fileSystem, out OmniUnconvertedLightingScanner.Finding lighting))
             {
                 error = OmniL10n.Tr(
                     "Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts. " +
-                    "Add a dedicated Radial sidecar/rewrite before conversion. Path={0}",
-                    sourcePath);
+                    "Pass \"{0}\" calculates lighting itself: {1} in {2}. Omni cannot give this lighting the physical " +
+                    "position, so it would be wrong with logarithmic rendering. Include URP's LitForwardPass.hlsl or " +
+                    "SimpleLitForwardPass.hlsl directly in the .shader file, or use a Lit Shader Graph. Path={3}",
+                    lighting.PassLabel, lighting.Function, lighting.File, sourcePath);
                 return false;
             }
 
             return true;
         }
-
-        private static bool LooksLikeInlineUrpLit(string source) =>
-            source.IndexOf("UniversalFragmentPBR(", StringComparison.Ordinal) >= 0 ||
-            source.IndexOf("UniversalFragmentBlinnPhong(", StringComparison.Ordinal) >= 0 ||
-            source.IndexOf("LightingPhysicallyBased(", StringComparison.Ordinal) >= 0;
 
         /// <summary>
         /// passが別sidecarへ断片処理を委譲するSpeedTree 7を含め、依存閉包全体で

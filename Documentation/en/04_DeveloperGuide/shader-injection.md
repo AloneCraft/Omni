@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: b82139335dae4c04
+translationOf: 8e06db97d41ab796
 ---
 # Using the shader conversion and injection system
 
@@ -91,7 +91,7 @@ A shader that cannot be converted is not converted, and at switch time it become
 | `Built-in Render Pipeline Shader cannot be converted by Omni` | A Built-in style such as CGPROGRAM or Surface Shader. Use Shader Graph or a substitute shader |
 | `non-URP render pipeline Shader cannot be converted by Omni` | The `RenderPipeline` tag is something other than URP. Use a URP shader |
 | `Fixed-function Shader cannot be converted by Omni` | It does not meet the fixed-function conditions. A reason follows |
-| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | A custom inline Lit. Use the form that includes URP's Pass files, or Shader Graph's Lit |
+| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | A Pass computes lighting itself. The names of the Pass, function and file follow. Include URP's Pass file directly in the `.shader`, or use Shader Graph's Lit |
 | `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | The shape of the URP Pass file is not what was expected. Check the URP version |
 | `TextMesh Pro ShaderLab shaders … cannot be converted` | Use the Lit / Unlit Graph of TMP_SDF-URP, or register a substitute shader |
 | `Omni does not convert Hidden/ Shaders` | Use a name that does not start with `Hidden/` |

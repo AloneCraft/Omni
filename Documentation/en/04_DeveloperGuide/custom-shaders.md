@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 47ad2e567a95da2c
+translationOf: cb18891d2c6c67b3
 ---
 # Make your own shaders work
 
@@ -26,7 +26,7 @@ This is a guide to drawing your own shaders correctly with logarithmic rendering
 | --- | --- | --- |
 | URP HLSL (Unlit, effects) that builds vertices with `TransformObjectToHClip` or `GetVertexPositionInputs` | Leave it to automatic conversion, and only check | The vertex mapping and the Pass for Scene View selection are added. Per-pixel depth is not added |
 | URP HLSL that builds vertices with its own matrix (such as `mul(UNITY_MATRIX_VP, …)`) | Fix how it is written | Clip coordinates built with your own matrix are not mapped. Often no warning appears |
-| A custom Lit that computes lighting itself in the body of the `.shader` | Change it to include URP's Pass files, move it to Shader Graph's Lit, or write it as Unlit | Calling `UniversalFragmentPBR` and similar directly in the body of the `.shader` is rejected. Hand-written lighting is not detected, and the lighting contract is not guaranteed |
+| A custom Lit that computes lighting itself (in the `.shader` or in your own `.hlsl`) | Change it to include URP's Pass files, move it to Shader Graph's Lit, or write it as Unlit | Calling lighting that uses a position, such as `UniversalFragmentPBR`, point lights or shadows, is rejected. A Pass that uses only `GetMainLight()` without shadows can be converted |
 | Built-in style with only CGPROGRAM, Surface Shader, or `UnityCG.cginc` | Move to Shader Graph. If that is too heavy, write a URP HLSL shader under another name and register it as a substitute shader | Rejected. The original shader does not change |
 | Fixed-function that writes color (`SetTexture`, `Lighting`, `Fog`, `GrabPass`) | Create a separate URP HLSL shader with the same Properties and register it as a substitute shader | Rejected |
 | Fixed-function that does not write color (Stencil only, and so on) | Leave it to automatic conversion, and only check | The converter adds a vertex program and a depth program. The conditions are in a later section |
@@ -132,7 +132,7 @@ A conversion-guarantee verdict is not given to your own shaders, so you confirm 
 ## What the product does not judge
 
 - Your own shaders get no "guaranteed" or "validated only" verdict.
-- For hand-written lighting, only direct calls such as `UniversalFragmentPBR(` in the body of the `.shader` are detected. Calls inside your own `.hlsl`, and low-level calls such as `GetMainLight`, are not detected.
+- Hand-written lighting that does not use URP functions is not detected, such as lighting computed from a light position in your own Property. For URP lighting functions, Omni also checks the included files.
 - There is no entry point that scores the images of your own shaders automatically. It is manual work comparing by eye, and numerical tolerances are not defined either.
 
 ## Sources

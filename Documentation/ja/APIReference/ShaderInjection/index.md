@@ -71,7 +71,7 @@ Create メニューから作る資産です。型の詳しい項目は、生成�
 | `non-URP render pipeline Shader cannot be converted by Omni` | `RenderPipeline` タグが URP 以外。タグが無いときは、URP にも core にも届かない HLSL |
 | `Built-in Render Pipeline or non-source Shader is not supported by Omni conversion.` | アセットのパスが空、または `.shader` / `.shadergraph` でない(Unity 内蔵のシェーダーなど) |
 | `Fixed-function Shader cannot be converted by Omni` | 固定機能の条件を満たさない。理由が続く(色を書く、`Offset`、`LightMode`、命令など) |
-| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 自作のインライン Lit。URP の Pass ファイルを include する形か、Shader Graph の Lit へ |
+| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 照明を自分で計算する Pass がある。Pass、関数、ファイルの名前が続く。URP の Pass ファイルを `.shader` で直接 include する形か、Shader Graph の Lit へ |
 | `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | URP の Pass ファイルの形が想定と違う。URP の版を確認する |
 | `TextMesh Pro ShaderLab shaders … cannot be converted` | TMP_SDF-URP の Lit / Unlit の Graph を使うか、代わりのシェーダーを登録する |
 | `Omni does not convert Hidden/ Shaders` | 名前を `Hidden/` 以外へ。切替の結果の診断 Material の理由に出る(Console には出ない) |

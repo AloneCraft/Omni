@@ -25,7 +25,7 @@ description: "自分で書いたシェーダー(手書きの ShaderLab / HLSL)�
 | --- | --- | --- |
 | URP の HLSL(Unlit、エフェクト系)で、頂点を `TransformObjectToHClip` か `GetVertexPositionInputs` で作る | 自動変換に任せ、確認だけ行う | 頂点の写像と Scene View の選択用 Pass が付く。画素ごとの深度は付かない |
 | URP の HLSL で、頂点を自前の行列(`mul(UNITY_MATRIX_VP, …)` など)で作る | 書き方を直す | 自前の行列で作ったクリップ座標は写像されない。警告が出ないことも多い |
-| 照明を `.shader` の本文で自分で計算する自作 Lit | URP の Pass ファイルを include する形へ直す、Shader Graph の Lit へ移す、または Unlit で書く | `UniversalFragmentPBR` などを `.shader` の本文で直接呼ぶと拒否される。手計算の照明は検出されず、照明の契約が保証されない |
+| 照明を自分で計算する自作 Lit(`.shader` の本文でも、自作 `.hlsl` でも) | URP の Pass ファイルを include する形へ直す、Shader Graph の Lit へ移す、または Unlit で書く | `UniversalFragmentPBR`、点光源、影など、位置を使う照明を自分で呼ぶと拒否される。影なしの `GetMainLight()` だけなら変換できる |
 | CGPROGRAM、Surface Shader、`UnityCG.cginc` だけの Built-in 形式 | Shader Graph へ移す。重ければ別名の URP HLSL を書き、代わりのシェーダーとして登録する | 拒否される。元のシェーダーは変わらない |
 | 色を書く固定機能(`SetTexture`、`Lighting`、`Fog`、`GrabPass`) | 同じ Properties の URP HLSL を別に作り、代わりのシェーダーとして登録する | 拒否される |
 | 色を書かない固定機能(Stencil 専用など) | 自動変換に任せ、確認だけ行う | 変換器が頂点と深度のプログラムを足す。条件は後の節 |
@@ -131,7 +131,7 @@ Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替え
 ## 製品が判定しないこと
 
 - 自作シェーダーに「保証済み」「検査のみ合格」の判定は出ません。
-- 手書きの自前の照明は、`.shader` 本文での `UniversalFragmentPBR(` などの直接呼び出しだけが検出されます。自作 `.hlsl` の中の呼び出しや、`GetMainLight` などの低水準の呼び出しは検出されません。
+- 手書きの照明のうち、URP の関数を使わない物は検出できません。自分の Property に入れた光源の位置から計算する照明などです。URP の照明の関数は、include の先まで調べます。
 - 自作シェーダーの画像を自動で採点する入口はありません。目で比べる手作業で、数値の許容値も定めていません。
 
 ## 根拠にしたソース

@@ -3266,8 +3266,8 @@ msgstr "同一Material上へOmni Shaderを適用しました: Renderer {0}件、
 msgid "URP Forward pass cannot be converted because its Radial sidecar is unsupported. Path={0}, Sidecar={1}, Error={2}"
 msgstr "Radialサイドカーが未対応のためURP Forward Passを変換できません。Path={0}, Sidecar={1}, Error={2}"
 
-msgid "Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts. Add a dedicated Radial sidecar/rewrite before conversion. Path={0}"
-msgstr "インライン実装された独自URP Lit ShaderではOmniの物理照明・深度契約を証明できません。変換前に専用Radialサイドカー／書換規則を追加してください。Path={0}"
+msgid "Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts. Pass \"{0}\" calculates lighting itself: {1} in {2}. Omni cannot give this lighting the physical position, so it would be wrong with logarithmic rendering. Include URP's LitForwardPass.hlsl or SimpleLitForwardPass.hlsl directly in the .shader file, or use a Lit Shader Graph. Path={3}"
+msgstr "照明を自分で計算する独自のURP Lit Shaderは変換できません。Pass「{0}」が、{2} の {1} で照明を計算しています。Omniはこの照明へ正しい位置を渡せないので、対数表示では明るさや影が誤ります。URPのLitForwardPass.hlslかSimpleLitForwardPass.hlslを.shaderの中で直接includeするか、Shader GraphのLitを使ってください。Path={3}"
 
 msgid "Material preflight issues"
 msgstr "Material事前解析の問題"

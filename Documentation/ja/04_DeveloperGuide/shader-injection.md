@@ -90,7 +90,7 @@ Omni Manager の Shaders タブで、機械判定に合格した自作シェー�
 | `Built-in Render Pipeline Shader cannot be converted by Omni` | CGPROGRAM や Surface Shader など Built-in 形式。Shader Graph か代わりのシェーダーへ |
 | `non-URP render pipeline Shader cannot be converted by Omni` | `RenderPipeline` タグが URP 以外。URP のシェーダーへ |
 | `Fixed-function Shader cannot be converted by Omni` | 固定機能の条件を満たさない。理由が続く |
-| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 自作のインライン Lit。URP の Pass ファイルを include する形か、Shader Graph の Lit へ |
+| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 照明を自分で計算する Pass がある。Pass、関数、ファイルの名前が続く。URP の Pass ファイルを `.shader` で直接 include する形か、Shader Graph の Lit へ |
 | `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | URP の Pass ファイルの形が想定と違う。URP の版を確認する |
 | `TextMesh Pro ShaderLab shaders … cannot be converted` | TMP_SDF-URP の Lit / Unlit の Graph を使うか、代わりのシェーダーを登録する |
 | `Omni does not convert Hidden/ Shaders` | 名前を `Hidden/` 以外へ |

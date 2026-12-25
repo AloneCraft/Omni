@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | URPのHLSLPROGRAM（Unlit、エフェクト系）。Core.hlslをincludeし、頂点を`TransformObjectToHClip`／`GetVertexPositionInputs`で作り、Texture／Sampler以外の全PropertyがUnityPerMaterial内 | 自動変換に任せる。確認だけ行う | 頂点のワープと選択用のPassが付きます。画素ごとの深度は付きません。大きな1枚の面は崩れることがあります |
 | URPのHLSLだが、頂点を自前の行列で作る（`mul(UNITY_MATRIX_VP, …)`、`mul(UNITY_MATRIX_MVP, …)`、`TransformWorldToHClip(TransformObjectToWorld(…))`） | 書き方を直す（下の規則5へ） | 自前の行列で作ったクリップ座標は、ワープされません。Consoleに警告が出ることがありますが、**出ないことも多く**（下の「静かに残る場合」）、特に`TransformWorldToHClip`の形は警告が出ません |
-| インラインの自作URP Lit（照明を`.shader`の本文で自分で計算、または`UniversalFragmentPBR`などを自分で呼ぶ） | URPのPassファイルをincludeする形へ直す、Shader GraphのLitへ移す、またはUnlitで書く | `UniversalFragmentPBR`、`UniversalFragmentBlinnPhong`、`LightingPhysicallyBased`を`.shader`本文で直接呼ぶと拒否されます。手計算の照明や`GetMainLight`は検出されず、変換は通るため、照明の契約は保証されません（近距離の比較が必須）。 |
+| インラインの自作URP Lit（照明を`.shader`の本文で自分で計算、または`UniversalFragmentPBR`などを自分で呼ぶ） | URPのPassファイルをincludeする形へ直す、Shader GraphのLitへ移す、またはUnlitで書く | `UniversalFragmentPBR`、`UniversalFragmentBlinnPhong`、`LightingPhysicallyBased`を自分で呼ぶと、自作の`.hlsl`の中でも拒否されます。点光源（`GetAdditionalLight`）や影（`TransformWorldToShadowCoord`、引数のある`GetMainLight`）を自分で使う照明も同じです。影なしの`GetMainLight()`だけなら変換できます。 |
 | URP用のSubShaderを持つShaderに、Built-in用の予備のSubShader（CGPROGRAM）が後ろに付いている | そのまま使える（URP側のPassが規則を満たすこと） | 予備のSubShaderは、検証を通り、ワープされずに残ります |
 | CGPROGRAM／Surface Shader／`UnityCG.cginc`だけのBuilt-in形式 | Shader Graphへ移す（第一選択）。重ければAIに別名のURP HLSLを書かせ、代わりのShaderとして登録する | 拒否されます。元のShaderは変更されません |
 | 色を書く固定機能（`SetTexture`、`Lighting`、`Color`、`Fog`、`GrabPass`） | 同じPropertiesと描画状態のURP HLSL Shaderを別に作り、代わりのShaderとして登録する | 拒否されます |
@@ -71,7 +71,7 @@ Omniの変換は、URPが頂点位置を作る関数（`TransformObjectToHClip`�
 - `#pragma vertex 名前`は単独の行に書く。頂点関数は`戻り値型 名前(型 引数)`の1引数の形にする。入力のstructは同じ`HLSLPROGRAM`の中に置くか、`UNITY_VERTEX_INPUT_INSTANCE_ID`を自分で持たせます（Scene BRG用の書き換えがこの形を前提にします）。
 - 自前の`#include`は、`Assets/…`か`Packages/…`の論理パスで書くのが確実です。`.shader`の中の相対パスは、変換が論理パスへ書き換えます。自作`.hlsl`の中の相対パスは、そのファイル自身のフォルダを基準に解決されます（書き換えられません）。自作のHLSLは複製されず、元のファイルがそのまま使われます。
 - Core.hlslのincludeと頂点関数の呼び出しを、1つの外部`.hlsl`に閉じ込めない（Core.hlslを先にincludeし、その後に頂点関数を含むファイルをincludeします）。挿入位置が無くなり、そのPassはワープされません。
-- 照明が要るPassは、`.shader`の中で、URPの`LitForwardPass.hlsl`／`SimpleLitForwardPass.hlsl`／`BakedLitForwardPass.hlsl`／`UnlitForwardPass.hlsl`（と、対応する`DepthOnlyPass.hlsl`／`DepthNormals`）を直接includeする構成にします（自作`.hlsl`経由では、差し替わりません）。照明が不要なら、Unlitで書いてください。`GetMainLight`など低水準の呼び出しや手計算の照明は、検出されず、物理照明の書き換えも入りません。変換が通っても、近距離の比較が必須です。
+- 照明が要るPassは、`.shader`の中で、URPの`LitForwardPass.hlsl`／`SimpleLitForwardPass.hlsl`／`BakedLitForwardPass.hlsl`／`UnlitForwardPass.hlsl`（と、対応する`DepthOnlyPass.hlsl`／`DepthNormals`）を直接includeする構成にします（自作`.hlsl`経由では、差し替わりません）。照明が不要なら、Unlitで書いてください。自作の照明へ正しい位置は渡せないので、点光源や影を自分で計算するPassは拒否されます。影なしの`GetMainLight()`のように、位置を使わない照明は変換できます。
 - `GetVertexPositionInputs`が返す`positionWS`は、Radialでは「カメラ相対の、写像後の値」で、物理的なワールド位置ではありません。ノイズ、距離、フォグ、影、乱数など、ワールド位置に依存する計算に使っていたら、人が確認してください（自動では直せません）。法線・視線の関数（上の表）の値も、標準と変わります。
 - `ShadowCaster`と`Meta`の`LightMode`のPassは、ワープされず、そのまま残ります（影とベイクはワープ対象外です）。`UniversalGBuffer`だけの構成（Deferred）は拒否されます。その他の`LightMode`（独自の名前を含む）のPassは、通常のPassとして注入の対象です。
 - `#pragma multi_compile`／`shader_feature`の組を増やしすぎない（Radialの Player Build は、1つのPass・stageあたり8,192、累計100,000のvariantで止まります）。
@@ -134,7 +134,7 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 | `non-URP render pipeline Shader cannot be converted by Omni` | `RenderPipeline`タグがURP以外のときです。タグが無いときは、URPにもcoreのパッケージにも届かないHLSLがこの拒否になります。URPのShaderへ（日本語の訳はありません） |
 | `Built-in Render Pipeline or non-source Shader is not supported by Omni conversion.`（検証器の文）/ `[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted.`（生成器の文） | Shaderのアセットのパスが空、または`.shader`／`.shadergraph`でないもの（Unity内蔵のShaderなど）です（日本語の訳はありません）。Assetsの下のMaterialが内蔵のShaderを使い、同梱の完全一致Shaderが無い場合に、切替の診断に`BuiltinRP未対応`と出ます |
 | `Fixed-function Shader cannot be converted by Omni` | 固定機能の条件を満たしていません。理由が続きます（色を書く、`Offset`、`LightMode`、命令など） |
-| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 自作のインラインLitです。URPのPassファイルをincludeする形か、Shader GraphのLitへ |
+| `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 照明を自分で計算するPassがあります。文に、Pass、関数、ファイルの名前が続きます。URPのPassファイルを`.shader`で直接includeする形か、Shader GraphのLitへ |
 | `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | URPのPassファイルの形が想定と違います。URPを17.6から更新していないか確認 |
 | `TextMesh Pro ShaderLab shaders … cannot be converted` | TMP_SDF-URPのLit／UnlitのGraphを使うか、代わりのShaderを登録。前半の`… Shader cannot be converted by Omni. Material conversion was not started.`は日本語になりません（英語のまま出ます） |
 | `Omni does not convert Hidden/ Shaders` | 名前を`Hidden/`以外へ。この文はConsoleではなく、切替の結果（Omni Managerに出る診断Materialの理由）に出ます |
@@ -168,7 +168,7 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 - URPのポスト用ヘッダ（`PostProcessing/Common.hlsl`、`Debug/DebuggingFullscreen.hlsl`、coreの`ScreenCoordOverride.hlsl`）に届く全画面のPass（変換されず、素通りします）。
 - プログラムを持たない固定機能のPassが、プログラムを持つPassと同じShaderにある。
 - 別のShaderのPassを借りている（借り先が標準のURP Shaderなど対数版でない`UsePass`は、借りたPassがワープされません（Legacy経路）。`Dependency`は参照先を複製しないため、その参照先で描かれる部分は未ワープになりえます。どちらも情報のログ（Debug.Log）が1件出ます）。
-- 自作の`.hlsl`の中でURPのPassファイルをincludeしている形のうち、`.shader`本体で先にCore.hlslをincludeしているもの（警告は出ず、頂点のワープは入りますが、画素ごとの深度と物理照明の書き換えは入りません。勧めません）。本体でCore.hlslをincludeせず、本体に頂点関数の呼び出しも無い形は、`UnsupportedNoHookCallSite`の警告が出て、ワープされません。
+- 自作の`.hlsl`の中でURPの照明のないPassファイル（`UnlitForwardPass.hlsl`など）をincludeしている形のうち、`.shader`本体で先にCore.hlslをincludeしているもの（警告は出ず、頂点のワープは入りますが、画素ごとの深度は入りません。勧めません）。照明のあるPassファイル（`LitForwardPass.hlsl`など）を同じ形でincludeすると、拒否されます。本体でCore.hlslをincludeせず、本体に頂点関数の呼び出しも無い形は、`UnsupportedNoHookCallSite`の警告が出て、ワープされません。
 
 ## ManagerからAIに変換を依頼する
 
@@ -302,7 +302,7 @@ AIが書き換えたShaderは、次を確認してから使います。AIの返�
 - 自作ShaderとShader Graphに、変換保証の「保証済み」「検査のみ合格」の判定は出ません。Shadersタブの機械判定は別のもので、見た目を保証しません。
 - Pass単位の注入結果は、Consoleのほか、Shadersタブの「AI 変換依頼」欄の判定の詳細（Passごとの結果）にも出ます。ただし、判定した自作Shaderだけです。URPのタグが付いたShaderは、1つもワープされていなくても、変換器の検証は通ることがありますが、機械判定のJ2とJ3は、ワープが注入されなかったPassと、既知の未ワープの書き方を失敗にします。
 - Graphの`Position`（World／View）、`Camera`、`Transform`などのノードを検出する検査はありません。
-- 手書きの自前の照明は、`.shader`の**本文**にある`UniversalFragmentPBR(`、`UniversalFragmentBlinnPhong(`、`LightingPhysicallyBased(`の直接呼び出しだけが検出されて、拒否されます。自作の`.hlsl`の中の呼び出しは検出されません。また、`.shader`の本文のどこかにURPのForwardのPassファイル名（`LitForwardPass.hlsl`など）があると、Shader全体で検出が行われません（Passごとの検出ではありません）。`GetMainLight`など低水準の呼び出しや手計算の照明も、検出されません。
+- 手書きの自前の照明は、Passごとに、`#include`の先まで調べて判定します。位置を使うURPの照明の関数（`UniversalFragmentPBR`、`GetAdditionalLight`、`TransformWorldToShadowCoord`など）を、入口の関数から呼んでいれば拒否し、Pass、関数、ファイルの名前を理由に出します。どこからも呼ばれない関数は数えません。URPの関数を使わず、自分のPropertyの光源の位置などから計算する照明は、検出できません。
 - 自作Shaderの近距離・遠距離の画像を自動で採点する入口はありません。目視で比べる手作業で、数値の許容値も定めていません。参考までに、URPに同梱のGraph 5本の採点は、遠い群が一致率0.9以上・P95 0.1以下・明るさの比が1±0.07以内、近い群が0.97以上・0.05以下・1±0.05以内です。これは自作の合格基準ではありません。
 
 ## 関連する文書

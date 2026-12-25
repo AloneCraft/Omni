@@ -397,6 +397,10 @@ namespace Omni.Editor.Manager
                 string source = File.ReadAllText(Path.GetFullPath(shaderPath));
                 ShaderConversionResult result = PatchForGeneration(source, shaderPath);
 
+                // 以前の検査を通って残っている写しは、本文が同じでも使い回しません。生成し直すと、断る理由が出ます。
+                if (!OmniShaderPipelineValidator.TryValidateContract(source, shaderPath, result, out reason))
+                    return true;
+
                 if (IsPassFileSidecarStale(
                         RequiredPassFileReferences(result),
                         RadialPipelineProfile.Universal,
