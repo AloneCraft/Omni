@@ -2,7 +2,7 @@
 id: guide.post-processing
 status: draft
 description: How Motion Vectors (objects and camera), the depth-reading Motion Blur (OmniMotionBlur) and SSAO work with logarithmic rendering. What is installed automatically by the switch, what you set by hand, and the range that has not been checked.
-translationOf: 5f211ae4136080aa
+translationOf: 4ae57bde3f323919
 ---
 # Post-processing and motion vectors
 
@@ -30,7 +30,7 @@ An effect driven by distance needs physical depth at the sampled pixel. Compare 
 
 | Effect | How it is handled with logarithmic rendering | State |
 | --- | --- | --- |
-| Motion Vectors (objects) | The MotionVectors Pass of a converted shader builds them from the mapped positions in the current and previous frames. When there is no history of the previous frame, it does not make a false velocity | Confirmed in the implementation. For the combination with Scene BRG objects, read the notes below |
+| Motion Vectors (objects) | The MotionVectors Pass of a converted shader (handwritten, or a Lit or Unlit Shader Graph) builds them from the mapped positions in the current and previous frames. When there is no history of the previous frame, it does not make a false velocity | Confirmed in the implementation. For the combination with Scene BRG objects, read the notes below |
 | Motion Vectors (camera) | Replaces URP's camera Motion Vectors shader with the Omni version. It converts the depth back to a physical relative position with the inverse mapping and then reprojects it to the previous frame. On the first frame or when there is no history, it sets the velocity to 0 and stops (Fail Closed) | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |
 | OmniMotionBlur (Motion Blur that looks at depth) | A Renderer Feature reads the Volume settings and draws a Fullscreen Shader Graph in one full-screen pass | Confirmed in the implementation. Read the section below |
 | SSAO (ambient occlusion) | Omni replaces URP's SSAO shader with a version it generated for logarithmic rendering | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |

@@ -506,9 +506,61 @@ static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
     #define OMNI_RADIAL_DECAL_MESH_FRAGMENT_DEPTH 1
     static float4 _OmniRadialGraphDepthPositionOS;
 #endif
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED) && \
+    !defined(HAVE_VFX_MODIFICATION) && defined(SHADERPASS) && defined(SHADERPASS_MOTION_VECTORS) && \
+    (SHADERPASS == SHADERPASS_MOTION_VECTORS || SHADERPASS == SHADERPASS_XR_MOTION_VECTORS)
+    #define OMNI_RADIAL_GRAPH_MOTION_VECTORS 1
+    // GetVertexPositionInputsのフックが、Graphの頂点変形後のObject位置を書きます（RadialVertexHooks）。
+    static float3 _OmniRadialGraphMotionPositionOS;
+#endif
 #include "RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
 #undef OMNI_RADIAL_SHADERGRAPH_PROPERTIES
+
+#if defined(OMNI_RADIAL_GRAPH_MOTION_VECTORS)
+#if !defined(UNITY_DOTS_INSTANCING_ENABLED) && !defined(OMNI_BRG_SIDECAR)
+// 前のコマの物体の位置です。Graph の Blackboard には無いので、ここで宣言し、Renderer の MaterialPropertyBlock から受け取ります。
+float4 _RadialGlobal_PreviousRadialTransformRelative;
+float4 _RadialGlobal_PreviousRadialTransformExponents;
+float4 _RadialGlobal_PreviousRadialTransformBasisRow0;
+float4 _RadialGlobal_PreviousRadialTransformBasisRow1;
+float4 _RadialGlobal_PreviousRadialTransformBasisRow2;
+#endif
+#include "RadialMotionSpace.hlsl"
+
+static float4 _OmniRadialGraphCurrentMotionClip;
+
+float4 OmniRadialGraphCurrentMotionClip(int unused, float4 positionWS)
+{
+    if (!OmniRadialUsesAnyTransform())
+        return mul(_NonJitteredViewProjMatrix, positionWS);
+    _OmniRadialGraphCurrentMotionClip = OmniRadialCurrentMotionClip(
+        OmniRadialObjectToCameraRelative(_OmniRadialGraphMotionPositionOS), _OmniRadialGraphMappedPositionCS);
+    return _OmniRadialGraphCurrentMotionClip;
+}
+
+float4 OmniRadialGraphPreviousMotionClip(int unused, float4 previousPositionOS)
+{
+    if (!OmniRadialUsesAnyTransform())
+        return mul(_PrevViewProjMatrix, mul(UNITY_PREV_MATRIX_M, previousPositionOS));
+    if (!OmniRadialHasMotionHistory() || !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_MOTION_VECTORS))
+        return _OmniRadialGraphCurrentMotionClip;
+    return OmniRadialPreviousMotionClip(OmniRadialPreviousCameraRelative(previousPositionOS.xyz));
+}
+
+// URP の MotionVectorPass.hlsl(このファイルより後に展開される)は、
+//   今:   mul(_NonJitteredViewProjMatrix, float4(positionWS, 1))
+//   前回: mul(_PrevViewProjMatrix, mul(UNITY_PREV_MATRIX_M, float4(previousPositionOS, 1)))
+// と直に書きます。行列の名前を「0 の掛け算を閉じて、上の関数を呼ぶ」形に替えます(OmniVfxCopyBlock.hlsl と同じ方法)。
+// 前回の Object 行列は上の関数の中で掛けるので、ここでは何も変えない行列にします。
+static const float4x4 _OmniRadialGraphIdentity = float4x4(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);
+#undef UNITY_PREV_MATRIX_M
+#define UNITY_PREV_MATRIX_M _OmniRadialGraphIdentity
+#undef _NonJitteredViewProjMatrix
+#undef _PrevViewProjMatrix
+#define _NonJitteredViewProjMatrix (float4x4)0, (float4)0) + OmniRadialGraphCurrentMotionClip(0
+#define _PrevViewProjMatrix (float4x4)0, (float4)0) + OmniRadialGraphPreviousMotionClip(0
+#endif
 
 #if defined(OMNI_RADIAL_GRAPH_FRAGMENT_DEPTH)
 // 物理surface属性だけを深度と同じ同次重みで運びます。ラスタ位置、Screen Position、

@@ -1073,27 +1073,60 @@ namespace Omni.Editor.Manager.Tests
         /// camera-relative helperを参照します。
         /// </summary>
         [Test]
-        public void Patcher_ReplacesInjectedMotionVectorIncludes()
+        public void Patcher_ReplacesInjectedMotionVectorIncludes(
+            [Values("Lit", "SimpleLit", "ComplexLit", "Unlit", "BakedLit")] string name)
         {
-            const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
-            const string standard =
-                "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
-            const string radial = "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl";
+            string path = UrpRoot + "Shaders/" + name + ".shader";
             string source = ReadSource(path);
             Assert.IsNotNull(source, path + " が見つかりません");
-            int sourceCount = Count(source, standard);
-            Assert.Greater(sourceCount, 0, "前提: LitにURP標準MotionVectors helperが必要です");
+            Assert.That(Count(source, UrpMotionVectors), Is.EqualTo(2), "前提: 標準の動きの計算を読む Pass が 2 つあります");
 
-            OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
-
-            foreach (string subShader in GetLitDepthVariants(result.Text))
+            // URP 17.6 までの置き場所(17.7 では中継ぎ)を読む自作 Shader も、同じように置き換えます。
+            foreach (string location in new[] { UrpMotionVectors, UrpRoot + "ShaderLibrary/ObjectMotionVectors.hlsl" })
             {
-                Assert.AreEqual(sourceCount, Count(subShader, radial),
-                    "注入済みMotionVectors/XRMotionVectors passがcamera-relative helperへ接続されていません");
-                Assert.AreEqual(0, Count(subShader, standard),
-                    "Litの注入済みMotionVectors passにURP標準helperが残っています");
+                OmniShaderPatcher.PatchResult result =
+                    OmniShaderGenerator.PatchText(source.Replace(UrpMotionVectors, location), path);
+
+                Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.IsError), Is.False);
+                int replaced = Count(result.Text, "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl");
+                Assert.That(replaced, Is.GreaterThanOrEqualTo(2), location);
+                Assert.That(replaced % 2, Is.Zero, "SubShader ごとに 2 つの Pass があります: " + location);
+                Assert.That(Count(result.Text, "/ObjectMotionVectors.hlsl"), Is.Zero,
+                    "変換した Pass に、標準の動きの計算が残っています: " + location);
             }
         }
+
+        /// <summary>URP が動きの計算をまた別の場所へ移したときに、黙って標準の計算を残さず、エラーで知らせること。</summary>
+        [Test]
+        public void Patcher_ReportsAnUnknownMotionVectorInclude()
+        {
+            const string path = UrpRoot + "Shaders/Unlit.shader";
+            const string moved = UrpRoot + "Shaders/Moved/ObjectMotionVectors.hlsl";
+            string source = ReadSource(path).Replace(UrpMotionVectors, moved);
+
+            OmniShaderPatcher.PatchResult result = OmniShaderPatcher.Patch(source, path, "Tests/MovedMotionVectors",
+                new MovedFileSystem(moved, UrpMotionVectors), RadialPipelineProfile.Universal);
+
+            Assert.That(result.Diagnostics.Count(diagnostic => diagnostic.IsError && diagnostic.Detail != null &&
+                diagnostic.Detail.Contains(moved)), Is.EqualTo(2), "MotionVectors と XRMotionVectors の 2 つの Pass");
+        }
+
+        /// <summary>実在するファイルを、別の置き場所にあるように見せます。</summary>
+        private sealed class MovedFileSystem : IShaderFileSystem
+        {
+            private readonly UnityShaderFileSystem m_Files = new();
+            private readonly string m_Moved, m_Actual;
+
+            internal MovedFileSystem(string moved, string actual) => (m_Moved, m_Actual) = (moved, actual);
+
+            public bool Exists(string logicalPath) => m_Files.Exists(Map(logicalPath));
+            public string ReadAllText(string logicalPath) => m_Files.ReadAllText(Map(logicalPath));
+            public bool IsEngineInclude(string rawIncludePath) => m_Files.IsEngineInclude(rawIncludePath);
+            private string Map(string path) => path == m_Moved ? m_Actual : path;
+        }
+
+        private const string UrpRoot = "Packages/com.unity.render-pipelines.universal/";
+        private const string UrpMotionVectors = UrpRoot + "Shaders/Utils/ObjectMotionVectors.hlsl";
 
         /// <summary>
         /// 注入済みSubShaderのShadowCaster passは、影受けと同じ物理world位置でcasterを焼く

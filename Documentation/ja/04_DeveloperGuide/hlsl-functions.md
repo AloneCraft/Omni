@@ -29,6 +29,7 @@ Omni は、対数描画に使う HLSL を `Assets/Omni/Core/Runtime/Sharders/` �
 | `RadialVertexHooks.hlsl` | URP の頂点の入口を、Radial の投影へつなぐ | `RadialInject.hlsl` の後。**単独で読まない** |
 | `RadialVertexInject.hlsl` | `RadialInject.hlsl` と `RadialVertexHooks.hlsl` をこの順に読む入口 | Core.hlsl(と `LitInput.hlsl`)の後、各 Pass の実装の前 |
 | `RadialObjectMotionVectors.hlsl` | 現在と前フレームの位置から Motion Vectors を作る専用の入口 | MotionVectors の Pass だけ。通常の Forward Pass に流用しない |
+| `RadialMotionSpace.hlsl` | 上のファイルと Shader Graph が共有する、Motion Vectors の位置の計算 | 直接読み込まない |
 | `RadialWarpNode.hlsl` | Shader Graph の Custom Function の入口 | Graph が読む |
 
 include の指定は、パッケージの場所で書きます。

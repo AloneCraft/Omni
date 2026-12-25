@@ -2,7 +2,7 @@
 id: developer.hlsl-functions
 status: draft
 description: The load order of Omni's public HLSL includes, and how to use the mapping, inverse-mapping, and screen-space functions. For each function, it shows whether its inputs and outputs are in unmapped (logical) space or mapped (render) space.
-translationOf: 342686222e8241c3
+translationOf: 15b0de8cc2f67d3a
 ---
 # Using the HLSL functions
 
@@ -30,6 +30,7 @@ Open Raster position and Lighting position in turn and compare the excerpts. Use
 | `RadialVertexHooks.hlsl` | Connects URP's vertex entry points to the Radial projection | After `RadialInject.hlsl`. **Do not load it alone** |
 | `RadialVertexInject.hlsl` | The entry point that loads `RadialInject.hlsl` and `RadialVertexHooks.hlsl` in this order | After Core.hlsl (and `LitInput.hlsl`), before each Pass's implementation |
 | `RadialObjectMotionVectors.hlsl` | A dedicated entry point that makes Motion Vectors from the current and previous-frame positions | Only in the MotionVectors Pass. Do not reuse it in an ordinary Forward Pass |
+| `RadialMotionSpace.hlsl` | The Motion Vectors position calculation shared by the file above and Shader Graph | Do not include it directly |
 | `RadialWarpNode.hlsl` | The entry point for Shader Graph's Custom Function | The Graph loads it |
 
 Write the include paths using the package location.

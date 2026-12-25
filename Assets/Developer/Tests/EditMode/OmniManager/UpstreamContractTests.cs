@@ -739,7 +739,8 @@ namespace Omni.Editor.Manager.Tests
         public void RadialObjectMotionVectors_ReconstructsCurrentAndPreviousRadialPositions()
         {
             string text = ReadProjectFile(
-                "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl");
+                "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl") +
+                ReadProjectFile("Assets/Omni/Core/Runtime/Sharders/RadialMotionSpace.hlsl");
 
             StringAssert.Contains("OmniRadialObjectToCameraRelative(input.position.xyz)", text,
                 "現在フレームのRadial位置を個別に再構成してください。");

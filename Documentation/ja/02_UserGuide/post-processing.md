@@ -29,7 +29,7 @@ description: "対数描画で、Motion Vectors(物体とカメラ)、深度を�
 
 | 効果 | 対数描画での扱い | 状態 |
 | --- | --- | --- |
-| Motion Vectors(物体) | 変換した Shader の MotionVectors Pass が、現在と前フレームの、写像後の位置から作る。前フレームの履歴が無いときは、偽の速度を作らない | 実装で確認。Scene BRG の物体との組み合わせは、下の注意を読んでください |
+| Motion Vectors(物体) | 変換した Shader(手書きと、Lit・Unlit の Shader Graph)の MotionVectors Pass が、現在と前フレームの、写像後の位置から作る。前フレームの履歴が無いときは、偽の速度を作らない | 実装で確認。Scene BRG の物体との組み合わせは、下の注意を読んでください |
 | Motion Vectors(カメラ) | URP のカメラ Motion Vectors の Shader を、Omni 版へ差し替える。深度を物理の相対位置へ逆写像してから、前フレームへ再投影する。初回や履歴が無いときは、速度 0 にして止まる(Fail Closed) | 対数への切替で自動で入る。実装で確認 |
 | OmniMotionBlur(深度を見る Motion Blur) | Volume の設定を、Renderer Feature が読み、Fullscreen の Shader Graph を 1 回の全画面の処理で描く | 実装で確認。下の節を読んでください |
 | SSAO(環境遮蔽) | URP の SSAO の Shader を、Omni が生成した対数対応版へ差し替える | 対数への切替で自動で入る。実装で確認 |
