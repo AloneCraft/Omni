@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -129,6 +131,111 @@ namespace Omni.Editor.Manager.Tests
                 report);
             Assert.That(MaxDifference(radialColor, standardColor), Is.LessThanOrEqualTo(Tolerance),
                 "霧の量が標準の URP と違います。" + report);
+        }
+
+        /// <summary>
+        /// Terrain の草のシェーダーの霧が、標準の URP と同じ量になること。草は Blinn-Phong で照らすので、Simple Lit と比べます。
+        /// 風と色の変化は 0 にして、板の位置と色をそろえます。
+        /// </summary>
+        [Test]
+        public void TerrainGrass_FogMatchesStandardUrp(
+            [Values(FogMode.Linear, FogMode.Exponential, FogMode.ExponentialSquared)] FogMode fogMode,
+            [Values(0f, 40f)] float yawDegrees)
+        {
+            RequireGraphicsDevice();
+            ConfigureFog(fogMode);
+            Quaternion yaw = Quaternion.Euler(0f, yawDegrees, 0f);
+            Vector3 position = yaw * new Vector3(0f, 0f, 300f);
+            GameObject target = CreateTarget(position, yaw, 24f);
+            Material standard = CreateMaterial("Universal Render Pipeline/Simple Lit");
+            Material grass = CreateMaterial("Omni/RadialTerrainGrass");
+            Camera standardCamera = CreateCamera("RadialFogParityTests Standard", radial: false);
+            Camera radialCamera = CreateCamera("RadialFogParityTests Radial", radial: true);
+            Vector3 viewport = standardCamera.WorldToViewportPoint(position);
+
+            Color background = Sample(standardCamera, target, standard, viewport, show: false);
+            Color standardColor = Sample(standardCamera, target, standard, viewport, show: true);
+            Color grassColor = Sample(radialCamera, target, grass, viewport, show: true);
+            RenderSettings.fog = false;
+            Color clearStandard = Sample(standardCamera, target, standard, viewport, show: true);
+            Color clearGrass = Sample(radialCamera, target, grass, viewport, show: true);
+            string report = $"fog={fogMode} yaw={yawDegrees} standard={standardColor} grass={grassColor} " +
+                $"霧なし standard={clearStandard} grass={clearGrass} background={background}";
+            TestContext.WriteLine(report);
+
+            Assert.That(MaxDifference(clearStandard, background), Is.GreaterThan(0.1f), "標準の板が写っていません。" + report);
+            Assert.That(MaxDifference(clearGrass, clearStandard), Is.LessThanOrEqualTo(Tolerance), "前提: 霧なしの色が違います。" + report);
+            Assert.That(MaxDifference(standardColor, clearStandard), Is.GreaterThan(0.1f), "標準の板に霧がかかっていません。" + report);
+            Assert.That(MaxDifference(grassColor, standardColor), Is.LessThanOrEqualTo(Tolerance), "霧の量が標準の URP と違います。" + report);
+        }
+
+        /// <summary>
+        /// 草は裏からも見えるので、深度を先に描いて使い回す設定（Depth Priming）でも裏向きの草が消えないこと。
+        /// 葉の透明度は切り抜きだけに使い、画像の透明度は不透明の物と同じ 1 を書くこと。
+        /// </summary>
+        [Test]
+        public void TerrainGrass_BackFaceSurvivesDepthPriming_AndWritesOpaqueAlpha([Values(false, true)] bool backFace)
+        {
+            RequireGraphicsDevice();
+            ConfigureFog(FogMode.Linear);
+            RenderSettings.fog = false;
+            // Pipeline ごと差し替えると、Unity が作り直しの時にほかの試験の物まで捨てるので、設定の値だけを変えて戻します。
+            var pipeline = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            int rendererIndex = new SerializedObject(pipeline).FindProperty("m_DefaultRendererIndex").intValue;
+            var rendererData = (UniversalRendererData)pipeline.rendererDataList[rendererIndex];
+            RenderingMode savedMode = rendererData.renderingMode;
+            DepthPrimingMode savedPriming = rendererData.depthPrimingMode;
+            bool savedDirty = EditorUtility.IsDirty(rendererData);
+            try
+            {
+                rendererData.renderingMode = RenderingMode.Forward;
+                rendererData.depthPrimingMode = DepthPrimingMode.Forced;
+                Vector3 position = new Vector3(0f, 0f, 30f);
+                GameObject target = CreateTarget(position, Quaternion.Euler(0f, backFace ? 180f : 0f, 0f), 6f);
+                Material grass = CreateMaterial("Omni/RadialTerrainGrass");
+                var leaf = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
+                m_Assets.Add(leaf);
+                leaf.SetPixel(0, 0, new Color(1f, 1f, 1f, 0.7f));
+                leaf.Apply();
+                grass.SetTexture("_BaseMap", leaf);
+                grass.EnableKeyword("_ALPHATEST_ON");
+                Camera camera = CreateCamera("RadialFogParityTests Radial", radial: true);
+                camera.backgroundColor = Color.clear;
+                Vector3 viewport = camera.WorldToViewportPoint(position);
+                Color background = Sample(camera, target, grass, viewport, show: false);
+                Color color = Sample(camera, target, grass, viewport, show: true);
+                string report = $"backFace={backFace} color={color} background={background}";
+                TestContext.WriteLine(report);
+                Assert.That(Mathf.Max(color.r, color.g, color.b), Is.GreaterThan(0.05f), "草が消えています。" + report);
+                Assert.That(color.a, Is.GreaterThan(0.99f), "不透明の草なのに、画像の透明度が 1 より小さい値です。" + report);
+            }
+            finally
+            {
+                rendererData.renderingMode = savedMode;
+                rendererData.depthPrimingMode = savedPriming;
+                if (!savedDirty) EditorUtility.ClearDirty(rendererData);
+            }
+        }
+
+        /// <summary>草の Shader の全 Pass が、切り抜きありで、古い読み込み先の警告を出さずにコンパイルできること。</summary>
+        [Test]
+        public void TerrainGrass_CompilesEveryPassWithoutDeprecatedIncludes()
+        {
+            Shader shader = Shader.Find("Omni/RadialTerrainGrass");
+            ShaderData.Subshader subshader = ShaderUtil.GetShaderData(shader).GetSubshader(0);
+            Assert.That(subshader.PassCount, Is.GreaterThan(0));
+            for (int i = 0; i < subshader.PassCount; i++)
+            {
+                ShaderData.Pass pass = subshader.GetPass(i);
+                foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                {
+                    ShaderData.VariantCompileInfo info = pass.CompileVariant(
+                        stage, new[] { "_ALPHATEST_ON" }, ShaderCompilerPlatform.D3D12, BuildTarget.StandaloneWindows64);
+                    string messages = string.Join("; ", System.Array.ConvertAll(info.Messages, message => message.message));
+                    Assert.That(info.Success, Is.True, $"{pass.Name} {stage}: {messages}");
+                    Assert.That(messages, Does.Not.Contain("deprecated"), $"{pass.Name} {stage}");
+                }
+            }
         }
 
         private static string ShaderName(string shaderName) =>

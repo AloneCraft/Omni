@@ -22,6 +22,7 @@ For the steps to take when upgrading, see the [Migration guide](../Migration/ind
 - Omni Core: Custom shaders that include HLSL files from another folder under `Assets` now convert correctly for Scene BRG. Previously, the relative include path was not adjusted and the BRG version failed to compile.
 - Omni Core: Scene BRG now starts in the Editor when a Scene uses a shader without a `LightMode` tag, such as a stencil-only shader. Previously, one such shader stopped Scene BRG for the whole Scene.
 - Omni Core: Converted URP shaders (Lit, Complex Lit, Simple Lit, Unlit and Baked Lit) and converted Lit and Unlit Shader Graphs now write correct object motion vectors with URP 17.7. Previously, effects that read motion vectors, such as Motion Blur and TAA, received wrong values for these objects in Logarithmic Rendering.
+- Omni Core: Texture grass and Billboard grass on a Terrain now receive URP Fog in Logarithmic Rendering, no longer disappear from behind when Depth Priming is on, and write an opaque alpha to the camera image.
 - Omni Core: Stacked cameras that share depth now use the same depth range. Previously, objects in an Overlay camera could be hidden incorrectly when only one of the cameras rendered shadows.
 - Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
 

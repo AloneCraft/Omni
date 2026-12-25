@@ -2,7 +2,7 @@
 id: guide.terrain
 status: draft
 description: How Unity Terrain is drawn with Logarithmic Rendering (patches that are not saved), the limit of 4 layers, what is shown with 5 or more layers, how trees and grass (detail) are handled, and how to check when it is not displayed well.
-translationOf: 80720013cc65b853
+translationOf: a7c07d152039e8af
 ---
 # Terrain and vegetation
 
@@ -58,7 +58,7 @@ Trees and grass (detail) are drawn by a path separate from the ground surface. D
 | --- | --- |
 | Trees (Tree) | The Mesh of the Prefab and the Billboard LOD are made into drawable objects. The display distance follows the Tree Distance of the Terrain |
 | Mesh grass (detail) | The detail Mesh is drawn grouped by patch. It follows Detail Distance and Density |
-| Texture grass and Billboard grass | Drawn with Omni's grass shader (`Omni/RadialTerrainGrass`). It supports wind, waving, Billboard expansion, Alpha Clip and double-sided. It only receives shadows and does not cast them |
+| Texture grass and Billboard grass | Drawn with Omni's grass shader (`Omni/RadialTerrainGrass`). It supports wind, waving, Billboard expansion, Alpha Clip and double-sided. URP Fog also applies. It only receives shadows and does not cast them. Texture grass draws each plant with two crossed quads, so it looks denser than standard URP, which uses one |
 
 - Trees and grass for which a logarithmic Material cannot be made are left out, **only that kind (prototype)**. The other vegetation is drawn, and the reason for leaving it out is shown in the Console as `[Omni] Terrain vegetation was partially prepared:`.
 - When there is no vegetation mapping table, or the Terrain Data has changed and it is out of date, the standard trees and grass (`drawTreesAndFoliage`) are hidden only while that camera draws, and a warning is shown in the Console. If you do the switch again in the Omni Manager, the mapping table is attached again.

@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: converted Shaders put the physical position into the same formula as standard, what has been checked, and how to use full-screen fog."
-translationOf: 1dd1d8ceb4fe8fac
+translationOf: baae3821111f8ddd
 ---
 # Fog
 
@@ -27,6 +27,7 @@ With logarithmic rendering, objects are drawn at their mapped (render-space) pos
 | Path | Where the fog is computed | State |
 | --- | --- | --- |
 | Converted URP Lit (Forward), Simple Lit, Unlit, Baked Lit | Per pixel, from the **physical (unmapped) position** | Confirmed by a test. A panel 300 m away was rendered straight ahead and 40 degrees to the side, with Linear and Exponential Squared, and gave the same colour as standard URP |
+| Texture grass and Billboard grass on a Terrain | Per pixel, from the **physical position** | Confirmed by a test. The grass shader on a panel 300 m away, straight ahead and 40 degrees to the side, with Linear, Exponential and Exponential Squared, gave the same colour as standard URP Simple Lit. Unverified on screen with grass planted on a Terrain |
 | Converted URP Terrain Lit, SpeedTree 8, SpeedTree 7 | Per pixel, from the **physical position** | Confirmed in the implementation. Unverified on screen |
 | Converted URP Particles Lit, Particles Simple Lit, Particles Unlit | From the vertex's **physical position**, interpolated to each pixel | Confirmed in the implementation. Unverified on screen |
 | The Fog node in Shader Graph | From the physical world position and the View matrix (a standard URP function) | Read from the implementation's description. Unverified on a real screen at long distances |

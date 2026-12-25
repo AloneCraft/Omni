@@ -112,9 +112,11 @@ Shader "Omni/RadialTerrainGrass"
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _WRITE_RENDERING_LAYERS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
             #include "RadialInject.hlsl"
             #include "RadialVertexHooks.hlsl"
 
@@ -312,8 +314,10 @@ Shader "Omni/RadialTerrainGrass"
 
                 // URP の WavingGrass と同じ照明式で比較します。
                 half4 finalColor = UniversalFragmentBlinnPhong(inputData, surfaceData);
-                finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
-                outputColor = finalColor;
+                // 霧は写像後ではなく物理の奥行きで計算します（変換した URP の Shader と同じ式）。
+                finalColor.rgb = BlendDistanceFogFromEyeDepth(finalColor.rgb, -TransformWorldToView(inputData.positionWS).z);
+                // 葉の透明度は切り抜きだけに使います。不透明の物なので、URP の草と同じく 1 を書きます。
+                outputColor = half4(finalColor.rgb, 1.0h);
             #ifdef _WRITE_RENDERING_LAYERS
                 outRenderingLayers = EncodeMeshRenderingLayer();
             #endif
@@ -416,6 +420,8 @@ Shader "Omni/RadialTerrainGrass"
             Name "DepthOnly"
             Tags { "LightMode" = "DepthOnly" }
 
+            // 色の Pass と同じく両面を描きます。片面だけだと、Depth Priming で裏向きの草が消えます。
+            Cull Off
             ZWrite On
             ColorMask R
 
@@ -504,6 +510,7 @@ Shader "Omni/RadialTerrainGrass"
             Name "DepthNormals"
             Tags { "LightMode" = "DepthNormalsOnly" }
 
+            Cull Off
             ZWrite On
 
             HLSLPROGRAM
@@ -647,8 +654,9 @@ Shader "Omni/RadialTerrainGrass"
             #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
             #include "RadialInject.hlsl"
+
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
             // 他のPassと同じUnityPerMaterial配置にする。LitInput.hlslのcbufferは大きさが違い、
             // Playerでは「UnityPerMaterial CBuffer inconsistent size inside a SubShader」でBRGが描画を拒否する。

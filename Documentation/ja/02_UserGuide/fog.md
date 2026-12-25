@@ -26,6 +26,7 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 | 経路 | 霧を計算する位置 | 状態 |
 | --- | --- | --- |
 | 変換した URP Lit(Forward)、Simple Lit、Unlit、Baked Lit | 画素ごとに、**物理(写像前)の位置**から計算する | 試験で確認。300 m 先の板を、正面と横 40 度、Linear と Exponential Squared で撮り、標準の URP と同じ色になりました |
+| Terrain のテクスチャの草・Billboard の草 | 画素ごとに、**物理の位置**から計算する | 試験で確認。草の Shader を 300 m 先の板に付け、正面と横 40 度、Linear・Exponential・Exponential Squared で、標準の URP Simple Lit と同じ色になりました。Terrain に植えた草の画面では未検証 |
 | 変換した URP Terrain Lit、SpeedTree 8、SpeedTree 7 | 画素ごとに、**物理の位置**から計算する | 実装で確認。画面では未検証 |
 | 変換した URP Particles Lit、Particles Simple Lit、Particles Unlit | 頂点の**物理の位置**を、画素へ補間して計算する | 実装で確認。画面では未検証 |
 | Shader Graph の Fog ノード | 物理の world 位置と View 行列から計算する(URP 標準の関数) | 実装の記述から読み取ったもの。遠距離の実画面では未検証 |

@@ -57,7 +57,7 @@ patch は、地表の基本の Pass が 1 回で描く**4 レイヤーまで**�
 | --- | --- |
 | 木(Tree) | Prefab の Mesh と Billboard の LOD を、描画物として作る。表示の距離は Terrain の Tree Distance に従う |
 | Mesh の草(detail) | detail の Mesh を、patch ごとにまとめて描く。Detail Distance と Density に従う |
-| テクスチャの草・Billboard の草 | Omni の草用のシェーダー(`Omni/RadialTerrainGrass`)で描く。風・波打ち・Billboard の展開・Alpha Clip・両面に対応する。影は受けるだけで、落とさない |
+| テクスチャの草・Billboard の草 | Omni の草用のシェーダー(`Omni/RadialTerrainGrass`)で描く。風・波打ち・Billboard の展開・Alpha Clip・両面に対応する。URP の Fog も効く。影は受けるだけで、落とさない。テクスチャの草は 1 株を十字の板 2 枚で描くので、標準の URP(1 枚)より多く見える |
 
 - 対数版の Material を作れない木や草は、**その種類(prototype)だけ**を除いて描きます。ほかの植生は描かれ、除いた理由が Console に `[Omni] Terrain vegetation was partially prepared:` で出ます。
 - 植生用の対応表が無い、または Terrain Data が変わって古いときは、そのカメラの描画の間だけ、標準の木と草(`drawTreesAndFoliage`)を隠し、Console に警告を出します。Omni Manager で切替をやり直すと、対応表が付き直されます。
