@@ -35,7 +35,7 @@ namespace Omni.Verification.Editor
     public static class FacePlanePrecisionLimitSceneBuilder
     {
         public const string ScenePathRelative = DepthVerificationSceneBuilder.SceneFolderRelative + "/D06_FacePlanePrecisionLimit.unity";
-        public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
+        public static readonly string ScenePath = OmniVerificationPaths.Combine(ScenePathRelative);
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/D06";
         public const string RootName = "D06 Face Plane Precision Limit";
         public const string FrameName = "Far Frame";

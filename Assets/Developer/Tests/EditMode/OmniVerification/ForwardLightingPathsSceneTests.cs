@@ -31,11 +31,14 @@ namespace Omni.Verification.Tests
                 Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<Omni.Logical.Transform>(true)), Is.Empty);
                 Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<Omni.BatchRendering.RadialSceneBatchRendererExclusion>(true)), Is.Empty);
 
-                // 参照は Omni の本体（Assets/Omni/Core）か Unity の組み込み・package だけ。
+                // 参照は Omni の本体、検証用の共通の置き場、検証用の飛行カメラの置き場、Unity の組み込み・package だけ。
                 string root0 = OmniProductPaths.Root + "/";
+                string verificationRoot = OmniVerificationPaths.Root + "/";
                 foreach (string dependency in AssetDatabase.GetDependencies(ForwardLightingPathsVerification.ScenePath, true))
                 {
                     bool allowed = dependency.StartsWith(root0, System.StringComparison.Ordinal) ||
+                        dependency.StartsWith(verificationRoot, System.StringComparison.Ordinal) ||
+                        dependency.StartsWith("Assets/Omni/Experimental/Core/Exploration/DemoCamera/", System.StringComparison.Ordinal) ||
                         dependency.StartsWith("Packages/", System.StringComparison.Ordinal) ||
                         dependency.StartsWith("Library/unity default resources", System.StringComparison.Ordinal) ||
                         dependency == ForwardLightingPathsVerification.ScenePath;

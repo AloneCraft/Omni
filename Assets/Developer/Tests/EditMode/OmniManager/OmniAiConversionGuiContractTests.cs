@@ -54,7 +54,7 @@ namespace Omni.Editor.Manager.Tests
         public void ShadersTabGui_NeverJudgesOrScans()
         {
             string shaders = ReadProductFile("Editor", "Manager", "ShadersTab.cs");
-            string drawing = TestSourceText.Slice(shaders, "public void OnGUI()", "private void DrawVfxPatchSettings()");
+            string drawing = TestSourceText.Slice(shaders, "public void OnGUI()", "private void DrawVfxCopySettings()");
             foreach (string token in s_ForbiddenInGui) StringAssert.DoesNotContain(token, drawing, token);
             StringAssert.DoesNotContain("RefreshAiConversion", drawing);
 

@@ -78,20 +78,13 @@ namespace Omni.Verification.Tests
         [Test]
         public void ProductSources_DoNotReferenceVerificationAssemblyOrAssets()
         {
-            // 製品は Assets/Omni/Core のうち Verification を除いた部分です（Packaging/packages.json の core.roots と同じ範囲）。
+            // 製品は Assets/Omni/Core の全部です。検証用の資産は OmniVerificationPaths.Root にあり、製品の中には置きません。
             string productRoot = Path.Combine(Application.dataPath, "Omni", "Core");
             string verificationRoot = Path.Combine(productRoot, "Verification");
-            Assert.That(Directory.Exists(verificationRoot), Is.True, verificationRoot);
+            Assert.That(Directory.Exists(verificationRoot), Is.False, "製品の中に検証用の資産があります: " + verificationRoot);
             int scanned = 0;
             foreach (string path in Directory.GetFiles(productRoot, "*", SearchOption.AllDirectories))
             {
-                if (path.StartsWith(
-                        verificationRoot + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 string extension = Path.GetExtension(path);
                 if (!string.Equals(extension, ".cs", StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(extension, ".asmdef", StringComparison.OrdinalIgnoreCase) &&

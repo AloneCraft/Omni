@@ -20,7 +20,7 @@ namespace Omni.Verification.Editor
     public static partial class LightingVerificationSceneBuilder
     {
         public static readonly string GeneratedRoot =
-            OmniProductPaths.Combine("Verification/Generated/Lighting");
+            OmniVerificationPaths.Combine("Generated/Lighting");
         public static readonly string MaterialRoot = GeneratedRoot + "/Materials";
         public static readonly string ReflectionLightingSettingsPath =
             GeneratedRoot + "/ReflectionProbes Lighting Settings.asset";

@@ -39,7 +39,7 @@ namespace Omni.Verification.Editor
 
         private static readonly SceneCameraTarget[] s_ProductTargets =
         {
-            new(OmniProductPaths.Combine("Verification/Hub.unity"), "Regression Camera"),
+            new(OmniVerificationPaths.Combine("Hub.unity"), "Regression Camera"),
             new(DecalVerificationSceneBuilder.ScenePath, DecalVerificationSceneBuilder.CameraName),
             new(DepthVerificationSceneBuilder.D02Path, "Reference Camera"),
             new(DepthVerificationSceneBuilder.D03Path, "Reference Camera"),
@@ -53,7 +53,7 @@ namespace Omni.Verification.Editor
             new(LightingVerificationPaths.LightmapScene, "Lighting Verification Camera"),
             new(LightingVerificationPaths.RealtimeShadowScene, "Lighting Verification Camera"),
             new(ForwardLightingPathsVerification.ScenePath, ForwardLightingPathsVerification.ForwardPlusCameraName),
-            new(OmniProductPaths.Combine("Verification/Fixtures/Shaders/EarthToMoonStandardComparison.unity"), "Standard Main Camera"),
+            new(OmniVerificationPaths.Combine("Fixtures/Shaders/EarthToMoonStandardComparison.unity"), "Standard Main Camera"),
         };
 
         // s_ProductTargets より後に初期化する（静的初期化子は宣言順に実行される）。

@@ -36,9 +36,9 @@ namespace Omni.Verification.Editor
         private const float MinimumReferenceContribution = 0.002f;
         private const float BackgroundMargin = 0.004f;
 
-        public static string ScenePath => OmniProductPaths.Combine(SceneRelativePath);
+        public static string ScenePath => OmniVerificationPaths.Combine(SceneRelativePath);
 
-        private static string MaterialRoot => OmniProductPaths.Combine("Verification/Generated/Lighting/Materials");
+        private static string MaterialRoot => OmniVerificationPaths.Combine("Generated/Lighting/Materials");
 
         // ── 結果 ────────────────────────────────────────────────────────
 

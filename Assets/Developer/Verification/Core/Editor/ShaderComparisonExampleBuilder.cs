@@ -23,9 +23,9 @@ namespace Omni.Verification.Editor
     {
         internal const string WireframeExampleName = "Shader_12_SpatialMappingWireframe";
 
-        private static readonly string s_SourceFolder = OmniProductPaths.Combine("Verification/Fixtures/Shaders");
-        private static readonly string s_ModuleFolder = OmniProductPaths.Combine("Verification/Fixtures/Shaders/StandardModules");
-        private static readonly string s_Examples = OmniProductPaths.Combine("Verification/Examples");
+        private static readonly string s_SourceFolder = OmniVerificationPaths.Combine("Fixtures/Shaders");
+        private static readonly string s_ModuleFolder = OmniVerificationPaths.Combine("Fixtures/Shaders/StandardModules");
+        private static readonly string s_Examples = OmniVerificationPaths.Combine("Examples");
         private static readonly string s_PipelineFolder = RenderingRegressionSceneBuilder.Generated + "/BasicExamples";
 
         private static readonly (string Source, string Label, string GuideEnglish, string GuideJapanese)[] s_MeshModules =

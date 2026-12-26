@@ -239,6 +239,7 @@ namespace Omni.Verification.Editor
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
                 throw new InvalidOperationException("Legacy UV negative generation requires a stable Edit Mode.");
+            EnsureSource();
             var output = new Dictionary<string, string>(StringComparer.Ordinal);
             var sources = new List<SourceRecord>();
             foreach (string file in PassFiles)

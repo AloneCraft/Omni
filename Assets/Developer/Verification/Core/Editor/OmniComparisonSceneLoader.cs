@@ -19,8 +19,8 @@ namespace Omni.Verification.Editor
     [InitializeOnLoad]
     internal static class OmniComparisonSceneLoader
     {
-        internal static readonly string SharedCameraPath = OmniProductPaths.Combine("Verification/SharedScenes/3Cameras.unity");
-        private static readonly string ExamplesDirectory = OmniProductPaths.Combine("Verification/Examples");
+        internal static readonly string SharedCameraPath = OmniVerificationPaths.Combine("SharedScenes/3Cameras.unity");
+        private static readonly string ExamplesDirectory = OmniVerificationPaths.Combine("Examples");
         internal const string DevelopmentExamplesDirectory = "Assets/Developer/Verification/Integration/Examples";
         internal const string TransientSamplePath = "Assets/Developer/Verification/Core/Editor/AxisTests/ComparisonScratch.unity";
         private const string OwnedScenesKey = "Omni.Comparison.AutoOpenedScenes";

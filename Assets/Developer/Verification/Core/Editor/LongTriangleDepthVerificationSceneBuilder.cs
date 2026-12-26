@@ -33,7 +33,7 @@ namespace Omni.Verification.Editor
     public static class LongTriangleDepthVerificationSceneBuilder
     {
         public const string ScenePathRelative = DepthVerificationSceneBuilder.SceneFolderRelative + "/D05_LongTriangleBrg.unity";
-        public static readonly string ScenePath = OmniProductPaths.Combine(ScenePathRelative);
+        public static readonly string ScenePath = OmniVerificationPaths.Combine(ScenePathRelative);
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/D05";
         public const string RootName = "D05 Long Triangle Depth";
         public const string FrameName = "Far Frame";

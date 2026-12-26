@@ -5,58 +5,58 @@
     "files": [
         {
             "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
-            "sourceSha256": "57DEC0473CECD72C0A3D7E15AD5210C0599846A4D126FDE140B450FC0DEB5A77",
-            "sourceGuid": "0d4850b94652eb54b98ee96e3088e2c9",
+            "sourceSha256": "792949EA2789C4C1F73D83D56D1C1F784BB37CBF0776B312CEB0E4331C92499A",
+            "sourceGuid": "c56d3f9cf42f5744b93b214cab6aef95",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/LitForwardPass.hlsl",
-            "outputSha256": "A092B6D2763E24F8C145DAE228DDD4AE747C8B15E146CE7017435FF362CC280A",
+            "outputSha256": "983F30EE94D6AF72BB3B0F60DD5C557A5AD20E1F02A7471B5896DEA1AB604A63",
             "removedStatements": 6
         },
         {
             "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
-            "sourceSha256": "ED2EAB7DD20B25AB573A470B6A3130D7B15D3194F7FE38AAC111246BD12B6209",
-            "sourceGuid": "7aff8a6bfc030f847b3f08b5c497faaa",
+            "sourceSha256": "DC67E6A3AF9A4E4F9791F421D4A3C50C8E00DE22709492B70255962EEA9AAB3E",
+            "sourceGuid": "944bf49328bfcc14aa6b54af44ce271c",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/DepthOnlyPass.hlsl",
-            "outputSha256": "EE02A6A65F1D649253DC7110ACE1D72F33E7B4AB1BE4C269E6A5CC982B69A4A7",
+            "outputSha256": "674BD0D2355BD0AF976FA4CCA555FF15BC2591719D671BB7DAF37D153E9C9BD5",
             "removedStatements": 2
         },
         {
             "source": "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
-            "sourceSha256": "E7DFEBEA3201FD8BD84D5F15336673F847D8009C545BA09DDB9EFF0A89FD245D",
-            "sourceGuid": "da2635fb0b9402248957c15c9ce95440",
+            "sourceSha256": "AE818F60896E5DC5BD9372FF81EF1078F8CEB9AD5AFC6E10CD09E6472244DDD2",
+            "sourceGuid": "89a9aae513c2f65429047123f13ea199",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/LitDepthNormalsPass.hlsl",
-            "outputSha256": "B826CCC4B7CC8D6591BED457B17C174FC3CF3E9BBD398CE8A30BFB89C1D0C8FE",
+            "outputSha256": "B44311AE5881F3BF5651C8276A9E988939E489F3D7E3EAEE0DBA607406973E09",
             "removedStatements": 2
         },
         {
             "source": "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
-            "sourceSha256": "4E18441F8B5775BD65FF6C285D78E165607CDA1C160B181A51F756492983CD07",
-            "sourceGuid": "f7ccf41cd01992c44904ba730727edd9",
+            "sourceSha256": "53028686AD089DB676726750C31C4953ABB20FF43A0A858DA4C4ED84E56B55DB",
+            "sourceGuid": "501fa995bd25d2b45a0d9f17bcd021ab",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/FacePlane/LitForwardPass.hlsl",
-            "outputSha256": "6BCB8338BD49C266C23BED4C502D39AE83FC0BB40C152B72D8E8C36DF5001EBB",
+            "outputSha256": "1D48F57B9711843F84FF00A0CCF0EE3CF46D713DFC794B95906B9A03579DB850",
             "removedStatements": 7
         },
         {
             "source": "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
-            "sourceSha256": "D4C3C0F9CA71249CA0FB371FCBDEEB92DCD9EF2A7486E538F3AE373D23E74631",
-            "sourceGuid": "7946bcbeb04c1204a88de6c0fe6064bc",
+            "sourceSha256": "F19358177E143DA236F08308C31A9F7DD97E6A94BFE3D5DF214B1F98AA447F1C",
+            "sourceGuid": "630238e21efbb694c9412be0179cf2e1",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/FacePlane/DepthOnlyPass.hlsl",
-            "outputSha256": "26113608E0574AA0A17F6E0F5C25BAFFC66BCB95816263501C1172E71D8FF1B7",
+            "outputSha256": "E0D9D7A89258FF21C56F66458C00B19D566A0C4B9C1A253C5EB6698FDA94C0FA",
             "removedStatements": 3
         },
         {
             "source": "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl",
-            "sourceSha256": "684B757DFC2B8B520250382A93C15C348D7572219A904F725411693150ED768D",
-            "sourceGuid": "0e537ee729bca71419e3190d6ec9ab74",
+            "sourceSha256": "40BCEA07B1D9382D9DE487C38D6353DC03079DB61358CC512CB1A7C5858DB25D",
+            "sourceGuid": "36bfbb0e5d08a1446a321e098682e8c7",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/FacePlane/LitDepthNormalsPass.hlsl",
-            "outputSha256": "7F618D6E44125C1025C831379DB7203D8A290EECD76904DC6C44FFD27648DA2D",
+            "outputSha256": "A8C776D371FCD754DAA255567963C9DDF75349D5A448EF006F0E4F8E97D6F6AE",
             "removedStatements": 3
         },
         {
             "source": "Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader",
-            "sourceSha256": "65B7BDC0B4391B6E003CE047749277F424CC2BDD6E2B95E7A7AEFDBF1D97C08A",
-            "sourceGuid": "42f4aa3433694f04f99195946ae8fc7d",
+            "sourceSha256": "7C87640B56C29625E260ED16046E8547944D7B7B378503E2BD5F6FBF2D9BF0A9",
+            "sourceGuid": "1cc04d7c6f6d39f45a4b08f83ba6a464",
             "output": "Assets/Developer/Verification/Integration/Generated/Shaders/LegacyFloorUvNegative/LegacyFloorUv.shader",
-            "outputSha256": "A6B1EE45BB54C183D79923B9570F1B5F06370A5A0533FFEF497ACF607BE1FE1D",
+            "outputSha256": "D6F1FA3977E36049BC3D1CD61522B54416DA79D09B3AFE6C716BD43296F77ABB",
             "removedStatements": 0
         }
     ]

@@ -24,7 +24,7 @@ namespace Omni.Verification.Editor
     /// <summary>Examples の遠方の前後関係を、標準・対数・CPU で比較するシーンを作ります。</summary>
     public static class DistanceComparisonSceneBuilder
     {
-        internal static readonly string ScenePath = OmniProductPaths.Combine("Verification/Examples/Distance_FarSurfaceSeparation.unity");
+        internal static readonly string ScenePath = OmniVerificationPaths.Combine("Examples/Distance_FarSurfaceSeparation.unity");
         internal static readonly string Materials = RenderingRegressionSceneBuilder.Generated + "/DistanceComparison";
         private const int StandardLayer = BasicsComparisonSceneBuilder.StandardLayer;
         private const int RadialLayer = BasicsComparisonSceneBuilder.OmniLayer;
@@ -1319,7 +1319,7 @@ half4 OmniGrassInputProbe(GrassVertexOutput input) : SV_Target
             SceneView view = SceneView.lastActiveSceneView;
             if (sample.name != "Coordinates_NestedTransforms" || view == null || view.camera == null)
                 throw new InvalidOperationException("Coordinates_NestedTransforms と Scene View を開いてください。");
-            string companionPath = OmniProductPaths.Combine("Verification/Examples/Coordinates_RadialChildTransforms.unity");
+            string companionPath = OmniVerificationPaths.Combine("Examples/Coordinates_RadialChildTransforms.unity");
             if (SceneManager.GetSceneByPath(companionPath).isLoaded)
                 throw new InvalidOperationException("単体の状態から検証してください。");
             for (int i = 0; i < 24 && OmniComparisonSceneLoader.GetPresentation(sample) == null; i++)

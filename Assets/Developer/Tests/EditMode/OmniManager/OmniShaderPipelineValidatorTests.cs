@@ -665,7 +665,7 @@ fragdata frag(v2f i) {
                 if (line.Trim().Length > 0) fields.Add(line.Trim());
             }
 
-            Assert.AreEqual(20, declared.Count, "Radial の契約の Properties の数です。");
+            Assert.AreEqual(OmniShaderPatcher.RadialMaterialPropertyDeclarations().Count, declared.Count, "Radial の契約の Properties の数です。");
             CollectionAssert.AreEqual(declared, fields);
         }
 

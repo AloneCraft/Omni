@@ -31,11 +31,6 @@ namespace Omni.Editor.Build
             "#pragma multi_compile DOTS_INSTANCING_ON";
         private static readonly string RadialInjectPath =
             OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl");
-        private static readonly string[] ProductRendererRoots =
-        {
-            "Assets/Settings/",
-            OmniProductPaths.Combine("Verification/Settings/"),
-        };
 
         /// <summary>非互換の上書き Pass 1 件です。Player Build の拒否文で全件を並べるために集めます。</summary>
         internal readonly struct Incompatibility
@@ -204,31 +199,6 @@ namespace Omni.Editor.Build
 
             reason = FormatPlayerBuildFailure(found);
             return false;
-        }
-
-        /// <summary>販売物が所有する PC／Mobile RendererData を静的監査します。</summary>
-        internal static bool TryValidateProductRendererAssets(out string reason)
-        {
-            reason = string.Empty;
-            string[] guids = AssetDatabase.FindAssets("t:UniversalRendererData", new[] { "Assets" });
-            Array.Sort(guids, StringComparer.Ordinal);
-            for (int index = 0; index < guids.Length; index++)
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guids[index]);
-                if (!IsProductRendererPath(path))
-                {
-                    continue;
-                }
-
-                UniversalRendererData rendererData =
-                    AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
-                if (rendererData != null && !TryValidateRendererData(rendererData, out reason))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         /// <summary>一つの RendererData に含まれる有効な Render Objects を、Radial 投影まで要求して検証します。</summary>
@@ -633,24 +603,6 @@ namespace Omni.Editor.Build
             return passIndex < names.Count
                 ? names[passIndex].Groups[1].Value
                 : "<index:" + passIndex + ">";
-        }
-
-        private static bool IsProductRendererPath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path) ||
-                path.Contains("/Samples/", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            for (int index = 0; index < ProductRendererRoots.Length; index++)
-            {
-                if (path.StartsWith(ProductRendererRoots[index], StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
         }
     }
 }

@@ -114,7 +114,7 @@ namespace Omni.Verification.Tests
                     Assert.That(AssetDatabase.GetAssetPath(feature), Is.EqualTo(rendererPath), feature.name);
                     Assert.That(feature.isActive, Is.True, feature.name);
                 }
-                AssertReferencesOnlyShippedOrPackageAssets(rendererPath);
+                AssertReferencesOnlyOmniVerificationOrPackageAssets(rendererPath);
             }
 
             // 検証用 URP 資産は回帰用 Renderer 2本だけを持ち、開発用ホストの Volume を参照しない
@@ -124,7 +124,7 @@ namespace Omni.Verification.Tests
             Assert.That(pipeline.rendererDataList.ToArray(),
                 Is.EqualTo(new ScriptableRendererData[] { forward, forwardPlus }));
             Assert.That(pipeline.volumeProfile, Is.Null);
-            AssertReferencesOnlyShippedOrPackageAssets(
+            AssertReferencesOnlyOmniVerificationOrPackageAssets(
                 Editor.RenderingRegressionSceneBuilder.VerificationPipelinePath);
         }
 
@@ -193,7 +193,7 @@ namespace Omni.Verification.Tests
             }
         }
 
-        private static void AssertReferencesOnlyShippedOrPackageAssets(string assetPath)
+        private static void AssertReferencesOnlyOmniVerificationOrPackageAssets(string assetPath)
         {
             string text = File.ReadAllText(assetPath);
             foreach (System.Text.RegularExpressions.Match match in
@@ -205,6 +205,7 @@ namespace Omni.Verification.Tests
                     continue;
                 }
                 Assert.That(referenced.StartsWith("Assets/Omni/", System.StringComparison.Ordinal) ||
+                    referenced.StartsWith(OmniVerificationPaths.Root + "/", System.StringComparison.Ordinal) ||
                     referenced.StartsWith("Packages/", System.StringComparison.Ordinal),
                     Is.True, assetPath + " references " + referenced);
             }

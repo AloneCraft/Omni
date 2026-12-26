@@ -37,7 +37,7 @@ namespace Omni.Verification.Editor
                 var pipeline = CreatePipeline();
                 foreach (var (sourceName, output, title, english, japanese) in s_Scenes)
                 {
-                    string sourcePath = OmniProductPaths.Combine($"Verification/{sourceName}.unity");
+                    string sourcePath = OmniVerificationPaths.Combine($"{sourceName}.unity");
                     Scene source = EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
                     Camera camera = Fixture.Find<Camera>(source).Single();
                     var scene = new Fixture.ExampleScene(cameras, pipeline, camera.transform.position,

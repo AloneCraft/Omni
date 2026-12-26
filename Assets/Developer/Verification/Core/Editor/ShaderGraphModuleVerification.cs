@@ -33,8 +33,8 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class ShaderGraphModuleVerification
     {
-        public const string SceneFolderRelative = "Verification/Fixtures/Shaders/Graphs";
-        public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
+        public const string SceneFolderRelative = "Fixtures/Shaders/Graphs";
+        public static readonly string SceneFolder = OmniVerificationPaths.Combine(SceneFolderRelative);
         private static readonly string MaterialFolder = RenderingRegressionSceneBuilder.Generated + "/Materials";
 
         /// <summary>近い群の比較で、標準と Radial の撮影のそれぞれに要る前景の画素数です（背景だけの一致を合格にしない）。</summary>

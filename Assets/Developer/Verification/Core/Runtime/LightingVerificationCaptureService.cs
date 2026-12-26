@@ -155,6 +155,10 @@ namespace Omni.Verification
             UniversalAdditionalCameraData additionalCameraData =
                 camera.GetComponent<UniversalAdditionalCameraData>();
             VolumeManager volumeManager = VolumeManager.instance;
+            // Render Pipeline Asset を差し替えた直後は、次の描画まで URP が作られず、VolumeManager も使えない。
+            // 描画の要求に対応しているかを尋ねると、描画せずに URP が用意される。
+            if (!volumeManager.isInitialized)
+                RenderPipeline.SupportsRenderRequest(camera, new RenderPipeline.StandardRequest { destination = renderTexture });
             // SingleCameraRequest の後に共有 stack を null へ戻すと、次の通常 Camera が
             // URP の post-process depth 判定で失敗する。初回描画前も default stack を正本にする。
             if (volumeManager.isInitialized && volumeManager.stack == null)

@@ -72,9 +72,9 @@ namespace Omni.Verification.Vfx
 
     public static class VfxModuleDefinitions
     {
-        public static readonly string FixtureFolder = OmniProductPaths.Combine("Verification/Generated/VFX/Modules");
-        public const string SceneFolderRelative = "Verification/Fixtures/Vfx/Modules";
-        public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
+        public static readonly string FixtureFolder = OmniVerificationPaths.Combine("Generated/VFX/Modules");
+        public const string SceneFolderRelative = "Fixtures/Vfx/Modules";
+        public static readonly string SceneFolder = OmniVerificationPaths.Combine(SceneFolderRelative);
         /// <summary>生成器が書く、各 Module の作成の結果（作れなかった出力と理由を含む）。</summary>
         public static readonly string ManifestPath = FixtureFolder + "/modules.json";
 

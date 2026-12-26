@@ -56,7 +56,7 @@ namespace Omni.Editor.Manager.Tests
                 Shader.globalRenderPipeline = string.Empty;
                 UnityEditor.AssetDatabase.CreateFolder("Assets", "__OmniDirectDrawImportState");
                 Assert.That(UnityEditor.AssetDatabase.CopyAsset(
-                    global::Omni.OmniProductPaths.Combine("Verification/Shaders/GraphSamples/OmniGraphStar.shadergraph"), graphPath), Is.True);
+                    global::Omni.Verification.OmniVerificationPaths.Combine("Shaders/GraphSamples/OmniGraphStar.shadergraph"), graphPath), Is.True);
                 var graph = UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>(graphPath);
                 Assert.That(graph, Is.Not.Null);
                 var saved = Entry(graph, true);

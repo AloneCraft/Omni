@@ -6,21 +6,21 @@ namespace Omni.Verification
     public static class GraphSamplePaths
     {
         /// <summary>見本の Graph と Custom Function の HLSL。</summary>
-        public static readonly string ShaderFolder = OmniProductPaths.Combine("Verification/Shaders/GraphSamples");
+        public static readonly string ShaderFolder = OmniVerificationPaths.Combine("Shaders/GraphSamples");
         /// <summary>見本の Scene（1つの見本に1つ）。</summary>
-        public const string SceneFolderRelative = "Verification/Fixtures/Shaders/GraphSamples";
-        public static readonly string SceneFolder = OmniProductPaths.Combine(SceneFolderRelative);
+        public const string SceneFolderRelative = "Fixtures/Shaders/GraphSamples";
+        public static readonly string SceneFolder = OmniVerificationPaths.Combine(SceneFolderRelative);
         /// <summary>見本の Material（Scene は変換前の Material だけを保存します）。</summary>
-        public static readonly string MaterialFolder = OmniProductPaths.Combine("Verification/Generated/Materials/GraphSamples");
+        public static readonly string MaterialFolder = OmniVerificationPaths.Combine("Generated/Materials/GraphSamples");
         /// <summary>文書の正本（Markdown）。</summary>
         public static readonly string DocumentMarkdown = OmniProductPaths.Combine("Documentation/ShaderGraphSamples.md");
         /// <summary>文書の Markdown から生成した HTML（Scene の「文書を開く」が開きます）。</summary>
         public static readonly string DocumentHtml = OmniProductPaths.Combine("Documentation/ShaderGraphSamples.html");
 
         /// <summary>見本の Scene が使う体積プロファイル（露出とトーンマッピング）。本体だけで動くよう、本体の中に置く複製です。</summary>
-        public static readonly string PostProcessPath = OmniProductPaths.Combine("Verification/Generated/GraphSamples/PostProcess.asset");
+        public static readonly string PostProcessPath = OmniVerificationPaths.Combine("Generated/GraphSamples/PostProcess.asset");
         /// <summary>Planet の見本が使う月の反射率の画像（縮小版）。</summary>
-        public static readonly string MoonTexturePath = OmniProductPaths.Combine("Verification/Generated/GraphSamples/MoonAlbedo.png");
+        public static readonly string MoonTexturePath = OmniVerificationPaths.Combine("Generated/GraphSamples/MoonAlbedo.png");
 
         public static string GraphPath(string sample) => ShaderFolder + "/OmniGraph" + sample + ".shadergraph";
         public static string HlslPath(string sample) => ShaderFolder + "/OmniGraph" + sample + ".hlsl";

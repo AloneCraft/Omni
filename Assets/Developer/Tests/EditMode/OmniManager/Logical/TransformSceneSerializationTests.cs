@@ -101,7 +101,7 @@ namespace Omni.Logical
             string[] sceneRoots =
             {
                 Path.Combine(projectRoot, "Assets", "Omni", "Demos"),
-                Path.Combine(projectRoot, "Assets", "Omni", "Core", "Verification"),
+                Path.Combine(projectRoot, "Assets", "Developer", "Verification"),
                 Path.Combine(projectRoot, "Assets", "Omni", "Development", "Scenes"),
             };
             string[] scenePaths = sceneRoots
@@ -134,6 +134,12 @@ namespace Omni.Logical
                 {
                     string component = componentMatch.Value;
                     if (!component.Contains(scriptMarker, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    // Prefab の部品への参照だけの項目（stripped）です。値は Prefab の側にあります。
+                    if (Regex.IsMatch(component, @"\A--- !u!114 &\d+ stripped"))
                     {
                         continue;
                     }

@@ -13,8 +13,8 @@ namespace Omni.Verification.Editor.AxisTests
     /// <summary>単独で開ける軸シーンを、共有 Prefab から作ります。</summary>
     public static class ComparisonAxisAuthoring
     {
-        private static readonly string s_Definitions = OmniProductPaths.Combine("Verification/Generated/AxisTests");
-        private static readonly string s_Examples = OmniProductPaths.Combine("Verification/Examples");
+        private static readonly string s_Definitions = OmniVerificationPaths.Combine("Generated/AxisTests");
+        private static readonly string s_Examples = OmniVerificationPaths.Combine("Examples");
 
         /// <summary>既定の軸を生成します。存在する軸資産・シーンは編集対象として保持します。</summary>
         public static string Build()

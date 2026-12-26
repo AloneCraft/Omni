@@ -52,7 +52,7 @@ namespace Omni.Verification.Editor
 
         private static string BuildLunarApproach(SceneAsset cameras, string generated)
         {
-            string original = OmniProductPaths.Combine("Verification/Fixtures/Shaders/EarthToMoonStandardComparison.unity");
+            string original = OmniVerificationPaths.Combine("Fixtures/Shaders/EarthToMoonStandardComparison.unity");
             Scene source = EditorSceneManager.OpenScene(original, OpenSceneMode.Single);
             Camera camera = Fixture.Find<Camera>(source).Single(item => item.name == "Standard Main Camera");
             RenderPipelineAsset pipeline = DistanceComparisonSceneBuilder.CreateComparisonPipeline(

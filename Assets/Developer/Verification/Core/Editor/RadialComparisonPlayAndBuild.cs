@@ -124,6 +124,7 @@ namespace Omni.Verification.Editor
                 return;
             }
 
+            int applied = s_EditScopes.Count;
             for (int index = 0; index < SceneManager.sceneCount; index++)
             {
                 Scene scene = SceneManager.GetSceneAt(index);
@@ -141,6 +142,22 @@ namespace Omni.Verification.Editor
                     Debug.LogWarning("[Omni] Could not show the Radial columns of a comparison scene: " +
                         scene.path + ". " + exception.Message);
                 }
+            }
+
+            if (s_EditScopes.Count == applied)
+            {
+                return;
+            }
+
+            // 差し替えた Radial 版には、Scene BRG の補助の Material がまだ無い。次の描画の更新で一括描画が作り直される前に、
+            // この場で用意します（QueueRefresh の予約では間に合わない）。
+            try
+            {
+                Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration.PrepareLoadedSceneSidecarsForAutomation();
+            }
+            catch (InvalidOperationException exception)
+            {
+                Debug.LogWarning("[Omni] Could not prepare Scene BRG for the Radial columns: " + exception.Message);
             }
         }
 

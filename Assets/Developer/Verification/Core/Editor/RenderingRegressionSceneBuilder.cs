@@ -18,7 +18,7 @@ namespace Omni.Verification.Editor
     /// <summary>共通 Fixture と3つの統合入口 Scene を決定的に生成します。</summary>
     public static partial class RenderingRegressionSceneBuilder
     {
-        public static readonly string Root = OmniProductPaths.Combine("Verification");
+        public static readonly string Root = OmniVerificationPaths.Root;
         public static readonly string Fixtures = Root + "/Fixtures";
         public static readonly string Generated = Root + "/Generated";
         public static readonly string RuntimeScene = Root + "/Hub.unity";

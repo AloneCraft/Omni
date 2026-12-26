@@ -240,14 +240,21 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        [Test]
-        public void ProductRendererAssets_AllOverridesAreBrgCompatible()
+        /// <summary>この Project の PC／Mobile と、検証用の RendererData を調べます。</summary>
+        [TestCase("Assets/Settings")]
+        [TestCase(global::Omni.Verification.OmniVerificationPaths.Root + "/Generated/Rendering")]
+        public void ProjectRendererAssets_AllOverridesAreBrgCompatible(string folder)
         {
-            Assert.That(
-                OmniRenderObjectsBrgCompatibilityValidator.TryValidateProductRendererAssets(
-                    out string reason),
-                Is.True,
-                reason);
+            string[] guids = AssetDatabase.FindAssets("t:UniversalRendererData", new[] { folder });
+            Assert.That(guids, Is.Not.Empty, "RendererData が見つかりません: " + folder);
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+                Assert.That(data, Is.Not.Null, path);
+                Assert.That(OmniRenderObjectsBrgCompatibilityValidator.TryValidateRendererData(data, out string reason),
+                    Is.True, path + ": " + reason);
+            }
         }
 
         // 取り込み試験の URPDemo（URP 3D Sample）の Custom/StencilOnly と同じ形: プログラムの無い固定機能の Pass で、ステンシルだけを書く。

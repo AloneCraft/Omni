@@ -29,7 +29,7 @@ namespace Omni.Verification.Editor
     /// </summary>
     public static class BasicsComparisonSceneBuilder
     {
-        public const string FolderRelative = "Verification/Fixtures/Basics";
+        public const string FolderRelative = "Fixtures/Basics";
         public static readonly string GeneratedFolder = RenderingRegressionSceneBuilder.Generated + "/Basics";
         private static readonly string ExampleMaterials = RenderingRegressionSceneBuilder.Generated + "/BasicExamples";
         public const int StandardLayer = 30, OmniLayer = 31;
@@ -67,7 +67,7 @@ namespace Omni.Verification.Editor
             "L01_FarRealtimeLights", "L02_BakedLights", "L03_SpecularReflections",
         };
 
-        public static string ScenePath(string name) => OmniProductPaths.Combine(FolderRelative + "/" + name + ".unity");
+        public static string ScenePath(string name) => OmniVerificationPaths.Combine(FolderRelative + "/" + name + ".unity");
 
         /// <summary>全部の Scene を作り直します。</summary>
         public static string BuildAll() => string.Join("\n", SceneNames.Select(Build));
@@ -101,7 +101,7 @@ namespace Omni.Verification.Editor
                 {
                     bool baked = example == BakedLightsExampleName || example == ReflectionsExampleName;
                     if (baked != bakeLighting || (sourceName != null && source != sourceName)) continue;
-                    string path = trialFolder == null ? OmniProductPaths.Combine("Verification/Examples/" + example + ".unity") :
+                    string path = trialFolder == null ? OmniVerificationPaths.Combine("Examples/" + example + ".unity") :
                         trialFolder + "/" + example + ".unity";
                     string guid = AssetDatabase.AssetPathToGUID(path);
                     Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
