@@ -48,8 +48,7 @@ namespace Omni.Earth.Editor{
             var relief=new EarthReliefHeightProvider(new global::VirtualGeometry.World.PlanetEquirectangularHeightProvider(values,EarthDefinition.HeightWidth,EarthDefinition.HeightRows,EarthDefinition.RadiusMeters));
             EarthRegionDem coarse=EarthRegionDem.Read(Require<TextAsset>(EarthSceneBuilder.AlpsCoarsePath).bytes);
             EarthRegionDem fine=EarthRegionDem.Read(Require<TextAsset>(EarthSceneBuilder.AlpsFinePath).bytes);
-            var water=new EarthRegionWaterMask(coarse,EarthRegionLakes.Read(Require<TextAsset>(EarthSceneBuilder.AlpsLakesPath).bytes),
-                EarthRegionRivers.Read(Require<TextAsset>(EarthSceneBuilder.AlpsRiversPath).bytes));
+            var water=new EarthRegionWaterMask(coarse,EarthRegionLakes.Read(Require<TextAsset>(EarthSceneBuilder.AlpsLakesPath).bytes),null);
             var regional=new EarthRegionalHeightProvider(relief,coarse,fine,water);
             var shader=Require<ComputeShader>(EarthSceneBuilder.ErosionShaderPath);
             // 決まりを変えて試すたびに計算し直す(鍵に時刻を入れて、前の結果を使わない)

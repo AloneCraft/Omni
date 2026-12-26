@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Omni.Earth{
     /// <summary>
-    /// 地域の川(焼いた "ERIV" 形式。HydroRIVERS から Tools/EarthData/alps_bake.py が作る)。
+    /// 地域の川(焼いた "ERIV" 形式。Tools/EarthData/alps_bake.py が作る)。元の HydroRIVERS は配布の条件が合わないので、データは同梱しない。
     /// 区間ごとに、下流の区間の番号、Strahler の次数、平均流量、頂点(緯度経度と水面の高さ)を持つ。
     /// 頂点は上流から下流の順で、水面の高さは下流へ向かって増えない(範囲の外の頂点は NaN)。
     /// </summary>

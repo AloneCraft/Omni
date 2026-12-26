@@ -1,6 +1,7 @@
 """アルプス周辺の標高・川・湖を、Unity のデモが読む小さなバイナリへ焼き直す。
 
-使い方: C:/Python314/python.exe -I alps_bake.py [--out 出力先] [--rivers-only（焼いた標高を読み戻し、川と湖だけ作り直す）]
+使い方: C:/Python314/python.exe -I alps_bake.py [--out 出力先] [--with-rivers（川も作る）] [--rivers-only（焼いた標高を読み戻し、川と湖だけ作り直す）]
+川は既定では作らない。HydroRIVERS の使用条件がデモの配り方と合わないので、作った物を Assets へ入れない。
 標準ライブラリだけで動く。入力は読み取りだけ。メモリは「タイル 1 枚ずつ」＋標高の 1 行帯（約 310 MB）で収まる。
 
 出力（すべてリトルエンディアン。形式の詳細は各 write_* 関数のコメントを参照）:
@@ -492,12 +493,14 @@ def main():
         write_dem(os.path.join(out_dir, 'AlpsDem30m.bytes'), fine)
         write_dem(os.path.join(out_dir, 'AlpsDem90m.bytes'), coarse)
         times['標高の書き出し'] = time.time() - t0
-    log('川を焼く')
-    t0 = time.time()
-    rb, rinfo = bake_rivers((fine, coarse))
-    with open(os.path.join(out_dir, 'AlpsRivers.bytes'), 'wb') as f:
-        f.write(rb)
-    times['川'] = time.time() - t0
+    with_rivers = '--with-rivers' in sys.argv or '--rivers-only' in sys.argv
+    if with_rivers:
+        log('川を焼く')
+        t0 = time.time()
+        rb, rinfo = bake_rivers((fine, coarse))
+        with open(os.path.join(out_dir, 'AlpsRivers.bytes'), 'wb') as f:
+            f.write(rb)
+        times['川'] = time.time() - t0
     log('湖を焼く')
     t0 = time.time()
     lb, linfo = bake_lakes((fine, coarse))
@@ -508,14 +511,15 @@ def main():
 
     log('')
     log('== 結果 ==')
-    for n in ('AlpsDem30m.bytes', 'AlpsDem90m.bytes', 'AlpsRivers.bytes', 'AlpsLakes.bytes'):
+    for n in ('AlpsDem30m.bytes', 'AlpsDem90m.bytes', 'AlpsLakes.bytes') + (('AlpsRivers.bytes',) if with_rivers else ()):
         log('  %-18s %12d バイト' % (n, os.path.getsize(os.path.join(out_dir, n))))
-    log('川: %d 区間、点（細かくした後）%d 個、複数部品の区間 %d、使った格子 %r' % (
-        rinfo['count'], rinfo['vertices'], rinfo['multipart'], rinfo['used']))
-    for k, (n, med, p90, mx) in rinfo['stats'].items():
-        log('川の寄せた量 (m) %s格子 点数 %d: 中央値 %.1f / 90%%点 %.1f / 最大 %.1f' % ('細かい' if k == 'fine' else '粗い', n, med, p90, mx))
-    log('川の並び (先頭高/先頭低/同じ/5m以上高/5m以上低/逆にしたか): %r' % (rinfo['order'],))
-    log('川の高さを下流で増えないよう直した頂点: %d' % rinfo['clamped'])
+    if with_rivers:
+        log('川: %d 区間、点（細かくした後）%d 個、複数部品の区間 %d、使った格子 %r' % (
+            rinfo['count'], rinfo['vertices'], rinfo['multipart'], rinfo['used']))
+        for k, (n, med, p90, mx) in rinfo['stats'].items():
+            log('川の寄せた量 (m) %s格子 点数 %d: 中央値 %.1f / 90%%点 %.1f / 最大 %.1f' % ('細かい' if k == 'fine' else '粗い', n, med, p90, mx))
+        log('川の並び (先頭高/先頭低/同じ/5m以上高/5m以上低/逆にしたか): %r' % (rinfo['order'],))
+        log('川の高さを下流で増えないよう直した頂点: %d' % rinfo['clamped'])
     log('湖: %d 個（細かい格子 %d、粗い格子 %d、内側の点が無く Elevation を使った %d）' % (
         linfo['count'], linfo['fine'], linfo['coarse'], linfo['attr']))
     for k, v in times.items():

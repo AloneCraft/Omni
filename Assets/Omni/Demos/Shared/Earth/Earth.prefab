@@ -336,7 +336,7 @@ MonoBehaviour:
   regionCoarse: {fileID: 4900000, guid: 83abf635cfbbd17498f67176e6f9201b, type: 3}
   regionFine: {fileID: 4900000, guid: eae7d86a8c676914a8d69c064769d35d, type: 3}
   regionLakes: {fileID: 4900000, guid: f2839f8ae93733d44a2727c64f7ff8b9, type: 3}
-  regionRivers: {fileID: 4900000, guid: 277571973ff39da46a92ae3780d498fb, type: 3}
+  regionRivers: {fileID: 0}
   erosionShader: {fileID: 7200000, guid: 6e2a710774803e14ab5ce948df2751c9, type: 3}
   erosion:
     CenterLatitude: 46.4

@@ -160,10 +160,10 @@ namespace Omni.Earth.Tests{
         [Test]
         public void AlpsWater_CoversLakes_AndNotPeaks(){
             var coarse=EarthRegionDem.Read(Alps("AlpsDem90m.bytes"));
-            var mask=new EarthRegionWaterMask(coarse,EarthRegionLakes.Read(Alps("AlpsLakes.bytes")),EarthRegionRivers.Read(Alps("AlpsRivers.bytes")));
+            var mask=new EarthRegionWaterMask(coarse,EarthRegionLakes.Read(Alps("AlpsLakes.bytes")),null);
             Assert.That(mask.Sample(46.45,6.55),Is.EqualTo(1).Within(0.01),"ジュネーヴ湖の真ん中");
             Assert.That(mask.Sample(46.3817,9.9078),Is.EqualTo(0),"ベルニナ山の頂");
-            // 水の点は範囲の 1〜10%(湖と大きな川)
+            // 水の点は範囲の 1〜10%(湖)
             double fraction=(double)mask.WaterCount/((long)mask.Width*mask.Height);
             Assert.That(fraction,Is.InRange(0.01,0.10));
         }
@@ -307,24 +307,13 @@ namespace Omni.Earth.Tests{
         }
 
         [Test]
-        public void AlpsLakesAndRivers_AreReadable_WithRealSurfaces(){
+        public void AlpsLakes_AreReadable_WithRealSurfaces(){
             var lakes=EarthRegionLakes.Read(Alps("AlpsLakes.bytes"));
-            var rivers=EarthRegionRivers.Read(Alps("AlpsRivers.bytes"));
             Assert.That(lakes.Lakes.Count,Is.GreaterThan(100));
-            Assert.That(rivers.Reaches.Count,Is.GreaterThan(1000));
             EarthRegionLakes.Lake como=lakes.Lakes.First(l=>l.Name=="Como");
             EarthRegionLakes.Lake geneva=lakes.Lakes.First(l=>l.Name=="Geneva");
             Assert.That(como.Surface,Is.EqualTo(198).Within(8));
             Assert.That(geneva.Surface,Is.EqualTo(372).Within(8));
-            // 川の水面は、区間の中で下流へ向かって高くならない
-            foreach(EarthRegionRivers.Reach reach in rivers.Reaches){
-                float previous=float.PositiveInfinity;
-                foreach(EarthRegionRivers.Vertex vertex in reach.Vertices){
-                    if(float.IsNaN(vertex.Surface)){continue;}
-                    Assert.That(vertex.Surface,Is.LessThanOrEqualTo(previous+1e-3f),"区間 "+reach.Id);
-                    previous=vertex.Surface;
-                }
-            }
         }
     }
 }

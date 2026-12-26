@@ -178,7 +178,8 @@ def main():
     L.append('    元データを引くのにかかった時間: %.1f 秒' % (time.time() - t0))
 
     # (c) 川と湖
-    rivers = read_rivers(os.path.join(d, 'AlpsRivers.bytes'))
+    rivers_path = os.path.join(d, 'AlpsRivers.bytes')  # 川は配らないので、無いのが普通
+    rivers = read_rivers(rivers_path) if os.path.exists(rivers_path) else []
     lakes = read_lakes(os.path.join(d, 'AlpsLakes.bytes'))
     nv = sum(len(s['v']) for s in rivers)
     nan_v = sum(1 for s in rivers for v in s['v'] if math.isnan(v[2]))

@@ -5143,7 +5143,7 @@ MonoBehaviour:
   m_EarthRegionCoarse: {fileID: 4900000, guid: 83abf635cfbbd17498f67176e6f9201b, type: 3}
   m_EarthRegionFine: {fileID: 4900000, guid: eae7d86a8c676914a8d69c064769d35d, type: 3}
   m_EarthRegionLakes: {fileID: 4900000, guid: f2839f8ae93733d44a2727c64f7ff8b9, type: 3}
-  m_EarthRegionRivers: {fileID: 4900000, guid: 277571973ff39da46a92ae3780d498fb, type: 3}
+  m_EarthRegionRivers: {fileID: 0}
 --- !u!114 &1933576205
 MonoBehaviour:
   m_ObjectHideFlags: 0

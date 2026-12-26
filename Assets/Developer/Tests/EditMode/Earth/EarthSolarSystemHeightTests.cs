@@ -24,8 +24,7 @@ namespace Omni.Earth.Tests{
             Assert.That(coarse,Is.Not.Null);
             SolarSharedEarthHeights factory=SolarSharedEarthHeights.Capture(heightAsset,coarse,
                 UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(Omni.Earth.Editor.EarthSceneBuilder.AlpsFinePath),
-                UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(Omni.Earth.Editor.EarthSceneBuilder.AlpsLakesPath),
-                UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(Omni.Earth.Editor.EarthSceneBuilder.AlpsRiversPath));
+                UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(Omni.Earth.Editor.EarthSceneBuilder.AlpsLakesPath),null);
             Assert.That(factory,Is.Not.Null);
             IThreadSafePlanetHeightProvider heights=factory.Create(EarthDefinition.RadiusMeters,()=>false);
             Assert.That(heights,Is.Not.Null);

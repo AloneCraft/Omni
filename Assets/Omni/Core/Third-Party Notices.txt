@@ -10,6 +10,14 @@ are recorded in its compatibility manifests. Source licenses and third-party
 notices accompany those files in VersionedUrp~/Notices. The Legacy converter
 can also generate derivatives into the local project's Assets/Radial folder.
 
+The following shared shader files in Runtime/Sharders also contain code
+modified from the Universal Render Pipeline:
+- RadialShadowCasterPass.hlsl
+- RadialObjectMotionVectors.hlsl
+- RadialCameraMotionVectors.shader
+- RadialGlobalLit.shader
+- RadialTerrainGrass.shader
+
 Copyright (c) Unity Technologies ApS (the URP source files the generated files derive from).
 Licensed under the Unity Companion License for Unity-dependent projects.
 License reference: https://unity.com/legal/licenses/unity-companion-license

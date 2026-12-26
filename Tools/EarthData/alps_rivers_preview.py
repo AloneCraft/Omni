@@ -1,6 +1,7 @@
 """川の寄せ込みの確認画像を作る。細かい標高の一部（北緯 46.3〜46.6・東経 9.6〜9.9）の陰影図に、
 寄せる前（赤・細い線、HydroRIVERS の元の頂点）と寄せた後（青、焼いた AlpsRivers.bytes）の川（次数 2 以上）を重ねる。
 
+川のデータは同梱していない。先に alps_bake.py --with-rivers で作る。
 使い方: C:/Python314/python.exe -I alps_rivers_preview.py [--out 画像の出力先]
 """
 import os

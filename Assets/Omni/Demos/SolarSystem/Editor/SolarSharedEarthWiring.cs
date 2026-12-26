@@ -17,7 +17,6 @@ namespace Omni.SolarSystem.Editor{
         public const string CoarsePath="Assets/Omni/Demos/Shared/Earth/Data/Alps/AlpsDem90m.bytes";
         public const string FinePath="Assets/Omni/Demos/Shared/Earth/Data/Alps/AlpsDem30m.bytes";
         public const string LakesPath="Assets/Omni/Demos/Shared/Earth/Data/Alps/AlpsLakes.bytes";
-        public const string RiversPath="Assets/Omni/Demos/Shared/Earth/Data/Alps/AlpsRivers.bytes";
 
         public static void WireCommandLine(){
             try{
@@ -39,7 +38,7 @@ namespace Omni.SolarSystem.Editor{
                 var scene=EditorSceneManager.OpenScene(ScenePath,OpenSceneMode.Single);
                 var surface=UnityEngine.Object.FindAnyObjectByType<SolarSurfaceController>();
                 if(surface==null){throw new InvalidOperationException("SolarSystem.unity に SolarSurfaceController がありません。");}
-                surface.ConfigureEarthRegion(Require(CoarsePath),Require(FinePath),Require(LakesPath),Require(RiversPath));
+                surface.ConfigureEarthRegion(Require(CoarsePath),Require(FinePath),Require(LakesPath),null);
                 EditorUtility.SetDirty(surface);
                 EditorSceneManager.MarkSceneDirty(scene);
                 if(!EditorSceneManager.SaveScene(scene)){throw new InvalidOperationException("Scene を保存できません: "+ScenePath);}

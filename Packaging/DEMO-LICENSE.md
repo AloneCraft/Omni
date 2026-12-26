@@ -10,6 +10,18 @@ You may run the embedded Core package solely to evaluate this demo for non-comme
 
 Commercial use or distribution of this demo or its derived datasets is not granted. A purchase of Omni Core does not grant commercial rights to the demo imagery. For ESA data, including uses that directly or indirectly generate financial gain, request prior authorisation from ESA at data.licences@esa.int. Permission from AloneCraft alone cannot replace permission from third-party rights holders.
 
+## No reverse engineering
+
+You may not reverse engineer, decompile or disassemble the Omni Demo distribution, including the embedded Core package, compiled code and derived datasets, in whole or in part, or attempt to reconstruct the original source data from the derived datasets.
+
+This section does not prohibit:
+
+- reading and modifying the source files supplied in this distribution as permitted above;
+- acts that applicable law allows despite a contractual restriction;
+- any use of third-party material, or of AloneCraft's adaptations of OMEGA data offered under CC BY-NC 3.0 IGO, that its own license allows.
+
+If you share the demo as permitted above, include this section.
+
 ## Mars Express / OMEGA data and adaptations
 
 Mars's globe texture and surface albedo tiles/packs are derived from the ESA Planetary Science Archive product `ALBEDO_R1080_EQU_MAP.IMG`, OMEGA 1.08 micrometre albedo, dataset `MEX-M-OMEGA-5-DDR-GLOBAL-MAPS-V1.0`.

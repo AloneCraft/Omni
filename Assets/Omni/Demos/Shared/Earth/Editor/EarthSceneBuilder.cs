@@ -37,7 +37,6 @@ namespace Omni.Earth.Editor{
         public const string AlpsCoarsePath=Folder+"/Data/Alps/AlpsDem90m.bytes";
         public const string AlpsFinePath=Folder+"/Data/Alps/AlpsDem30m.bytes";
         public const string AlpsLakesPath=Folder+"/Data/Alps/AlpsLakes.bytes";
-        public const string AlpsRiversPath=Folder+"/Data/Alps/AlpsRivers.bytes";
         public const string ErosionShaderPath=Folder+"/Shaders/EarthErosion.compute";
         /// <summary>標高と画像の元(デモ共通の地球のデータ)。</summary>
         public const string SharedFolder="Assets/Omni/Demos/Shared/Earth";
@@ -142,7 +141,7 @@ namespace Omni.Earth.Editor{
                 setup.Usage=EarthUsage.Landing;
                 // 地表へ降りる場所(アルプス)の実在の標高。Tools/EarthData/alps_bake.py が焼いたもの(Git LFS)。
                 setup.ConfigureRegion(RequireAsset<TextAsset>(AlpsCoarsePath),RequireAsset<TextAsset>(AlpsFinePath),
-                    RequireAsset<TextAsset>(AlpsLakesPath),RequireAsset<TextAsset>(AlpsRiversPath));
+                    RequireAsset<TextAsset>(AlpsLakesPath));
                 // 降りる場所(ベルニナ)の周りの侵食。起動のときに GPU で計算する(保存するのは決まりだけ)。
                 setup.ConfigureErosion(RequireAsset<ComputeShader>(ErosionShaderPath));
 
