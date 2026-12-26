@@ -2,7 +2,7 @@
 id: developer.logical-and-render-coordinates
 status: draft
 description: How to map a Logical position to a render position and back (RadialSettings.TryMap, TryUnmap), and how to read the information of the camera being rendered (RadialViewRegistry), shown with code examples and the rule of not converting to float early.
-translationOf: dec00b8edd2f1f7d
+translationOf: 15ac051fae64fd87
 ---
 # Working with logical and render coordinates
 
@@ -20,7 +20,7 @@ Omni has two kinds of coordinates. **Logical coordinates** (unmapped) are positi
 
 ![A square grid in logical space, mapped per vertex, and mapped with one scale at its origin](../../Shared/Diagrams/rigid-anchor-grid.svg)
 
-All three panels show a schematic side view. The Radial Camera eye is to the left, and the bottom arrow runs from nearer to farther away. The orange diamond marks **the grid object's local origin**. The two mapped grids are aligned at that point and shown at the same magnification.
+All three panels show a schematic side view. The Radial Camera eye is to the left, and the bottom arrow runs from nearer to farther away. The diamond marks **the grid object's local origin**. The two mapped grids are aligned at that point and shown at the same magnification.
 
 | Diagram label | What the panel shows |
 | --- | --- |

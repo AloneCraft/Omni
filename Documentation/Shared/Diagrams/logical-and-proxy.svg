@@ -1,37 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-family="system-ui, 'Segoe UI', sans-serif" font-size="15">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-size="15"><style>svg{font-family:system-ui,'Segoe UI',sans-serif;fill:#10151b}@media (prefers-color-scheme:dark){svg{fill:#eaf0f6}[fill="#10151b"]{fill:#eaf0f6}[stroke="#10151b"]{stroke:#eaf0f6}[fill="#55606d"]{fill:#b4c2d0}[stroke="#55606d"]{stroke:#b4c2d0}[fill="#eef1f5"]{fill:#212c37}[stroke="#eef1f5"]{stroke:#212c37}[fill="#ffffff"]{fill:#0f151c}[stroke="#ffffff"]{stroke:#0f151c}[fill="#1b6c99"]{fill:#3aa3d6}[stroke="#1b6c99"]{stroke:#3aa3d6}[fill="#c2410c"]{fill:#f0c27a}[stroke="#c2410c"]{stroke:#f0c27a}[fill="#15803d"]{fill:#4ade80}[stroke="#15803d"]{stroke:#4ade80}[fill="#fdeee6"]{fill:#33261a}[stroke="#fdeee6"]{stroke:#33261a}[fill="#fdecea"]{fill:#3a1c19}[stroke="#fdecea"]{stroke:#3a1c19}[fill="#eaf5ee"]{fill:#12291b}[stroke="#eaf5ee"]{stroke:#12291b}}</style>
 <rect width="880" height="300" fill="#ffffff"/>
 <defs>
-<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2d6db5"/></marker>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1b6c99"/></marker>
 </defs>
 <!-- Logical Transform: 192 bit -->
-<rect x="30" y="40" width="330" height="190" rx="16" fill="#eef3f8" stroke="#2d6db5" stroke-width="3"/>
-<g fill="#2d6db5">
+<rect x="30" y="40" width="330" height="190" rx="16" fill="#eef1f5" stroke="#1b6c99" stroke-width="3"/>
+<g fill="#1b6c99">
 <rect x="56" y="72" width="22" height="30"/><rect x="82" y="72" width="22" height="30"/><rect x="108" y="72" width="22" height="30"/><rect x="134" y="72" width="22" height="30"/><rect x="160" y="72" width="22" height="30"/><rect x="186" y="72" width="22" height="30"/>
 <rect x="212" y="72" width="22" height="30"/><rect x="238" y="72" width="22" height="30"/><rect x="264" y="72" width="22" height="30"/><rect x="290" y="72" width="22" height="30"/>
 </g>
-<text x="56" y="132" fill="#333d49" font-weight="700">192 bit</text>
-<text x="56" y="160" fill="#333d49">Q95.96</text>
-<text x="56" y="196" fill="#333d49">±3.96×10<tspan baseline-shift="super" font-size="10">28</tspan> m</text>
+<text x="56" y="132" fill="#10151b" font-weight="700">192 bit</text>
+<text x="56" y="160" fill="#10151b">Q95.96</text>
+<text x="56" y="196" fill="#10151b">±3.96×10<tspan baseline-shift="super" font-size="10">28</tspan> m</text>
 <!-- one-way arrow -->
-<line x1="370" y1="135" x2="500" y2="135" stroke="#2d6db5" stroke-width="4" marker-end="url(#ah)"/>
+<line x1="370" y1="135" x2="500" y2="135" stroke="#1b6c99" stroke-width="4" marker-end="url(#ah)"/>
 <!-- Unity Transform: 32 bit -->
-<rect x="510" y="70" width="170" height="130" rx="16" fill="#fff6e6" stroke="#c98a1b" stroke-width="3" stroke-dasharray="8 5"/>
-<g fill="#c98a1b">
+<rect x="510" y="70" width="170" height="130" rx="16" fill="#fdeee6" stroke="#c2410c" stroke-width="3" stroke-dasharray="8 5"/>
+<g fill="#c2410c">
 <rect x="534" y="96" width="14" height="20"/><rect x="552" y="96" width="14" height="20"/><rect x="570" y="96" width="14" height="20"/>
 </g>
-<text x="534" y="146" fill="#333d49" font-weight="700">32 bit</text>
-<text x="534" y="174" fill="#333d49">float</text>
+<text x="534" y="146" fill="#10151b" font-weight="700">32 bit</text>
+<text x="534" y="174" fill="#10151b">float</text>
 <!-- safe zone -->
 <g>
-<line x1="710" y1="135" x2="850" y2="135" stroke="#8fa3b8" stroke-width="2"/>
-<line x1="780" y1="125" x2="780" y2="145" stroke="#8fa3b8" stroke-width="2"/>
-<line x1="710" y1="125" x2="710" y2="145" stroke="#8fa3b8" stroke-width="2"/>
-<line x1="850" y1="125" x2="850" y2="145" stroke="#8fa3b8" stroke-width="2"/>
-<text x="745" y="115" text-anchor="middle" fill="#333d49">10<tspan baseline-shift="super" font-size="10">4</tspan> m</text>
-<text x="815" y="115" text-anchor="middle" fill="#333d49">&gt; 10<tspan baseline-shift="super" font-size="10">4</tspan> m</text>
-<rect x="710" y="152" width="70" height="12" fill="#cfe8d4" stroke="#3b7d4f"/>
-<rect x="780" y="152" width="70" height="12" fill="#f6d5d0" stroke="#b5483b"/>
+<line x1="710" y1="135" x2="850" y2="135" stroke="#55606d" stroke-width="2"/>
+<line x1="780" y1="125" x2="780" y2="145" stroke="#55606d" stroke-width="2"/>
+<line x1="710" y1="125" x2="710" y2="145" stroke="#55606d" stroke-width="2"/>
+<line x1="850" y1="125" x2="850" y2="145" stroke="#55606d" stroke-width="2"/>
+<text x="745" y="115" text-anchor="middle" fill="#10151b">10<tspan baseline-shift="super" font-size="10">4</tspan> m</text>
+<text x="815" y="115" text-anchor="middle" fill="#10151b">&gt; 10<tspan baseline-shift="super" font-size="10">4</tspan> m</text>
+<rect x="710" y="152" width="70" height="12" fill="#eaf5ee" stroke="#15803d"/>
+<rect x="780" y="152" width="70" height="12" fill="#fdecea" stroke="#c2410c"/>
 </g>
-<text x="195" y="268" text-anchor="middle" fill="#2d6db5" font-weight="700">1</text>
-<text x="595" y="268" text-anchor="middle" fill="#c98a1b" font-weight="700">2</text>
+<text x="195" y="268" text-anchor="middle" fill="#1b6c99" font-weight="700">1</text>
+<text x="595" y="268" text-anchor="middle" fill="#c2410c" font-weight="700">2</text>
 </svg>

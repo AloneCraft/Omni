@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: 78edf39275617330
+translationOf: 7229c1beab90afde
 ---
 # View Scale, near and far
 
@@ -176,9 +176,9 @@ The logical far is as follows. $f_{hw}$ assumes $f_c = 1000$, URP shadows enable
 
 ## Try it
 
-Move the Camera near, the logical near, the field of view and the logical far to see how $M$, $n_{hw}$, the center under-clip and the far are determined.
+Move Near, the field of view, the screen shape and the logical far to see how $n_{hw}$, the center under-clip and the far are determined. The figure shows the default case, $M = 1$.
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="View Scale, near and far explorer" loading="lazy" height="1100"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Near and far explorer" loading="lazy" height="1100"></iframe>
 
 If the tool does not appear, [open it on its own](../../Shared/Interactive/view-scale-explorer/index.html).
 

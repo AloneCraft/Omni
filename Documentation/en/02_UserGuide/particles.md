@@ -2,7 +2,7 @@
 id: guide.particles
 status: draft
 description: Support status for drawing the URP shaders used by Particle System (Particles Lit, Simple Lit, Unlit) with Logarithmic Rendering, the verification Scenes (Shader_07 to 09), and how Simulation Space is handled.
-translationOf: 864b5224595f6c7d
+translationOf: 1420c10b223ef49f
 ---
 # Particles
 

@@ -11,7 +11,7 @@ Omni の写像は、カメラからの**向きを変えず、距離だけを対�
 
 ## 巨大な絶対位置を引く前後で比較する
 
-カメラと物体を遠方に置き、相対配置を保ちます。毎回の差を作る前に float にすると、小さい移動が失われる様子を確認できます。
+カメラと物体の相対配置を保ったまま、原点から遠ざけます。先に float へ丸めてから引くと、頂点がずれる様子を確認できます。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/camera-relative/index.html" title="巨大な絶対位置を引く前後で比較する" loading="lazy" height="820"></iframe>
 

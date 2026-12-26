@@ -2,17 +2,17 @@
 id: developer.csharp-control
 status: draft
 description: How to add RadialCamera to a Camera, change View Scale and Far, and switch logarithmic rendering at run time, shown with public-API code examples.
-translationOf: d0abab5cfcbca975
+translationOf: 58ff69430d5aefdd
 ---
 # Control Omni from C#
 
 Adding `RadialCamera` to a Camera, changing View Scale, and switching between logarithmic and standard rendering can all be done from code. This page collects the public APIs and code examples for these tasks. For the detailed specification of each type, see its API reference page.
 
-## Check M when Near changes
+## Move Near and check where it clips
 
-Change one Near value at a time before setting camera Near and View Scale in code. Then trace which value the call in the example uses as its reference.
+Before setting Near in code, move it in the diagram and check how the place where clipping happens changes. Then trace which value each call in the example uses as its reference.
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Check M when Near changes" loading="lazy" height="820"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Move Near and check where it clips" loading="lazy" height="820"></iframe>
 
 [Open the interactive example on its own](../../Shared/Interactive/view-scale-explorer/index.html)
 

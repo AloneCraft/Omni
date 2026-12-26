@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: 520ac56cd5d6a796
+translationOf: ec9a9a5772d630e8
 ---
 # The rendering pipeline
 
@@ -76,18 +76,17 @@ The preparation runs just before URP renders the camera (`beginCameraRendering`)
 
 ### CPU and GPU split
 
-![A diagram with expressions 1 to 5 in the CPU column and 6 to 10 in the GPU column. Arrows from 2, 3 and 4 go to the GPU column, passing m, k, log₂M, n_hw and f_hw.](../../Shared/Diagrams/gpu-cpu-split.svg)
+![A diagram with expressions 1 to 4 in the CPU column and 5 to 9 in the GPU column. Arrows from 2 and 3 go to the GPU column, passing m, k and n_hw, f_hw.](../../Shared/Diagrams/gpu-cpu-split.svg)
 
 | No. | Side | What it does |
 | --- | --- | --- |
 | 1 | CPU | Computes the difference $\Delta\mathbf{p}$ between the object and the center of the mapping in 192-bit fixed point (Q95.96) ([Logical numbers and precision](logical-numbers.md)) |
 | 2 | CPU | Splits $\Delta\mathbf{p}$ into the mantissa $\mathbf{m}$ and the exponent $k$. Huge absolute coordinates are never made `float` |
-| 3 | CPU | Computes $\log_2 M$. $M$ itself is not passed |
-| 4 | CPU | Decides the hardware near and far. Keeps the far-to-near ratio at $2^{20}$ or less ([Numerical and geometric limits](limits.md)) |
-| 5 | CPU | Builds the conservative bounds handed to Unity's standard culling |
-| 6 to 8 | GPU | For each vertex, computes the mapping quantity $x$ and the mapped distance $F$, then projects to clip space |
-| 9 | GPU | For each pixel, computes the mapping again and writes depth |
-| 10 | GPU | Computes lighting at the physical position. Normals are transformed by the inverse transpose of the Jacobian $J$ |
+| 3 | CPU | Decides the hardware near and far. Keeps the far-to-near ratio at $2^{20}$ or less ([Numerical and geometric limits](limits.md)) |
+| 4 | CPU | Builds the conservative bounds handed to Unity's standard culling |
+| 5 to 7 | GPU | For each vertex, computes the mapping quantity $x$ and the mapped distance $F$, then projects to clip space |
+| 8 | GPU | For each pixel, computes the mapping again and writes depth |
+| 9 | GPU | Computes lighting at the physical position. Normals are transformed by the inverse transpose of the Jacobian $J$ |
 
 ## Implementation formulas
 

@@ -128,7 +128,7 @@ Lightmap の UV は、写像後の clip の $w$ ではなく、写像前の clip
 
 ## 操作して確かめる
 
-光源の位置と View Scale を動かして、写像前の位置で照らした絵と、写像後の値で照らした誤りの絵を比べられます。2 つの絵の輪郭は同じで、明るさだけが違います。
+光源の位置と向きを動かして、写像前の位置で照らした絵と、写像後の値で照らした誤りの絵を比べられます。2 つの絵の輪郭は同じで、明るさだけが違います。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/lighting-space/index.html" title="照明は写像前の位置で計算する" loading="lazy" height="980"></iframe>
 

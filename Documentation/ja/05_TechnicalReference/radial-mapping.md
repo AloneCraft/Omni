@@ -42,7 +42,7 @@ $$
 - $M$ は、写像へ渡す**前**の距離に掛かります。写像の結果へ後から掛けるのではありません。そのため、$M$ を大きくすると曲がり始めの距離 $1/M$ も一緒に近づきます。
 - $d = 0$ のとき $\mathbf{p}' = \mathbf{0}$ です。
 
-![写像 F(d) の曲線。横軸は d·M(対数の目盛り)、縦軸は F(d)。d·M = 1 の付近で曲がり、左は F ≈ d·M / ln 2、右は F ≈ log2(d·M) に近づく。](../../Shared/Diagrams/radial-mapping-curve.svg)
+![M = 1 の写像 F(d) の曲線。横軸は距離 d(対数の目盛り)、縦軸は F(d)。d = 1 m の付近で曲がり、左は F ≈ d / ln 2、右は F ≈ log2 d に近づく。](../../Shared/Diagrams/radial-mapping-curve.svg)
 
 ### 近くと遠くでの形
 
@@ -75,7 +75,7 @@ $\mathbf{p}'$ は $\mathbf{p}$ と同じ向きを持ちます。したがって�
 
 ### 3D で確かめる
 
-左が目から見た絵、右が同じ世界を外から見た絵です。View Scale を動かしても、左の絵は変わりません。変わるのは、右の世界の形だけです。
+左が目から見た絵、右が同じ世界を外から見た絵です。「縮める(Omni)」と「縮めない(標準)」を切り替えても、左の絵は変わりません。変わるのは、右の世界の形だけです。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="目からは同じ、外から見ると縮んでいる" loading="lazy" height="820"></iframe>
 
@@ -188,7 +188,7 @@ Logical 座標で表せる最大の距離($2^{95}$ m、約 $3.96\times10^{28}$ m
 
 ## 操作して確かめる
 
-$M$ と $d$ を動かして、描画の距離と倍率がどう変わるかを確かめられます。
+$d$ を動かして、描画の距離と、横と奥行きの縮み方がどう変わるかを確かめられます。図は $M = 1$ の場合です。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-mapping-explorer/index.html" title="放射対数写像を確かめる" loading="lazy" height="760"></iframe>
 

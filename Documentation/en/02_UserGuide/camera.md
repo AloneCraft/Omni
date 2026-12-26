@@ -2,7 +2,7 @@
 id: guide.camera
 status: draft
 description: RadialCamera's logical near, logical far and View Scale, how to read the Inspector diagnostics, switching between Standard and Logarithmic with RadialCameraToggle, cameras to exclude from the switch, and how multiple cameras are handled.
-translationOf: a6a72be1c00671a5
+translationOf: 2de3d47f93370e4b
 ---
 # Managing cameras
 
@@ -88,7 +88,7 @@ $$
 - Even with M = 1, the mapping is not the identity. The slope near the origin is $M / \ln 2$.
 - By default, the Camera's Near is 0.3 m and the logical near is also 0.3 m, so M = 1.
 
-![A diagram of the relationship between the Camera's Near and the logical near. M is the Camera's Near divided by the logical near.](../../Shared/Diagrams/logical-near-and-camera-near.svg)
+![The upper half of the view frustum seen from the side, comparing the logical near plane with where the hardware near actually clips.](../../Shared/Diagrams/logical-near-and-camera-near.svg)
 
 The mapping formula and the meaning of M are in [The radial logarithmic mapping](../05_TechnicalReference/radial-mapping.md).
 

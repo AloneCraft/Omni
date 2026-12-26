@@ -1,158 +1,37 @@
 <!doctype html>
 <!--
-  対数の写像を 3D で確かめる図。左は主観カメラ(目 = 写像の中心)、右は客観カメラ(写像後の世界を外から見る)。
-  単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない。WebGL を使う)。
-  写像の式は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ F(d) = log2(1 + d·M)。頂点ごとに写像する。
-  枠の名前を omni-eye-view にして埋め込むと、絵だけを出す。目の位置などは、親のページが postMessage で送る(EXTERNAL)。
-  この図は説明用の小さな描画で、Omni の実装そのものではない(深度の扱い、影、照明のデータの渡し方は含まない)。
+  対数の写像を 3D で確かめる図(WebGL)。左は主観カメラ(目 = 写像の中心)、右は客観カメラ(写像後の世界を外から見る)。
+  写像の式は Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl と同じ F(d) = log2(1 + d)。頂点ごとに写像する。
+  枠の名前を omni-eye-view にして埋め込むと、絵だけを出す。目の位置は、親のページが postMessage で送る。
+  説明用の小さな描画で、深度の扱い、影、照明のデータの渡し方は含まない。
 -->
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radial world explorer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 <style>
-	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --bg: #ffffff; --panel: #f4f6f9; }
-	* { box-sizing: border-box; }
-	body { margin: 0; padding: 14px 16px 16px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
-	h1 { font-size: 16px; margin: 0 0 2px; }
-	.sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
-	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-	button, .check { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); white-space: nowrap; }
-	button.lang { color: var(--muted); }
-	.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: var(--panel); border-radius: 8px; padding: 10px 14px; }
-	.controls .slider { flex: 1 1 280px; }
-	.controls label { font-weight: 600; }
-	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-	.controls small { display: block; color: var(--muted); }
-	input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
-	.check { display: inline-flex; align-items: center; gap: 6px; user-select: none; }
-	.stage { position: relative; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #0e1420; aspect-ratio: 2 / 1; touch-action: none; }
-	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
-	.stage canvas:active { cursor: grabbing; }
-	.cap { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; background: rgba(14, 20, 32, 0.72); color: #e8edf3; font-size: 12px; pointer-events: none; }
-	.cap b { color: #ffffff; }
-	#capEye { left: 8px; }
-	#capObs { left: calc(50% + 8px); }
-	.divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.55; pointer-events: none; }
-	@media (max-width: 640px) {
-		.stage { aspect-ratio: 1 / 2; }
-		#capObs { left: 8px; top: calc(50% + 8px); }
-		.divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
-	}
-	#capTruth { display: none; top: auto; right: calc(50% + 10px); bottom: 8px; }
-	body.embed { padding: 0; }
-	body.embed > :not(.stage) { display: none; }
-	body.embed .stage { margin: 0; border-radius: 0; aspect-ratio: auto; height: 100vh; touch-action: pan-y; }
-	@media (max-width: 640px) { #capTruth { right: 8px; bottom: calc(50% + 8px); } }
-	/* 埋め込みでは、左右に並べるか上下に並べるかを、枠の縦横の比で決める(描画の側と同じ決め方)。 */
-	body.embed .cap { font-size: 11px; }
-	body.embed #capObs { left: calc(50% + 8px); top: 8px; }
-	body.embed #capTruth { right: calc(50% + 10px); bottom: 8px; }
-	body.embed .divider { left: 50%; top: 0; right: auto; bottom: 0; width: 2px; height: auto; }
-	@media (max-aspect-ratio: 1/1) {
-		body.embed #capObs { left: 8px; top: calc(50% + 8px); }
-		body.embed #capTruth { right: 8px; bottom: calc(50% + 8px); }
-		body.embed .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
-	}
-	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
-	th, td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); }
-	td.num, th.num { text-align: right; white-space: nowrap; }
-	th { font-weight: 600; color: var(--muted); font-size: 12px; }
-	.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
-	.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-	.fallback { padding: 24px; color: #e8edf3; }
+.stage { position: relative; border-radius: 8px; overflow: hidden; background: #0e1420; touch-action: pan-y; } .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; } .stage canvas:active { cursor: grabbing; }
+.divider { position: absolute; background: #fff; opacity: .55; pointer-events: none; } .fallback { padding: 24px; color: #eaf0f6; }
+.cap { position: absolute; top: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; background: rgb(14 20 32 / .78); color: #eaf0f6; font-size: 12px; font-weight: 600; pointer-events: none; } .cap::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #eaf0f6); }
+#stage { aspect-ratio: 2 / 1; } #capEye { left: 8px; } #capObs { left: calc(50% + 8px); } #capTruth { display: none; top: auto; right: calc(50% + 10px); bottom: 8px; } .divider { left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; }
+@media (max-width: 640px) { #stage { aspect-ratio: 1 / 1.7; } #capObs { left: 8px; top: calc(50% + 8px); } #capTruth { right: 8px; bottom: calc(50% + 8px); } .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
+/* 埋め込みでは、左右に並べるか上下に並べるかを、枠の縦横の比で決める(描画の側と同じ決め方)。 */
+body.embed { padding: 0; } body.embed main { max-width: none; } body.embed main > :not(.stage) { display: none; } body.embed #stage { border-radius: 0; aspect-ratio: auto; height: 100vh; } body.embed #capObs { left: calc(50% + 8px); top: 8px; } body.embed #capTruth { right: calc(50% + 10px); bottom: 8px; } body.embed .divider { left: calc(50% - 1px); top: 0; right: auto; bottom: 0; width: 2px; height: auto; }
+@media (max-aspect-ratio: 1/1) { body.embed #capObs { left: 8px; top: calc(50% + 8px); } body.embed #capTruth { right: 8px; bottom: calc(50% + 8px); } body.embed .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
 </style>
 </head>
 <body>
-<div class="top">
-	<div>
-		<h1 data-t="title"></h1>
-		<p class="sub" data-t="sub"></p>
-	</div>
-	<button class="lang" id="lang" type="button"></button>
-</div>
-
-<div class="controls" data-dock>
-	<label class="check"><input id="on" type="checkbox" checked> <span data-t="mapOn"></span></label>
-	<div class="slider">
-		<label for="m"><span data-t="viewScale"></span> <output id="mOut"></output></label>
-		<input id="m" type="range" min="-6" max="3" step="0.05" value="0">
-		<small data-t="viewScaleHelp"></small>
-	</div>
-	<button id="spin" type="button"></button>
-	<button id="reset" type="button" data-t="reset"></button>
-</div>
-
-<div class="stage" id="stage">
-	<canvas id="gl"></canvas>
-	<div class="divider"></div>
-	<div class="cap" id="capEye"></div>
-	<div class="cap" id="capObs"></div>
-	<div class="cap" id="capTruth"></div>
-</div>
-
-<table>
-	<thead><tr><th data-t="hObject"></th><th class="num" data-t="hLogical"></th><th class="num" data-t="hMapped"></th><th class="num" data-t="hThin"></th></tr></thead>
-	<tbody id="rows"></tbody>
-</table>
-<p class="note" data-t="note1"></p>
-<p class="note" data-t="noteDish"></p>
-<p class="note" data-t="note2"></p>
-
+<main>
+<div class="stage" id="stage"><canvas id="gl"></canvas><div class="divider"></div><div class="cap" id="capEye"></div><div class="cap" id="capObs"></div><div class="cap" id="capTruth"></div></div>
+<div id="table"></div>
+<div id="dock" class="k-row" data-dock></div>
+</main>
 <script>
+(() => {
 'use strict';
-const TEXT = {
-	ja: {
-		title: '目からは同じ、外から見ると縮んでいる',
-		sub: '写像は、目(写像の中心)からの向きを変えず、距離だけを縮めます。左の絵は変わらず、右の世界だけが形を変えます。',
-		mapOn: '対数の写像を使う',
-		viewScale: 'View Scale M',
-		viewScaleHelp: '小さいほど一様な縮小に近く、大きいほど遠くが強く縮みます。左の絵は、どの値でも同じです。',
-		spinOn: '客観カメラを止める', spinOff: '客観カメラを回す', reset: '視点を戻す',
-		capEye: '<b>主観カメラ</b> 目から見た絵(ドラッグで見回す)',
-		capObs: '<b>客観カメラ</b> 同じ世界を外から見た絵(ドラッグで回す)',
-		hObject: '物体', hLogical: '目からの距離(写像前)', hMapped: '描画の距離(写像後)', hThin: '奥行きの縮み(横の何分の 1 か)',
-		objects: ['人(高さ 1.7 m)', '木(高さ 6.5 m)', '家(高さ 11 m)', '塔(高さ 160 m)', '山(高さ 2.5 km)', '巨大な球(直径 100 km)'],
-		off: '写像なし',
-		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。',
-		noteDish: '強く縮んだ巨大な球を外から見ると、平たい円ではなく、目の側がへこんだ皿になります。どの向きも同じように距離を縮めるので、球の表側の点は、目からほぼ同じ距離に並ぶからです。小さい物では、へこみは見えません。',
-		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。左の絵の明るさは写像の前の形で、右の絵の明るさは縮んだ形で計算しています。',
-		capEyeShort: '<b>目から見た絵</b>', capObsShort: '<b>外から見た絵</b>(ドラッグで回す)',
-		capTruth: '小さい絵: 縮めない場合の正しい絵',
-		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
-		other: 'English',
-	},
-	en: {
-		title: 'The same from the eye, compressed from outside',
-		sub: 'The mapping keeps the direction from the eye (the center of the mapping) and shrinks only the distance. The left picture does not change; only the world on the right changes shape.',
-		mapOn: 'Use the logarithmic mapping',
-		viewScale: 'View Scale M',
-		viewScaleHelp: 'Smaller values approach a uniform shrink; larger values compress distant things more strongly. The left picture is the same for every value.',
-		spinOn: 'Stop the observer camera', spinOff: 'Orbit the observer camera', reset: 'Reset the views',
-		capEye: '<b>Eye camera</b> What the eye sees (drag to look around)',
-		capObs: '<b>Observer camera</b> The same world seen from outside (drag to orbit)',
-		hObject: 'Object', hLogical: 'Distance from the eye (unmapped)', hMapped: 'Render distance (mapped)', hThin: 'Depth squeeze (relative to width)',
-		objects: ['Person (1.7 m tall)', 'Tree (6.5 m tall)', 'House (11 m tall)', 'Tower (160 m tall)', 'Mountain (2.5 km tall)', 'Giant sphere (100 km across)'],
-		off: 'no mapping',
-		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view.',
-		noteDish: 'Seen from outside, the strongly compressed giant sphere is not a flat disk. It is a dish whose hollow side faces the eye. The distance shrinks the same way in every direction, so the points on the near side of the sphere end up at almost the same distance from the eye. On small objects the hollow is too shallow to see.',
-		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. The left picture is shaded from the shapes before the mapping, and the right picture from the compressed shapes.',
-		capEyeShort: '<b>From the eye</b>', capObsShort: '<b>From outside</b> (drag to orbit)',
-		capTruth: 'Inset: the correct picture without the mapping',
-		noGl: 'This tool uses WebGL, which your browser cannot display.',
-		other: '日本語',
-	},
-};
-
-// 枠の名前が omni-eye-view なら、絵だけを出す。
-const embedded = window.name === 'omni-eye-view';
-let lang = 'en';
-try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
-if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
-lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-
-// ───────────────────────── 写像(RadialWarp.hlsl の RadialLog2OnePlusPowerOfTwo と同じ形)
+const K = OmniFigure, embedded = window.name === 'omni-eye-view';
 const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
 const mapDistance = (d, log2M) => mapLog2(Math.log2(d) + log2M);
 
@@ -236,8 +115,8 @@ for (const r of [1, 10, 100, 1e3, 1e4, 1e5]) {
 	const ground = Math.sqrt(r * r - GROUND * GROUND);
 	for (let i = 0; i < 192; i++) {
 		const a0 = (i / 192) * Math.PI * 2, a1 = ((i + 1) / 192) * Math.PI * 2;
-		lines.push(Math.cos(a0) * ground, GROUND, Math.sin(a0) * ground, 0, 1, 0, 1.0, 0.55, 0.1);
-		lines.push(Math.cos(a1) * ground, GROUND, Math.sin(a1) * ground, 0, 1, 0, 1.0, 0.55, 0.1);
+		lines.push(Math.cos(a0) * ground, GROUND, Math.sin(a0) * ground, 0, 1, 0, 0.95, 0.97, 1);
+		lines.push(Math.cos(a1) * ground, GROUND, Math.sin(a1) * ground, 0, 1, 0, 0.95, 0.97, 1);
 	}
 }
 const flat = (c) => () => c;
@@ -334,12 +213,11 @@ function bind(buffer) {
 }
 
 // ───────────────────────── 状態と描画
-const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 };
-// eyeX は目を右へ動かした距離(m)。recenter が false なら、原点を中心に写像した世界を作り置きして、目だけを動かす。
-const state = { ...DEFAULTS, spin: false, eyeX: 0, recenter: true };
-const mInput = document.getElementById('m');
-const onInput = document.getElementById('on');
-const stage = document.getElementById('stage');
+
+const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 }, state = { ...DEFAULTS, mapped: true, spin: false, eyeX: 0, recenter: true }, stage = document.getElementById('stage');
+stage.before(K.header(['目からは同じ、外から見ると縮んでいる', 'The same from the eye, compressed from outside'], ['目からの向きは変えず、距離だけを縮めます。左の絵は変わらず、右の世界だけが形を変えます。\n左をドラッグすると見回し、右をドラッグすると外から眺める向きが変わります。\n白い輪は、目から 10 m、100 m、1 km、10 km、100 km です。縮めた世界では、ほぼ同じ間隔に並びます。黄色い線は、目の位置と視野です。\n巨大な球は、外から見ると目の側がへこんだ皿になります。球の表側の点が、目からほぼ同じ距離に並ぶからです。\n説明用の小さな描画です。深度・影・照明の扱いは含みません。', 'The direction from the eye is kept; only the distance shrinks. The left picture stays the same while the world on the right changes shape.\nDrag the left side to look around, or the right side to orbit.\nWhite rings are 10 m, 100 m, 1 km, 10 km and 100 km from the eye, almost evenly spaced once mapped. Yellow lines show the eye and its field of view.\nSeen from outside, the giant sphere becomes a dish, because the points on its near side end up at almost the same distance.\nA small renderer for explanation, without depth, shadow or lighting handling.']));
+document.getElementById('capEye').textContent = K.t(['目から見た絵', 'From the eye']); document.getElementById('capObs').textContent = K.t(['外から見た同じ世界', 'The same world from outside']); document.getElementById('capTruth').textContent = K.t(['縮めない場合', 'Without mapping']);
+document.getElementById('capEye').style.setProperty('--dot', '#ffd94d'); document.getElementById('capObs').style.setProperty('--dot', '#3aa3d6');
 const EYE_FOV = 56 * Math.PI / 180;
 
 function drawScene(viewProj, mapped, log2M, center = 0, shape = false) {
@@ -365,8 +243,8 @@ function render() {
 	const [vw, vh] = stacked ? [w, h / 2] : [w / 2, h];
 	const eyeRect = stacked ? [0, h / 2, vw, vh] : [0, 0, vw, vh];
 	const obsRect = stacked ? [0, 0, vw, vh] : [w / 2, 0, vw, vh];
-	const mapped = onInput.checked;
-	const log2M = Number(mInput.value) * Math.log2(10);
+	const mapped = state.mapped;
+	const log2M = 0;
 	const scale = (d) => (mapped ? mapDistance(d, log2M) : d);
 
 	gl.enable(gl.SCISSOR_TEST);
@@ -403,12 +281,12 @@ function render() {
 
 	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
 	const g = [];
-	const red = [1.0, 0.25, 0.2];
+	const eyeColor = [1, 0.85, 0.3];
 	const right = norm(cross(forward, [0, 1, 0])), up = cross(right, forward);
 	const ty = Math.tan(EYE_FOV / 2), tx = ty * (vw / vh);
 	const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => norm([forward[0] + right[0] * tx * sx + up[0] * ty * sy, forward[1] + right[1] * tx * sx + up[1] * ty * sy, forward[2] + right[2] * tx * sx + up[2] * ty * sy]));
 	const reach = R * 1.02;
-	const line = (a, b) => g.push(a[0] + eyeAt[0], a[1], a[2], 0, 1, 0, ...red, b[0] + eyeAt[0], b[1], b[2], 0, 1, 0, ...red);
+	const line = (a, b) => g.push(a[0] + eyeAt[0], a[1], a[2], 0, 1, 0, ...eyeColor, b[0] + eyeAt[0], b[1], b[2], 0, 1, 0, ...eyeColor);
 	corners.forEach((c, i) => { const p = [c[0] * reach, c[1] * reach, c[2] * reach], n = corners[(i + 1) % 4]; line([0, 0, 0], p); line(p, [n[0] * reach, n[1] * reach, n[2] * reach]); });
 	const s = R * 0.022; // 目の印(小さな十字)
 	line([-s, 0, 0], [s, 0, 0]); line([0, -s, 0], [0, s, 0]); line([0, 0, -s], [0, 0, s]);
@@ -419,50 +297,15 @@ function render() {
 	gl.disable(gl.SCISSOR_TEST);
 }
 
-function fmt(value) {
-	if (!Number.isFinite(value)) return '—';
-	const a = Math.abs(value);
-	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
-	const [mantissa, exponent] = value.toExponential(2).split('e');
-	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
-}
-const metres = (d) => (d >= 1000 ? `${fmt(d / 1000)} km` : `${fmt(d)} m`);
 
+const NAMES = [['人', 'Person'], ['木', 'Tree'], ['家', 'House'], ['塔', 'Tower'], ['山', 'Mountain'], ['直径 100 km の球', '100 km sphere']], NOTES = [1.7, 6.5, 11, 160, 2500, 100000];
 function update() {
-	const t = TEXT[lang];
-	document.documentElement.lang = lang;
-	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
-	document.getElementById('lang').textContent = t.other;
-	document.getElementById('spin').textContent = state.spin ? t.spinOn : t.spinOff;
-	document.getElementById('capEye').innerHTML = embedded ? t.capEyeShort : t.capEye;
-	document.getElementById('capObs').innerHTML = embedded ? t.capObsShort : t.capObs;
-	document.getElementById('capTruth').textContent = t.capTruth;
-	const mapped = onInput.checked;
-	mInput.disabled = !mapped;
-	const log2M = Number(mInput.value) * Math.log2(10);
-	document.getElementById('mOut').textContent = mapped ? fmt(10 ** Number(mInput.value)) : t.off;
-	const rows = document.getElementById('rows');
-	rows.innerHTML = '';
-	OBJECTS.forEach((o, i) => {
-		const row = document.createElement('tr');
-		// 奥行きの縮み = 接線方向の倍率 ÷ 放射方向の倍率 = ln(1 + dM)·(1 + dM) ÷ (dM)。
-		const dM = o.d * 2 ** log2M;
-		const thin = mapped ? (Math.log1p(dM) * (1 + dM)) / dM : 1;
-		row.innerHTML = `<td><span class="swatch" style="background:rgb(${o.color.map((c) => Math.round(c * 255)).join(',')})"></span></td><td class="num">${metres(o.d)}</td><td class="num">${mapped ? fmt(mapDistance(o.d, log2M)) : '—'}</td><td class="num">${mapped ? `1 / ${fmt(thin)}` : '1 / 1'}</td>`;
-		row.firstChild.appendChild(document.createTextNode(t.objects[i]));
-		rows.appendChild(row);
-	});
+	const rows = OBJECTS.map((o, i) => { const mark = K.make('span'); mark.style.cssText = `display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:2px;background:rgb(${o.color.map((c) => Math.round(c * 255)).join(',')})`; const thin = (Math.log1p(o.d) * (1 + o.d)) / o.d, name = K.make('span', '', K.t(NAMES[i])); K.attachTip(name, `${K.t(i === 5 ? ['直径', 'Diameter'] : ['高さ', 'Height'])} ${K.len(NOTES[i])}`); return [[mark, name], K.len(o.d), state.mapped ? K.num(mapDistance(o.d, 0)) : '—', state.mapped ? `1/${K.num(thin)}` : '1/1']; });
+	document.getElementById('table').replaceChildren(K.table([['物', 'Object'], ['本当の距離', 'True distance'], ['描画の距離', 'Render distance'], ['奥行き ÷ 横', 'Depth ÷ width']].map(K.t), rows));
 	if (gl) render();
 }
-
-// ページへ埋め込まれているときは、枠の高さを中身に合わせる。
-function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
-}
-
-if (!gl) {
-	stage.innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
-} else {
+if (!gl) stage.innerHTML = `<p class="fallback">${K.t(['この図は WebGL を使います。お使いのブラウザーでは表示できません。', 'This figure uses WebGL, which your browser cannot display.'])}</p>`;
+else {
 	setup();
 	let drag = null;
 	canvas.addEventListener('pointerdown', (e) => {
@@ -485,38 +328,22 @@ if (!gl) {
 		}
 		render();
 	});
-	const end = () => { drag = null; };
-	canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+	for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = null; });
 	let last = 0;
-	const tick = (now) => {
-		if (!state.spin) return;
-		state.obsYaw += Math.min(now - last, 50) * 0.00025; last = now;
-		render();
-		requestAnimationFrame(tick);
-	};
-	document.getElementById('spin').addEventListener('click', () => { state.spin = !state.spin; update(); if (state.spin) { last = performance.now(); requestAnimationFrame(tick); } });
-	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); update(); });
-	window.addEventListener('resize', () => { render(); if (!embedded) fitFrame(); });
+	const tick = (now) => { if (!state.spin) return; state.obsYaw += Math.min(now - last, 50) * 0.00025; last = now; render(); requestAnimationFrame(tick); };
+	document.getElementById('dock').append(K.seg(['距離の扱い', 'Distance'], [{ value: 1, label: ['縮める(Omni)', 'Mapped (Omni)'] }, { value: 0, label: ['縮めない(標準)', 'Unmapped (standard)'] }], 1, (v) => { state.mapped = v === 1; update(); }),
+		K.seg(['外から見る向き', 'Outside view'], [{ value: 0, label: ['止める', 'Still'] }, { value: 1, label: ['回す', 'Orbit'] }], 0, (v) => { state.spin = v === 1; if (state.spin) { last = performance.now(); requestAnimationFrame(tick); } }), K.action(['向きを戻す', 'Reset views'], 'reset', () => { Object.assign(state, DEFAULTS); render(); }));
+	K.onWidth(canvas, render); addEventListener('resize', render);
 }
-mInput.addEventListener('input', update);
-onInput.addEventListener('change', update);
-document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; update(); fitFrame(); });
-// EXTERNAL: 絵だけを埋め込むとき。親のページのつまみで動かす。
 if (embedded) {
 	document.body.classList.add('embed');
-	window.addEventListener('message', (e) => {
-		if (e.source !== window.parent || !e.data || e.data.type !== 'omni-eye-view') return;
-		if (Number.isFinite(e.data.eyeX)) state.eyeX = e.data.eyeX;
-		if (typeof e.data.recenter === 'boolean') state.recenter = e.data.recenter;
-		if (e.data.lang in TEXT) lang = e.data.lang;
-		update();
-	});
-	window.parent.postMessage({ type: 'omni-eye-view-ready' }, '*');
+	addEventListener('message', (e) => { if (e.source !== parent || e.data?.type !== 'omni-eye-view') return; if (Number.isFinite(e.data.eyeX)) state.eyeX = e.data.eyeX; if (typeof e.data.recenter === 'boolean') state.recenter = e.data.recenter; render(); });
+	parent.postMessage({ type: 'omni-eye-view-ready' }, '*');
 }
 update();
-if (!embedded) fitFrame();
 // 検査用: いまの状態で描いた画素を読む(主観の絵が写像で変わらないことを確かめるために使う)。
 window.omniExplorer = { state, render, update, canvas, gl };
+})();
 </script>
 <script src="../figure-dock.js"></script>
 </body>

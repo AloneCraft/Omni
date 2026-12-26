@@ -2,7 +2,7 @@
 id: guide.lighting
 status: draft
 description: "How lighting works in Logarithmic Rendering: light, shadows and reflections are computed at the physical position before the mapping; how point lights and spot lights differ between Forward and Forward+; and that it stops when lighting cannot be produced correctly."
-translationOf: 34f66e4c768394a8
+translationOf: 3d837ba0b42556ba
 ---
 # Lighting
 
@@ -23,7 +23,7 @@ The goal is that, even when distant objects are drawn compressed, they look with
 ![The position in render space p′ = û·F(d) and the physical position p = û·d are not equal. Rasterization uses p′; light, shadows and reflections use p.](../../Shared/Diagrams/lighting-evaluation-space.svg)
 
 - On the left (blue) is the position drawn on the screen (render space, mapped). It decides where things appear and which is in front.
-- On the right (orange) is the position used for the lighting calculation (logical space, unmapped). It decides brightness, shadows, reflections and the distance from the light.
+- On the right is the position used for the lighting calculation (logical space, unmapped). It decides brightness, shadows, reflections and the distance from the light.
 
 If light is calculated at the compressed position, the distance from the light changes and so brightness changes, the direction and length of shadows change, and reflections shift. And at first glance it still looks plausible. For this reason, Omni passes the shader information about the physical position (Physical Lighting Data) separately from the position it draws.
 

@@ -6,7 +6,7 @@ verified:
   commit: f71de82f4
   date: 2026-11-28
   method: Every formula, constant and function name was checked against the files listed under Sources. The numerical examples were computed from the same formula in double precision. No numerical comparison with GPU output was made.
-translationOf: f375939ffce860cb
+translationOf: 7616f85760da03e9
 ---
 # The radial logarithmic mapping
 
@@ -43,7 +43,7 @@ $$
 - $M$ multiplies the distance **before** it enters the mapping; it is not applied to the result afterwards. So raising $M$ also brings the bend distance $1/M$ closer.
 - When $d = 0$, $\mathbf{p}' = \mathbf{0}$.
 
-![The curve of the mapping F(d). The horizontal axis is d·M on a logarithmic scale and the vertical axis is F(d). The curve bends near d·M = 1, approaching F ≈ d·M / ln 2 on the left and F ≈ log2(d·M) on the right.](../../Shared/Diagrams/radial-mapping-curve.svg)
+![The curve of the mapping F(d) for M = 1. The horizontal axis is the distance d on a logarithmic scale and the vertical axis is F(d). The curve bends near d = 1 m, approaching F ≈ d / ln 2 on the left and F ≈ log2 d on the right.](../../Shared/Diagrams/radial-mapping-curve.svg)
 
 ### Shape near and far
 
@@ -76,7 +76,7 @@ It follows that:
 
 ### See it in 3D
 
-The left side is what the eye sees; the right side is the same world seen from outside. Moving the View Scale does not change the left picture. Only the shape of the world on the right changes.
+The left side is what the eye sees; the right side is the same world seen from outside. Switching between "Mapped (Omni)" and "Unmapped (standard)" does not change the left picture. Only the shape of the world on the right changes.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="The same from the eye, compressed from outside" loading="lazy" height="820"></iframe>
 
@@ -189,7 +189,7 @@ Even the largest distance Logical coordinates can represent ($2^{95}$ m, about $
 
 ## Try it
 
-Move $M$ and $d$ to see how the render distance and the scale factors change.
+Move $d$ to see how the render distance and the sideways and depth scale factors change. The figure shows the case $M = 1$.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-mapping-explorer/index.html" title="Radial mapping explorer" loading="lazy" height="760"></iframe>
 

@@ -4,24 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Omni · Shader conversion</title>
+<script src="../figure-kit.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#182d32;background:#f5f7f5;font:15px/1.55 "Segoe UI","Yu Gothic UI",sans-serif}main{max-width:1100px;margin:auto;padding:clamp(12px,3vw,28px)}h1,h2,p,figure{margin:0}h1{font-size:clamp(23px,4vw,34px);line-height:1.2;letter-spacing:-.035em}h2{font-size:17px;margin-bottom:.4em}header,.row,.steps,.topics,.choices{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}.row{margin:16px 0}.row label{flex:1;min-width:150px}input,select,button,summary{font:inherit}input[type=search],select{display:block;width:100%;padding:7px;border:1px solid #9aa9a9;border-radius:5px;background:white;color:inherit}button,summary{cursor:pointer}button{background:white;border:1px solid #9aa9a9;border-radius:5px;padding:5px 12px;color:inherit}button[aria-pressed=true]{background:#145654;color:white;border-color:#145654}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #d77920;outline-offset:2px}.topics{margin:12px 0}section,details{background:white;border:1px solid #ccdad6;border-radius:8px;padding:14px;margin-top:12px}summary{font-weight:650}.stage{background:#122e36;border-radius:7px;margin:12px 0;overflow:hidden}canvas{display:block;width:100%;height:220px}.ctrl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 16px}.ctrl input{grid-column:1/-1;width:100%;accent-color:#156660}.metric{font:600 17px/1.5 ui-monospace,monospace;color:#125452;margin:6px 0}.hint,small,figcaption{color:#40575c}.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:8px}.pair img{width:100%;display:block}pre{font:13px/1.6 ui-monospace,monospace;background:#f1f4f3;padding:12px;border-left:3px solid #879e9d;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}pre.active{border-color:#0a7268;background:#e4f2ee}code{overflow-wrap:anywhere}label,figcaption{font-size:14px}#feedback{min-height:1.5em}#catalog-note{overflow-wrap:anywhere}.choices{margin:8px 0}[hidden]{display:none!important}@media(max-width:570px){.pair{grid-template-columns:1fr}.row label{min-width:100%}canvas{height:205px}button{padding:5px 8px}}
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 10px 14px; } .fields label, #pass-row { display: grid; gap: 4px; font-size: 13px; color: var(--k-muted); }
+input[type=search], select { width: 100%; min-height: 34px; padding: 4px 10px; border: 1px solid var(--k-line); border-radius: 8px; background: var(--k-bg); color: var(--k-ink); font-size: 14px; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } h2 { display: flex; align-items: center; gap: 6px; } .k-seg:empty { display: none; } .k-seg { justify-self: start; }
+canvas { display: block; width: 100%; height: 220px; } #control { width: 100%; accent-color: var(--k-omni); } .ctrl { display: grid; grid-template-columns: 1fr auto; } .ctrl input { grid-column: 1 / -1; } .ctrl output, #measurement { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 12px; } figure { margin: 0; } .pair img { width: 100%; display: block; border-radius: 6px; } figcaption, small { font-size: 13px; color: var(--k-muted); overflow-wrap: anywhere; }
+pre { margin: 4px 0; padding: 10px 12px; border-left: 3px solid var(--k-line); background: var(--k-panel); font: 13px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } pre.active { border-color: var(--k-omni); background: var(--k-soft); }
 </style>
 </head><body><main>
-<header><h1 id="heading"></h1><button id="language"></button></header>
-<div class="row" data-dock><label><span id="findLabel"></span><input type="search" id="search" autocomplete="off" aria-describedby="searchHelp"></label><label><span id="shaderLabel"></span><select id="shader"></select></label></div>
-<p class="hint" id="searchHelp"></p>
-<small id="catalog-note"></small><div id="topics" class="topics" data-dock role="group"></div>
-<section id="lesson"><h2 id="title"></h2><p id="question"></p><div id="steps" class="steps" data-dock></div>
-<div class="stage"><canvas id="diagram" role="img"></canvas></div>
-<label class="ctrl" data-dock><span id="rangeLabel"></span><output id="value"></output><input type="range" id="control" min="0" max="100" value="40"></label>
-<p class="metric" id="measurement"></p><p id="explain"></p>
-<div class="choices" id="points" data-dock></div>
-<div class="choices" id="parts" data-dock></div>
-<details id="lines"><summary id="linesTitle"></summary><p id="origin"></p><div class="pair"><div><small id="beforeLabel"></small><pre id="before"></pre></div><div><small id="afterLabel"></small><pre id="after"></pre></div></div></details>
-<div class="choices" id="challenge"></div><p aria-live="polite" id="feedback"></p></section>
-<details id="source"><summary id="sourceTitle"></summary><p id="sourcePath"></p><label><span id="passLabel"></span><select id="pass"></select></label><div class="pair"><pre id="old"></pre><pre id="new"></pre></div><small id="sourceHint"></small></details>
-<details id="capture"><summary id="captureTitle"></summary><div id="presets" class="choices"></div><p id="captureNote"></p><div class="pair"><figure><img id="imgStd" alt=""><figcaption id="stdCaption"></figcaption></figure><figure><img id="imgLog" alt=""><figcaption id="logCaption"></figcaption></figure></div><small id="captureId"></small></details>
+<div class="fields"><label><span id="findLabel"></span><input type="search" id="search" autocomplete="off"></label><label><span id="shaderLabel"></span><select id="shader"></select></label></div>
+<small id="catalog-note"></small>
+<div id="topics" class="k-seg" role="group"></div>
+<section id="lesson"><h2><span id="title"></span></h2>
+<canvas id="diagram" class="k-scene" role="img"></canvas>
+<p id="measurement"></p><p class="k-muted" id="explain"></p>
+<div id="dock-steps" class="k-row" data-dock><div class="k-seg" id="steps" role="group"></div><div class="k-seg" id="points" role="group"></div></div>
+<label class="ctrl" data-dock><span id="rangeLabel"></span><output id="value"></output><input type="range" id="control" min="0" max="100" value="40"></label></section>
+<details class="k-more" id="lines"><summary id="linesTitle"></summary><div><div class="k-seg" id="parts" role="group"></div><small id="origin"></small><div class="pair"><div><small id="beforeLabel"></small><pre id="before"></pre></div><div><small id="afterLabel"></small><pre id="after"></pre></div></div></div></details>
+<details class="k-more" id="source"><summary id="sourceTitle"></summary><div><small id="sourceFile"></small><p id="sourcePath"></p><label id="pass-row"><span id="passLabel"></span><select id="pass"></select></label><div class="pair"><pre id="old"></pre><pre id="new"></pre></div></div></details>
+<details class="k-more" id="capture"><summary id="captureTitle"></summary><div><div id="presets" class="k-seg" role="group"></div><p class="k-muted" id="captureNote"></p><div class="pair"><figure><img id="imgStd" alt=""><figcaption id="stdCaption"></figcaption></figure><figure><img id="imgLog" alt=""><figcaption id="logCaption"></figcaption></figure></div><small id="captureId"></small></div></details>
 </main>
 <script id="catalog" type="application/json">
 [
@@ -1366,14 +1369,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-let locale = params.get('lang') || navigator.language;
-if(!params.has('lang') && parent===window && document.referrer){
- const from=new URL(document.referrer);
- if(from.origin===location.origin) locale=from.pathname.match(/\/(ja|en)\//)?.[1] || locale;
-}
-try { if (!params.has('lang') && parent !== window) locale = parent.document.documentElement.lang || locale; } catch {}
-let ja = locale.startsWith('ja');
-const tr = (j,e) => ja ? j : e;
+const K = OmniFigure, tr = (j, e) => K.t([j, e]);
 const T = pair => tr(...pair);
 const catalog = JSON.parse($('catalog').textContent);
 const photos = JSON.parse($('photos').textContent);
@@ -1389,7 +1385,7 @@ const lessons = {
  question:['カメラを後退させます。球と点光源は固定です。球面の印で、ライトまでの距離と減衰を比べてください。','Pull the camera back. The sphere and point light stay put. Compare the distance and attenuation at the marked surface point.'],
  rule:['光の距離と法線は写像前の物理空間で評価します。表示位置だけを照明へ渡すと、固定した球に届く光までカメラに連動します。','Evaluate light distance and normals in physical space. Feeding a display position to the light makes illumination on a stationary sphere depend on the camera.']},
  vertex:{title:['同じ方向に見える頂点は、Far 面のどちら側にある？','On which side of the far plane does the vertex land?'],question:['横から見たカメラの前で頂点を遠ざけます。教材の Far 面は 12。独自の行列で投影して写像の入口を通らなかった例と比較します。','Move a vertex away in side view. The illustrative far plane is 12. Compare what happens when custom projection bypasses the mapping hook.'],rule:['手書きのメッシュでは対象 Pass で URP の投影関数を呼びます。ここでは視線に沿う一点と固定クリップ面で入口の違いを示します。','Call the supported URP projection function in mesh passes. This diagram isolates that entry point with one axial vertex and a fixed clip plane.']},
- depth:{title:['交差する二枚の面。どちらが手前？','Which surface wins at this pixel?'],question:['画素を横に動かします。傾いた面の両端の奥行きは 2 m と 32 m、平面は 6 m。頂点だけ写像した場合と、面上の交点で求めた場合を比較します。','Slide across the image. The tilted face runs from 2 to 32 m and the flat face is at 6 m. Compare mapping the vertices alone with evaluating the intersection.'],rule:['同じ物理面の同じ画素を、色・深度・選択の各 Pass で一貫して扱います。図の Omni は交点方式の例です。実際に選ばれる方式はシェーダーと GPU に依存します。','Colour, depth and picking passes must agree at the same surface pixel. Omni here illustrates the face-intersection path. The selected method depends on the shader and GPU.']},
+ depth:{title:['交差する二枚の面。どちらが手前？','Which surface wins at this pixel?'],question:['画素を横に動かします。傾いた面の両端の奥行きは 2 m と 32 m、平面は 6 m。頂点だけ写像した場合と、面上の交点で求めた場合を比較します。','Slide across the image. The tilted face runs from 2 to 32 m and the flat face is at 6 m. Compare mapping the vertices alone with evaluating the intersection.'],rule:['同じ物理面の同じ画素を、色・深度・選択の各 Pass で一貫して扱います。図の Omni は交点方式の例です。実際に選ばれる方式はシェーダーと GPU に依存します。','Color, depth and picking passes must agree at the same surface pixel. Omni here illustrates the face-intersection path. The selected method depends on the shader and GPU.']},
  shadow:{title:['カメラを動かすと影の位置も動く？','Should a camera move the shadow?'],question:['ライトと遮蔽物は床に対して固定します。ライトから遮蔽物を通る線が、床のどこを指すか見てください。','Keep the lamp and blocker fixed above the floor. Follow the ray through the blocker to its footprint.'],rule:['影を作る Pass と受ける側で同じ物理位置を使います。観察カメラの対数座標をライトの投影に混ぜると、影が滑ります。','Use consistent physical positions for caster and receiver. Mixing the viewing camera’s mapping with the light projection slides the shadow.']},
  graph:{title:['距離を使うノードに、どの値が届く？','Which value reaches a distance-based node?'],question:['面を動かして Scene Depth から効果の入力までを追います。中心の画素で 8 m まで効果を表示する説明例です。','Move a surface and trace Scene Depth into an effect. This example masks a centre pixel beyond eight physical metres.'],rule:['Scene Depth の出力を Custom Function の引数へ渡します。任意にコピーした深度テクスチャまで自動で物理深度に戻るとは限りません。','Pass the Scene Depth output into the Custom Function. An arbitrary depth texture copy can bypass physical depth recovery.']},
  screen:{title:['画面の画素は、カメラから何 m？','How many metres away is a screen pixel?'],question:['中央の画素の元の面を動かします。Fullscreen の頂点を固定して、深度を読む側だけを切り替えます。','Move the surface behind the central pixel. Keep fullscreen vertices fixed and change how the sampled depth is interpreted.'],rule:['画面を覆う頂点をそのまま使い、距離が必要な読み取りで物理深度を復元します。SSAO も専用 HLSL で物理空間の量を扱います。','Keep the screen-covering geometry in place. Recover physical depth for distance consumers. SSAO has its own physical-space HLSL path.']},
@@ -1401,7 +1397,7 @@ const lessons = {
 const map = distance => Math.log2(1 + distance);
 const fmt = number => Number(number.toPrecision(4)).toString();
 const ctx = $('diagram').getContext('2d');
-const palette = { physical:'#70d9d2', mapped:'#ffc978', faint:'#78969b', white:'#e8f1f0', bad:'#ffab97' };
+const palette = { physical:'#3aa3d6', mapped:'#f0c27a', faint:'#6b8598', white:'#eaf0f6', bad:'#ff9a8f' };
 function line(x,y,endX,endY,colour,width=2) {
  ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(endX,endY);ctx.stroke();
 }
@@ -1418,7 +1414,7 @@ function setGroup(id,options,selected,action) {
 }
 function opt(value,text) {return new Option(text,value);}
 const sample=()=>catalog.find(item=>item.id===state.shader);
-const stepNames=()=>[tr('Unity 標準','Standard URP'),tr('単純な対数化（説明用）','Naive mapping (illustration)'),tr('Omni の変換','Omni conversion')];
+const stepNames=()=>[tr('Unity 標準','Standard URP'),tr('ただ縮めた場合','Plain mapping'),tr('Omni','Omni')];
 function shaderOptions(preferred) {
  const query=$('search').value.trim().toLowerCase();
  const hits=catalog.filter(v=>(v.id+' '+v.name+' '+v.path).toLowerCase().includes(query));
@@ -1430,7 +1426,7 @@ const exclusions={
  '2d':['URP の 2D シェーダーは対数化の対象外です。Sprite Renderer 用の材質として扱います。','URP 2D shaders are outside Radial conversion. They remain Sprite Renderer materials.'],
  'target':['この Graph の SubTarget は物理照明の規約が確認されていないため、変換を停止します。','Conversion stops for this Graph SubTarget because its physical lighting contract has not been verified.'],
  'tmp':['元の TMP ShaderLab は非対応です。TMP_SDF-URP Lit または Unlit の Graph を選んで経路を確認できます。','Legacy TMP ShaderLab is unsupported. Select a TMP_SDF-URP Lit or Unlit graph to inspect its route.'],
- 'fixed':['色を書く固定機能 Pass は変換できません。同じプロパティを宣言した対応 URP シェーダーを代替として登録できます。','Fixed-function colour passes cannot be converted. Register a supported URP substitute with matching properties.']
+ 'fixed':['色を書く固定機能 Pass は変換できません。同じプロパティを宣言した対応 URP シェーダーを代替として登録できます。','Fixed-function color passes cannot be converted. Register a supported URP substitute with matching properties.']
 };
 function sourcePair() {
  const p=sample()?.passes[Number($('pass').value)];
@@ -1448,38 +1444,29 @@ function authorNote(item) {
  if(id.startsWith('Autodesk')) return tr('旧 Master Node を現在のブロックへ更新してから注入します。下で元のノードと追加関数を比べてください。','The old Master Node is upgraded before injection. Compare the source node and added functions below.');
  if(id.includes('Terrain')) return tr('地表、追加レイヤー、遠景のベースマップ生成には異なる Pass があります。地表の検査は木や草の描画までは検証しません。','Terrain surface, extra layers and basemap generation use different passes. Terrain surface checks do not cover trees or grass.');
  if(id.startsWith('SpeedTree')) return tr('樹木のメッシュ・ビルボード・Graph を名前で選び分けます。向きや輪郭が保たれるかを使う LOD ごとに確認してください。','Select the exact tree mesh, billboard or Graph variant. Check orientation and silhouette at each LOD you use.');
- if(id.startsWith('SpatialMapping')) return tr('投影と画素深度を Pass 本文で扱う例です。Occlusion は色を書かないので、背後の面が正しく隠れるかで確認します。','This shader handles projection and fragment depth inside its pass. Occlusion writes no colour, so inspect what it hides.');
+ if(id.startsWith('SpatialMapping')) return tr('投影と画素深度を Pass 本文で扱う例です。Occlusion は色を書かないので、背後の面が正しく隠れるかで確認します。','This shader handles projection and fragment depth inside its pass. Occlusion writes no color, so inspect what it hides.');
  if(id.startsWith('Particles')) return tr('これは URP Particle System の ShaderLab です。下の Pass で粒子用の include と生成側の処理を確認できます。','This is a URP Particle System ShaderLab shader. Inspect particle-specific includes and generated code below.');
- if(id==='BakedLit'||id==='Unlit') return tr('色を描く Pass と深度・選択の Pass を比べます。直接光のない材質でも前後関係は一致する必要があります。','Compare colour, depth and picking passes. Occlusion must agree even without direct lighting.');
+ if(id==='BakedLit'||id==='Unlit') return tr('色を描く Pass と深度・選択の Pass を比べます。直接光のない材質でも前後関係は一致する必要があります。','Compare color, depth and picking passes. Occlusion must agree even without direct lighting.');
  return tr('選んだ名前の Pass または Graph を下で開き、描画用の位置と物理量がどこで分かれるかを追ってください。','Open this shader’s pass or graph below and trace where raster coordinates and physical inputs diverge.');
 }
 function renderShader() {
  const item=sample();const active=Boolean(item?.topics.length);
  $('lesson').hidden=$('source').hidden=!active;
- $('catalog-note').textContent=!item?tr('一致する項目がありません。','No matching shaders.'):active?item.path:T(exclusions[item.path]);
+ $('catalog-note').textContent=!item?tr('一致する項目がありません。','No matching shaders.'):active?'':T(exclusions[item.path]);
  $('topics').replaceChildren();
  $('capture').hidden=!active;
  if(!active) return;
  if(!item.topics.includes(state.topic)) state.topic=item.topics[0];
  setGroup('topics',item.topics.map(t=>[t,T(topics[t])]),state.topic,t=>{state.topic=t;if(t==='depth')$('control').value=68;showLesson();});
  $('pass').replaceChildren(...item.passes.map((p,i)=>opt(i,p[0])));
- $('sourcePath').textContent=authorNote(item);
- $('sourceHint').textContent=tr('左は入力、右は生成物またはフックの抜粋です。同名 Pass のある SubShader は先頭の例を表示します。Graph は入力ブロックと追加ノード、VFX は出力系統のフックを表示します。','Left: input. Right: output or hook excerpt. For repeated pass names the first subshader is shown. Graphs show source blocks and inserted nodes. VFX entries show hooks for the output family.');
+ $('sourceFile').textContent=item.path;$('sourcePath').textContent=authorNote(item);
  sourcePair();showLesson();
 }
 function showLesson() {
  const {topic}=state;const lesson=lessons[topic];
- $('title').textContent=T(lesson.title);$('question').textContent=T(lesson.question);
- $('feedback').textContent='';
+ $('title').textContent=T(lesson.title);
  setGroup('steps',stepNames().map((n,i)=>[i,n]),state.step,k=>{state.step=k;draw();});
  setGroup('points',topic==='light'?[[0,tr('球の正面','Front sample')],[1,tr('球の肩','Shoulder sample')]]:[],state.point,k=>{state.point=k;draw();});
- $('challenge').replaceChildren();
- if(topic==='light') {
-  const prompt=document.createElement('span');prompt.textContent=tr('自作 Lit の光源距離には？','Which position feeds your light distance?');$('challenge').append(prompt);
-  for(const [n,answer] of [[1,tr('表示位置','Mapped position')],[2,tr('物理位置','Physical position')]]) {
-   const b=document.createElement('button');b.textContent=answer;b.onclick=()=>{state.step=n;showLesson();$('feedback').textContent=n===2?tr('正解。カメラを動かしても、この点の光源距離は一定です。','Correct. Dolly the camera: this point stays the same distance from the lamp.'):tr('カメラを後退させ、固定した光源までの距離が変わるか確かめてください。','Pull the camera back and watch the distance to the fixed light.');$('challenge').querySelectorAll('button')[n-1].focus();};$('challenge').append(b);
-  }
- }
  setGroup('presets',topic==='light'?[['lit',tr('Lit の基準球','Lit reference')],['point',tr('実際の点光源配置を図に適用','Use the captured point-light layout')]]:[],state.preset || 'lit',key=>{
   state.preset=key;$('control').value=40;showLesson();
   $('presets').querySelector('[aria-pressed=true]')?.focus();
@@ -1546,7 +1533,7 @@ function draw(){
  if($('lesson').hidden || !$('diagram').clientWidth) return;
  const canvas=$('diagram'), w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- ctx.font='13px system-ui';const p=palette,u=Number($('control').value)/100,k=state.topic;
+ ctx.font='13px system-ui, sans-serif';const p=palette,u=Number($('control').value)/100,k=state.topic;
  const standard=state.step===0,wrong=state.step===1;
  let d=1+31*u;let measure='';
  const left=24,right=w-26;
@@ -1598,7 +1585,7 @@ function draw(){
   const flat=standard?6:wrong?mappedZ(6,edge):mappedZ(6,factor);
   const extent=standard?34:5;
   const py=value=>45+135*value/extent;
-  label(tr('奥行き ↓　橙＝傾いた面　青＝平面','Depth ↓    amber: tilted face    teal: flat face'),left,22);
+  label(tr('奥行き ↓　橙＝傾いた面　青＝平面','Depth ↓    amber: tilted face    blue: flat face'),left,22);
   for(let i=0;i<=90;i++){
    const t=i/90,angle=Math.hypot(1,t-.5),z0=1/((1-t)/2+t/32);
    const z1=standard?z0:wrong?1/((1-t)/mappedZ(2,edge)+t/mappedZ(32,edge)):mappedZ(z0,angle);
@@ -1617,7 +1604,7 @@ function draw(){
   const hit=4*bx/(4-by);const px=v=>left+(v+33)/39*(right-left),py=v=>172-30*v;
   line(left,172,right,172,p.faint);line(px(0),py(4),px(hit),172,wrong?p.bad:p.mapped);
   dot(px(0),py(4),6,p.mapped);dot(px(2),py(2),7,p.physical);dot(px(bx),py(by),4,p.white);dot(px(hit),172,5,p.mapped);
-  label(tr('横断面 · 黄＝光源と影、青＝固定した遮蔽物','Section · amber: light and shadow, teal: fixed blocker'),left,25);
+  label(tr('横断面 · 橙＝光源と影　青＝固定した遮蔽物','Section · amber: light and shadow, blue: fixed blocker'),left,25);
   measure=tr('床に落ちる影の位置　','Floor shadow position　')+fmt(hit)+' m';
  }else if(k==='vertex'||k==='vfx'){
   const used=standard||wrong?d:map(d);
@@ -1633,21 +1620,22 @@ function draw(){
   measure=fmt(used)+' m　 ·　'+(used>=a&&used<=b?tr('範囲内','Inside'):tr('範囲外','Outside'));
  }
  $('measurement').textContent=measure;$('diagram').setAttribute('aria-label',T(lessons[k].title)+' '+measure);
- $('explain').textContent=T(lessons[k].rule)+' '+tr('図は断面の説明モデルです。距離の写像は M=1 の log₂(1+d) です。','Section model. Distance mapping uses log₂(1+d) at M=1.');
+ $('explain').textContent=T(lessons[k].rule);
 }
+document.querySelector('main').prepend(K.header(['シェーダーの変換で、何が変わるか', 'What shader conversion changes'],['題材とシェーダーを選び、Unity 標準・ただ縮めた場合・Omni を切り替えて比べます。\n図は、横から見た説明用のモデルです。距離は log₂(1 + d) で縮めます。','Choose a topic and a shader, then compare standard URP, plain mapping and Omni.\nThe figure is a cross-section model for explanation. Distances shrink by log₂(1 + d).']));
+const hint = K.info(['']), about = () => T(lessons[state.topic].question);
+hint.replaceWith(hint); K.attachTip(hint, about); $('title').after(hint);
 function update(){
- document.documentElement.lang=ja?'ja':'en';
- const words={heading:['シェーダー変換を試す','Explore shader conversion'],findLabel:['シェーダー名・ファイルパスで検索','Search by shader name or file path'],shaderLabel:['比較するシェーダー・出力','Shader or output to compare'],searchHelp:['例として lit と入力すると、候補に Lit、Baked Lit、Unlit などが残ります。候補から比較したい項目を選びます。','For example, typing lit leaves matches such as Lit, Baked Lit, and Unlit. Choose the entry to compare from the list.'],sourceTitle:['この項目の入力と生成結果','Input and generated result for this entry'],captureTitle:['Unity の固定条件で見比べる','Compare fixed-condition Unity captures'],linesTitle:['図に対応するコード・ノード','Code and nodes behind the diagram'],passLabel:['Pass・処理','Pass or operation'],beforeLabel:['Unity 標準','Standard URP'],afterLabel:['Omni','Omni']};
+ const words={findLabel:['シェーダーを探す','Find a shader'],shaderLabel:['比べるシェーダー','Shader to compare'],sourceTitle:['入力と生成結果','Input and generated result'],captureTitle:['Unity で撮った画面','Captured in Unity'],linesTitle:['図に対応するコード','Code behind the figure'],passLabel:['Pass・処理','Pass or operation'],beforeLabel:['Unity 標準','Standard URP'],afterLabel:['Omni','Omni']};
  for(const [id,pair] of Object.entries(words)) $(id).textContent=T(pair);
- $('language').textContent=ja?'English':'日本語';$('language').lang=ja?'en':'ja';
+ $('sourceTitle').append(K.info(['左が入力、右が生成物か、そこへ足す処理の抜粋です。同じ名前の Pass が複数あるときは、先頭の例を出します。','Left: input. Right: an excerpt of the output or of the added code. For repeated pass names, the first example is shown.']));
+ $('search').placeholder='lit';
  shaderOptions(state.shader);renderShader();
 }
 $('search').oninput=()=>{shaderOptions(state.shader);renderShader();};
 $('shader').onchange=()=>{state.shader=$('shader').value;renderShader();};
 $('pass').onchange=sourcePair;$('control').oninput=draw;
-$('language').onclick=()=>{ja=!ja;update();};
-function resize(){draw();try{if(frameElement)frameElement.style.height=Math.ceil(document.querySelector('main').getBoundingClientRect().height+2)+'px';}catch{}}
-new ResizeObserver(resize).observe(document.querySelector('main'));
+K.onWidth($('diagram'),draw);
 update();
 </script>
 <script src="../figure-dock.js"></script>

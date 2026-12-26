@@ -1,221 +1,66 @@
 <!doctype html>
 <!--
-  カメラの近くの物を、世界の原点から遠い場所で描くとき、「GPU で world の座標どうしを引く」方式と、
-  「カメラからの差を先に作ってから float にする」方式(Omni の Scene BRG と Logical Transform)で、絵がどう違うかを比べる図。
-  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
-  - 標準の方式: 頂点の world の位置 fround(W + p) と、カメラの位置 fround(W + c) を単精度で持ち、差も単精度で取る。
-  - Omni の方式: 差 (p − c) を正確に作ってから、単精度へ丸める(Scene BRG はこの差を仮数と指数で渡す。RadialSceneBatchGpuLayout.cs)。
-  Math.fround で単精度の丸めを再現する。行列の掛け算の丸めは省いた、説明用の図。
+  標準の方式: 頂点とカメラの位置を先に単精度へ丸め、差も単精度で取る。
+  Omni の方式: 差を正確に作ってから単精度へ丸める(Scene BRG は差を仮数と指数で渡す。RadialSceneBatchGpuLayout.cs)。
+  Math.fround で丸めを再現する。行列の掛け算の丸めは省いた説明用の図。
 -->
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Camera relative</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 <style>
-	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --good: #15803d; --bg: #ffffff; --panel: #f4f6f9; }
-	* { box-sizing: border-box; }
-	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
-	h1 { font-size: 16px; margin: 0 0 2px; }
-	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
-	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-	button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); }
-	button.lang { color: var(--muted); white-space: nowrap; }
-	button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-	#move { white-space: nowrap; }
-	.presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-	.controls { background: var(--panel); border-radius: 8px; padding: 12px 14px; }
-	.controls label { display: block; font-weight: 600; }
-	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-	.controls small { display: block; color: var(--muted); font-weight: 400; }
-	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
-	.row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-	.views { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
-	.view h2 { font-size: 13px; margin: 0 0 4px; }
-	.view h2.std { color: var(--warm); }
-	.view h2.omni { color: var(--accent); }
-	canvas { width: 100%; aspect-ratio: 4 / 3; display: block; border: 1px solid var(--line); border-radius: 6px; background: #fbfcfd; }
-	.err { font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
-	@media (max-width: 300px) { .views { grid-template-columns: 1fr; } }
+#panels svg { aspect-ratio: 4 / 3; cursor: ew-resize; touch-action: pan-y; }
 </style>
 </head>
 <body>
-<div class="top">
-	<div>
-		<h1 data-t="title"></h1>
-		<p class="sub" data-t="sub"></p>
-	</div>
-	<button class="lang" id="lang" type="button"></button>
-</div>
-
-<div class="presets" id="presets" data-dock></div>
-
-<div class="controls" data-dock="line">
-	<label for="w"><span data-t="offset"></span> <output id="wOut"></output></label>
-	<input id="w" type="range" min="0" max="16" step="0.001" value="6.8">
-	<small data-t="offsetHelp"></small>
-</div>
-
-<div class="row" data-dock>
-	<button id="move" type="button"></button>
-	<span class="note" style="margin:0" data-t="moveHelp"></span>
-</div>
-
-<div class="views">
-	<div class="view">
-		<h2 class="std" data-t="stdTitle"></h2>
-		<canvas id="cs" width="480" height="360" role="img"></canvas>
-		<div class="err" id="es"></div>
-	</div>
-	<div class="view">
-		<h2 class="omni" data-t="omniTitle"></h2>
-		<canvas id="co" width="480" height="360" role="img"></canvas>
-		<div class="err" id="eo"></div>
-	</div>
-</div>
-
-<p class="note" data-t="note"></p>
-
+<main>
+<div id="panels" class="k-pair"></div>
+<div id="dock" data-dock></div>
+</main>
 <script>
-const TEXT = {
-	ja: {
-		other: 'English',
-		title: 'カメラの近くの物を、原点から遠い場所で描く',
-		sub: 'カメラから 12 m 先に、幅 4 m の家があります。カメラと家を、世界の原点から遠い場所へ一緒に動かして、2 つの描き方を比べます。',
-		offset: '世界の原点からの距離', offsetHelp: '家とカメラを一緒に移します。家はカメラの約 12 m 前にあります。',
-		move: 'カメラを動かす', stop: '止める', moveHelp: 'カメラを左右へゆっくり動かします。',
-		stdTitle: '絶対位置を float に丸めてから引く', omniTitle: '差を求めてから float に丸める（Scene BRG）',
-		err: (e) => `頂点の最大のずれ　${e}`,
-		note: '上から見た図です。三角がカメラ、点線が元の家、実線が丸めた後の家です。左では絶対位置を丸めると家が一点に縮む場合があります。右では原点からの距離を変えても、先に求めた差は変わりません。ここで比べているのは座標の丸めです。深度テストの誤表示率や GPU の実測値は含みません。',
-		presets: [['原点の近く', 0], ['原点から 10 km', 4], ['地球の半径', 6.804], ['月までの距離', 8.585], ['太陽までの距離', 11.175], ['1 光年', 15.976]],
-	},
-	en: {
-		other: '日本語',
-		title: 'Drawing a nearby object far from the origin',
-		sub: 'A 4 m wide house is 12 m in front of the camera. Move the camera and the house together far from the world origin, and compare two ways of drawing.',
-		offset: 'Distance from the world origin', offsetHelp: 'The camera and house move together. The house stays about 12 m ahead.',
-		move: 'Move the camera', stop: 'Stop', moveHelp: 'Moves the camera slowly left and right.',
-		stdTitle: 'Round world positions to float, then subtract', omniTitle: 'Subtract first, then round to float (Scene BRG)',
-		err: (e) => `Maximum vertex displacement  ${e}`,
-		note: 'Top view. The triangle is the camera. Dashed lines show the original house and solid lines show the rounded positions. On the left, rounding can collapse the house to a point. On the right, moving the camera and house together leaves the difference unchanged. This model shows coordinate rounding only. It excludes depth test error rates and GPU measurements.',
-		presets: [['Near the origin', 0], ['10 km from the origin', 4], ['Earth\'s radius', 6.804], ['Moon\'s distance', 8.585], ['Sun\'s distance', 11.175], ['1 light year', 15.976]],
-	},
-};
-
-let lang = 'en';
-try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころ */ }
-if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
-lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-
-const $ = (id) => document.getElementById(id);
-let moving = false, phase = 0, lastTime = 0;
-// 家の形(カメラから見て前方 12 m。x は左右、y は前後。単位 m)
-// 座標は、float の間隔(2 のべき)とたまたま重ならないよう、半端な値にしてある。
-const HOUSE = [[-2.037, 12.113], [1.961, 12.089], [2.023, 15.071], [0.017, 16.533], [-1.979, 15.047], [-2.037, 12.113]];
-
-function sup(n) { return String(n).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]); }
-function fmt(v) {
-	if (v === 0) return '0 m';
-	const a = Math.abs(v);
-	if (a >= 1e-3 && a < 1e5) return `${Number(v.toPrecision(3))} m`;
-	const [m, e] = v.toExponential(2).split('e');
-	return `${m}×10${sup(Number(e))} m`;
+(() => {
+'use strict';
+const K = OmniFigure, { t, len, node, AU, LY } = K, $ = (id) => document.getElementById(id);
+$('panels').before(K.header(['原点から遠い場所で、近くの家を描く', 'Drawing a nearby house far from the origin'],
+	['上から見た図です。家はカメラの約 12 m 前にあり、カメラと一緒に原点から離れます。点線が本当の形、実線が描かれる形です。\n絵を左右になぞると、カメラが動きます。\n座標の丸めだけを示します。深度の誤表示や GPU の実測は含みません。',
+	 'Top view. The house stays about 12 m ahead of the camera and moves with it. Dashed: true shape. Solid: drawn shape.\nDrag a picture sideways to move the camera.\nCoordinate rounding only; depth errors and GPU measurements are excluded.']));
+// 座標は、float の間隔(2 のべき)とたまたま重ならない半端な値にしてある。
+const HOUSE = [[-2.037, 12.113], [1.961, 12.089], [2.023, 15.071], [0.017, 16.533], [-1.979, 15.047]], f = Math.fround, state = { W: 3e7, cam: 0 };
+const standard = ([x, y]) => { const base = state.W * Math.SQRT1_2; return [f(f(base + x) - f(base + state.cam)), f(f(base + y) - f(base))]; };
+const omni = ([x, y]) => [f(x - state.cam), f(y)];
+function side(name, color, how, note) {
+	const box = K.panel(name, color, K.info(note)), svg = box.svg, error = K.read(['頂点のずれ(最大)', 'Largest vertex shift']);
+	for (const [k, v] of Object.entries({ viewBox: '-14.667 -20.5 29.333 22', tabindex: 0, role: 'application' })) svg.setAttribute(k, v);
+	const add = (tag, a) => { const e = node(tag, a); svg.append(e); return e; };
+	for (let g = -14; g <= 14; g += 2) add('path', { d: `M${g} -21V2M-15 ${-g - 6}H15`, stroke: 'var(--k-grid)', 'stroke-width': 0.06 });
+	const ghost = add('polygon', { fill: 'none', stroke: 'var(--k-muted)', 'stroke-width': 0.09, 'stroke-dasharray': '.3 .25' });
+	const shape = add('polygon', { fill: color, 'fill-opacity': 0.15, stroke: color, 'stroke-width': 0.18, 'stroke-linejoin': 'round' });
+	add('path', { d: 'M0 -.7 .55 .5H-.55z', fill: 'var(--k-ink)' });
+	box.append(error);
+	$('panels').append(box);
+	const move = (x) => { state.cam = Math.max(-4, Math.min(4, x)); draw(); };
+	let from = 0;
+	svg.addEventListener('pointerdown', (e) => { svg.setPointerCapture(e.pointerId); from = state.cam - (e.offsetX * 29.333) / svg.clientWidth; });
+	svg.addEventListener('pointermove', (e) => { if (svg.hasPointerCapture(e.pointerId)) move(from + (e.offsetX * 29.333) / svg.clientWidth); });
+	svg.addEventListener('keydown', (e) => { const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (way) { e.preventDefault(); move(state.cam + way * 0.1); } });
+	return () => {
+		const points = HOUSE.map(how), truth = HOUSE.map(([x, y]) => [x - state.cam, y]), text = (list) => list.map(([x, y]) => `${x},${-y}`).join(' ');
+		ghost.setAttribute('points', text(truth)); shape.setAttribute('points', text(points));
+		const worst = Math.max(...points.map(([x, y], i) => Math.hypot(x - truth[i][0], y - truth[i][1])));
+		error.say(len(worst)); svg.setAttribute('aria-label', `${t(name)}. ${len(worst)}`);
+	};
 }
-
-function project(W, camX, standard) {
-	// 返すのは、カメラから見た頂点の位置(m)。
-	return HOUSE.map(([x, y]) => {
-		if (standard) {
-			// 両軸を同じだけ移動し、原点からカメラの移動中心までの距離を W にする。
-			const base = W * Math.SQRT1_2;
-			const wx = Math.fround(base + x), cx = Math.fround(base + camX);
-			const wy = Math.fround(base + y), cy = Math.fround(base);
-			return [Math.fround(wx - cx), Math.fround(wy - cy)];
-		}
-		return [Math.fround(x - camX), Math.fround(y)];
-	});
-}
-
-function draw(canvas, pts, color) {
-	const ctx = canvas.getContext('2d');
-	const Wc = canvas.width, Hc = canvas.height;
-	ctx.clearRect(0, 0, Wc, Hc);
-	const scale = Hc / 22; // 縦 22 m を描く
-	const ox = Wc / 2, oy = Hc - 24;
-	const X = (x) => ox + x * scale, Y = (y) => oy - y * scale;
-	ctx.strokeStyle = '#eef1f5'; ctx.lineWidth = 1;
-	for (let g = -20; g <= 20; g += 2) { ctx.beginPath(); ctx.moveTo(X(g), 0); ctx.lineTo(X(g), Hc); ctx.stroke(); }
-	for (let g = 0; g <= 22; g += 2) { ctx.beginPath(); ctx.moveTo(0, Y(g)); ctx.lineTo(Wc, Y(g)); ctx.stroke(); }
-	// 本当の位置(点線)
-	ctx.strokeStyle = '#9aa5b1'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
-	ctx.beginPath();
-	const camX = Math.sin(phase) * 1.5;
-	HOUSE.forEach(([x, y], i) => (i ? ctx.lineTo(X(x - camX), Y(y)) : ctx.moveTo(X(x - camX), Y(y))));
-	ctx.stroke(); ctx.setLineDash([]);
-	// 描かれる位置
-	ctx.strokeStyle = color; ctx.lineWidth = 3;
-	ctx.beginPath();
-	pts.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
-	ctx.stroke();
-	// カメラ
-	ctx.fillStyle = '#10151b';
-	ctx.beginPath(); ctx.moveTo(X(0), Y(0) - 12); ctx.lineTo(X(0) - 9, Y(0) + 6); ctx.lineTo(X(0) + 9, Y(0) + 6); ctx.closePath(); ctx.fill();
-}
-
-function maxError(pts, camX) {
-	let e = 0;
-	HOUSE.forEach(([x, y], i) => { e = Math.max(e, Math.hypot(pts[i][0] - (x - camX), pts[i][1] - y)); });
-	return e;
-}
-
-function update() {
-	const t = TEXT[lang];
-	const W = Number($('w').value) === 0 ? 0 : 10 ** Number($('w').value);
-	$('wOut').textContent = fmt(W);
-	const camX = Math.sin(phase) * 1.5;
-	const ps = project(W, camX, true), po = project(W, camX, false);
-	draw($('cs'), ps, '#c2410c');
-	draw($('co'), po, '#1b6c99');
-	$('es').textContent = t.err(fmt(maxError(ps, camX)));
-	$('eo').textContent = t.err(fmt(maxError(po, camX)));
-}
-
-function render() {
-	const t = TEXT[lang];
-	document.documentElement.lang = lang;
-	$('lang').textContent = t.other;
-	document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
-	$('move').textContent = moving ? t.stop : t.move;
-	$('move').classList.toggle('on', moving);
-	$('cs').setAttribute('aria-label', t.stdTitle); $('co').setAttribute('aria-label', t.omniTitle);
-	const presets = $('presets'); presets.innerHTML = '';
-	t.presets.forEach(([label, w]) => {
-		const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-		b.addEventListener('click', () => { $('w').value = w; update(); });
-		presets.appendChild(b);
-	});
-	update();
-	fitFrame();
-}
-
-function tick(time) {
-	if (!moving) return;
-	if (lastTime) phase += (time - lastTime) / 1000 * 0.8;
-	lastTime = time;
-	update();
-	requestAnimationFrame(tick);
-}
-
-function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 別の出どころ */ }
-}
-
-$('w').addEventListener('input', update);
-$('move').addEventListener('click', () => { moving = !moving; lastTime = 0; render(); if (moving) requestAnimationFrame(tick); });
-$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); });
-window.addEventListener('resize', fitFrame);
-render();
+const sides = [
+	side(['先に丸めてから引く', 'Round, then subtract'], 'var(--k-standard)', standard, ['頂点とカメラの絶対位置を、先に float へ丸めます。', 'Absolute positions are rounded to float first.']),
+	side(['先に引いてから丸める(Omni)', 'Subtract, then round (Omni)'], 'var(--k-omni)', omni, ['カメラからの差を求めてから、float へ丸めます。Scene BRG と Logical Transform の方式です。', 'The difference from the camera is taken before rounding, as in Scene BRG and Logical Transform.']),
+];
+const draw = () => { for (const s of sides) s(); };
+$('dock').append(K.ruler(['原点からの距離', 'Distance from the origin'], { min: 1, max: 1e16, value: state.W, change: (v) => { state.W = v; draw(); }, marks: [
+	{ at: 100, icon: 'building', label: ['ビル', 'Building'] }, { at: 1e4, icon: 'plane', label: ['飛行機の高さ', 'Airliner altitude'] }, { at: 6.371e6, icon: 'globe', label: ['地球の半径', 'Radius of the Earth'] }, { at: 3.844e8, icon: 'moon', label: ['月まで', 'To the Moon'] }, { at: AU, icon: 'sun', label: ['太陽まで', 'To the Sun'] }, { at: LY, icon: 'star', label: ['1 光年', 'One light-year'] }] }));
+draw();
+})();
 </script>
 <script src="../figure-dock.js"></script>
 </body>

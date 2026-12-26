@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: converted Shaders put the physical position into the same formula as standard, what has been checked, and how to use full-screen fog."
-translationOf: baae3821111f8ddd
+translationOf: 2552110b37530217
 ---
 # Fog
 
@@ -35,7 +35,7 @@ With logarithmic rendering, objects are drawn at their mapped (render-space) pos
 
 On the paths that compute from the physical position, by the URP 17.6 specification fog is always computed per pixel (URP's `InitializeInputDataFog` always enables the per-pixel computation).
 
-The next diagram stands four identical posts at different distances and compares how thick the fog is on each. The graph at the top shows the real distance to a post (horizontal axis) and the fog amount (vertical axis). Drag a post number to change its distance. The three pictures below draw the same four posts with the fog of standard URP, the logarithmic Shader converted by Omni, and Unlit and Baked Lit before the fix. Standard and the converted Shader pass "the real distance to the post" to the fog formula, so they fade the same way. Unlit and Baked Lit before the fix passed "the depth after mapping". That value stays small even far away, so far posts get no fog. This diagram is drawn with the same formula; it does not run the real Shaders.
+The next diagram stands four identical posts at different distances and compares how thick the fog is on each. The graph at the top shows the real distance to a post (horizontal axis) and the fog density (vertical axis). Drag a number on the graph to change that post's distance. The three pictures below draw the same four posts with the fog of standard URP, the logarithmic Shader converted by Omni, and fog computed from the depth after mapping. Standard and Omni pass "the real distance to the post" to the fog formula, so they fade the same way. The depth after mapping stays small even far away, so using it as is leaves far posts without fog. This diagram is drawn with the same formula; it does not run the real Shaders.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/fog-space/index.html" title="Standard fog and logarithmic fog, with the same settings" loading="lazy" height="720"></iframe>
 

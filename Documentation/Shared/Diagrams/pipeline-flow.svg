@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="system-ui, 'Segoe UI', sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-size="15"><style>svg{font-family:system-ui,'Segoe UI',sans-serif;fill:#10151b}@media (prefers-color-scheme:dark){svg{fill:#eaf0f6}[fill="#10151b"]{fill:#eaf0f6}[stroke="#10151b"]{stroke:#eaf0f6}[fill="#55606d"]{fill:#b4c2d0}[stroke="#55606d"]{stroke:#b4c2d0}[fill="#d5dbe3"]{fill:#455666}[stroke="#d5dbe3"]{stroke:#455666}[fill="#ffffff"]{fill:#0f151c}[stroke="#ffffff"]{stroke:#0f151c}[fill="#f4f6f9"]{fill:#18212b}[stroke="#f4f6f9"]{stroke:#18212b}[fill="#1b6c99"]{fill:#3aa3d6}[stroke="#1b6c99"]{stroke:#3aa3d6}}</style>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#55606d"/></marker>
 <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b6c99"/></marker>
 </defs>
 <rect width="960" height="540" fill="#ffffff"/>
 <!-- CPU の帯 -->
-<rect x="10" y="10" width="940" height="330" rx="10" fill="#f4f7fa" stroke="#d5dbe3"/>
-<text x="24" y="34" font-size="15" font-weight="700" fill="#333d49">CPU</text>
+<rect x="10" y="10" width="940" height="330" rx="10" fill="#f4f6f9" stroke="#d5dbe3"/>
+<text x="24" y="34" font-size="15" font-weight="700" fill="#10151b">CPU</text>
 <!-- GPU の帯 -->
-<rect x="10" y="360" width="940" height="170" rx="10" fill="#f6f4fa" stroke="#ddd6e8"/>
-<text x="24" y="384" font-size="15" font-weight="700" fill="#333d49">GPU</text>
+<rect x="10" y="360" width="940" height="170" rx="10" fill="#f4f6f9" stroke="#d5dbe3"/>
+<text x="24" y="384" font-size="15" font-weight="700" fill="#10151b">GPU</text>
 
 <!-- 1 -->
 <rect x="24" y="140" width="150" height="70" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
@@ -25,7 +25,7 @@
 <rect x="376" y="140" width="150" height="70" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
 <circle cx="400" cy="175" r="15" fill="#1b6c99"/><text x="400" y="180" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3</text>
 <text x="422" y="168" fill="#10151b">ViewSnapshot</text>
-<text x="422" y="188" fill="#10151b">m · 2ᵏ, log₂M</text>
+<text x="422" y="188" fill="#10151b">m · 2ᵏ</text>
 <!-- 4 -->
 <rect x="552" y="140" width="110" height="70" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
 <circle cx="576" cy="175" r="15" fill="#1b6c99"/><text x="576" y="180" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">4</text>
@@ -65,22 +65,22 @@
 
 <!-- 6 -->
 <rect x="24" y="406" width="200" height="90" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
-<circle cx="48" cy="430" r="15" fill="#6b4fa0"/><text x="48" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">6</text>
+<circle cx="48" cy="430" r="15" fill="#1b6c99"/><text x="48" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">6</text>
 <text x="72" y="435" fill="#10151b">p' = û · F(d)</text>
-<text x="40" y="472" fill="#10151b">F(d) = log₂(1 + d·M)</text>
+<text x="40" y="472" fill="#10151b">F(d) = log₂(1 + d)</text>
 <!-- 7 -->
 <rect x="258" y="406" width="200" height="90" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
-<circle cx="282" cy="430" r="15" fill="#6b4fa0"/><text x="282" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">7</text>
+<circle cx="282" cy="430" r="15" fill="#1b6c99"/><text x="282" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">7</text>
 <text x="306" y="435" fill="#10151b">SV_Depth</text>
 <text x="274" y="472" fill="#10151b">z ← F(d) / px</text>
 <!-- 8 -->
 <rect x="492" y="406" width="200" height="90" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
-<circle cx="516" cy="430" r="15" fill="#6b4fa0"/><text x="516" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">8</text>
+<circle cx="516" cy="430" r="15" fill="#1b6c99"/><text x="516" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">8</text>
 <text x="540" y="435" fill="#10151b">L(p), n</text>
 <text x="508" y="472" fill="#10151b">p ≠ p'</text>
 <!-- 9 -->
 <rect x="726" y="406" width="210" height="90" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
-<circle cx="750" cy="430" r="15" fill="#6b4fa0"/><text x="750" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">9</text>
+<circle cx="750" cy="430" r="15" fill="#1b6c99"/><text x="750" y="435" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">9</text>
 <text x="774" y="435" fill="#10151b">Game · Scene</text>
 <text x="742" y="472" fill="#10151b">Player · Picking</text>
 

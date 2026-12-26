@@ -2,17 +2,17 @@
 id: quickstart.camera
 status: draft
 description: Check the RadialCamera Inspector on a Camera, and learn that you only need to set the logical near and logical far values.
-translationOf: e83ebb0424555e64
+translationOf: 83279341233b52b6
 ---
 # Set up the camera
 
 A Camera that draws with logarithmic rendering has a `RadialCamera`. You only set two values: logical near and logical far. The Quick Start works with the default values.
 
-## Compare camera Near and logical Near
+## See where the Near you set clips
 
-Before editing the Quick Start scene, vary one Near value in the diagram. Identify which belongs to the Unity Camera and which belongs to RadialCamera.
+Before editing the Quick Start scene, move Near in the diagram. The blue line is the Near you set; the dashed line is where clipping actually happens. At the screen centre, drawing starts slightly closer than the value you set.
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Compare camera Near and logical Near" loading="lazy" height="820"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="See where the Near you set clips" loading="lazy" height="820"></iframe>
 
 [Open the interactive example on its own](../../Shared/Interactive/view-scale-explorer/index.html)
 

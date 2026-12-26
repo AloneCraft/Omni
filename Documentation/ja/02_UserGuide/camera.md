@@ -87,7 +87,7 @@ $$
 - M = 1 でも、写像は恒等になりません。原点の近くの傾きは、$M / \ln 2$ です。
 - 既定では、Camera の Near が 0.3 m で、論理 Near も 0.3 m なので、M = 1 です。
 
-![Camera の Near と論理 Near の関係の図。M は Camera の Near を論理 Near で割った値。](../../Shared/Diagrams/logical-near-and-camera-near.svg)
+![視錐台の上半分を横から見て、論理 Near の平面と、ハードウェアの Near が実際に切る位置を比べた図。](../../Shared/Diagrams/logical-near-and-camera-near.svg)
 
 写像の式と、M の意味は、[放射対数写像の定義](../05_TechnicalReference/radial-mapping.md)にあります。
 

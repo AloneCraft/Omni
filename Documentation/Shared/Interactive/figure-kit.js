@@ -62,6 +62,8 @@
 	.k-seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 10px; border: 0; border-radius: 6px; background: none; white-space: nowrap; }
 	.k-seg button:hover { background: var(--k-soft); }
 	.k-seg button[aria-pressed=true] { background: var(--k-bg); box-shadow: 0 0 0 1.5px var(--k-omni); font-weight: 600; }
+	.k-action { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 2px 12px; border: 1px solid var(--k-line); border-radius: 8px; background: var(--k-bg); }
+	.k-action:hover { background: var(--k-soft); }
 	.k-ruler { min-width: 0; }
 	.k-ruler-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 	.k-ruler output { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -74,20 +76,34 @@
 	.k-ruler input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--k-line); }
 	.k-ruler input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--k-bg); border-radius: 50%; background: var(--k-omni); box-shadow: 0 0 0 1px var(--k-omni); }
 	.k-ruler input::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--k-bg); border-radius: 50%; background: var(--k-omni); box-shadow: 0 0 0 1px var(--k-omni); }
+	.k-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 14px; }
+	.k-panel { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
+	.k-panel h2 { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+	.k-panel h2::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
+	.k-panel > svg, .k-panel > canvas { display: block; width: 100%; border: 1px solid var(--k-line); border-radius: 8px; background: var(--k-bg); }
+	.k-panel > svg.k-chart { border: 0; }
+	.k-scene { --k-ink: #eaf0f6; --k-muted: #b4c2d0; --k-line: #455666; --k-bg: #101c28; --k-omni: #3aa3d6; --k-standard: #f0c27a; display: block; width: 100%; border-radius: 8px; background: #101c28; font-size: 13px; color-scheme: dark; }
+	.k-scene text { fill: var(--k-ink); }
+	.k-read { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+	.k-read span { color: var(--k-muted); } .k-read output { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; }
+	.k-verdict { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+	.k-verdict[data-kind=check] { color: var(--k-good); } .k-verdict[data-kind=cross], .k-verdict[data-kind=outside] { color: var(--k-bad); } .k-verdict[data-kind=mixed] { color: light-dark(#8a5a00, #f0c24a); }
 	.k-chart { display: block; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
 	.k-chart:focus:not(:focus-visible) { outline: none; }
 	.k-chart text { fill: var(--k-muted); } .k-chart text.k-strong { fill: var(--k-ink); font-weight: 600; }
 	.k-chart .k-grid { stroke: var(--k-grid); } .k-chart .k-axis { stroke: var(--k-line); }
-	.k-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+	.k-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 	.k-table th, .k-table td { padding: 6px 8px; border-bottom: 1px solid var(--k-line); text-align: right; font-weight: 400; white-space: nowrap; }
-	.k-table thead th { color: var(--k-muted); font-size: 12px; } .k-table th:first-child { text-align: left; }
+	.k-table thead th { color: var(--k-muted); font-size: 12px; } .k-table th:first-child { width: 31%; text-align: left; white-space: normal; }
+	.k-table th:first-child:nth-last-child(2) { width: 62%; }
 	.k-table tbody th { font-weight: 600; } .k-table .k-key { margin-right: 8px; }
 	.k-more { border: 1px solid var(--k-line); border-radius: 8px; }
 	.k-more > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; list-style: none; }
 	.k-more > summary::-webkit-details-marker { display: none; }
 	.k-more > summary::after { content: ''; width: 7px; height: 7px; margin: 0 4px 0 auto; border: solid var(--k-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 	.k-more[open] > summary::after { transform: rotate(-135deg); }
-	.k-fold > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding-right: 8px; color: var(--k-muted); font-size: 13px; cursor: pointer; list-style: none; }
+	.k-fold { flex: 1 0 100%; }
+	.k-fold > summary { display: flex; align-items: center; gap: 8px; min-height: 30px; padding-right: 8px; color: var(--k-muted); font-size: 13px; cursor: pointer; list-style: none; }
 	.k-fold > summary::-webkit-details-marker { display: none; }
 	.k-fold > summary::after { content: ''; width: 6px; height: 6px; border: solid; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 	.k-fold[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
@@ -112,6 +128,16 @@
 		sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>',
 		star: '<path d="m12 3 2.500 6.500L21 12l-6.500 2.500L12 21l-2.500-6.500L3 12l6.500-2.500z"/>',
 		galaxy: '<ellipse cx="12" cy="12" rx="9.500" ry="4" transform="rotate(-25 12 12)"/><circle cx="12" cy="12" r="1.800"/>',
+		globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 2.600 4 5.600 4 9s-1 6.400-4 9c-3-2.600-4-5.600-4-9s1-6.400 4-9z"/>',
+		universe: '<circle cx="12" cy="12" r="9"/><path d="M8 9h.1M14.500 7.500h.1M11.500 12h.1M7.500 14.500h.1M15.500 13h.1M12 17h.1"/>',
+		tower: '<path d="M12 2v4M12 6 6 21M12 6l6 15M8.800 14h6.400M10.300 10h3.400M4 21h16"/>',
+		bolt: '<path d="m8 3 8 0 3 5-3 5H8L5 8zM9 13v8h6v-8M9 16l6 1.500M9 19l6 1.500"/><circle cx="12" cy="8" r="2"/>',
+		fog: '<path d="M4 8h12M8 12h12M3 16h13M9 20h8M7 4h9"/>',
+		eye: '<path d="M2.500 12c2.500-4.500 6-6.500 9.500-6.500s7 2 9.500 6.500c-2.500 4.500-6 6.500-9.500 6.500S5 16.500 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+		light: '<path d="M9 18h6M10 21h4M8.500 15.500C6.500 14 5.500 12 5.500 9.700a6.500 6.500 0 0 1 13 0c0 2.300-1 4.300-3 5.800z"/>',
+		clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
+		reset: '<path d="M4 5v5h5M4.700 10A8 8 0 1 1 4 13.500"/>',
+		code: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>',
 		paper: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
 		hand: '<path d="M8 13V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2 7-5.500 7S6.500 18.500 4 14.500c1-1.500 2.500-1.200 4 .5"/>',
 		mountain: '<path d="m2 20 7.500-13L14 14l2.500-3.500L22 20zM7.500 10.500l2 1.500 2-1.500"/>',
@@ -158,10 +184,10 @@
 	// 長さの書き方。どの図でも同じ単位の切り替えを使う。
 	const AU = 149597870700, LY = 9460730472580800;
 	const UNITS = [
-		[LY * 1e12, ['兆光年', 'trillion ly'], 0.1], [LY * 1e8, ['億光年', '×10⁸ ly'], 1], [LY * 1e4, ['万光年', '×10⁴ ly'], 1], [LY, ['光年', 'ly'], 0.1], [AU, ['天文単位', 'au'], 0.6],
-		...(ja ? [[1e7, '万 km', 1]] : []), [1e3, 'km', 1], [1, 'm', 1], [1e-2, 'cm', 1], [1e-3, 'mm', 0.1], [1e-6, 'µm', 1], [0, 'nm', 0],
+		[LY * 1e12, ['兆光年', 'trillion ly'], 0.1], ...(ja ? [[LY * 1e8, '億光年', 1], [LY * 1e4, '万光年', 1]] : [[LY * 1e9, 'billion ly', 0.1], [LY * 1e6, 'million ly', 0.1]]), [LY, ['光年', 'ly'], 0.1], [AU, ['天文単位', 'au'], 0.6],
+		...(ja ? [[1e7, '万 km', 1]] : []), [1e3, 'km', 1], [1, 'm', 1], [1e-2, 'cm', 1], [1e-3, 'mm', 0.1], [1e-6, 'µm', 1], [1e-9, 'nm', 0.001], [0, 'm', 0],
 	];
-	const unitOf = (metres) => { const [size, name] = UNITS.find(([size, , from]) => metres >= size * from * 0.99999); return [size || 1e-9, t(name)]; };
+	const unitOf = (metres) => { const [size, name] = UNITS.find(([size, , from]) => metres >= size * from * 0.99999); return [size || 1, t(name)]; };
 	const len = (metres, digits = 3, fixed = false) => { if (!Number.isFinite(metres)) return '—'; if (metres === 0) return '0 m'; const [size, name] = unitOf(metres); return `${num(metres / size, digits, fixed)} ${name}`; };
 	const range = (from, to, digits = 4) => { const [size, name] = unitOf(from); return `${num(from / size, digits, true)}–${num(to / size, digits, true)} ${name}`; };
 	const percent = (ratio) => { const p = ratio * 100; return `${p === 0 ? '0' : p < 0.1 ? '<0.1' : p.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`; };
@@ -225,6 +251,8 @@
 		return box;
 	};
 
+	const action = (label, name, press) => { const b = make('button', 'k-action', icon(name), t(label)); b.type = 'button'; b.addEventListener('click', press); return b; };
+
 	// ふだんは畳んでおく設定。いまの値だけを見出しに出す。box.say(文字) で見出しの値を変える。
 	const fold = (label, name, ...children) => {
 		const out = make('output'), summary = make('summary', '', icon(name), make('span', '', t(label)), out), box = make('details', 'k-fold', summary, make('div', 'k-row', ...children));
@@ -232,31 +260,44 @@
 		return box;
 	};
 
-	// 目印つきの物差し。値は 10 の累乗でつまみに割り当てる。marks: { at, icon, label }
-	const ruler = (label, { min, max, value, marks = [], change, format = len }) => {
+	// 2 つの絵を横に並べる枠。dot は意味の色(Omni は --k-omni、標準は --k-standard)。
+	const panel = (name, dot, ...extra) => {
+		const svg = node('svg'), box = make('section', 'k-panel', make('h2', '', make('span', '', t(name)), ...extra), svg);
+		box.firstChild.style.setProperty('--dot', dot);
+		box.svg = svg;
+		return box;
+	};
+	// 名前を左、値を右に置く 1 行。row.say(文字) で値を変える。
+	const read = (label, note) => { const out = make('output'), row = make('div', 'k-read', make('span', '', t(label), ...(note ? [info(note)] : [])), out); row.say = (text) => { if (out.textContent !== text) out.textContent = text; }; return row; };
+	// 判定。box.say(種類, 文字)。種類は check・mixed・cross・outside。
+	const verdict = () => { const box = make('div', 'k-verdict'); box.say = (kind, text) => { if (box.dataset.kind === kind && box.textContent === t(text)) return; box.dataset.kind = kind; box.replaceChildren(icon(kind), t(text)); }; return box; };
+
+	// 目印つきの物差し。値は 10 の累乗でつまみに割り当てる(linear を付けると等間隔)。marks: { at, icon, label }
+	const ruler = (label, { min, max, value, marks = [], change, format = len, linear = false, step = 0.01 }) => {
+		const to = linear ? Number : Math.log10, from = linear ? (u) => Number(u) : (u) => Number((10 ** Number(u)).toPrecision(3));
 		const name = make('span', '', t(label)), out = make('output'), input = make('input'), row = make('div', 'k-marks');
-		Object.assign(input, { type: 'range', min: Math.log10(min), max: Math.log10(max), step: 0.01 });
+		Object.assign(input, { type: 'range', min: to(min), max: to(max), step });
 		input.setAttribute('aria-label', t(label));
-		const lo = Math.log10(min), hi = Math.log10(max);
-		const box = make('div', 'k-ruler', make('div', 'k-ruler-head', name, out), row, input);
+		const lo = to(min), hi = to(max);
+		const box = make('div', 'k-ruler', make('div', 'k-ruler-head', name, out), ...(marks.length ? [row] : []), input);
 		const show = () => {
 			out.textContent = format(box.value);
 			input.setAttribute('aria-valuetext', out.textContent);
-			for (const b of row.children) b.setAttribute('aria-pressed', String(Math.abs(b.at / box.value - 1) < 1e-3));
+			for (const b of row.children) b.setAttribute('aria-pressed', String(Math.abs(b.at - box.value) <= 1e-3 * Math.abs(b.at)));
 		};
-		box.set = (v) => { box.value = Math.min(max, Math.max(min, v)); input.value = Math.log10(box.value); show(); };
+		box.set = (v) => { box.value = Math.min(max, Math.max(min, v)); input.value = to(box.value); show(); };
 		for (const mark of marks) {
 			const b = make('button', '', icon(mark.icon));
 			b.type = 'button';
 			b.at = mark.at;
-			b.style.left = `${(100 * (Math.log10(mark.at) - lo)) / (hi - lo)}%`;
+			b.style.left = `${(100 * (to(mark.at) - lo)) / (hi - lo)}%`;
 			const text = `${t(mark.label)} ${format(mark.at)}`;
 			b.setAttribute('aria-label', text);
 			attachTip(b, text);
 			b.addEventListener('click', () => { box.set(mark.at); change(box.value); });
 			row.append(b);
 		}
-		input.addEventListener('input', () => { box.value = Number((10 ** Number(input.value)).toPrecision(3)); show(); change(box.value); });
+		input.addEventListener('input', () => { box.value = from(input.value); show(); change(box.value); });
 		box.set(value);
 		return box;
 	};
@@ -337,7 +378,14 @@
 
 	// 幅が変わったら描き直し、枠の高さを中身に合わせる。
 	const onWidth = (element, draw) => { let width = 0; new ResizeObserver(() => { const w = Math.round(element.getBoundingClientRect().width); if (w && w !== width) { width = w; draw(); } }).observe(element); };
-	const fit = () => { try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height) + 2}px`; } catch { /* 別の出どころのページでは、指定された高さのまま。 */ } };
+	// 画素の座標で描く絵。paint(幅) は、幅が変わるたびに中身を作り直す。返り値を呼ぶと描き直す。
+	const stage = (svg, height, paint) => {
+		const draw = () => { const w = Math.max(240, Math.round(svg.getBoundingClientRect().width)); svg.setAttribute('viewBox', `0 0 ${w} ${height}`); svg.style.height = `${height}px`; svg.replaceChildren(); paint(w); };
+		onWidth(svg, draw);
+		return draw;
+	};
+	const glyph = (name, x, y, color = 'var(--k-muted)') => { const e = icon(name); for (const [k, v] of Object.entries({ x: x - 9, y: y - 9, width: 18, height: 18 })) e.setAttribute(k, v); e.style.color = color; return e; };
+	const fit = () => { if (window.name === 'omni-eye-view') return; try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height) + 2}px`; root.style.overflowY = window.frameElement ? 'hidden' : ''; } catch { /* 別の出どころのページでは、指定された高さのまま。 */ } };
 	addEventListener('DOMContentLoaded', () => { new ResizeObserver(fit).observe(document.body); fit(); });
 
 	// 操作の板(figure-dock.js)がない図にも、同じ数え方で番号を付ける。
@@ -347,5 +395,5 @@
 		if (at && title) title.dataset.kNo = t([`図 ${at}`, `Figure ${at}`]);
 	});
 
-	window.OmniFigure = { ja, t, make, node, icon, key, FORMATS, AU, LY, num, power, len, range, percent, info, attachTip, header, seg, fold, ruler, chart, drag, inspect, table, onWidth };
+	window.OmniFigure = { ja, t, make, node, icon, key, FORMATS, AU, LY, num, power, len, range, percent, info, attachTip, header, seg, action, fold, panel, read, verdict, ruler, chart, drag, inspect, table, onWidth, stage, glyph };
 })();

@@ -41,7 +41,7 @@ Omni の変換は、URP が頂点位置を作る関数の呼び出しに、対�
 
 ## 頂点が見えるのに、変換漏れに気づけるか
 
-Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替えてください。次に「単純な対数化」で写像の入口を逃した頂点を見ます。近くでは区別しにくかった理由が分かったら、下の Pass 一覧で、自分の Pass が呼ぶ関数と include を照合します。Lit を選ぶと、同じ位置でも照明には別の値を渡す理由を試せます。
+Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替えてください。次に「ただ縮めた場合」で写像の入口を逃した頂点を見ます。近くでは区別しにくかった理由が分かったら、下の Pass 一覧で、自分の Pass が呼ぶ関数と include を照合します。Lit を選ぶと、同じ位置でも照明には別の値を渡す理由を試せます。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Unlit" title="頂点が見えるのに、変換漏れに気づけるか" loading="lazy" height="830"></iframe>
 

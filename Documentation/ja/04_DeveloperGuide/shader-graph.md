@@ -56,7 +56,7 @@ URP が Graph へ渡す視線は、Radial では論理視線になりません(�
 
 ## ノードが受け取る距離を試す
 
-中央の画素で、8 m 以内だけ効果を出す設定です。面を境界より奥へ動かし、「単純な対数化」と「Omni の変換」を切り替えます。距離の単位を取り違えると効果が残る理由を確認してください。Fullscreen を選ぶと画面を覆う頂点と深度を読む処理の違いを、Decal を選ぶと Projector の箱の内外判定を試せます。
+中央の画素で、8 m 以内だけ効果を出す設定です。面を境界より奥へ動かし、「ただ縮めた場合」と「Omni」を切り替えます。距離の単位を取り違えると効果が残る理由を確認してください。Fullscreen を選ぶと画面を覆う頂点と深度を読む処理の違いを、Decal を選ぶと Projector の箱の内外判定を試せます。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth" title="ノードが受け取る距離を試す" loading="lazy" height="830"></iframe>
 

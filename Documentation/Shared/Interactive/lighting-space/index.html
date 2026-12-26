@@ -1,142 +1,36 @@
 <!doctype html>
 <!--
-  照明をどの空間で計算するかを確かめる図。左は Omni と同じ約束(ラスタは写像後の位置、照明は写像前の位置と法線)、
-  右は誤った計算(写像後の位置や、写像のヤコビ行列で変えた法線で照らす)。2 つの絵は同じ写像後の形をラスタライズするので、
-  輪郭は同じで、明るさだけが違う。単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない。WebGL を使う)。
-  写像は F(d) = log2(1 + d·M)(RadialWarp.hlsl)。ヤコビ行列の逆転置での法線の変換は RadialApplyJacobianInverseTranspose と同じ形。
-  点光源の距離の減衰は URP と同じ形(1/d² × (1 − (d²/r²)²)²。RealtimeLights.hlsl の DistanceAttenuation)。
-  この図は説明用の小さな描画で、Omni の実装そのものではない(写像前の位置は頂点の値を補間して使う。画素ごとの位置の復元、
-  影、Probe は含まない)。
+  照明をどの空間で計算するかを確かめる図(WebGL)。左は Omni と同じ約束(ラスタは写像後の位置、照明は写像前の位置と法線)、
+  右は誤った計算(写像後の位置や、写像のヤコビ行列で変えた法線で照らす)。2 つの絵は同じ写像後の形をラスタライズする。
+  写像は F(d) = log2(1 + d)(RadialWarp.hlsl)。法線の変換は RadialApplyJacobianInverseTranspose と同じ形。
+  点光源の減衰は URP と同じ形(1/d² × (1 − (d²/r²)²)²。RealtimeLights.hlsl の DistanceAttenuation)。
+  説明用の小さな描画で、画素ごとの位置の復元、影、Light Probe は含まない。
 -->
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lighting space explorer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 <style>
-	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
-	* { box-sizing: border-box; }
-	body { margin: 0; padding: 14px 16px 16px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
-	h1 { font-size: 16px; margin: 0 0 2px; }
-	.sub { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
-	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-	button, .check { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--ink); white-space: nowrap; }
-	button.lang { color: var(--muted); }
-	.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 18px; background: var(--panel); border-radius: 8px; padding: 10px 14px; align-items: end; }
-	.controls label { font-weight: 600; display: block; }
-	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-	select { font: inherit; width: 100%; margin-top: 4px; }
-	input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--accent); }
-	.check { display: inline-flex; align-items: center; gap: 6px; user-select: none; }
-	.stage { position: relative; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #0e1420; aspect-ratio: 2 / 1; touch-action: none; }
-	.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
-	.cap { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; background: rgba(14, 20, 32, 0.72); color: #e8edf3; font-size: 12px; pointer-events: none; max-width: 46%; }
-	#capL { left: 8px; }
-	#capR { left: calc(50% + 8px); }
-	.divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ffffff; opacity: 0.6; pointer-events: none; }
-	@media (max-width: 640px) {
-		.controls { grid-template-columns: 1fr; }
-		.stage { aspect-ratio: 1 / 2; }
-		#capR { left: 8px; top: calc(50% + 8px); max-width: 90%; }
-		#capL { max-width: 90%; }
-		.divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; }
-	}
-	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; margin-top: 10px; }
-	td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
-	td.num { text-align: right; white-space: nowrap; font-weight: 600; }
-	.note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
-	.fallback { padding: 24px; color: #e8edf3; }
+.stage { position: relative; border-radius: 8px; overflow: hidden; background: #0e1420; touch-action: pan-y; } .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; } .stage canvas:active { cursor: grabbing; }
+.divider { position: absolute; background: #fff; opacity: .55; pointer-events: none; } .fallback { padding: 24px; color: #eaf0f6; }
+.cap { position: absolute; top: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; background: rgb(14 20 32 / .78); color: #eaf0f6; font-size: 12px; font-weight: 600; pointer-events: none; } .cap::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #eaf0f6); }
+#stage { aspect-ratio: 2 / 1; } #capL { left: 8px; } #capR { left: calc(50% + 8px); } .divider { left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; }
+@media (max-width: 640px) { #stage { aspect-ratio: 1 / 1.7; } #capR { left: 8px; top: calc(50% + 8px); } .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
 </style>
 </head>
 <body>
-<div class="top">
-	<div>
-		<h1 data-t="title"></h1>
-		<p class="sub" data-t="sub"></p>
-	</div>
-	<button class="lang" id="lang" type="button"></button>
-</div>
-
-<div class="controls" data-dock>
-	<div>
-		<label for="ld"><span data-t="ld"></span> <output id="ldOut"></output></label>
-		<input id="ld" type="range" min="0" max="3.7" step="0.01" value="1.3">
-	</div>
-	<div>
-		<label for="lh"><span data-t="lh"></span> <output id="lhOut"></output></label>
-		<input id="lh" type="range" min="-0.5" max="2.5" step="0.01" value="0.6">
-	</div>
-	<div>
-		<label for="lr"><span data-t="lr"></span> <output id="lrOut"></output></label>
-		<input id="lr" type="range" min="0" max="4" step="0.01" value="1.4">
-	</div>
-	<div>
-		<label for="ly"><span data-t="ly"></span> <output id="lyOut"></output></label>
-		<input id="ly" type="range" min="-30" max="30" step="0.5" value="-6">
-	</div>
-	<div>
-		<label for="m"><span data-t="m"></span> <output id="mOut"></output></label>
-		<input id="m" type="range" min="-3" max="3" step="0.01" value="0">
-	</div>
-	<div>
-		<label for="mode" data-t="mode"></label>
-		<select id="mode">
-			<option value="1" data-t="modePos"></option>
-			<option value="2" data-t="modeNormal"></option>
-			<option value="3" data-t="modeBoth"></option>
-		</select>
-	</div>
-	<div><label class="check"><input id="sun" type="checkbox"> <span data-t="sun"></span></label></div>
-	<div><button id="reset" type="button" data-t="reset"></button></div>
-</div>
-
-<div class="stage" id="stage">
-	<canvas id="gl"></canvas>
-	<div class="divider"></div>
-	<div class="cap" id="capL"></div>
-	<div class="cap" id="capR"></div>
-</div>
-
-<table><tbody id="rows"></tbody></table>
-<p class="note" data-t="note1"></p>
-<p class="note" data-t="note2"></p>
-
+<main>
+<div class="stage" id="stage"><canvas id="gl"></canvas><div class="divider"></div><div class="cap" id="capL"></div><div class="cap" id="capR"></div></div>
+<div id="reads" class="k-pair"></div>
+<div id="dock-light" class="k-pair" data-dock></div>
+<div id="dock-mode" class="k-row" data-dock></div>
+</main>
 <script>
+(() => {
 'use strict';
-const TEXT = {
-	ja: {
-		title: '照明は写像前の位置で計算する',
-		sub: '左右とも、同じ写像後の形をラスタライズしています(輪郭は同じ)。左は Omni と同じく、写像前の位置と法線で照らします。右は写像後の値で照らした誤りの例です。',
-		ld: '光源までの距離(前へ)', lh: '光源の床からの高さ', lr: '光の届く範囲 Range', ly: '光源の左右の向き', m: 'View Scale M',
-		mode: '右の絵の計算', modePos: '誤り: 写像後の位置で照らす', modeNormal: '誤り: 写像後の法線(ヤコビ行列)で照らす', modeBoth: '誤り: 位置も法線も写像後',
-		sun: '平行光(太陽)も当てる', reset: '視点を戻す',
-		capL: '<b>正しい</b> 写像前の位置と法線(Omni の約束)', capR: '<b>誤り</b> ',
-		rD: '光源の真下の床の点: 正しい光源までの距離', rDw: '同じ点の、写像後の位置から光源までの距離', rA: '距離の減衰(正しい / 誤り)',
-		note1: '光源は、写像前の位置に置いた点光源です(Omni は安全域の外の光源も、カメラからの論理の差の位置へ置きます)。黄色い球は光源の位置を写像して描いた印です。ドラッグで見回せます。',
-		note2: 'この図は説明用の小さな描画です。写像前の位置は頂点の値を補間して使います(Omni は画素ごとに復元します)。影、Light Probe、APV は含みません。',
-		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
-		other: 'English',
-	},
-	en: {
-		title: 'Lighting is evaluated at the unmapped position',
-		sub: 'Both sides rasterize the same mapped shapes (the outlines are identical). The left lights them with the unmapped position and normal, as Omni does. The right is a wrong example lit with mapped values.',
-		ld: 'Distance to the light (ahead)', lh: 'Light height above the floor', lr: 'Light range', ly: 'Light direction (left/right)', m: 'View Scale M',
-		mode: 'Right-hand computation', modePos: 'Wrong: light at the mapped position', modeNormal: 'Wrong: light with the mapped normal (Jacobian)', modeBoth: 'Wrong: mapped position and normal',
-		sun: 'Add a directional light (sun)', reset: 'Reset the view',
-		capL: '<b>Correct</b> unmapped position and normal (Omni\'s rule)', capR: '<b>Wrong</b> ',
-		rD: 'Floor point under the light: true distance to the light', rDw: 'Same point: distance from its mapped position to the light', rA: 'Distance attenuation (correct / wrong)',
-		note1: 'The light is a point light at its unmapped position (Omni also places lights outside the safe zone at their logical offset from the camera). The yellow ball marks the light position after mapping. Drag to look around.',
-		note2: 'This is a small renderer for explanation. The unmapped position is interpolated from the vertices (Omni reconstructs it per pixel). Shadows, Light Probes and APV are not included.',
-		noGl: 'This tool uses WebGL, which your browser cannot display.',
-		other: '日本語',
-	},
-};
-
-let lang = 'en';
-try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
-if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
-lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-
+const K = OmniFigure;
 const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
 const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
 const atten = (d2, r) => { const f = d2 / (r * r); const s = Math.max(0, 1 - f * f); return (1 / d2) * s * s; };
@@ -279,15 +173,17 @@ function setup() {
 }
 function bind(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24); }
 
-const DEFAULTS = { yaw: 0, pitch: -0.12 };
-const state = { ...DEFAULTS };
-function light() {
-	const dist = 10 ** Number($('ld').value), height = 10 ** Number($('lh').value), range = 10 ** Number($('lr').value);
-	const yaw = Number($('ly').value) * Math.PI / 180;
-	const pos = [Math.sin(yaw) * dist, GROUND + height, -Math.cos(yaw) * dist];
-	return { dist, height, range, pos, intensity: Math.max(1, height * height) * 1.2 };
-}
 
+const state = { yaw: 0, pitch: -0.12, dist: 20, height: 4, range: 25, turn: -6, mode: 1, sun: false };
+$('stage').before(K.header(['照明は、縮める前の位置で計算する', 'Lighting uses the position before mapping'], ['左右とも、縮めた後の同じ形を画面に描いています。違いは、照明に渡す位置と法線だけです。\n黄色い球が点光源です。絵をドラッグすると見回せます。\n説明用の小さな描画です。影、Light Probe、APV は含みません。', 'Both sides draw the same mapped shapes. Only the position and normal given to lighting differ.\nThe yellow ball is the point light. Drag to look around.\nA small renderer for explanation, without shadows, Light Probes or APV.']));
+const MODES = [{ value: 1, label: ['位置', 'Position'] }, { value: 2, label: ['法線', 'Normal'] }, { value: 3, label: ['両方', 'Both'] }], WRONG = [['縮めた後の位置で照らす(誤り)', 'Mapped position (wrong)'], ['縮めた後の法線で照らす(誤り)', 'Mapped normal (wrong)'], ['縮めた後の位置と法線(誤り)', 'Mapped position and normal (wrong)']];
+const right = K.read(['光源から真下の床まで: Omni', 'Light to the floor below: Omni']), wrong = K.read(['同じ所: 縮めた後の位置だと', 'Same point: with the mapped position']), a0 = K.read(['光の強さ(減衰): Omni', 'Light attenuation: Omni']), a1 = K.read(['同じ所: 縮めた後の位置だと', 'Same point: with the mapped position']);
+$('reads').append(right, wrong, a0, a1);
+$('capL').textContent = K.t(['Omni: 縮める前の位置と法線', 'Omni: unmapped position and normal']); $('capL').style.setProperty('--dot', '#3aa3d6'); $('capR').style.setProperty('--dot', '#ff9a8f');
+function light() {
+	const yaw = state.turn * Math.PI / 180, { dist, height, range } = state;
+	return { dist, height, range, pos: [Math.sin(yaw) * dist, GROUND + height, -Math.cos(yaw) * dist], intensity: Math.max(1, height * height) * 1.2 };
+}
 function render() {
 	const dpr = Math.min(window.devicePixelRatio || 1, 2);
 	const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -295,13 +191,13 @@ function render() {
 	const stacked = h > w;
 	const [vw, vh] = stacked ? [w, h / 2] : [w / 2, h];
 	const rects = stacked ? [[0, h / 2, vw, vh], [0, 0, vw, vh]] : [[0, 0, vw, vh], [w / 2, 0, vw, vh]];
-	const log2M = Number($('m').value) * Math.log2(10);
+	const log2M = 0;
 	const L = light();
 	const forward = [Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch)];
 	const vp = mul(perspective(60 * Math.PI / 180, vw / vh, F(0.05, log2M) * 0.5, F(2e5, log2M) * 1.3), lookDir(forward));
 	const mLight = (() => { const d = Math.hypot(...L.pos); const s = F(d, log2M) / d; return L.pos.map((x) => x * s); })();
 	gl.enable(gl.SCISSOR_TEST);
-	[0, Number($('mode').value)].forEach((mode, k) => {
+	[0, state.mode].forEach((mode, k) => {
 		gl.viewport(...rects[k]); gl.scissor(...rects[k]);
 		gl.clearColor(0.05, 0.07, 0.11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		gl.uniformMatrix4fv(U.uViewProj, false, vp);
@@ -311,7 +207,7 @@ function render() {
 		gl.uniform1f(U.uRange, L.range);
 		gl.uniform1f(U.uIntensity, L.intensity);
 		gl.uniform3fv(U.uSunDir, norm([0.4, 0.55, 0.3]));
-		gl.uniform1f(U.uSun, $('sun').checked ? 1 : 0);
+		gl.uniform1f(U.uSun, state.sun ? 1 : 0);
 		gl.uniform1f(U.uUnlit, 0); gl.uniform1f(U.uMarker, 0);
 		bind(sceneBuf); gl.drawArrays(gl.TRIANGLES, 0, data.length / 9);
 		gl.uniform1f(U.uUnlit, 1); gl.uniform1f(U.uMarker, 1);
@@ -321,68 +217,31 @@ function render() {
 	gl.disable(gl.SCISSOR_TEST);
 }
 
-function fmt(value) {
-	if (!Number.isFinite(value)) return '—';
-	if (value === 0) return '0';
-	const a = Math.abs(value);
-	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
-	const [mantissa, exponent] = value.toExponential(2).split('e');
-	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
-}
-const len = (m) => (m >= 1e3 ? `${fmt(m / 1e3)} km` : `${fmt(m)} m`);
 
 function update() {
-	const t = TEXT[lang];
-	document.documentElement.lang = lang;
-	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
-	$('lang').textContent = t.other;
-	const L = light();
-	const log2M = Number($('m').value) * Math.log2(10);
-	$('ldOut').textContent = len(L.dist); $('lhOut').textContent = len(L.height); $('lrOut').textContent = len(L.range);
-	$('lyOut').textContent = `${$('ly').value}°`; $('mOut').textContent = fmt(2 ** log2M);
-	$('capL').innerHTML = t.capL;
-	const sel = $('mode');
-	$('capR').innerHTML = t.capR + sel.options[sel.selectedIndex].textContent.replace(/^[^:：]*[:：]\s*/, '');
-	const p = [L.pos[0], GROUND, L.pos[2]];
-	const d = Math.hypot(...p), s = F(d, log2M) / d, pm = p.map((x) => x * s);
-	const dWrong = Math.hypot(L.pos[0] - pm[0], L.pos[1] - pm[1], L.pos[2] - pm[2]);
-	const rows = $('rows'); rows.innerHTML = '';
-	const add = (a, b) => { const tr = document.createElement('tr'); tr.innerHTML = '<td></td><td class="num"></td>'; tr.firstChild.textContent = a; tr.lastChild.textContent = b; rows.appendChild(tr); };
-	add(t.rD, len(L.height));
-	add(t.rDw, len(dWrong));
-	add(t.rA, `${fmt(atten(L.height * L.height, L.range))} / ${fmt(atten(dWrong * dWrong, L.range))}`);
+	const L = light(), p = [L.pos[0], GROUND, L.pos[2]], d = Math.hypot(...p), s = F(d, 0) / d, far = Math.hypot(...L.pos.map((v, i) => v - p[i] * s));
+	$('capR').textContent = K.t(WRONG[state.mode - 1]);
+	right.say(K.len(L.height)); wrong.say(K.len(far)); a0.say(K.num(atten(L.height * L.height, L.range))); a1.say(K.num(atten(far * far, L.range)));
 	if (gl) render();
 }
-
-function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
-}
-
-if (!gl) {
-	$('stage').innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
-} else {
+const set = (key) => (v) => { state[key] = v; update(); }, person = { at: 1.7, icon: 'person', label: ['人の背の高さ', 'Height of a person'] };
+const fold = K.fold(['光源の向きと太陽', 'Light direction and sun'], 'light'), row = fold.querySelector('.k-row');
+const say = () => fold.say(`${state.turn}° · ${K.t(state.sun ? ['太陽あり', 'Sun on'] : ['太陽なし', 'Sun off'])}`);
+$('dock-light').append(K.ruler(['光源までの距離', 'Distance to the light'], { min: 1, max: 5000, value: state.dist, change: set('dist'), marks: [{ at: 6, icon: 'person', label: ['手前の箱', 'Near box'] }, { at: 140, icon: 'building', label: ['奥の箱', 'Far box'] }] }), K.ruler(['床からの高さ', 'Height above the floor'], { min: 0.3, max: 300, value: state.height, change: set('height'), marks: [person, { at: 30, icon: 'building', label: ['ビル', 'Building'] }] }), K.ruler(['光の届く範囲(Range)', 'Light range (Range)'], { min: 1, max: 1e4, value: state.range, change: set('range') }));
+row.append(K.ruler(['左右の向き', 'Direction'], { min: -30, max: 30, step: 1, linear: true, value: state.turn, format: (v) => `${v}°`, change: (v) => { state.turn = v; say(); update(); } }), K.seg(['太陽', 'Sun'], [{ value: 0, label: ['太陽なし', 'Sun off'] }, { value: 1, icon: 'sun', label: ['太陽あり', 'Sun on'] }], 0, (v) => { state.sun = v === 1; say(); update(); }));
+$('dock-mode').append(K.make('span', '', K.t(['右の絵で、縮めた後の値を使う物', 'Mapped value used on the right'])), K.seg(['右の絵で、縮めた後の値を使う物', 'Mapped value used on the right'], MODES, 1, set('mode')), fold);
+if (!gl) $('stage').innerHTML = `<p class="fallback">${K.t(['この図は WebGL を使います。お使いのブラウザーでは表示できません。', 'This figure uses WebGL, which your browser cannot display.'])}</p>`;
+else {
 	setup();
 	let drag = null;
 	canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
-	canvas.addEventListener('pointermove', (e) => {
-		if (!drag) return;
-		state.yaw = Math.max(-1.4, Math.min(1.4, state.yaw - (e.clientX - drag.x) * 0.004));
-		state.pitch = Math.max(-1.2, Math.min(0.6, state.pitch + (e.clientY - drag.y) * 0.004));
-		drag = { x: e.clientX, y: e.clientY };
-		render();
-	});
-	const end = () => { drag = null; };
-	canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
-	$('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); update(); });
-	window.addEventListener('resize', () => { render(); fitFrame(); });
+	canvas.addEventListener('pointermove', (e) => { if (!drag) return; state.yaw = Math.max(-1.4, Math.min(1.4, state.yaw - (e.clientX - drag.x) * 0.004)); state.pitch = Math.max(-1.2, Math.min(0.6, state.pitch + (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; render(); });
+	for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = null; });
+	K.onWidth(canvas, render);
 }
-for (const id of ['ld', 'lh', 'lr', 'ly', 'm']) $(id).addEventListener('input', update);
-$('mode').addEventListener('change', update);
-$('sun').addEventListener('change', update);
-$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; update(); fitFrame(); });
-update();
-fitFrame();
+say(); update();
 window.omniLighting = { state, render, update, canvas, gl };
+})();
 </script>
 <script src="../figure-dock.js"></script>
 </body>

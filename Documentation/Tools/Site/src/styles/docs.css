@@ -40,11 +40,9 @@
 	background: #ffffff;
 }
 
-/* 図(SVG)は、暗い表示でも読めるように白い地を敷く */
+/* 図(SVG)は、色を図の中で決めている。暗い表示にも図の側が合わせる。 */
 .sl-markdown-content img[src$='.svg'] {
-	background: #ffffff;
 	border-radius: 0.5rem;
-	padding: 0.5rem;
 }
 
 /* 幅の広い表は横へ送れるようにする */

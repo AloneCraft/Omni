@@ -2,7 +2,7 @@
 id: technical.lighting-space
 status: draft
 description: Rasterization uses the mapped position while lighting uses the unmapped (physical) position, how normals and view directions are handled, how lights are placed, the spaces of Light Probes, APV and Lightmaps, and stopping on paths that cannot be given physical lighting data.
-translationOf: 13f4c4969b226b22
+translationOf: b21ab484a661e6ac
 ---
 # The space lighting is evaluated in
 
@@ -129,7 +129,7 @@ If the range the light reaches is $3h_L$, the distance measured from the mapped 
 
 ## Try it
 
-Move the position of the light and the View Scale to compare a picture lit at the unmapped position with a wrong picture lit with mapped values. The silhouettes in the two pictures are the same; only the brightness differs.
+Move the light and change its direction to compare a picture lit at the unmapped position with a wrong picture lit with mapped values. The silhouettes in the two pictures are the same; only the brightness differs.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/lighting-space/index.html" title="Lighting is computed at the unmapped position" loading="lazy" height="980"></iframe>
 
