@@ -20,7 +20,7 @@ description: "既存の URP プロジェクトへ Omni を入れて、対数レ�
 ## 前提
 
 - プロジェクトが、URP を使っています。Built-in Render Pipeline のプロジェクトは、先に URP へ移す必要があります(下の「Built-in RP の Material」)。
-- Unity と URP の版が、Omni の対応の範囲です。最低の Unity は `6000.6.0f1` です。開発と検証の版は、Unity `6000.6.12f1` と URP `17.6.0` です。変換の規則は URP のシェーダーのソースを書き換えるので、検証した版(URP `17.6.0`)より新しい版では、書き換えの位置が合わず、変換が止まることがあります。対応は[プラットフォームの互換性](../02_UserGuide/platforms.md)で確かめます。
+- Unity と URP の版が、Omni の対応の範囲です。最低の Unity は `6000.7.1f1` です。開発と検証の版は、Unity `6000.7.1f1` と URP `17.7.0` です。変換の規則は URP のシェーダーのソースを書き換えるので、検証した版(URP `17.7.0`)より新しい版では、書き換えの位置が合わず、変換が止まることがあります。対応は[プラットフォームの互換性](../02_UserGuide/platforms.md)で確かめます。
 - URP の Renderer の Rendering Path は、**Forward か Forward+** です。Deferred と Deferred+ は、Omni 0.1 の対象外です。
 - 対象のプラットフォームが、Windows(Direct3D 12)か Web(WebGPU)です。Android、iOS、WebGL 2、OpenGL ES 3.0、macOS の OpenGL を含む設定では、ビルドが止まります。
 - バージョン管理かバックアップがあります。
@@ -96,13 +96,13 @@ Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader 
 | 2D(Sprite など)が対数にならない | 2D の Shader と Renderer2D は、Omni 0.1 の対象外 | 遠い位置の 2D は、RadialCamera の無い別のカメラで RenderTexture に描き、メインカメラで合成する |
 | Scene を開き直すと標準に戻る | RadialCamera は Scene の変更で、保存しないと失われる | Omni Manager の `RadialCameraを自動で付ける` を入れておく。保存して残すときは、手で付けて保存する |
 | Material を変えたのに、見た目が変わらない | 一括描画は、元の Material ごとに複製を作って描く。保存されていない変更は、複製に反映されない | Omni Manager の `一括描画(BRG)` タブで、`開いているシーンを確かめ、必要なら一括描画用の Material を作り直す` を押す |
-| 変換が、版の違いで止まる | URP のシェーダーのソースを書き換える規則が、検証した版 `17.6.0` を前提にしている | 検証した版へ合わせる。新しい版では、変換が止まることがある |
+| 変換が、版の違いで止まる | URP のシェーダーのソースを書き換える規則が、検証した版 `17.7.0` を前提にしている | 検証した版へ合わせる。新しい版では、変換が止まることがある |
 
 ## 設定の理由
 
 | 設定 | 値 | そうする理由 |
 | --- | --- | --- |
-| 標準の URP のシェーダーを、利用者の環境で変換する | 同梱しない | 利用者の Unity と URP の版に合う形で作るため |
+| 標準の URP のシェーダーの対数版 | Unity と URP の版の組ごとに同梱する | 版が合わない変換結果を使わせないため。合う組が無い環境では、切り替えを始めない |
 | 変換できないものは、診断表示にする | 黄黒の斜線に赤い X | 誤った見た目を出さないため。自動で元へ戻さない |
 | 生成物を `Assets/Radial` に分ける | 購入したパッケージの外 | パッケージを更新しても、上書きされない |
 | Deferred を対象外にする | Forward / Forward+ だけ | Omni 0.1 は、Forward と Forward+ だけに対応するため。Deferred の Renderer が 1 つでもあると、使っていなくても、URP が全 Shader に GBuffer の Pass を入れてしまう |

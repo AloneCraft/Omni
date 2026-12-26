@@ -2,7 +2,7 @@
 id: guide.shader-conversion
 status: draft
 description: "What shader conversion does from the user's point of view: when it runs, what it adds, where the output goes, and how failure looks. For the rules on how to write shaders, it points to the Developer Guide."
-translationOf: 66788bff5ca96f10
+translationOf: 562f923e3ca10107
 ---
 # Shader conversion
 
@@ -127,7 +127,7 @@ A Shader into which the mapping could not be injected in any Pass (for example, 
 
 ## Notes
 
-- The targets are Forward and Forward+ in Unity 6000.6 and URP 17.6. Deferred, 2D, Built-in and HDRP Shaders are not targets. Converted Passes need Shader Model 4.5.
+- The targets are Forward and Forward+ in Unity 6.7 (6000.7) and URP 17.7. Deferred, 2D, Built-in and HDRP Shaders are not targets. Converted Passes need Shader Model 4.5.
 - "The conversion passed" and "it renders correctly in logarithmic" are separate things. Check rendering on the actual screen at far distances.
 - The conversion of hand-written Shaders works by inserting the mapping into the calls of the functions with which URP produces the vertex position. A Shader that builds vertices without going through those functions gets no mapping.
 - If Unity or URP is newer than the range Omni verified, the rewrite positions may not match and conversion may stop ([Managing shaders](shaders.md)).

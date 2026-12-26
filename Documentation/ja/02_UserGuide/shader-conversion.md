@@ -126,7 +126,7 @@ description: "シェーダーの変換が利用者の目線で何をするか。
 
 ## 注意
 
-- 対象は、Unity 6000.6 と URP 17.6 の Forward と Forward+ です。Deferred、2D、Built-in、HDRP の Shader は、対象外です。変換した Pass は、Shader Model 4.5 を必要とします。
+- 対象は、Unity 6.7(6000.7)と URP 17.7 の Forward と Forward+ です。Deferred、2D、Built-in、HDRP の Shader は、対象外です。変換した Pass は、Shader Model 4.5 を必要とします。
 - 「変換が通ったこと」と「対数で正しく描けること」は、別です。描画は、遠い距離の実際の画面で、確かめてください。
 - 手書きの Shader の変換は、URP が頂点位置を作る関数の呼び出しへ、写像を差し込む方式です。その関数を通さずに頂点を作る Shader は、写像が入りません。
 - Unity や URP が、Omni の検証した範囲より新しいと、書き換えの位置が合わず、変換が止まることがあります([シェーダーの管理](shaders.md))。

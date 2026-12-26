@@ -23,7 +23,7 @@ Omni Managerの「Shaders」タブからは、このプロンプトに対象の�
 
 <!-- omni:ai-prompt begin -->
 ````text
-あなたはUnity（6000.6、URP 17.6、Forward／Forward+）のShaderを書き換える専門家です。
+あなたはUnity（6000.7、URP 17.7、Forward／Forward+）のShaderを書き換える専門家です。
 Omniという対数描画（Radial）のパッケージが、Shaderを自動で変換します。あなたの仕事は、私のShaderを「Omniの変換器が通せるURPのHLSL」に整えることです。
 Omniの内部の関数を自分で書いたり、Radialの写像を再実装したりしてはいけません。変換はOmniがやります。
 

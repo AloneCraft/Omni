@@ -2,7 +2,7 @@
 id: guide.build
 status: draft
 description: The preparation done automatically before a Player build that uses Logarithmic Rendering, the preparation needed when you call BuildPipeline.BuildPlayer directly, the conditions under which a build stops, and how to read the messages.
-translationOf: 8285f924ca5c0f95
+translationOf: 46849a39f2980485
 ---
 # Building a player
 
@@ -32,7 +32,7 @@ With "Build" and "Build And Run" in Build Settings, the preparation is done auto
 
 1. In Build Settings, select the Scenes to build and select the build target (platform).
 2. Press "Build" or "Build And Run".
-3. Before the build, the logarithmic variants of the standard URP shaders are rebuilt in `Assets/Radial` from the project's URP shaders. The conversion-assurance verdict appears in the build log, one line per family.
+3. Before the build, Omni checks that the logarithmic variants of the standard URP shaders are present in `Assets/Radial` and prepares any that are missing. Bundled variants are used as they are. The conversion-assurance verdict appears in the build log, one line per family.
 4. If the preparation cannot be done, the reason is shown in the Console as `[Omni][Build Preparation]`, and the build does not start.
 
 ### When you call `BuildPipeline.BuildPlayer` from a script

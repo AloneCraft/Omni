@@ -2,7 +2,7 @@
 id: guide.materials
 status: draft
 description: "What happens to Materials when you switch between Standard and Logarithmic: how they go back, where generated assets are kept, and which files to put under version control."
-translationOf: a7b1b3ee9ac6ffd4
+translationOf: 46729989b9be2d03
 ---
 # Managing materials
 
@@ -53,7 +53,7 @@ A Material has no settings for switching. The records that are saved and where t
 
 Omni does not record which Material was changed to which Shader or copy. When you go back to Standard, it finds the original Shader from the GUID of the logarithmic Shader, and the original Material from the file name of the copy.
 
-Omni does not ship logarithmic versions of the standard URP Shaders. At the time of a switch, and before a build that uses logarithmic rendering, it creates them in `Assets/Radial` from the URP Shaders of your project.
+Omni bundles logarithmic versions of the standard URP Shaders for the Unity and URP combinations it has been tested with. A switch places them in `Assets/Radial`. Shaders that are not bundled are converted from the Shaders of your project.
 
 ## What happens when you change a setting
 

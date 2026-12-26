@@ -32,7 +32,7 @@ description: "Omni を入れてから、標準の描画と対数レンダリン�
 
 ## 始める前に
 
-- Unity `6000.6.0f1` 以上で、URP(Universal Render Pipeline)のプロジェクトを用意します。
+- Unity 6.7(`6000.7.1f1` 以上)で、URP(Universal Render Pipeline)のプロジェクトを用意します。
 - 配布物は GitHub Releases にあります。本体の `Omni-<version>.tgz` に Quick Start が入っています。
 
 EarthToMoon、SolarSystem、CosmicScale は、追加の Samples の `.unitypackage` に収録しています。必要な連携と導入順は[大型デモ](install.md#大型デモ)を参照してください。

@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 56d18b79aa984c41
+translationOf: 4f3edbb4d2c7b89a
 ---
 # Shader analysis, conversion and injection
 
@@ -56,7 +56,7 @@ A Material that is unconvertible is not replaced by a similar shader by guesswor
 
 | Kind | Handling | Main limits |
 | --- | --- | --- |
-| URP standard shaders (17 hand-written ones, including Terrain Lit) | Generated in the user's environment (converted shaders are not shipped) | — |
+| URP standard shaders (17 hand-written ones, including Terrain Lit) | Converted shaders are bundled for each combination of Unity and URP versions (see the section on URP profiles below) | — |
 | Shader Graph Lit, Unlit, Six-Way and Terrain Lit | General injection. In the copy of the Graph that is generated, view nodes are replaced with the logical view | Tangent-space View Direction, View Vector, Parallax nodes, and views inside Sub Graphs cannot be replaced and produce a warning ([Working with Shader Graph](../04_DeveloperGuide/shader-graph.md)) |
 | Shader Graph Fullscreen and Decal | Dedicated paths | Fullscreen does not transform vertices. Scene Depth is converted back to physical depth |
 | Graphs in the old format (Master Node) | Not injected | Stops and shows the reason and the fix (save the Graph again) |
@@ -183,7 +183,7 @@ Other shaders that use the same buffer name do not automatically receive this co
 | Recreating missing shaders | `Assets/Omni/Core/Converter/OmniMissingShaderCopies.cs` | `Restore` |
 | The GUID ledger for Materials and bake records | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | Registering replacement shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
-| Why shipping was dropped, and the idea of the guarantee | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
+| The idea of the guarantee | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | "Decision", "Design" |
 | Words on screen | `Assets/Omni/Core/Localization~/ja.po` | "For developers: choose an Omni converter manually", "Activate selected profile" and others |
 
 ## Related

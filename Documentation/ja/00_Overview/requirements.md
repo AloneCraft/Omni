@@ -9,28 +9,26 @@ Omni 0.1 が対象にする環境の要点です。詳しい表は、[対応表]
 
 ## 要点
 
-- **Unity 6000.6 と URP 17.6** が対象です。
+- **Unity 6.7(6000.7)と URP 17.7** が対象です。
 - 描画先は、**Windows(Direct3D 12)と Web(WebGPU)** で確かめています。
 - **スマートフォン(Android、iOS)は未対応**です。
 - **Forward と Forward+ だけ**に対応します。Deferred は未対応です。
-- Unity 7.0(URP 17.7)は未対応です。
+- Unity 6.6 以前と Unity 7.0 は未対応です。
 
 ## Unity とパッケージの版
 
 | 項目 | 版 |
 | --- | --- |
-| Unity(最低) | 6000.6.0f1 |
-| Unity(開発と検証に使っている版) | 6000.6.12f1 |
-| Universal RP | 17.6.0 |
-| Shader Graph、Visual Effect Graph | 17.6.0 |
-| Input System | 1.20.1 |
-| Timeline、Cinemachine | 6.6.0 |
+| Unity(最低) | 6000.7.1f1 |
+| Unity(開発と検証に使っている版) | 6000.7.1f1 |
+| Universal RP | 17.7.0 |
+| Shader Graph、Visual Effect Graph | 17.7.0 |
+| Input System | 6.7.0 |
+| Timeline、Cinemachine | 6.7.0 |
 
 URP、Input System、Visual Effect Graph、uGUI などは本体の依存です。Timeline、Cinemachine と Entities は各連携を使用するときに導入します。
 
-最低の版(6000.6.0f1)は、導入できる最低の版です。すべての機能を、この版で確かめたという意味ではありません。対数描画には、Editor のパッチ版とパッケージの内容に合う変換器が必要です。現在の対応表には、6000.6.8f1 から 6000.6.12f1 までの5版で、URP Config が異なる各2構成の代表試験の結果を掲載しています。
-
-Unity 6000.7 と URP 17.7 の組み合わせは検証中です。開発記事ではこの環境での実験を紹介しています。正式対応の範囲は上の対応表でご確認ください。
+最低の版(6000.7.1f1)は、導入できる最低の版です。すべての機能を、この版で確かめたという意味ではありません。対数描画には、Editor のパッチ版とパッケージの内容に合う変換器が必要です。確かめた組は[対応表](../Support/Compatibility/index.md)に載せています。
 
 ### 新しい版について
 

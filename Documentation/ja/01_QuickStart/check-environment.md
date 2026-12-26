@@ -11,21 +11,21 @@ Omni を入れる前に、Unity、URP、Input System の版と、描画の設定
 
 | 項目 | 必要な版 | 開発と検証に使った版 |
 | --- | --- | --- |
-| Unity | `6000.6.0f1` 以上 | `6000.6.12f1` |
-| Universal Render Pipeline(URP) | `17.6.0` | `17.6.0` |
-| Input System | `1.20.1` 以上 | `1.20.1` |
+| Unity | `6000.7.1f1` 以上の 6000.7 系 | `6000.7.1f1` |
+| Universal Render Pipeline(URP) | `17.7.0` | `17.7.0` |
+| Input System | `6.7.0` 以上 | `6.7.0` |
 | 主な検証環境 | Windows の Editor と Windows の Player | |
 
 - Visual Effect Graph は本体の依存です。Unity Timeline と Cinemachine は連携を使う場合に導入します。
 - Entities と Entities Graphics は任意です。入っているときだけ、DOTS の検査が有効になります。
-- 上の版より新しい Unity や URP では、Omni が URP のシェーダーを書き換える位置が合わず、変換が止まることがあります。Unity 7.0(URP `17.7.0`)は未対応です。
+- 上の版より新しい Unity や URP では、Omni が URP のシェーダーを書き換える位置が合わず、変換が止まることがあります。Unity 6.6 以前と Unity 7.0 は未対応です。
 
 ## 手順
 
 ### 1. Unity の版を見る
 
 1. Unity Editor のメニューから `Help > About Unity` を開きます。
-2. 版の文字列が `6000.6.0f1` 以上であることを確かめます。
+2. 版の文字列が `6000.7.1f1` 以上の 6000.7 系であることを確かめます。
 
 Unity Hub の Installs の一覧でも、プロジェクトの Unity の版を見られます。
 
@@ -33,7 +33,7 @@ Unity Hub の Installs の一覧でも、プロジェクトの Unity の版を�
 
 1. `Window > Package Manager` を開きます。
 2. 左上の一覧を `In Project` にします。
-3. 一覧から `Universal RP` を選び、右側の版が `17.6.0` であることを確かめます。
+3. 一覧から `Universal RP` を選び、右側の版が `17.7.0` であることを確かめます。
 
 `Universal RP` が一覧に無いときは、プロジェクトが URP を使っていません。URP のテンプレートでプロジェクトを作り直すか、Package Manager で `Universal RP` を入れてください。
 

@@ -2,7 +2,7 @@
 id: quickstart.index
 status: draft
 description: The steps to install Omni, compare standard and logarithmic rendering in the same Scene, and place your own object.
-translationOf: d91e8114ea657c35
+translationOf: be28e226848140b0
 ---
 # Quick Start at a glance
 
@@ -33,7 +33,7 @@ The time it takes depends on your computer and on the number of Shaders that nee
 
 ## Before you start
 
-- Prepare a project that uses URP (Universal Render Pipeline) in Unity `6000.6.0f1` or later.
+- Prepare a project that uses URP (Universal Render Pipeline) in Unity 6.7 (`6000.7.1f1` or later).
 - The packages are on GitHub Releases. Quick Start is included in `Omni-<version>.tgz`.
 
 EarthToMoon, SolarSystem and CosmicScale are available in the optional Samples `.unitypackage`. See [Large demos](install.md#large-demos) for prerequisites and installation order.

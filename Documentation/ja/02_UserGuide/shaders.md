@@ -31,7 +31,7 @@ description: "対数レンダリングに対応する標準の URP の Shader �
 
 ### 標準の URP の Shader
 
-Omni が、お使いの環境で対数版を作る、手書きの Shader は 17 本です(TerrainLit の 4 本を含む)。ほかに、URP 同梱の Shader Graph 5 本と、Decal の Shader Graph があります。
+Omni が対数版を用意する、標準の URP の手書きの Shader は 17 本です(TerrainLit の 4 本を含む)。ほかに、URP 同梱の Shader Graph 5 本と、Decal の Shader Graph があります。
 
 | 検証用 Scene | URP の Shader | 種類 |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規�
 ## 設定を変えたときの結果
 
 - Unity や URP の版を変えると、保証の段階が「保証済み」から「検査のみ合格」に変わることがあります。変換と描画は、そのまま使えます。
-- Unity や URP が、Omni の検証した範囲(URP と Shader Graph と VFX Graph は 17.6.x、Unity は 6000.6 系)より新しくなると、変換が止まることがあります。Omni は、URP の Shader のソースを文字列として書き換えるためです。Unity 7.0(URP 17.7.0)は、未対応です。
+- Unity や URP が、Omni の検証した範囲(URP と Shader Graph と VFX Graph は 17.7.x、Unity は 6000.7 系)より新しくなると、変換が止まることがあります。Omni は、URP の Shader のソースを文字列として書き換えるためです。Unity 7.0 は、未対応です。
 
 ## ほかの機能との関係
 

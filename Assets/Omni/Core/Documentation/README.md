@@ -22,19 +22,19 @@ GitHub Releases から取得した本体の `.tgz` は、`Window > Package Manag
 
 [Unity 公式の対応系列](UrpCompatibility.json)で Unity と URP の組み合わせを確認できます。Omni が同梱する対数シェーダーと変換器は `VersionedUrp~/Compatibility` の JSON に記載しています。配布候補ごとの認定結果は、受入テストが生成する `report.json` と公開時のリリースノートを参照してください。
 
-- Unity `6000.6.0f1` はパッケージメタデータの最低版です。開発と検証に使用している Editor は `6000.6.8f1`（`237b6593792b`）です。
-- Universal Render Pipeline `17.6.0`
-- Input System `1.20.1`（配布パッケージが要求するバージョン）
-- Timeline `6.6.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
-- Visual Effect Graph `17.6.0`（`Converter`が参照します）
-- Cinemachine `6.6.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）
+- Unity `6000.7.1f1` はパッケージメタデータの最低版です。開発と検証に使用している Editor も `6000.7.1f1` です。
+- Universal Render Pipeline `17.7.0`
+- Input System `6.7.0`（配布パッケージが要求するバージョン）
+- Timeline `6.7.0`（`Omni.Sequencer.Runtime`とEarthToMoonデモが参照します）
+- Visual Effect Graph `17.7.0`（`Converter`が参照します）
+- Cinemachine `6.7.0`（パッケージの依存として自動で入ります。`RadialObserverRig`のCinemachine連携で使います）
 - Entities／Entities Graphicsは任意です（あるときだけDOTSの検査を有効にします）。
 - Burst（パッケージの依存として自動で入ります。[実験的機能](#実験的機能)の`VirtualGeometry`の地形の生成などで使います）
 - Windows EditorおよびWindows Playerを主な検証環境としています。
 
 URPなどのパッケージの版は、このパッケージを作成・検証した環境の版です。別バージョンへ導入する場合は、まず Quick Startで描画経路を確認してください。
 
-Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.6.x`、Shader Graph `17.6.x`、VFX Graph `17.6.x`、Unity 6000.6系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0（URP `17.7.0`）は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
+Omniの変換規約はURPのシェーダーのソースを文字列として書き換えるので、規約を検証した版（URP `17.7.x`、Shader Graph `17.7.x`、VFX Graph `17.7.x`、Unity 6000.7系）より新しい版では、書き換え位置が合わずに変換が止まることがあります。Unity 7.0は未対応です。URP Package Samplesを切り替えると、LitとParticles Unlitの材質が変換不能になり、診断表示になります（確認した環境では、診断表示になった39件のうち38件）。この状態を早く知らせるため、対応範囲の外の版にOmniを入れると、Editorの起動時に`[Omni]`の警告をConsoleへ1回出し、Omni Managerの通知パネルにも警告を出し続けます。対数への切替の直前にも同じ警告を出します。警告は変換を止めません。
 
 UPM 導入後、現在の Unity の完全版・リビジョンと URP 関連パッケージの版・内容に一致する正式受入記録がなければ、Console と Omni Manager に「正式受入未確認」の警告が出ます。警告が出ても操作は続けられます。
 
@@ -133,7 +133,7 @@ Overlay 全体が見えない場合は、Scene View の Overlays メニューで
 
 ## 生成物
 
-標準URP Shaderの対数版はパッケージに同梱していません。利用者の環境で、標準から対数への切替のときと、対数を使うPlayer Buildの前に、プロジェクトのURPのShaderから`Assets/Radial`へ生成します。通常のビルド（Build Settings、Build And Run）では自動で生成します。`BuildPipeline.BuildPlayer`を直接呼ぶスクリプトでは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare()`を呼んでください（引数はビルドするSceneのパスで、省略するとBuild Settingsで有効なSceneを使います）。対数版が揃わないときは、理由を示してビルドを止めます。
+標準URP Shaderの対数版は、確かめたUnityとURPの版の組ごとにパッケージへ同梱しています。標準から対数への切替のときに、版の合う組を`Assets/Radial`へ入れます。同梱に無いShaderは、プロジェクトのShaderから変換します。対数を使うPlayer Buildの前には、対数版が揃っているかを確かめ、足りない物を用意します。通常のビルド（Build Settings、Build And Run）では自動で行います。`BuildPipeline.BuildPlayer`を直接呼ぶスクリプトでは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare()`を呼んでください（引数はビルドするSceneのパスで、省略するとBuild Settingsで有効なSceneを使います）。対数版が揃わないときは、理由を示してビルドを止めます。
 
 Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。変換の保証の段階（保証済み、検査のみ合格、変換不能）も[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)で説明しています。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。自分で書いたShaderやShader Graphを対数描画に対応させる方法（書き方の規則、変換できないときの対処、対応したかの確かめ方）は[自作Shaderを対数描画に対応させるガイド](CustomShaderGuide.md)に、最後の手段としてAIに書き換えさせるときのプロンプトは[CustomShaderAiPrompt.md](CustomShaderAiPrompt.md)にあります。
 
