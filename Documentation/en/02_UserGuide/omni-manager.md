@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 2ddaf5d0e7d76f2e
+translationOf: 8dce1b18fd5e9711
 ---
 # Omni Manager overview
 
@@ -79,7 +79,7 @@ When you press Apply, the following processes run in sequence.
 2. Create only the custom Shaders that are needed. Make the logarithmic copies of VFX, and rebuild those that are out of date.
 3. Check the compilation of what was created, and the logarithmic rendering contract.
 4. After everything is ready, add and enable RadialCamera, and assign the logarithmic Shaders to the Materials.
-5. Check Cameras, Materials, VFX and the restore records once more, and finish.
+5. Check Cameras, Materials and VFX once more, and finish.
 
 ### Current rendering state in the confirmation window
 
@@ -126,14 +126,14 @@ You can still choose "Standard Rendering" to restore converted assets, or open "
 
 ### Assets changed by Omni
 
-Switched Materials are recorded in the ledger in `Assets/Radial/Mappings`. The number of records is not the number of Git changes. If a Material is put back without the ledger, only the record may remain.
+This shows the number of Materials that still use a logarithmic Shader and of Materials replaced with an Omni copy. It is not the number of Git changes.
 
 "Show list" opens the list. Opening the list changes nothing. The bar at the top has the back arrow on the left, and "Check Git again" and "Restore project-wide to Standard Rendering…" on the right.
 
 | Column | Contents |
 | --- | --- |
-| Name | The recorded asset. Click to highlight it in the Project window |
-| Current state | Still logarithmic, Already restored (record only), Neither (changed by hand), Uses the Omni copy, Asset not found |
+| Name | The asset that Omni changed. Click to highlight it in the Project window |
+| Current state | Still logarithmic, Uses the Omni copy, Asset not found |
 | Kind | Material rewritten, Replaced with an Omni copy, Replaced with a diagnostic copy. Rows replaced with a copy do not rewrite the original Material |
 | Original → logarithmic | The names of the original Shader and the logarithmic Shader |
 | Git | Uncommitted changes, No changes, Not added to Git, Ignored by Git, Cannot check. Without Git, it shows "Cannot check" |
@@ -142,9 +142,7 @@ Use these to decide.
 
 - **Commit**: rows that are "Still logarithmic", when you keep logarithmic rendering. Include `ProjectSettings/Omni/Generated.manifest.json` in the same commit.
 - **Restore**: when you stop using logarithmic rendering. Use "Restore project-wide to Standard Rendering…", not Git. The target becomes project-wide and the usual confirmation window opens.
-- **Hold**: when a row is "Neither" or Git shows "Cannot check". Close with the back arrow at the upper left without changing anything.
-
-Rows that are "Already restored" need neither a commit nor a restore.
+- **Hold**: when a row is "Asset not found" or Git shows "Cannot check". Close with the back arrow at the upper left without changing anything.
 
 ### Notifications
 
@@ -203,7 +201,6 @@ When the window is narrow (less than 680 wide), these buttons move to the row be
 
 | Button | When it appears |
 | --- | --- |
-| Recover Materials | When a Material restore that stopped partway remains and the saved contents can be verified |
 | Continue Grass conversion | When the switch could not resume automatically. Choose the original scope and review the changes before continuing |
 | Restore Grass and standard rendering | After Grass is applied or when restoration stopped partway. Choose the original scope before pressing |
 

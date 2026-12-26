@@ -14,6 +14,7 @@ namespace Omni.Editor.Manager
     public sealed partial class OmniManagerWindow
     {
         private OmniSwitchRecordAudit.Summary m_RecordSummary;
+        private uint? m_RecordSummaryVersion;
         private List<OmniSwitchRecordAudit.Record> m_SwitchRecords;
         private Vector2 m_RecordsScroll;
         private string m_RecordsMessage;
@@ -113,10 +114,13 @@ namespace Omni.Editor.Manager
             Repaint();
         }
 
-        /// <summary>Layout のたびに記録を照合し、件数だけを覚えます。Git は調べません。</summary>
+        /// <summary>Layout のたびに呼びます。資産が変わったときだけ数え直し、件数だけを覚えます。Git は調べません。</summary>
         private void RefreshRecordSummary()
         {
             if (m_SwitchPending || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            uint version = AssetDatabase.GlobalArtifactDependencyVersion;
+            if (m_RecordSummaryVersion == version) return;
+            m_RecordSummaryVersion = version;
             m_RecordSummary = OmniSwitchRecordAudit.Summarize(OmniSwitchRecordAudit.Read().Select(record => record.State));
         }
 
@@ -124,17 +128,16 @@ namespace Omni.Editor.Manager
         {
             if (summary.Total == 0) return OmniL10n.Tr("No assets changed");
             return OmniL10n.Tr(
-                "{0} in total: still logarithmic {1} · already restored {2} · Omni copies {3} · other {4}",
-                summary.Total, summary.StillLogarithmic, summary.AlreadyRestored, summary.UsesCopy, summary.Other);
+                "{0} in total: still logarithmic {1} · Omni copies {2} · other {3}",
+                summary.Total, summary.StillLogarithmic, summary.UsesCopy, summary.Other);
         }
 
         /// <summary>切替欄の 1 行に収まる件数です。0 件の分類は省きます。全文はツールチップに出します。</summary>
         internal static string DescribeRecordSummaryShort(OmniSwitchRecordAudit.Summary summary)
         {
             if (summary.Total == 0) return OmniL10n.Tr("No assets changed");
-            var parts = new List<string>(4);
+            var parts = new List<string>(3);
             if (summary.StillLogarithmic > 0) parts.Add(OmniL10n.Tr("logarithmic {0}", summary.StillLogarithmic));
-            if (summary.AlreadyRestored > 0) parts.Add(OmniL10n.Tr("restored {0}", summary.AlreadyRestored));
             if (summary.UsesCopy > 0) parts.Add(OmniL10n.Tr("copies {0}", summary.UsesCopy));
             if (summary.Other > 0) parts.Add(OmniL10n.Tr("other {0}", summary.Other));
             return OmniL10n.Tr("{0} ({1})", OmniL10n.Tr("{0} assets", summary.Total), string.Join(" · ", parts));
@@ -172,9 +175,7 @@ namespace Omni.Editor.Manager
                     DrawReviewLine(OmniL10n.Tr(
                         "To restore the original Materials, select Standard Rendering and apply it in the Manager."));
                     DrawReviewLine(OmniL10n.Tr(
-                        "Hold: when a row is \"Neither\" or Git \"Cannot check\". Close this list without changing anything."));
-                    DrawReviewLine(OmniL10n.Tr(
-                        "Rows that are already restored need neither a commit nor a restore."));
+                        "Hold: when a row is \"Asset not found\" or Git \"Cannot check\". Close this list without changing anything."));
                 }
 
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -270,8 +271,6 @@ namespace Omni.Editor.Manager
                 if (!string.IsNullOrEmpty(record.AssetPath)) git += "  ·  " + record.AssetPath;
                 if (record.Kind != OmniSwitchRecordAudit.RecordKind.RewrittenMaterial)
                     git += "  ·  " + OmniL10n.Tr("The original Material is not rewritten.");
-                if (record.RestorePending)
-                    git += "  ·  " + OmniL10n.Tr("A restore was interrupted. Use \"Recover Materials\".");
                 EditorGUILayout.LabelField(git, EditorStyles.wordWrappedMiniLabel);
             }
         }

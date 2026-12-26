@@ -139,7 +139,7 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 - 対数へ切り替えて書き換わった `.mat` と `.unity` をコミットするときは、台帳も同じコミットに入れます。台帳に無い Material を参照すると、別の環境では参照を解決できません。
 - 生成物は、切替の準備のたびに今の規約で作り直します。中身が同じなら書き込みません。
 - 対数を使う Player Build の前の準備は、生成物がそろっていても、Editor のドメインにつき 1 回作り直しを頼み、系統ごとの判定をビルドログに出します。変換不能があればビルドを止めます。ビルドスクリプトからは [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md) の `Prepare` を呼びます。
-- 標準へ戻すときは、記録した元の状態へ戻します。Git で元へ戻すだけでは、台帳が実際のファイルと食い違います。
+- 標準へ戻すときは、対数用シェーダーの GUID から元のシェーダーを計算で見つけ、Material のシェーダーの欄だけを戻します。Material ごとの記録は作らないので、Git で元へ戻しても食い違いません。記録を作るのは、Omni の複製に置き換えた Material だけです(`Assets/Radial/Mappings`)。
 
 ### 自作シェーダーの機械判定
 

@@ -154,7 +154,7 @@ namespace Omni.Editor.Manager.Issues
         [Serializable] internal sealed class MaterialData
         {
             public int id, queue, sourceShader, currentShader, convertedShader, passCount, compilerWarnings, compilerErrors;
-            public bool ledgerEntry, mappingConflict, instancing;
+            public bool switchedInPlace, instancing;
             public int[] enabledPasses, keywordIds, dependencies;
             public string conversionVerdict = "unavailable";
             public string[] conversionReasons;
@@ -187,7 +187,7 @@ namespace Omni.Editor.Manager.Issues
                 int id = materials.Count + 1;
                 materials.Add(mat, id);
                 var shader = mat.shader;
-                bool mapped = OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(mat, out var source, out var converted, out bool conflict);
+                bool mapped = OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(mat, out var source, out var converted);
                 var path = AssetDatabase.GetAssetPath(shader);
                 if (!mapped && !string.IsNullOrEmpty(path))
                 {
@@ -206,7 +206,7 @@ namespace Omni.Editor.Manager.Issues
                 var dependencies = string.IsNullOrEmpty(path) ? Array.Empty<string>() : AssetDatabase.GetDependencies(path, true);
                 var record = new MaterialData { id = id, queue = mat.renderQueue, instancing = mat.enableInstancing,
                     currentShader = ShaderId(shader), sourceShader = ShaderId(source), convertedShader = ShaderId(converted),
-                    ledgerEntry = mapped, mappingConflict = conflict, passCount = mat.passCount,
+                    switchedInPlace = mapped, passCount = mat.passCount,
                     conversionVerdict = verdict?.kind.ToString() ?? "unavailable",
                     conversionReasons = verdict?.reasons?.Select(reason => reason.ToString()).ToArray(),
                     enabledPasses = Enumerable.Range(0, mat.passCount).Where(i => mat.GetShaderPassEnabled(mat.GetPassName(i))).ToArray(),

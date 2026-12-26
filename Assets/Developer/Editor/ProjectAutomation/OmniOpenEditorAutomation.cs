@@ -1327,12 +1327,6 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            if (command == "report-material-keyword-mismatch")
-            {
-                WriteResponse(id, true, OmniMaterialKeywordMismatchReport.Run());
-                return;
-            }
-
             if (command == "build-earthtomoon-windows" || command == "build-earthtomoon-windows-baseline")
             {
                 WriteResponse(id, true, RunDemoWindowsBuild(
@@ -3462,7 +3456,6 @@ public static class OmniOpenEditorAutomation
                 "open-empty-scene" => OmniSceneReferenceDiagnostics.OpenEmptyScene(false),
                 "discard-scenes-open-empty" => OmniSceneReferenceDiagnostics.OpenEmptyScene(true),
                 "loaded-scenes" => ReportLoadedScenes(),
-                "mapping-store-drop-externally-reverted" => DropExternallyRevertedMappings(),
                 "subdivide-floor-planes" => SubdivideFloorPlanes(),
                 "save-camera-combination-scene" => SaveCameraCombinationScene(),
                 "scene-culling-state" => ReportSceneCullingState(),
@@ -7279,44 +7272,6 @@ public static class OmniOpenEditorAutomation
 
         return $"Opened {scene.path} ({modeLabel}); " +
             "loaded=[" + string.Join(", ", labels) + "]";
-    }
-
-    /// <summary>
-    /// 切替の記録のうち、Materialが記録の元Shaderへ外部で戻されたもの（gitで元へ戻した場合など）だけを外します。
-    /// 記録は切替済みなのに実体が標準のままだと、統合切替は双方向とも「外部で変更された」として止まります。
-    /// それ以外の食い違い（第三のShader、Material欠落）は触らずに数だけ返します。
-    /// </summary>
-    private static string DropExternallyRevertedMappings()
-    {
-        Omni.Converter.OmniMaterialShaderMappingStore store = Omni.Converter.OmniMaterialShaderMappingStore.LoadOrCreate();
-        var dropped = new List<string>();
-        int otherConflicts = 0;
-        for (int index = store.Entries.Count - 1; index >= 0; index--)
-        {
-            Omni.Converter.OmniMaterialShaderMappingStore.Entry entry = store.Entries[index];
-            if (entry.Material == null || entry.Material.shader == entry.OmniShader)
-            {
-                continue;
-            }
-
-            if (entry.Material.shader == entry.OriginalShader)
-            {
-                dropped.Add(AssetDatabase.GetAssetPath(entry.Material));
-                store.Remove(entry);
-            }
-            else
-            {
-                otherConflicts++;
-            }
-        }
-
-        if (dropped.Count > 0)
-        {
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssetIfDirty(store);
-        }
-
-        return "dropped=" + dropped.Count + " otherConflicts=" + otherConflicts + " [" + string.Join(", ", dropped) + "]";
     }
 
     /// <summary>

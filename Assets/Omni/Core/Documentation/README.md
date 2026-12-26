@@ -137,7 +137,7 @@ Overlay 全体が見えない場合は、Scene View の Overlays メニューで
 
 Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)を参照してください。変換の保証の段階（保証済み、検査のみ合格、変換不能）も[ShaderとMaterialの運用](ShaderAndMaterialWorkflow.md)で説明しています。公開includeの空間・Pass契約は[Shader／HLSL API契約](ShaderApi.md)に記載しています。自分で書いたShaderやShader Graphを対数描画に対応させる方法（書き方の規則、変換できないときの対処、対応したかの確かめ方）は[自作Shaderを対数描画に対応させるガイド](CustomShaderGuide.md)に、最後の手段としてAIに書き換えさせるときのプロンプトは[CustomShaderAiPrompt.md](CustomShaderAiPrompt.md)にあります。
 
-Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、復元台帳など既存の管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。MaterialのShader切替を戻すための台帳は`Assets/Radial/Mappings`へ保存します。
+Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、読取専用Materialの写しなどの管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。写しへ置き換えたMaterialの台帳は`Assets/Radial/Mappings`へ保存します。その場でShaderを切り替えたMaterialには記録が無く、`Assets/Radial`を消しても標準へ戻せます。
 
 `ProjectSettings/Omni/Generated.manifest.json`は生成したMaterialとベイクの記録のGUIDと、元Assetの逆引きを記録する、Unity Assetではないプロジェクト設定データです（変換したShaderのGUIDは、元のAssetのGUIDから計算するので記録しません）。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理とバックアップへ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。旧`Assets/Radial/Generated.manifest.json`は初回移行の読取元として残りますが、Omniは以後この旧ファイルを書き換えたり自動削除したりしません。
 

@@ -826,6 +826,18 @@ namespace Omni.Converter
             return ResolveViaPackageManager(logicalPath) ?? fullPath;
         }
 
+        /// <summary>
+        /// ファイルを直接読み書きするときのパスです。Unity の Mono は、260 文字以上のパスを「ある」と答えても、
+        /// そのままでは読み書きできないことがあります。
+        /// </summary>
+        internal static string GetIoPath(string absolutePath)
+        {
+            if (Path.DirectorySeparatorChar != '\\' || absolutePath.Length < 260 ||
+                absolutePath.StartsWith(@"\\?\", StringComparison.Ordinal)) return absolutePath;
+            return absolutePath.StartsWith(@"\\", StringComparison.Ordinal)
+                ? @"\\?\UNC\" + absolutePath.Substring(2) : @"\\?\" + absolutePath;
+        }
+
         private static string ResolveViaPackageManager(string logicalPath)
         {
             if (!logicalPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase)) return null;

@@ -466,8 +466,6 @@ namespace Omni.Editor.Manager
             {
                 switch (record)
                 {
-                    case OmniMaterialShaderMappingStore.Entry entry:
-                        return sourceGuids.Contains(entry.MaterialGuid);
                     case OmniMaterialShaderMappingStore.BuiltInReplacement builtIn:
                         return MatchesSourcePath(IdentityPath(builtIn.SourceIdentity));
                     case OmniMaterialShaderMappingStore.DiagnosticReplacement diagnostic:
@@ -665,9 +663,6 @@ namespace Omni.Editor.Manager
                 {
                     switch (record)
                     {
-                        case OmniMaterialShaderMappingStore.Entry entry:
-                            store.Remove(entry);
-                            break;
                         case OmniMaterialShaderMappingStore.BuiltInReplacement builtIn:
                             store.Remove(builtIn);
                             break;
@@ -936,13 +931,6 @@ namespace Omni.Editor.Manager
         {
             var records = new List<object>();
             if (store == null) return records;
-
-            foreach (OmniMaterialShaderMappingStore.Entry entry in store.Entries)
-            {
-                if (entry.Material == null && !string.IsNullOrEmpty(entry.MaterialGuid) &&
-                    !GuidResolves(entry.MaterialGuid))
-                    records.Add(entry);
-            }
 
             foreach (OmniMaterialShaderMappingStore.BuiltInReplacement record in store.BuiltInReplacements)
             {

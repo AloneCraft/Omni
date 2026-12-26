@@ -271,7 +271,7 @@ namespace Omni.Converter
             return result;
         }
 
-        internal static string IoPath(string assetPath) => RecoverableFileWrite.GetIoPath(Path.GetFullPath(assetPath));
+        internal static string IoPath(string assetPath) => UnityAssetPathResolver.GetIoPath(Path.GetFullPath(assetPath));
 
         /// <summary>改行を LF にそろえて読みます。無ければ null です。</summary>
         internal static string ReadText(string fullPath) =>

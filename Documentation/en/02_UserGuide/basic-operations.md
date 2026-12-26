@@ -2,7 +2,7 @@
 id: guide.basic-operations
 status: draft
 description: Omni's everyday workflow (create a Scene, switch to Logarithmic Rendering, place objects, check, build), and what is preserved when you move between Standard and Logarithmic Rendering.
-translationOf: 7a65ee6b1a182414
+translationOf: 416c8be364039e36
 ---
 # Basic workflow
 
@@ -50,10 +50,10 @@ When you move between Standard and Logarithmic, Omni handles things as follows.
 | --- | --- |
 | Material files | Not duplicated. Only the Shader is switched, keeping the same `.mat` and the references the Renderer holds |
 | Material values | Textures with Scale and Offset, colors, numbers, Surface, Alpha Clip, Blend, Cull, ZWrite, Local Keywords, Passes, Instancing, GI, and the default or explicitly set Render Queue |
-| When returning to Standard | Values Omni changed are restored only if the current value is the same as right after the switch. Values you changed after the switch are kept |
+| When returning to Standard | Only the Shader field of the Material goes back to the original Shader. Values you changed while logarithmic rendering was active are kept |
 | Camera | Logarithmic Rendering adds RadialCamera and enables it. Returning to Standard disables it. A RadialCamera you added yourself is not deleted |
 
-The record of the switch is saved in `Assets/Radial/Mappings`. See [Managing materials](materials.md) for details.
+See [Managing materials](materials.md) for details.
 
 A switch is not considered successful until it is shown as complete. After the process, the Omni Manager checks the Cameras and Materials again and shows one of "Standard", "Radial" or "Mixed".
 

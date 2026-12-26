@@ -120,13 +120,13 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 直前の切替で整理した古い切替記録の要約です。整理が無ければ空です。
+        /// 直前の切替で整理した、Omni の複製の古い記録の要約です。整理が無ければ空です。
         /// </summary>
         public static string LastLedgerReconcileSummary { get; private set; } = string.Empty;
 
         /// <summary>
-        /// 切替の解析の前に、台帳の古い記録（Unityの外で元に戻されたMaterial等）を整理します。
-        /// 整理しないと「Applied Material has a conflicting Shader」で切替が両方向とも止まります。
+        /// 切替の解析の前に、Omni の複製の古い記録（Unityの外で消された複製など）を整理します。
+        /// その場で切り替えたMaterialには記録が無いので、対象になりません。
         /// </summary>
         private static void ReconcileLedgerBeforeSwitch(
             IEnumerable<Material> materials,
@@ -145,7 +145,7 @@ namespace Omni.Editor.Manager
             }
 
             LastLedgerReconcileSummary = OmniL10n.Tr(
-                "Cleaned up {0} stale switch record(s) (for example Materials restored outside Unity).",
+                "Cleaned up {0} stale record(s) of Omni copies (for example copies deleted outside Unity).",
                 count);
             // 台帳の整理が要るのは、Unityの外での変更や、切替の中断のあとだけです。異常の兆候なので警告にします。
             Debug.LogWarning("[RadialSwitch] " + LastLedgerReconcileSummary + Environment.NewLine +

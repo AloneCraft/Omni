@@ -518,7 +518,7 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// 選択したBuild Sceneが参照する、変換台帳に登録済みの未保存な元Materialだけを確定します。
+        /// 選択したBuild Sceneが参照する、対数用シェーダーの未保存な元Materialだけを確定します。
         /// </summary>
         internal static HashSet<Material> CommitDirtyBuildMaterialSources(
             RadialBrgMaterialManifest manifest, IReadOnlyList<string> buildScenes)
@@ -547,6 +547,8 @@ namespace Omni.Editor.BatchRendering
                         StringComparer.OrdinalIgnoreCase);
                 }
                 if (!dependencies.Contains(path)) continue;
+                // 描画しただけのMaterialは、ビルドの中でも保存されないので、依存Hashは変わりません。
+                if (OmniMaterialSaveFilter.IsOnlyRevalidated(path)) continue;
 
                 // Unityがビルド途中で書き込む前に、取り込み済みの元Materialと依存Hashをそろえます。
                 AssetDatabase.SaveAssetIfDirty(source);

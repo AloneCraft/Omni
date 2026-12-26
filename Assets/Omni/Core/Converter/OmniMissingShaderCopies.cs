@@ -15,9 +15,12 @@ namespace Omni.Converter
     internal static class OmniMissingShaderCopies
     {
         private static readonly Regex s_ShaderReference = new Regex(
-            @"m_Shader: \{fileID: -?[0-9]+, guid: ([0-9a-f]{32}), type: 3\}", RegexOptions.CultureInvariant);
+            @"m_Shader: \{fileID: -?[0-9]+, guid: ([0-9a-f]{32}),\s+type: 3\}", RegexOptions.CultureInvariant);
 
-        /// <summary>切替とビルドの準備の前に呼びます。作り直した対数用シェーダーの数を返します。</summary>
+        /// <summary>
+        /// 切替とビルドの準備の前に呼びます。作り直した対数用シェーダーの数を返します。作り直せない Material は元のシェーダーへ
+        /// 戻します。続く切替が、変換できない Material として扱います。
+        /// </summary>
         internal static int Restore(string folder = "Assets")
         {
             Dictionary<string, List<string>> missing = FindMissing(folder);
@@ -33,6 +36,7 @@ namespace Omni.Converter
                         AssetDatabase.LoadAssetAtPath<Shader>(source), true, out _, out _, out string reason))
                 {
                     Debug.LogWarning(OmniL10n.Tr("[Omni] Could not recreate the logarithmic version of {0}. {1}", source, reason));
+                    RestoreOriginal(materials);
                     continue;
                 }
                 restored.Add(source);
@@ -44,6 +48,18 @@ namespace Omni.Converter
                 Debug.Log(OmniL10n.Tr("[Omni] Recreated the logarithmic versions of {0} shaders that Materials refer to:\n{1}",
                     restored.Count, string.Join("\n", restored)));
             return restored.Count;
+        }
+
+        private static void RestoreOriginal(IEnumerable<string> paths)
+        {
+            var targets = new List<KeyValuePair<Material, Shader>>();
+            foreach (string path in paths)
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (OmniMaterialShaderField.TryGetOriginal(material, out Shader original))
+                    targets.Add(new KeyValuePair<Material, Shader>(material, original));
+            }
+            if (targets.Count > 0) OmniMaterialShaderField.ToOriginal(targets, "Omni: Restore Original Shaders");
         }
 
         // 見つからないシェーダーの GUID と、それを指す Material のパスです。

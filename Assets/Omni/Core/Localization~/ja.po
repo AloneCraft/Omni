@@ -3942,23 +3942,8 @@ msgid "Referenced orphans may be recoverable with Restore Orphaned Sources. You 
 msgstr "参照中の生成物は「元のマテリアルへ復元」（Restore Orphaned Sources）で元を作り直せる場合があります。参照先を差し替えることもできます。"
 
 
-msgid "Removed a ledger record whose Material no longer exists: {0}"
-msgstr "Materialが存在しない切替記録を消しました: {0}"
-
-msgid "Material is back on its original Shader; removed the old switch record: {0}"
-msgstr "Materialが元のShaderに戻っていたため、古い切替記録を消しました: {0}"
-
-msgid "Logarithmic Shader was missing; restored the original Shader so it is generated again: {0}"
-msgstr "対数Shaderが無かったため、元のShaderへ戻しました（切替で作り直します）: {0}"
-
-msgid "Both the logarithmic and the original Shader are missing; removed the record: {0}"
-msgstr "対数Shaderも元のShaderも無いため、切替記録を消しました: {0}"
-
-msgid "Material uses a different logarithmic Shader; updated the record: {0}"
-msgstr "Materialが別の対数Shaderを使っていたため、切替記録を更新しました: {0}"
-
-msgid "Shader was changed after the switch; the current Shader ({1}) becomes the new original and is converted again: {0}"
-msgstr "切替後にShaderが変更されていたため、現在のShader（{1}）を新しい元として変換し直します: {0}"
+msgid "The original Shader of {0} no longer exists in the Project, so the Material cannot be restored. Assign a Shader to the Material in the Inspector, then switch again."
+msgstr "{0} の元の Shader がプロジェクトに無いため、Material を元に戻せません。Inspector で Material に Shader を割り当ててから、もう一度切り替えてください。"
 
 msgid "Could not restore references of a stale managed Material ({0}): {1}"
 msgstr "古い管理Materialの参照を元へ戻せませんでした（{0}）: {1}"
@@ -3978,8 +3963,8 @@ msgstr "適用"
 msgid "post-check"
 msgstr "事後確認"
 
-msgid "Cleaned up {0} stale switch record(s) (for example Materials restored outside Unity)."
-msgstr "古い切替記録を{0}件整理しました（Unityの外で元に戻されたMaterialなど）。"
+msgid "Cleaned up {0} stale record(s) of Omni copies (for example copies deleted outside Unity)."
+msgstr "Omni の複製の古い記録を{0}件整理しました（Unityの外で消された複製など）。"
 
 msgid "These cannot be converted and will be shown with the diagnostic Shader (they do not stop the switch):"
 msgstr "次のMaterialは変換できないため、診断表示になります（切替は止めません）:"
@@ -4499,9 +4484,6 @@ msgstr "{0} は '{1}' を使います。変換した Pass はアルファ 0 を�
 
 msgid "{0} uses '{1}', which is not render state (fixed-function texturing or lighting, or a command Omni does not know)"
 msgstr "{0} は '{1}' を使います。これは描画の状態ではありません（固定機能のテクスチャの合成やライティング、または Omni の知らない命令です）"
-
-msgid "[Omni Material] Could not restore the saved form of the Material from before the switch; it keeps the state restored through the API (Unity adds default Properties): {0}: {1}"
-msgstr "[Omni Material] 切替前の Material の保存内容へ戻せませんでした。API で戻した状態のままです（Unity が既定値の Property を補います）: {0}: {1}"
 
 msgid "no enabled RadialCamera in {0} scene(s)"
 msgstr "有効な RadialCamera が、{0} 個の Scene のどれにもありません"
@@ -5256,12 +5238,6 @@ msgstr "光 '{0}' は、Camera '{1}' が照らせる距離({2} m。near との�
 msgid "Keep point and spot lights within that distance, raise the camera's near clip plane, or use a Directional Light for very distant light sources."
 msgstr "点光源・スポットはその距離の内側に置くか、Camera の near を大きくしてください。とても遠い光源には Directional Light を使ってください。"
 
-msgid "Recover Materials"
-msgstr "Material を復元"
-
-msgid "Recover interrupted Material restores whose saved contents can be verified."
-msgstr "途中で止まった Material の復元のうち、保存した内容を確かめられるものを復元します。"
-
 msgid "Grass conversion was interrupted during application. Inspect the switch log before recovering."
 msgstr "草の変換が適用の途中で止まりました。復元する前に、切り替えの記録を確かめてください。"
 
@@ -5685,12 +5661,6 @@ msgstr "診断表示の複製へ置き換え"
 msgid "Still logarithmic"
 msgstr "今も対数のまま"
 
-msgid "Already restored (record only)"
-msgstr "元に戻っている（記録だけ残る）"
-
-msgid "Neither (changed by hand)"
-msgstr "どちらでもない（手で変えた）"
-
 msgid "Uses the Omni copy"
 msgstr "Omni の複製を使う"
 
@@ -5739,8 +5709,8 @@ msgstr "すでに標準レンダリングです。"
 msgid "No assets changed"
 msgstr "ありません"
 
-msgid "{0} in total: still logarithmic {1} · already restored {2} · Omni copies {3} · other {4}"
-msgstr "{0} 件：対数のまま {1}・元に戻っている {2}・Omni の複製 {3}・そのほか {4}"
+msgid "{0} in total: still logarithmic {1} · Omni copies {2} · other {3}"
+msgstr "{0} 件：対数のまま {1}・Omni の複製 {2}・そのほか {3}"
 
 msgid "List of assets changed by Omni"
 msgstr "Omni が変えたアセットの一覧"
@@ -5757,11 +5727,8 @@ msgstr "コミットする：対数レンダリングを続けるとき、「今
 msgid "To restore the original Materials, select Standard Rendering and apply it in the Manager."
 msgstr "元のマテリアルへ戻すには、Manager で「標準レンダリング」を選んで適用します。"
 
-msgid "Hold: when a row is \"Neither\" or Git \"Cannot check\". Close this list without changing anything."
-msgstr "保留する：「どちらでもない」や、Git が「調べられない」の行があるとき。何も書き換えずに閉じられます。"
-
-msgid "Rows that are already restored need neither a commit nor a restore."
-msgstr "「元に戻っている」の行は、コミットも復元も要りません。"
+msgid "Hold: when a row is \"Asset not found\" or Git \"Cannot check\". Close this list without changing anything."
+msgstr "保留する：「資産が見つかりません」や、Git が「調べられない」の行があるとき。何も書き換えずに閉じられます。"
 
 msgid "Check Git again"
 msgstr "Git を調べ直す"
@@ -5777,9 +5744,6 @@ msgstr "Git：{0}"
 
 msgid "The original Material is not rewritten."
 msgstr "元の Material は書き換えません。"
-
-msgid "A restore was interrupted. Use \"Recover Materials\"."
-msgstr "復元が途中で止まっています。「Material を復元」を使ってください。"
 
 msgid "Preparing the Omni converter. Assets are not changed until it is ready."
 msgstr "Omni の変換器を準備しています。準備が終わるまで、資産は書き換えません。"
@@ -6056,9 +6020,6 @@ msgstr "使えます（初回に変換器を確認）"
 
 msgid "logarithmic {0}"
 msgstr "対数のまま {0}"
-
-msgid "restored {0}"
-msgstr "元に戻っている {0}"
 
 msgid "copies {0}"
 msgstr "複製 {0}"

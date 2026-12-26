@@ -28,6 +28,15 @@ namespace Omni.Converter
             return true;
         }
 
+        /// <summary>登録した Material が対数用シェーダーに切り替わっていれば、元のシェーダーを返す。</summary>
+        internal static bool TryResolveSource(Material material, out Shader source)
+        {
+            source = null;
+            if (material == null || !Targets.TryGetValue(material, out var entry) || material.shader != entry.Target) return false;
+            source = entry.Source;
+            return true;
+        }
+
         private sealed class Registration : IDisposable
         {
             private Material material;

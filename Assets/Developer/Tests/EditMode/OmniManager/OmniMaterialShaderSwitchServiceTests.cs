@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
 {
     public sealed class OmniMaterialShaderSwitchServiceTests
     {
-        private const string TestRoot="Assets/Radial/Tests/MaterialShaderSwitch";
+        private const string TestRoot="Assets/__OmniMaterialShaderSwitchTests";
         private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
@@ -32,6 +32,8 @@ namespace Omni.Editor.Manager.Tests
 
             OmniShaderCatalogResolver.SetPairForTests(this.m_Source,this.m_Target);
             this.m_Store=ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
+            // Scene を開くと、どこからも参照されない物は消えます。消えると、本物の記録へ書いてしまいます。
+            this.m_Store.hideFlags=HideFlags.HideAndDontSave;
             OmniMaterialShaderSwitchService.SetStoreForTests(this.m_Store);
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
         }
@@ -50,6 +52,25 @@ namespace Omni.Editor.Manager.Tests
                 this.m_QueueGraphPath=null;
             }
             AssetDatabase.Refresh();
+        }
+
+        /// <summary>試験の Material だけを標準へ戻します。Project 全体を戻す入口は、試験の外の資産まで変えるので使いません。</summary>
+        private OmniMaterialShaderSwitchService.Result RevertTestMaterials()
+        {
+            var materials=new List<Material>();
+            foreach(string guid in AssetDatabase.FindAssets("t:Material",new[] { TestRoot }))
+            {
+                materials.Add(AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid)));
+            }
+            foreach(OmniMaterialShaderMappingStore.BuiltInReplacement entry in this.m_Store.BuiltInReplacements)
+            {
+                materials.Add(entry.OriginalMaterial);
+            }
+            foreach(OmniMaterialShaderMappingStore.DiagnosticReplacement entry in this.m_Store.DiagnosticReplacements)
+            {
+                materials.Add(entry.OriginalMaterial);
+            }
+            return OmniMaterialShaderSwitchService.Revert(materials,false);
         }
 
         [Test]
@@ -100,8 +121,6 @@ namespace Omni.Editor.Manager.Tests
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
             Assert.That(material.rawRenderQueue,Is.EqualTo(2050));
-            Assert.That(this.m_Store.Entries[0].AppliedRawRenderQueue,
-                Is.Not.EqualTo(2050),"Applied snapshot must precede the user queue edit.");
 
             OmniMaterialShaderSwitchService.Plan repeated=
                 OmniMaterialShaderSwitchService.Analyze(new[] { material });
@@ -109,7 +128,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniMaterialShaderSwitchService.Apply(repeated).Changed,Is.Zero);
 
             OmniMaterialShaderSwitchService.Result reverted=
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             Assert.That(material,Is.SameAs(originalReference));
             Assert.That(material.shader,Is.SameAs(this.m_Source));
@@ -189,55 +208,6 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>
-        /// Shader Graph の材質は QueueControl が自動（0）だと、保存のたびに Queue を「基準＋オフセット」へ
-        /// 計算し直します。元の Queue が1950（基準3000−50ではない）の材質を標準へ戻した後も、実行中の
-        /// Queue が元の1950のままであることを確かめます（以前は2950になり、復元の照合が不合格でした）。
-        /// </summary>
-        [Test]
-        public void Revert_ShaderGraphMaterialWithAutoQueueControl_KeepsOriginalQueue()
-        {
-            Shader graph=AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/SixWay.shadergraph");
-            Assert.That(graph,Is.Not.Null);
-            var target=CreateQueueTarget(true);
-            OmniShaderCatalogResolver.SetPairForTests(graph,target);
-            Material material=CreateMaterial("AutoQueue",graph);
-            Assert.That(material.HasProperty("_QueueControl"),Is.True);
-            material.SetFloat("_QueueControl",0f);
-            material.SetFloat("_QueueOffset",-50f);
-            material.renderQueue=1950;
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssets();
-            Assert.That(material.rawRenderQueue,Is.EqualTo(1950),"前提: 保存後も元の Queue が残る");
-
-            OmniMaterialShaderSwitchService.Plan plan=
-                OmniMaterialShaderSwitchService.Analyze(new[] { material });
-            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
-            Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
-            // Editor を開き直した取り込みで、Shader Graph が自動の Queue（3000−50）を計算し直した状態を
-            // 再現します。適用時の1950とは違うが、利用者の編集ではありません。
-            Material reloaded=material;
-            Assert.That(reloaded.shader,Is.SameAs(target));
-            Assert.That(reloaded.HasProperty("_QueueControl"),Is.True);
-            Assert.That(reloaded.HasProperty("_Surface"),Is.True);
-            reloaded.SetFloat("_Surface",1f);
-            reloaded.SetFloat("_QueueControl",0f);
-            ValidateGraph(reloaded);
-            Assert.That(reloaded.GetFloat("_QueueControl"),Is.EqualTo(0f),"前提: 自動の Queue");
-            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(2950));
-            Assert.That(this.m_Store.Entries[0].OriginalRawRenderQueue,Is.EqualTo(1950),"original");
-            Assert.That(this.m_Store.Entries[0].PinnedAutomaticQueue,Is.False,"Surface override");
-            OmniMaterialShaderSwitchService.Result reverted=
-                OmniMaterialShaderSwitchService.RevertAll(false);
-
-            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
-            Assert.That(reloaded.shader,Is.SameAs(graph));
-            Assert.That(reloaded.rawRenderQueue,Is.EqualTo(1950),
-                $"queue control={reloaded.GetFloat("_QueueControl")} serialized={GetSerializedQueue(reloaded)}");
-            Assert.That(GetSerializedQueue(reloaded),Is.EqualTo(1950));
-        }
-
         private const string QueueSourcePath="Assets/Developer/Verification/Core/Fixtures/RenderingCoverage/SixWay.shadergraph";
 
         private static void ValidateGraph(Material material)
@@ -247,79 +217,130 @@ namespace Omni.Editor.Manager.Tests
             gui.ValidateMaterial(material);
         }
 
-        private Shader CreateQueueTarget(bool allowSurfaceOverride)
+        private Shader CreateQueueTarget()
         {
             // Assets/Radial 内では生成物の注入契約も検査されるため、テスト用の対はその外に置く。
             this.m_QueueGraphPath=AssetDatabase.GenerateUniqueAssetPath("Assets/QueueTarget.shadergraph");
             string graph=File.ReadAllText(QueueSourcePath);
-            if(allowSurfaceOverride)
-                graph=graph.Replace("\"m_AllowMaterialOverride\": false","\"m_AllowMaterialOverride\": true");
             File.WriteAllText(this.m_QueueGraphPath,graph);
             AssetDatabase.ImportAsset(this.m_QueueGraphPath,ImportAssetOptions.ForceSynchronousImport);
             return AssetDatabase.LoadAssetAtPath<Shader>(this.m_QueueGraphPath);
         }
 
-        /// <summary>固定SurfaceのGraphを切り替え、URPの検証、保存、再取り込みをまたいで順序を確認します。</summary>
+        /// <summary>
+        /// Shader Graph の Material は、描画順が自動（_QueueControl が 0）だと、URP の検証のたびに計算し直されます。対数の間に
+        /// 検証・保存・再取り込み・編集をしても、標準のままで同じ操作をした Material と同じ状態で戻ることを確かめます。
+        /// </summary>
         [TestCase(1950,0f,false)]
         [TestCase(2950,0f,false)]
         [TestCase(2451,1f,false)]
         [TestCase(-1,1f,false)]
         [TestCase(1950,0f,true)]
-        public void GraphQueue_SurvivesValidationAndReimport(int queue,float control,bool editWhileApplied)
+        public void GraphMaterial_EndsUpLikeAMaterialThatStayedStandard(int queue,float control,bool edit)
         {
             Shader source=AssetDatabase.LoadAssetAtPath<Shader>(QueueSourcePath);
-            Shader target=CreateQueueTarget(false);
+            Shader target=CreateQueueTarget();
             Assert.That(target,Is.Not.Null);
             OmniShaderCatalogResolver.SetPairForTests(source,target);
-            Material material=CreateMaterial("GraphQueue",source);
-            string path=AssetDatabase.GetAssetPath(material);
+            Material material=CreateGraphMaterial("GraphSwitched",source,queue,control);
+            Material standard=CreateGraphMaterial("GraphStandard",source,queue,control);
             Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material,out string guid,out long fileId),Is.True);
+
+            var applied=OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.Analyze(new[] {material}));
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(material.shader,Is.SameAs(target));
+            foreach(Material each in new[] { material,standard })
+            {
+                ValidateGraph(each);
+                EditorUtility.SetDirty(each);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(each),
+                    ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+                if(!edit)
+                {
+                    continue;
+                }
+                each.SetFloat("_QueueControl",1f);
+                each.renderQueue=3077;
+                EditorUtility.SetDirty(each);
+                AssetDatabase.SaveAssets();
+            }
+
+            var restored=RevertTestMaterials();
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material,out string restoredGuid,out long restoredId),Is.True);
+            Assert.That((restoredGuid,restoredId),Is.EqualTo((guid,fileId)));
+            AssertSameState(material,standard);
+            if(edit)
+            {
+                Assert.That(material.rawRenderQueue,Is.EqualTo(3077));
+            }
+        }
+
+        /// <summary>描画順が自動なのに、計算と違う値で保存された Material も、触らなければ元のファイルのまま戻ります。</summary>
+        [Test]
+        public void GraphMaterial_UntouchedWhileApplied_RestoresTheOriginalFileByteForByte()
+        {
+            Shader source=AssetDatabase.LoadAssetAtPath<Shader>(QueueSourcePath);
+            OmniShaderCatalogResolver.SetPairForTests(source,CreateQueueTarget());
+            Material material=CreateGraphMaterial("GraphUntouched",source,1950,0f);
+            string file=Path.GetFullPath(AssetDatabase.GetAssetPath(material));
+            byte[] original=File.ReadAllBytes(file);
+
+            var applied=OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.Analyze(new[] {material}));
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(material.rawRenderQueue,Is.EqualTo(1950));
+            var restored=RevertTestMaterials();
+
+            Assert.That(restored.Succeeded,Is.True,restored.Reason);
+            Assert.That(File.ReadAllBytes(file),Is.EqualTo(original));
+            Assert.That(material.rawRenderQueue,Is.EqualTo(1950));
+        }
+
+        private Material CreateGraphMaterial(string name,Shader shader,int queue,float control)
+        {
+            Material material=CreateMaterial(name,shader);
             material.SetFloat("_QueueControl",control);
             material.SetFloat("_QueueOffset",-50f);
             material.renderQueue=queue;
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
-            Assert.That(material.rawRenderQueue,Is.EqualTo(queue));
-            var originalKeywords=material.shaderKeywords;
-            var originalPasses=new Dictionary<string,bool>();
-            for(int i=0;i<material.passCount;i++)
+            Assert.That(material.rawRenderQueue,Is.EqualTo(queue),"前提: 保存後も設定した描画順が残る");
+            return material;
+        }
+
+        /// <summary>シェーダー・描画順・キーワード・Pass・シェーダーが宣言する値が、2 つの Material で同じことを確かめます。</summary>
+        private static void AssertSameState(Material actual,Material expected)
+        {
+            Assert.That(actual.shader,Is.SameAs(expected.shader));
+            Assert.That(actual.rawRenderQueue,Is.EqualTo(expected.rawRenderQueue),"rawRenderQueue");
+            Assert.That(GetSerializedQueue(actual),Is.EqualTo(GetSerializedQueue(expected)),"m_CustomRenderQueue");
+            Assert.That(actual.shaderKeywords,Is.EquivalentTo(expected.shaderKeywords));
+            Assert.That(InvalidKeywords(actual),Is.EquivalentTo(InvalidKeywords(expected)));
+            Assert.That(actual.enableInstancing,Is.EqualTo(expected.enableInstancing));
+            for(int index=0;index<expected.passCount;index++)
             {
-                string pass=material.GetPassName(i);
-                if(!string.IsNullOrEmpty(pass)) originalPasses[pass]=material.GetShaderPassEnabled(pass);
+                string pass=expected.GetPassName(index);
+                Assert.That(actual.GetShaderPassEnabled(pass),Is.EqualTo(expected.GetShaderPassEnabled(pass)),pass);
             }
-            var plan=OmniMaterialShaderSwitchService.Analyze(new[] {material});
-            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
-            Assert.That(plan.Items.Count,Is.EqualTo(1),string.Join("\n",plan.Issues));
-            var applied=OmniMaterialShaderSwitchService.Apply(plan);
-            Assert.That(applied.Succeeded,Is.True,applied.Reason);
-            Assert.That(material.shader,Is.SameAs(target));
-            ValidateGraph(material);
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssets();
-            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
-            var loaded=AssetDatabase.LoadAssetAtPath<Material>(path);
-            Assert.That(loaded.shader,Is.SameAs(target));
-            Assert.That(loaded.rawRenderQueue,Is.EqualTo(queue));
-            Assert.That(GetSerializedQueue(loaded),Is.EqualTo(queue));
-            if(editWhileApplied)
+            for(int index=0;index<expected.shader.GetPropertyCount();index++)
             {
-                loaded.SetFloat("_QueueControl",1f);
-                loaded.renderQueue=3077;
-                EditorUtility.SetDirty(loaded);
-                AssetDatabase.SaveAssets();
+                string name=expected.shader.GetPropertyName(index);
+                switch(expected.shader.GetPropertyType(index))
+                {
+                    case ShaderPropertyType.Texture:
+                        Assert.That(actual.GetTexture(name),Is.EqualTo(expected.GetTexture(name)),name);
+                        break;
+                    case ShaderPropertyType.Color:
+                    case ShaderPropertyType.Vector:
+                        Assert.That(actual.GetVector(name),Is.EqualTo(expected.GetVector(name)),name);
+                        break;
+                    default:
+                        Assert.That(actual.GetFloat(name),Is.EqualTo(expected.GetFloat(name)),name);
+                        break;
+                }
             }
-            var restored=OmniMaterialShaderSwitchService.RevertAll(false);
-            Assert.That(restored.Succeeded,Is.True,restored.Reason);
-            Assert.That(AssetDatabase.AssetPathToGUID(path),Is.EqualTo(guid));
-            Assert.That(loaded.shader,Is.SameAs(source));
-            Assert.That(loaded.rawRenderQueue,Is.EqualTo(editWhileApplied?3077:queue));
-            Assert.That(loaded.GetFloat("_QueueControl"),Is.EqualTo(editWhileApplied?1f:control));
-            Assert.That(loaded.GetFloat("_QueueOffset"),Is.EqualTo(-50f));
-            Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(loaded,out string loadedGuid,out long loadedId),Is.True);
-            Assert.That((loadedGuid,loadedId),Is.EqualTo((guid,fileId)));
-            Assert.That(loaded.shaderKeywords,Is.EquivalentTo(originalKeywords));
-            foreach(var pass in originalPasses)
-                Assert.That(loaded.GetShaderPassEnabled(pass.Key),Is.EqualTo(pass.Value),pass.Key);
+            Assert.That(SavedPropertyNames(actual).FindAll(name=>name.StartsWith("_RadialGlobal_")),Is.Empty);
         }
 
         /// <summary>
@@ -356,7 +377,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             OmniMaterialShaderSwitchService.Result reverted=
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             {
                 //保存後も、無効にしていたPassは無効のままです
@@ -397,13 +418,14 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.Analyze(new[] { material });
                 Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
                 Assert.That(material.shader,Is.SameAs(radialLit));
-                // 適用中にURPがMotionVectorsを有効にした状態を作ります（Radial ShaderはURPにとって未知のShader）
-                material.SetShaderPassEnabled("MotionVectors",true);
+                // 値を変えると、URPがMotionVectorsを有効にします（対数用のShaderはURPにとって未知のShader）。
+                material.SetFloat("_Smoothness",0.25f);
                 EditorUtility.SetDirty(material);
                 AssetDatabase.SaveAssets();
+                Assert.That(material.GetShaderPassEnabled("MotionVectors"),Is.True,"前提: URPがPassを有効にした");
 
                 OmniMaterialShaderSwitchService.Result reverted=
-                    OmniMaterialShaderSwitchService.RevertAll(false);
+                    RevertTestMaterials();
                 Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             }
             finally
@@ -452,7 +474,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(material.shader,Is.SameAs(radialLit));
                 Assert.That(File.ReadAllBytes(fullPath),Is.Not.EqualTo(original));
 
-                OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+                OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
                 Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
                 {
                     //.matは元とバイト単位で同じです
@@ -496,20 +518,14 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                if(this.m_Store.Entries.Count>0)
-                {
-                    OmniMaterialShaderSwitchService.RevertAll(false);
-                }
+                RevertTestMaterials();
                 Object.DestroyImmediate(owner);
             }
         }
 
         /// <summary>
-        /// 対数の間にMaterialが描かれても、標準へ戻すと .mat がバイト単位で元に戻ります。Unityは描くときに、
-        /// Shaderが宣言していて保存されていないProperty（Radialの <c>_RadialGlobal_*</c> など）を既定値で書き足し、
-        /// URPが決めるPass（MotionVectors）を有効にします。これを利用者の編集とみなすと、Scene View を開いて
-        /// いるだけで上書きされなくなっていました（隔離プロジェクトのGUIのEditorで確認）。ここでは描画と、
-        /// 描画が行う書き足しの両方を起こします。
+        /// 対数の間にMaterialが描かれても、標準へ戻すと .mat がバイト単位で元に戻ります。Unityは描くときに、メモリの上の
+        /// Materialへ、Shaderが宣言する値（Radialの <c>_RadialGlobal_*</c> など）を書き足すことがあります。
         /// </summary>
         [Test]
         public void ApplyAndRevert_UntouchedMaterialRenderedWhileApplied_RestoresTheOriginalFileByteForByte()
@@ -523,8 +539,7 @@ namespace Omni.Editor.Manager.Tests
             material.SetShaderPassEnabled("MotionVectors",false);
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
-            string path=AssetDatabase.GetAssetPath(material);
-            string fullPath=Path.GetFullPath(path);
+            string fullPath=Path.GetFullPath(AssetDatabase.GetAssetPath(material));
             byte[] original=File.ReadAllBytes(fullPath);
             EntityId id=material.GetEntityId();
             GameObject owner=GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -541,38 +556,12 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniMaterialShaderSwitchService.Apply(
                     OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
                 Assert.That(material.shader,Is.SameAs(radialLit));
-                int savedAfterApply=SavedPropertyNames(material).Count;
-                {
-                    //描画と、描画が行う書き足し（宣言済みPropertyの既定値、MotionVectorsの有効化）を起こします
-                    camera.Render();
-                    List<string> saved=SavedPropertyNames(material);
-                    for(int index=0;index<radialLit.GetPropertyCount();index++)
-                    {
-                        string name=radialLit.GetPropertyName(index);
-                        if(saved.Contains(name))
-                        {
-                            continue;
-                        }
-                        switch(radialLit.GetPropertyType(index))
-                        {
-                            case UnityEngine.Rendering.ShaderPropertyType.Float:
-                            case UnityEngine.Rendering.ShaderPropertyType.Range:
-                                material.SetFloat(name,radialLit.GetPropertyDefaultFloatValue(index));
-                                break;
-                            case UnityEngine.Rendering.ShaderPropertyType.Color:
-                            case UnityEngine.Rendering.ShaderPropertyType.Vector:
-                                material.SetVector(name,radialLit.GetPropertyDefaultVectorValue(index));
-                                break;
-                        }
-                    }
-                    material.SetShaderPassEnabled("MotionVectors",true);
-                    EditorUtility.SetDirty(material);
-                    AssetDatabase.SaveAssets();
-                    Assert.That(SavedPropertyNames(material).Count,Is.GreaterThan(savedAfterApply),
-                        "The Radial Shader must declare Properties the applied Material does not save.");
-                }
+                byte[] applied=File.ReadAllBytes(fullPath);
+                camera.Render();
+                AssetDatabase.SaveAssets();
+                Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(applied),"描画しただけのMaterialは保存しない");
 
-                OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+                OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
                 Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
                 Assert.That(File.ReadAllBytes(fullPath),Is.EqualTo(original));
                 Assert.That(material.GetEntityId(),Is.EqualTo(id));
@@ -582,10 +571,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                if(this.m_Store.Entries.Count>0)
-                {
-                    OmniMaterialShaderSwitchService.RevertAll(false);
-                }
+                RevertTestMaterials();
                 camera.targetTexture=null;
                 RenderTexture.ReleaseTemporary(target);
                 Object.DestroyImmediate(cameraObject);
@@ -594,11 +580,59 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 適用中に利用者がMaterialを編集していたら、適用前の保存内容では上書きせず、編集を残します。
-        /// 判定は適用直後の保存内容との一致で、1か所でも違えばAPIで戻すだけにします。
+        /// 対数の間に保存されたMaterialには、対数用の値と、URPが知らないShaderとして決めたPass（MotionVectorsの有効化）が
+        /// 残ります。標準へ戻すと、標準のままで保存したMaterialと同じ状態になります。
         /// </summary>
         [Test]
-        public void ApplyAndRevert_MaterialEditedWhileApplied_KeepsTheEditInsteadOfTheSavedForm()
+        public void ApplyAndRevert_MaterialSavedWithRadialValues_EndsUpLikeAMaterialThatStayedStandard()
+        {
+            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
+            OmniShaderCatalogResolver.ResetForTests();
+            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
+            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
+            Material material=CreateStaleMaterial("SavedWhileApplied",UndeclaredKeyword,out _);
+            Material standard=CreateStaleMaterial("StayedStandard",UndeclaredKeyword,out _);
+            foreach(Material each in new[] { material,standard })
+            {
+                each.SetShaderPassEnabled("MotionVectors",false);
+                EditorUtility.SetDirty(each);
+            }
+            AssetDatabase.SaveAssets();
+            Assert.That(OmniMaterialShaderSwitchService.Apply(
+                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
+            foreach(Material each in new[] { material,standard })
+            {
+                for(int index=0;index<each.shader.GetPropertyCount();index++)
+                {
+                    string name=each.shader.GetPropertyName(index);
+                    switch(each.shader.GetPropertyType(index))
+                    {
+                        case ShaderPropertyType.Float:
+                        case ShaderPropertyType.Range:
+                            each.SetFloat(name,each.GetFloat(name));
+                            break;
+                        case ShaderPropertyType.Color:
+                        case ShaderPropertyType.Vector:
+                            each.SetVector(name,each.GetVector(name));
+                            break;
+                    }
+                }
+                EditorUtility.SetDirty(each);
+            }
+            material.SetShaderPassEnabled("MotionVectors",true);
+            AssetDatabase.SaveAssets();
+            Assert.That(SavedPropertyNames(material).Exists(name=>name.StartsWith("_RadialGlobal_")),Is.True,"前提: 対数用の値が保存されている");
+
+            OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            AssertSameState(material,standard);
+        }
+
+        /// <summary>
+        /// 対数の間に利用者がMaterialを編集したら、標準へ戻しても編集を残します。
+        /// </summary>
+        [Test]
+        public void ApplyAndRevert_MaterialEditedWhileApplied_KeepsTheEdit()
         {
             const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
             OmniShaderCatalogResolver.ResetForTests();
@@ -618,7 +652,7 @@ namespace Omni.Editor.Manager.Tests
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
 
-            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+            OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             Assert.That(material.GetEntityId(),Is.EqualTo(id));
             Assert.That(material.shader,Is.SameAs(this.m_Source));
@@ -627,65 +661,31 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
         }
 
-        /// <summary>
-        /// 適用前の保存内容（EditorJsonUtility.ToJson）はShaderとTextureの参照をinstance IDで持ち、Editorを開き直すと無効になる。
-        /// 台帳に残った記録が別のEditorの起動のものなら、上書きせずAPIで戻し、Shaderを壊さない（nullのピンクにしない）。
-        /// </summary>
         [Test]
-        public void ApplyAndRevert_RecordFromAnotherEditorSession_FallsBackToTheApiRestoreWithoutBreakingReferences()
+        public void ApplyAndRevert_KeywordEditPreservesOriginalUndeclaredKeyword()
         {
             const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
             OmniShaderCatalogResolver.ResetForTests();
             Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
             OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
-
-            Material material=CreateStaleMaterial("OtherSessionRoundTrip",UndeclaredKeyword,out _);
+            Material material=CreateMaterial("KeywordEditedRoundTrip",this.m_Source);
             string path=AssetDatabase.GetAssetPath(material);
-            Color originalColor=material.GetColor("_BaseColor");
-            byte[] originalBytes=File.ReadAllBytes(Path.GetFullPath(path));
-
+            AssetDatabase.SaveAssets();
+            string text=File.ReadAllText(path);
+            Assert.That(text,Does.Contain("  m_InvalidKeywords: []"));
+            File.WriteAllText(path,text.Replace("  m_InvalidKeywords: []","  m_InvalidKeywords:\n  - "+UndeclaredKeyword));
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
+            material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.That(InvalidKeywords(material),Does.Contain(UndeclaredKeyword));
             Assert.That(OmniMaterialShaderSwitchService.Apply(
                 OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
-            OmniMaterialShaderMappingStore.Entry entry=this.m_Store.Entries[0];
-            Assert.That(entry.OriginalStateJson,Is.Not.Empty);
-            Assert.That(entry.OriginalStateSession,Is.EqualTo(OmniMaterialShaderSwitchService.CurrentEditorSession()),
-                "記録は今のEditorの起動の識別子で書かれる");
-
-            // Editorを開き直した後の台帳を再現する（instance IDが失効した記録）。
-            entry.OriginalStateSession="another-editor-session";
-            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
-            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
-            Assert.That(material.shader,Is.SameAs(this.m_Source),"Shaderの参照が壊れていない");
-            AssertColor(material.GetColor("_BaseColor"),originalColor);
-            Assert.That(File.ReadAllBytes(Path.GetFullPath(path)),Is.EqualTo(originalBytes));
-            Material saved=AssetDatabase.LoadAssetAtPath<Material>(path);
-            Assert.That(saved.shader,Is.SameAs(this.m_Source));
-            Assert.That(InvalidKeywords(saved),Does.Contain(UndeclaredKeyword),"Editor再起動後も元の未宣言keywordを保存する");
-            Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
-        }
-
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ApplyAndRevert_KeywordEditPreservesOriginalUndeclaredKeyword(bool anotherSession)
-        {
-            const string UndeclaredKeyword="_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE";
-            OmniShaderCatalogResolver.ResetForTests();
-            Shader radialLit=RadialTestShaders.Load("Shaders/Lit.shader");
-            OmniShaderCatalogResolver.SetPairForTests(this.m_Source,radialLit);
-            Material material=CreateStaleMaterial("KeywordEditedRoundTrip",UndeclaredKeyword,out _);
-            string path=AssetDatabase.GetAssetPath(material);
-            Assert.That(OmniMaterialShaderSwitchService.Apply(
-                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            var entry=this.m_Store.Entries[0];
-            Assert.That(System.Array.IndexOf(entry.AppliedKeywords,"_ALPHATEST_ON"),Is.LessThan(0));
+            Assert.That(material.IsKeywordEnabled("_ALPHATEST_ON"),Is.False);
             material.SetFloat("_AlphaClip",1f);
             material.EnableKeyword("_ALPHATEST_ON");
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssets();
             Assert.That(material.IsKeywordEnabled("_ALPHATEST_ON"),Is.True);
-            if(anotherSession) entry.OriginalStateSession="another-editor-session";
-            OmniMaterialShaderSwitchService.Result reverted=OmniMaterialShaderSwitchService.RevertAll(false);
+            OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
             Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
             AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);
             Material saved=AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -713,7 +713,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(plan.DiagnosticItems[0].FailureReason,Is.Not.Empty);
             Assert.That(valid.shader,Is.SameAs(this.m_Source));
             Assert.That(invalid.shader,Is.SameAs(unsupported));
-            Assert.That(this.m_Store.Entries,Is.Empty);
             Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
         }
 
@@ -754,7 +753,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
 
                 OmniMaterialShaderSwitchService.Result restored=
-                    OmniMaterialShaderSwitchService.RevertAll(false);
+                    RevertTestMaterials();
                 Assert.That(restored.Succeeded,Is.True,restored.Reason);
                 Assert.That(firstRenderer.sharedMaterial,Is.SameAs(original));
                 Assert.That(secondRenderer.sharedMaterial,Is.SameAs(original));
@@ -763,7 +762,7 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 if(this.m_Store.DiagnosticReplacements.Count>0)
-                    OmniMaterialShaderSwitchService.RevertAll(false);
+                    RevertTestMaterials();
                 Object.DestroyImmediate(first);
                 Object.DestroyImmediate(second);
             }
@@ -772,7 +771,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SceneRestore_PreservesDiagnosticReferencedByAnUnloadedScene()
         {
-            using var scenes = new DiagnosticScenePair(TestRoot);
+            using var scenes = new DiagnosticScenePair(TestRoot,()=>RevertTestMaterials());
             Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
             Assert.That(unsupported,Is.Not.Null);
             Material original=CreateMaterial("SharedBetweenScenes",unsupported);
@@ -803,7 +802,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(scenes.Second.GetRootGameObjects()[0].GetComponent<Renderer>().sharedMaterial,
                 Is.SameAs(original));
             scenes.SaveBoth();
-            Assert.That(OmniMaterialShaderSwitchService.RevertAll(false).Succeeded,Is.True);
+            Assert.That(RevertTestMaterials().Succeeded,Is.True);
             Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
         }
 
@@ -811,14 +810,19 @@ namespace Omni.Editor.Manager.Tests
         {
             private readonly string firstPath;
             private readonly string secondPath;
+            private readonly System.Action revert;
             internal UnityEngine.SceneManagement.Scene First { get; }
             internal UnityEngine.SceneManagement.Scene Second { get; private set; }
 
-            internal DiagnosticScenePair(string folder)
+            internal DiagnosticScenePair(string folder,System.Action revert)
             {
+                this.revert=revert;
                 this.firstPath=folder+"/First.unity";
                 this.secondPath=folder+"/Second.unity";
-                this.First=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
+                // 名前の無い Scene が開いていると、Scene を足せません。先に保存した Scene にします。
+                bool untitled=string.IsNullOrEmpty(UnityEngine.SceneManagement.SceneManager.GetActiveScene().path);
+                this.First=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,untitled?NewSceneMode.Single:NewSceneMode.Additive);
+                Assert.That(EditorSceneManager.SaveScene(this.First,this.firstPath),Is.True);
                 this.Second=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
             }
 
@@ -854,12 +858,15 @@ namespace Omni.Editor.Manager.Tests
                 if(this.Second.IsValid()&&this.Second.isLoaded){
                     EditorSceneManager.CloseScene(this.Second,true);
                 }
-                if(this.First.IsValid()&&this.First.isLoaded){
+                // 最後の 1 つは閉じられないので、空の Scene に替えます。
+                if(UnityEngine.SceneManagement.SceneManager.sceneCount==1){
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                }else if(this.First.IsValid()&&this.First.isLoaded){
                     EditorSceneManager.CloseScene(this.First,true);
                 }
                 AssetDatabase.DeleteAsset(this.secondPath);
                 AssetDatabase.DeleteAsset(this.firstPath);
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                this.revert();
             }
         }
 
@@ -923,35 +930,28 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Succeeded,Is.False);
             Assert.That(result.Reason,Does.Contain("changed after preflight"));
             Assert.That(material.shader,Is.SameAs(this.m_Source));
-            Assert.That(this.m_Store.Entries,Is.Empty);
         }
 
+        /// <summary>途中で止まって対数と標準が混ざっても、記録なしで続きから進み、戻せます。</summary>
         [Test]
-        public void InterruptedTransaction_RecoversOnlyItsOwnMaterial()
+        public void HalfSwitchedMaterials_ContinueAndRestoreWithoutARecord()
         {
-            Material material=CreateMaterial("Interrupted",this.m_Source);
-            const string transactionId="interrupted-test";
-            material.shader=this.m_Target;
-            var entry=new OmniMaterialShaderMappingStore.Entry
-            {
-                TransactionId=transactionId,
-                Material=material,
-                OriginalShader=this.m_Source,
-                OmniShader=this.m_Target,
-                OriginalRawRenderQueue=-1,
-                AppliedRawRenderQueue=-1,
-            };
-            this.m_Store.Add(entry);
-            this.m_Store.BeginTransaction(transactionId);
+            Material done=CreateMaterial("HalfDone",this.m_Target);
+            Material remaining=CreateMaterial("HalfRemaining",this.m_Source);
 
-            OmniMaterialShaderSwitchService.Result result=
-                OmniMaterialShaderSwitchService.RecoverInterruptedTransaction();
+            OmniMaterialShaderSwitchService.Plan plan=OmniMaterialShaderSwitchService.Analyze(new[] { done,remaining });
+            Assert.That(plan.AlreadyRadialMaterials,Is.EqualTo(new[] { done }));
+            OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(plan);
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(applied.Changed,Is.EqualTo(1));
+            Assert.That(remaining.shader,Is.SameAs(this.m_Target));
 
-            Assert.That(result.Succeeded,Is.True,result.Reason);
-            Assert.That(result.Changed,Is.EqualTo(1));
-            Assert.That(material.shader,Is.SameAs(this.m_Source));
-            Assert.That(this.m_Store.TransactionInProgress,Is.False);
-            Assert.That(this.m_Store.Entries,Is.Empty);
+            remaining.shader=this.m_Source;
+            OmniMaterialShaderSwitchService.Result reverted=RevertTestMaterials();
+            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
+            Assert.That(reverted.Changed,Is.EqualTo(1));
+            Assert.That(done.shader,Is.SameAs(this.m_Source));
+            Assert.That(remaining.shader,Is.SameAs(this.m_Source));
         }
 
         [Test]
@@ -997,8 +997,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(plan.Items,Is.Empty);
             Assert.That(plan.AlreadyRadialMaterials,Has.Count.EqualTo(1));
             Assert.That(plan.AlreadyRadialMaterials[0],Is.SameAs(material));
-            Assert.That(this.m_Store.Entries,Is.Empty,
-                "A shipped radial Shader must not be registered as a generated user Shader.");
         }
 
         [Test]
@@ -1114,13 +1112,13 @@ namespace Omni.Editor.Manager.Tests
                     "The original built-in Material must not be modified.");
 
                 OmniMaterialShaderSwitchService.Result restored=
-                    OmniMaterialShaderSwitchService.RevertAll(false);
+                    RevertTestMaterials();
                 Assert.That(restored.Succeeded,Is.True,restored.Reason);
                 Assert.That(renderer.sharedMaterial,Is.SameAs(builtIn));
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
                 Object.DestroyImmediate(holder);
             }
         }
@@ -1167,7 +1165,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
                 Object.DestroyImmediate(holder);
             }
         }
@@ -1310,7 +1308,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void Revert_ChangesOnlyExplicitlyTargetedLedgerMaterial()
+        public void Revert_ChangesOnlyExplicitlyTargetedMaterial()
         {
             Material first=CreateMaterial("ScopedFirst",this.m_Source);
             Material second=CreateMaterial("ScopedSecond",this.m_Source);
@@ -1325,8 +1323,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Changed,Is.EqualTo(1));
             Assert.That(first.shader,Is.SameAs(this.m_Source));
             Assert.That(second.shader,Is.SameAs(this.m_Target));
-            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
-            Assert.That(this.m_Store.Entries[0].Material,Is.SameAs(second));
+            Assert.That(OmniMaterialShaderSwitchService.IsApplied(second),Is.True);
         }
 
         [Test]
@@ -1340,7 +1337,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Succeeded,Is.True,result.Reason);
             Assert.That(result.Changed,Is.EqualTo(1));
             Assert.That(material.shader,Is.SameAs(this.m_Source));
-            Assert.That(this.m_Store.Entries,Is.Empty);
         }
 
         [Test]
@@ -1447,50 +1443,24 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(sameNamed[0].SourcePath,Is.Not.EqualTo(sameNamed[1].SourcePath));
         }
 
+        /// <summary>Unity の外（フォルダの上書き、git checkout）で Material が元の Shader へ戻っても、記録が無いので、そのまま切り替え直せます。</summary>
         [Test]
-        public void ApplyDefinedKeywords_SkipsKeywordsTheShaderDoesNotDeclareWithoutLoggingAnError()
-        {
-            // Materialは、今のShaderが宣言しない古いkeyword（ControlPanel_Matの_EMISSIONなど）を保存していることがある。
-            // 宣言の無いkeywordは効かないので読み飛ばすだけでよく、Errorログ（LocalKeywordのコンストラクタが出す）を出してはならない。
-            Material material=CreateMaterial("StaleKeyword",this.m_Source);
-            OmniMaterialShaderSwitchService.ApplyDefinedKeywords(
-                material,new[] { "_EMISSION","_OMNI_TEST_KEYWORD_THE_SHADER_DOES_NOT_DECLARE" });
-
-            Assert.That(material.IsKeywordEnabled("_EMISSION"),Is.True);
-            Assert.That(material.shaderKeywords,Is.EquivalentTo(new[] { "_EMISSION" }));
-        }
-
-        /// <summary>
-        /// Unityの外（フォルダの上書き、git checkout）でMaterialが元のShaderへ戻ると、台帳は「適用済み」の
-        /// ままになり、切替が「Applied Material has a conflicting Shader」で止まっていました。整理すると
-        /// 記録が消え、通常どおり変換し直せます。
-        /// </summary>
-        [Test]
-        public void ReconcileLedger_MaterialRestoredOutsideUnity_UnblocksTheSwitch()
+        public void MaterialRestoredOutsideUnity_CanBeSwitchedAgain()
         {
             Material material=CreateMaterial("RestoredOutside",this.m_Source);
+            string path=AssetDatabase.GetAssetPath(material);
+            byte[] original=File.ReadAllBytes(Path.GetFullPath(path));
             Assert.That(OmniMaterialShaderSwitchService.Apply(
                 OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            material.shader=this.m_Source;
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssets();
-            Assert.That(OmniMaterialShaderSwitchService.Analyze(new[] { material }).IsApplicable,
-                Is.False,"The stale record blocks the switch before reconciliation.");
+            File.WriteAllBytes(Path.GetFullPath(path),original);
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
 
-            var details=new List<string>();
-            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
-                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details);
-
-            Assert.That(reconciled,Is.EqualTo(1));
-            Assert.That(details,Has.Count.EqualTo(1));
-            Assert.That(this.m_Store.Entries,Is.Empty);
-            OmniMaterialShaderSwitchService.Plan plan=
-                OmniMaterialShaderSwitchService.Analyze(new[] { material });
-            Assert.That(plan.IsApplicable,Is.True,string.Join("\n",plan.Issues));
-            OmniMaterialShaderSwitchService.Result applied=OmniMaterialShaderSwitchService.Apply(plan);
-            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
+            Assert.That(OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:false).Changed,Is.Zero);
+            OmniMaterialShaderSwitchService.Plan plan=OmniMaterialShaderSwitchService.Analyze(new[] { material });
+            Assert.That(plan.Items,Has.Count.EqualTo(1),string.Join("\n",plan.Issues));
+            Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
             Assert.That(material.shader,Is.SameAs(this.m_Target));
-            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
         }
 
         /// <summary>
@@ -1530,11 +1500,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(again.Items,Has.Count.EqualTo(1),string.Join("\n",again.Issues));
                 Assert.That(OmniMaterialShaderSwitchService.Apply(again).Succeeded,Is.True);
                 Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty,"no diagnostic ledger entry remains after the re-switch");
-                Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialShaderSwitchService.IsApplied(original),Is.True);
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
                 Object.DestroyImmediate(cube);
             }
         }
@@ -1569,7 +1539,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
                 Object.DestroyImmediate(cube);
             }
         }
@@ -1595,7 +1565,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                RevertTestMaterials();
                 Object.DestroyImmediate(cube);
             }
         }
@@ -1736,17 +1706,14 @@ namespace Omni.Editor.Manager.Tests
                     Assert.That(detailed.UsageLocations, Does.Contain(expectedUsage));
                     Assert.That(detailed.InvestigatedScopes, Does.Contain(projectUsageScope));
 
-                    // 永続Materialの台帳と現在のShaderを競合させ、失敗時の参照元も同じ経路で確かめます。
-                    this.m_Store.Add(new OmniMaterialShaderMappingStore.Entry
+                    // 外部登録のShaderが対数用でなければ、永続Materialでも切替を止めます。失敗時の参照元も同じ経路で確かめます。
+                    using (OmniExternalShaderTargets.Register(material, this.m_Source, this.m_Target))
                     {
-                        Material = material,
-                        OriginalShader = this.m_Source,
-                        OmniShader = this.m_Target,
-                    });
-                    OmniMaterialShaderSwitchService.Plan blocked = OmniMaterialShaderSwitchService.PrepareLoadedScenesForSwitch();
-                    Assert.That(blocked.IsApplicable, Is.False);
-                    Assert.That(blocked.LoadedUsageLocations, Is.Not.Empty);
-                    Assert.That(blocked.UsageLocations, Does.Contain(expectedUsage));
+                        OmniMaterialShaderSwitchService.Plan blocked = OmniMaterialShaderSwitchService.PrepareLoadedScenesForSwitch();
+                        Assert.That(blocked.IsApplicable, Is.False);
+                        Assert.That(blocked.LoadedUsageLocations, Is.Not.Empty);
+                        Assert.That(blocked.UsageLocations, Does.Contain(expectedUsage));
+                    }
                 }
             }
             finally
@@ -1758,28 +1725,9 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        [Test]
-        public void ReconcileLedger_MaterialRestoredOutsideUnity_StandardRevertSucceeds()
-        {
-            Material material=CreateMaterial("RestoredOutsideRevert",this.m_Source);
-            Assert.That(OmniMaterialShaderSwitchService.Apply(
-                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            material.shader=this.m_Source;
-            Assert.That(OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:true).Succeeded,
-                Is.False,"The stale record blocks the standard switch before reconciliation.");
-
-            OmniMaterialShaderSwitchService.ReconcileLedger(
-                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
-
-            OmniMaterialShaderSwitchService.Result reverted=
-                OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:false);
-            Assert.That(reverted.Succeeded,Is.True,reverted.Reason);
-            Assert.That(material.shader,Is.SameAs(this.m_Source));
-        }
-
         /// <summary>切替後に別のShaderへ替えたMaterialは、現在のShaderを新しい元として扱います。</summary>
         [Test]
-        public void ReconcileLedger_ShaderChangedToAnotherShader_TreatsCurrentShaderAsTheNewOriginal()
+        public void ShaderChangedToAnotherShaderAfterTheSwitch_IsKept()
         {
             Shader other=Shader.Find("Universal Render Pipeline/Simple Lit");
             Assert.That(other,Is.Not.Null);
@@ -1788,64 +1736,10 @@ namespace Omni.Editor.Manager.Tests
                 OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
             material.shader=other;
 
-            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
-                new[] { material },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
-
-            Assert.That(reconciled,Is.EqualTo(1));
-            Assert.That(material.shader,Is.SameAs(other),"Reconciliation must not overwrite the user's Shader.");
-            Assert.That(this.m_Store.Entries,Is.Empty);
+            Assert.That(OmniMaterialShaderSwitchService.IsApplied(material),Is.False);
+            Assert.That(OmniMaterialShaderSwitchService.Revert(new[] { material },dryRun:false).Succeeded,Is.True);
+            Assert.That(material.shader,Is.SameAs(other));
             Assert.That(OmniMaterialShaderSwitchService.Analyze(new[] { material }).HardIssues,Is.Empty);
-        }
-
-        [Test]
-        public void ReconcileLedger_DeletedMaterial_RemovesRecordSoRevertAllSucceeds()
-        {
-            Material material=CreateMaterial("DeletedAfterSwitch",this.m_Source);
-            Assert.That(OmniMaterialShaderSwitchService.Apply(
-                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            AssetDatabase.DeleteAsset(TestRoot+"/DeletedAfterSwitch.mat");
-            Assert.That(OmniMaterialShaderSwitchService.RevertAll(dryRun:true).Succeeded,Is.False,
-                "The record of a deleted Material blocks RevertAll before reconciliation.");
-
-            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
-                null,OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
-
-            Assert.That(reconciled,Is.EqualTo(1));
-            Assert.That(this.m_Store.Entries,Is.Empty);
-            Assert.That(OmniMaterialShaderSwitchService.RevertAll(dryRun:true).Succeeded,Is.True);
-        }
-
-        [Test]
-        public void ReconcileLedger_ConsistentRecord_IsKept()
-        {
-            Material material=CreateMaterial("Consistent",this.m_Source);
-            Assert.That(OmniMaterialShaderSwitchService.Apply(
-                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-
-            int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
-                null,OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
-
-            Assert.That(reconciled,Is.Zero);
-            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1));
-            Assert.That(material.shader,Is.SameAs(this.m_Target));
-        }
-
-        /// <summary>走査は台帳を書き換えず、食い違う記録を整理後と同じ分類で表示します。</summary>
-        [Test]
-        public void MaterialScanner_StaleLedgerRecordIsShownAsStandardInsteadOfManualConflict()
-        {
-            Material material=CreateMaterial("ScannerStale",this.m_Source);
-            Assert.That(OmniMaterialShaderSwitchService.Apply(
-                OmniMaterialShaderSwitchService.Analyze(new[] { material })).Succeeded,Is.True);
-            material.shader=this.m_Source;
-
-            MaterialEntry entry=OmniMaterialScanner.Scan(TestRoot).Find(item=>item.SourceMaterial==material);
-
-            Assert.That(entry,Is.Not.Null);
-            Assert.That(entry.RadialState,Is.Not.EqualTo(RadialVersionState.ManualConflict));
-            Assert.That(entry.ShaderUsage,Is.EqualTo(MaterialShaderUsageKind.UrpStandard));
-            Assert.That(entry.RestoreDetail,Is.Not.Empty);
-            Assert.That(this.m_Store.Entries,Has.Count.EqualTo(1),"Scanning must not write the ledger.");
         }
 
         /// <summary>

@@ -353,29 +353,6 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void StoreEntryWithDeletedMaterial_IsRemoved_LiveEntryIsKept()
-        {
-            //台帳の記録のうち、元Materialが消えたものだけを取り除くテスト
-            Material live = CreateMaterial(SourceRoot + "/LiveLedger.mat", LitShader());
-            var liveEntry = new OmniMaterialShaderMappingStore.Entry
-            {
-                Material = live,
-                MaterialGuid = AssetDatabase.AssetPathToGUID(SourceRoot + "/LiveLedger.mat"),
-            };
-            var deadEntry = new OmniMaterialShaderMappingStore.Entry { MaterialGuid = MissingGuid };
-            m_Store.Add(liveEntry);
-            m_Store.Add(deadEntry);
-
-            RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
-            Assert.That(plan.StoreRecordsToRemove, Is.EqualTo(1));
-            RadialOrphanGeneratedAssetSweeper.Result result = RadialOrphanGeneratedAssetSweeper.Execute(plan);
-
-            Assert.That(result.RecordsRemoved, Is.GreaterThanOrEqualTo(1));
-            CollectionAssert.Contains((System.Collections.ICollection)m_Store.Entries, liveEntry);
-            CollectionAssert.DoesNotContain((System.Collections.ICollection)m_Store.Entries, deadEntry);
-        }
-
-        [Test]
         public void ProjectDryRun_OnlyContainsAllowListedPaths()
         {
             //実プロジェクトの判定結果に、許可リスト外（Bake・Resources・Mappings等）が絶対に入らないテスト

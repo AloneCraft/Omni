@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: eeffcf3e30bb5f33
+translationOf: de3503fd07d198f9
 ---
 # Files Omni creates in your project
 
@@ -12,7 +12,7 @@ The core of Omni is inside the package (`Packages/com.alonecraft.omni`). This pa
 
 | Location | Contents | Version control |
 | --- | --- | --- |
-| `Assets/Radial/` | Generated items such as converted Shaders, managed Materials, the restore ledger, bakes, and sidecars for Scene BRG | Commit |
+| `Assets/Radial/` | Generated items such as converted Shaders, managed Materials and their ledger, bakes, and sidecars for Scene BRG | Commit |
 | `ProjectSettings/Omni/Generated.manifest.json` | The GUIDs of generated items and their correspondence with the original Assets | Commit |
 | `ProjectSettings/Omni/RenderingMode.json` | The rendering mode you chose (standard or logarithmic) | Commit |
 | `ProjectSettings/OmniEditorSettings.asset` | Settings of the Omni Editor (display language, default values for the Scene View, and so on) | Commit if you share it |
@@ -35,7 +35,7 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 | `VfxGraphs/` | Switching to logarithmic rendering | Copies of the Shader Graphs that VFX copies use. Made only for those that read scene depth |
 | `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, or Material Variants). Named `BuiltIn_<hash>.mat` |
 | `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named `Unsupported_<hash>.mat` |
-| `Mappings/MaterialShaderMappings.asset` | Switching (applying and restoring) | The restore ledger. A record of the original Shader and values of each Material, and of the references that were replaced |
+| `Mappings/MaterialShaderMappings.asset` | Switching (applying and restoring) | The ledger. A record of the original Material for each reference replaced with a managed or diagnostic Material. Writable Materials have no record |
 | `Bake/<Scene name>.RadialBake.asset` | Baking | Bake data for each Scene |
 | `Resources/RadialBakeRegistry.asset` | Baking | Correspondence between Scenes and bake data. Read from `Resources` at runtime |
 | `BRG/Materials/`, `BRG/Shaders/` | Preparing Scene BRG | Sidecars (Material and Shader) for each original Material. Named `<GUID>_BRG.mat` and `<GUID>_BRG.shader` |
@@ -52,13 +52,13 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 Put all of `Assets/Radial`, including the `.meta` files, under version control.
 
 - Scenes and Prefabs refer to managed Materials and diagnostic Materials by GUID. A Scene also refers to bake data by GUID. Without them, the references break.
-- Without the restore ledger (`Mappings/`), you cannot return to the original state with "Standard Rendering".
+- Without the ledger (`Mappings/`), "Standard Rendering" cannot return the references that were replaced with managed or diagnostic Materials. Writable Materials go back without the ledger.
 - Converted Shaders and sidecars can be regenerated. Their GUIDs are computed from the GUID of the original Asset, so they stay the same. The GUIDs of managed Materials and bake records depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the ledger and the Scenes.
 - You do not need to commit the diagnostic results in `Diagnostics/`.
 
 ### If you delete it
 
-If you delete `Assets/Radial`, the references in Materials, Scenes, and Prefabs that used the generated items break. Converted Shaders are recreated with the same GUIDs when you switch to logarithmic rendering. For managed Materials and similar items, the same GUIDs are restored when they are recreated, if `ProjectSettings/Omni/Generated.manifest.json` remains. However, if you delete the restore ledger (`Mappings/`), the records of the original Shaders and values are lost.
+If you delete `Assets/Radial`, the references in Materials, Scenes, and Prefabs that used the generated items break. Converted Shaders are recreated with the same GUIDs when you switch to logarithmic rendering. For managed Materials and similar items, the same GUIDs are restored when they are recreated, if `ProjectSettings/Omni/Generated.manifest.json` remains. Writable Materials can go back to the original Shader with "Standard Rendering" even after you delete `Assets/Radial`. However, if you delete the ledger (`Mappings/`), the references that were replaced with managed or diagnostic Materials cannot be returned.
 
 ## ProjectSettings/Omni/Generated.manifest.json
 

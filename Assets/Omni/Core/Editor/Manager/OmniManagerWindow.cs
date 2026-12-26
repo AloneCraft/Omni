@@ -489,18 +489,6 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr("Rendering switch"),EditorStyles.boldLabel,
                     GUILayout.Height(HeaderRowHeight));
                 GUILayout.FlexibleSpace();
-                var recoveryStore = AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
-                int pendingRecovery = OmniMaterialRecoveryActions.CountPending(recoveryStore);
-                if (pendingRecovery > 0)
-                {
-                    bool canRecover = !Application.isPlaying && !EditorApplication.isCompiling && !EditorApplication.isUpdating && !m_SwitchPending;
-                    using (new EditorGUI.DisabledScope(!canRecover))
-                    {
-                        if (GUILayout.Button(new GUIContent(OmniL10n.Tr("Recover Materials"),
-                            OmniL10n.Tr("Recover interrupted Material restores whose saved contents can be verified.")), EditorStyles.miniButton))
-                            RequestMaterialRecovery();
-                    }
-                }
             }
 
             // 今できること: 変換器の判定の結論です。詳しい理由は通知パネルに出します。
@@ -973,7 +961,7 @@ namespace Omni.Editor.Manager
                 MaterialsTabForTesting?.ScanScope == MaterialScanScope.ProjectAssets);
         }
 
-        /// <summary>直前の切替で自動的に行った整備（古い切替記録の整理、URP共有resourceの接続）を通知にします。</summary>
+        /// <summary>直前の切替で自動的に行った整備（Omni の複製の古い記録の整理、URP共有resourceの接続）を通知にします。</summary>
         private void CollectSwitchMaintenanceNotices(List<OmniManagerNotice> notices)
         {
             string reconciled=RadialRenderingSwitch.LastLedgerReconcileSummary;
@@ -1360,42 +1348,6 @@ namespace Omni.Editor.Manager
         /// マテリアル生成が多重に走ると、片方の Undo グループがもう片方を巻き込むためです。
         /// </para>
         /// </remarks>
-        private void RequestMaterialRecovery()
-        {
-            if (m_SwitchPending || Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
-            m_SwitchPending = true;
-            ClearSwitchFailure();
-            Repaint();
-            ScheduleDelayCall(() => {
-                if (this == null) return;
-                try
-                {
-                    var store = AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
-                    var outcome = OmniMaterialRecoveryActions.Recover(store, OmniMaterialShaderSwitchService.RecoverInterruptedRestore);
-                    if (!string.IsNullOrEmpty(outcome.Reason))
-                    {
-                        m_SwitchFailureReason = outcome.Reason;
-                        m_SwitchFailureStage = null;
-                        m_SwitchFailureTarget = null;
-                        m_SwitchCompletedWithWarnings = false;
-                        m_ShowSwitchFailureDetails = true;
-                    }
-                }
-                catch (Exception error)
-                {
-                    m_SwitchFailureReason = error.ToString();
-                    m_ShowSwitchFailureDetails = true;
-                    Debug.LogError("[OmniManager] Material recovery failed: " + error);
-                }
-                finally
-                {
-                    m_SwitchPending = false;
-                    RefreshAllTabs();
-                    Repaint();
-                }
-            });
-        }
-
         private void RequestSwitch(
             RadialRenderingSwitch.RenderingMode mode, MaterialScanScope scope,
             IReadOnlyList<MaterialEntry> reviewedEntries = null, PendingGrassRenderingSwitch grassResume = null,

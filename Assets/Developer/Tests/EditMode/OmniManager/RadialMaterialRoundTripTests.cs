@@ -73,7 +73,7 @@ namespace Omni.Editor.Manager.Tests
             if (m_MappingStore != null)
             {
                 // Assert失敗時も実MaterialのShaderを必ず元へ戻し、次のテストへ状態を漏らさない。
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
                 OmniMaterialShaderSwitchService.SetStoreForTests(null);
                 Object.DestroyImmediate(m_MappingStore);
                 m_MappingStore = null;
@@ -202,7 +202,7 @@ namespace Omni.Editor.Manager.Tests
                 "同じMaterialアセット上で検証済みOmni Shaderへ切り替わっていません。");
 
             OmniMaterialShaderSwitchService.Result result =
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
             Assert.IsTrue(result.Succeeded, "復元が中止されました: " + result.Reason);
             Assert.That(source.shader, Is.SameAs(originalShader));
 
@@ -277,7 +277,7 @@ namespace Omni.Editor.Manager.Tests
                 "ManagerのScene SummaryがRadial適用済みDecalProjectorを報告していません。");
 
             OmniMaterialShaderSwitchService.Result dryRun =
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: true);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: true);
             Assert.That(dryRun.Succeeded, Is.True, dryRun.Reason);
             Assert.That(dryRun.Changed, Is.EqualTo(1));
             Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
@@ -286,7 +286,7 @@ namespace Omni.Editor.Manager.Tests
                 "Decalのdry-runがShaderを書き換えました。");
 
             OmniMaterialShaderSwitchService.Result result =
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
             Assert.That(result.Succeeded, Is.True, result.Reason);
             Assert.That(result.Changed, Is.EqualTo(1));
             Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
@@ -295,7 +295,7 @@ namespace Omni.Editor.Manager.Tests
                 "Radial→Unity復元でDecalの元Shaderへ戻っていません。");
 
             OmniMaterialShaderSwitchService.Result second =
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
             Assert.That(second.Changed, Is.EqualTo(0),
                 "Decalの2回目の復元は冪等である必要があります。");
         }
@@ -308,11 +308,11 @@ namespace Omni.Editor.Manager.Tests
             CreateCube(source, "OmniTest_Idempotent");
             RadialMaterialApplier.ApplyToScene();
 
-            OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
             Dictionary<string, string> once = Snapshot();
 
             OmniMaterialShaderSwitchService.Result second =
-                OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
 
             Assert.AreEqual(0, second.Changed, "2 回目の復元で書き込みが発生しました。");
             CollectionAssert.AreEquivalent(once, Snapshot(), "2 回目の復元で参照が変わりました。");
@@ -328,7 +328,7 @@ namespace Omni.Editor.Manager.Tests
 
             Dictionary<string, string> before = Snapshot();
             Shader appliedShader = source.shader;
-            OmniMaterialShaderSwitchService.RevertAll(dryRun: true);
+            OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: true);
 
             CollectionAssert.AreEquivalent(before, Snapshot(),
                 "ドライランがシーンを書き換えました。");
@@ -359,7 +359,7 @@ namespace Omni.Editor.Manager.Tests
                 "復元可能スロットが 0 です。マニフェストの逆引きが機能していません。\n" +
                 string.Join("\n", afterApply.Unresolved));
 
-            OmniMaterialShaderSwitchService.RevertAll(dryRun: false);
+            OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
         }
 
         /// <summary>

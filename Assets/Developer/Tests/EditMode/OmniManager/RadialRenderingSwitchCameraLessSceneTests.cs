@@ -117,7 +117,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Succeeded, Is.False, Describe(result));
             Assert.That(result.FailedAt, Is.EqualTo(RadialRenderingSwitch.FailureStage.PreValidation), Describe(result));
             Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include), Is.Empty);
-            Assert.That(m_Store.Entries, Is.Empty);
         }
 
         [Test]
@@ -146,7 +145,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(result.FailedAt, Is.EqualTo(RadialRenderingSwitch.FailureStage.PreValidation), Describe(result));
                 Assert.That(result.RollbackAttempted, Is.False);
                 Assert.That(material.shader, Is.SameAs(m_Source));
-                Assert.That(m_Store.Entries, Is.Empty);
                 Assert.That(Object.FindObjectsByType<Camera>(FindObjectsInactive.Include), Is.Empty);
             }
             finally
@@ -160,7 +158,7 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// Camera の無い Scene でも、対数→対数の再適用は何も変えずに成功する。
-        /// 以前は、1 回目の適用で台帳に通常の Entry ができると、2 回目は切替対象が 0 と数えられ PreValidation で失敗した。
+        /// 以前は、2 回目は切替対象が 0 と数えられ PreValidation で失敗した。
         /// 標準へ戻す段階は、疑似ペア（Lit→Unlit）の Material を元に解決できない（実際の生成物と違う）ので、ここでは見ない。
         /// </summary>
         [Test]
@@ -173,18 +171,16 @@ namespace Omni.Editor.Manager.Tests
                     RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
                 Assert.That(first.Succeeded, Is.True, Describe(first));
                 Assert.That(material.shader, Is.SameAs(m_Target));
-                Assert.That(m_Store.Entries, Has.Count.EqualTo(1));
 
                 RadialRenderingSwitch.RadialRenderingSwitchResult second =
                     RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
                 Assert.That(second.Succeeded, Is.True, Describe(second));
                 Assert.That(material.shader, Is.SameAs(m_Target), "nothing changes on re-apply");
-                Assert.That(m_Store.Entries, Has.Count.EqualTo(1));
                 Assert.That(second.FinalState.IsFullyRadial, Is.True, Describe(second));
             }
             finally
             {
-                OmniMaterialShaderSwitchService.RevertAll(false);
+                OmniMaterialShaderSwitchService.Revert(new[] { material }, false);
                 Object.DestroyImmediate(cube);
             }
         }

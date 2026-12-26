@@ -72,7 +72,6 @@ namespace Omni.Converter{
             public readonly List<string> UsageLocations=new List<string>();
             public readonly List<string> InvestigatedScopes=new List<string>();
             public readonly List<string> UninvestigatedScopes=new List<string>();
-            internal readonly Dictionary<Material,byte[]> OriginalMaterialFiles=new Dictionary<Material,byte[]>();
             internal readonly Dictionary<string,Hash128> ShaderDependencyHashes=new Dictionary<string,Hash128>();
             internal ReferenceScope Scope=ReferenceScope.LoadedScenes;
             public bool IsApplicable=>this.HardIssues.Count==0;
@@ -173,35 +172,20 @@ namespace Omni.Converter{
             }
         }
 
-        /// <summary>適用した材質を、まとめて保存する件数です（1件ごとに保存すると、保存の固定費が件数分かかります）。</summary>
-        private const int ApplySaveBatchSize=32;
+        /// <summary>シェーダーの欄をまとめて替える件数です。進み具合を表示する単位でもあります。</summary>
+        private const int FieldBatchSize=32;
 
-        /// <summary>
-        /// 適用済みで未保存の材質と台帳を1回で保存し、保存でURPが検証し直した後の状態を、適用後の基準として取り直します。
-        /// 材質と台帳は同じ保存で永続化されるので、Editor終了が途中に割り込んでもTransactionIdから復旧できます。
-        /// </summary>
-        private static void FlushPendingApplySaves(
-            List<KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>> pending,
-            OmniMaterialShaderMappingStore store){
-            if(pending.Count==0){
-                return;
-            }
-
-            EditorUtility.SetDirty(store);
-            using(OmniSwitchActivity.Measure("saveItem")){
-                AssetDatabase.SaveAssets();
-            }
-            using(OmniSwitchActivity.Measure("captureApplied")){
-                for(int index=0;index<pending.Count;index++){
-                    Material material=pending[index].Key;
-                    OmniMaterialShaderMappingStore.Entry entry=pending[index].Value;
-                    CaptureAppliedState(material,entry);
-                    entry.AppliedStateHash=ComputeComparableStateHash(material);
+        /// <summary>Materialのシェーダーの欄を、少しずつまとめて替えます。</summary>
+        private static void SwitchFields(List<KeyValuePair<Material,Shader>> targets,string label,
+            Action<IReadOnlyList<KeyValuePair<Material,Shader>>> change){
+            for(int index=0;index<targets.Count;index+=FieldBatchSize){
+                List<KeyValuePair<Material,Shader>> batch=
+                    targets.GetRange(index,Math.Min(FieldBatchSize,targets.Count-index));
+                OmniSwitchActivity.Report(label,index+batch.Count,targets.Count);
+                using(OmniSwitchActivity.Measure("saveItem")){
+                    change(batch);
                 }
             }
-
-            EditorUtility.SetDirty(store);
-            pending.Clear();
         }
 
         private static Result ApplyCore(Plan plan){
@@ -238,16 +222,19 @@ namespace Omni.Converter{
                 }
             }
 
-            OmniMaterialShaderMappingStore store=GetStore(true);
+            // 台帳は、写しへ参照を差し替えるMaterialがあるときだけ使います。その場で替えるMaterialは記録しません。
+            OmniMaterialShaderMappingStore store=
+                plan.BuiltInItems.Count+plan.DiagnosticItems.Count>0?GetStore(true):null;
             int undoGroup=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Omni: Apply Shaders In Place");
-            Undo.RecordObject(store,"Omni: Apply Shaders In Place");
             string transactionId=Guid.NewGuid().ToString("N");
-            store.BeginTransaction(transactionId);
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssets();
+            if(store!=null){
+                Undo.RecordObject(store,"Omni: Apply Shaders In Place");
+                store.BeginTransaction(transactionId);
+                EditorUtility.SetDirty(store);
+                AssetDatabase.SaveAssets();
+            }
 
-            var added=new List<OmniMaterialShaderMappingStore.Entry>();
             var addedBuiltIns=new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
             var replacedBuiltIns=new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
             var addedDiagnostics=
@@ -257,33 +244,10 @@ namespace Omni.Converter{
             var repairedDiagnostics=
                 new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
             try{
-                var pendingSaves=new List<KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>>();
-                for(int index=0;index<plan.Items.Count;index++){
-                    PlanItem item=plan.Items[index];
-                    OmniSwitchActivity.Report(
-                        OmniL10n.Tr("Applying Shaders"),index+1,plan.Items.Count);
-                    if(store.Find(item.Material)!=null){
-                        continue;
-                    }
-
-                    Undo.RecordObject(item.Material,"Omni: Apply Shaders In Place");
-                    OmniMaterialShaderMappingStore.Entry entry=Capture(item.Material,item.TargetShader);
-                    if(plan.OriginalMaterialFiles.TryGetValue(item.Material,out byte[] originalFile))
-                        entry.OriginalMaterialFile=Convert.ToBase64String(originalFile);
-                    entry.TransactionId=transactionId;
-                    store.Add(entry);
-                    added.Add(entry);
-                    ApplyShader(item.Material,item.TargetShader,entry);
-                    EditorUtility.SetDirty(item.Material);
-                    EditorUtility.SetDirty(store);
-                    pendingSaves.Add(new KeyValuePair<Material,OmniMaterialShaderMappingStore.Entry>(
-                        item.Material,entry));
-                    if(pendingSaves.Count>=ApplySaveBatchSize){
-                        FlushPendingApplySaves(pendingSaves,store);
-                    }
-                }
-
-                FlushPendingApplySaves(pendingSaves,store);
+                SwitchFields(
+                    plan.Items.ConvertAll(item=>new KeyValuePair<Material,Shader>(item.Material,item.TargetShader)),
+                    OmniL10n.Tr("Applying Shaders"),
+                    batch=>OmniMaterialShaderField.ToRadial(batch,"Omni: Apply Shaders In Place"));
 
                 for(int index=0;index<plan.BuiltInItems.Count;index++){
                     BuiltInPlanItem item=plan.BuiltInItems[index];
@@ -382,22 +346,21 @@ namespace Omni.Converter{
                 }
 
                 FlushProjectSession();
-                for(int index=0;index<added.Count;index++){
-                    added[index].TransactionId=string.Empty;
-                }
                 for(int index=0;index<addedBuiltIns.Count;index++){
                     addedBuiltIns[index].TransactionId=string.Empty;
                 }
                 for(int index=0;index<addedDiagnostics.Count;index++){
                     addedDiagnostics[index].TransactionId=string.Empty;
                 }
-                store.CompleteTransaction();
-                EditorUtility.SetDirty(store);
-                AssetDatabase.SaveAssets();
+                if(store!=null){
+                    store.CompleteTransaction();
+                    EditorUtility.SetDirty(store);
+                    AssetDatabase.SaveAssets();
+                }
                 Undo.CollapseUndoOperations(undoGroup);
                 RadialGlobalRenderSystem.MarkDirty();
                 return new Result(true,
-                    added.Count+replacedBuiltIns.Count+replacedDiagnostics.Count,
+                    plan.Items.Count+replacedBuiltIns.Count+replacedDiagnostics.Count,
                     string.Empty,plan.DiagnosticItems.Count,replacedDiagnostics.Count);
             }catch(Exception exception){
                 for(int index=replacedDiagnostics.Count-1;index>=0;index--){
@@ -438,41 +401,39 @@ namespace Omni.Converter{
                         AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(entry.ManagedMaterial));
                     }
                 }
-                for(int index=added.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.Entry entry=added[index];
-                    RestoreOriginal(entry,true,out _);
-                    store.Remove(entry);
+                if(store!=null){
+                    store.CompleteTransaction();
+                    EditorUtility.SetDirty(store);
+                    AssetDatabase.SaveAssets();
                 }
-
-                store.CompleteTransaction();
-                EditorUtility.SetDirty(store);
-                AssetDatabase.SaveAssets();
-                for(int index=0;index<added.Count;index++){
-                    SetRawRenderQueue(added[index].Material,added[index].OriginalRawRenderQueue);
-                    EditorUtility.SetDirty(added[index].Material);
+                string reason=exception.Message;
+                try{
+                    SwitchFields(
+                        plan.Items.ConvertAll(item=>new KeyValuePair<Material,Shader>(item.Material,item.SourceShader)),
+                        OmniL10n.Tr("Restoring Shaders"),
+                        batch=>OmniMaterialShaderField.ToOriginal(batch,"Omni: Apply Shaders In Place"));
+                }catch(Exception restore){
+                    reason+=Environment.NewLine+restore.Message;
                 }
-                AssetDatabase.SaveAssets();
                 Undo.RevertAllDownToGroup(undoGroup);
-                return new Result(false,0,exception.Message);
+                return new Result(false,0,reason);
             }
         }
 
-        /// <summary>台帳内の適用済みMaterialを元Shaderへ戻し、利用者編集を保持します。</summary>
+        /// <summary>Project全体の、対数に切り替わっているMaterialを元のShaderへ戻し、利用者の編集を保持します。</summary>
         public static Result RevertAll(bool dryRun){
-            return RevertInternal(
-                null,dryRun,includeBundledCatalogMaterials:false,ReferenceScope.LoadedScenes);
+            return RevertInternal(null,dryRun,ReferenceScope.LoadedScenes);
         }
 
         /// <summary>
         /// ロード済みSceneで使用中のMaterialだけを標準Shaderへ戻します。
-        /// 未ロードSceneだけが利用する台帳項目には触れません。
+        /// 未ロードSceneだけが利用するMaterialには触れません。
         /// </summary>
         public static Result RevertLoadedScenes(bool dryRun){
             var materials=new HashSet<Material>();
             var usageCount=new Dictionary<Material,int>();
             CollectLoadedSceneMaterials(materials,usageCount);
-            return RevertInternal(
-                materials,dryRun,includeBundledCatalogMaterials:true,ReferenceScope.LoadedScenes);
+            return RevertInternal(materials,dryRun,ReferenceScope.LoadedScenes);
         }
 
         /// <summary>
@@ -489,26 +450,17 @@ namespace Omni.Converter{
                     }
                 }
             }
-            return RevertInternal(
-                target,dryRun,includeBundledCatalogMaterials:true,ReferenceScope.ProjectAssets);
+            return RevertInternal(target,dryRun,ReferenceScope.ProjectAssets);
         }
 
         /// <summary>
-        /// 台帳の記録のうち、現在のMaterialと食い違うものを整理します。切替（対数・標準とも）の
-        /// 解析の前に呼びます。台帳はUnityの外での変更（フォルダの上書き、git checkout、生成物の削除）
-        /// を知らないため、食い違いを残すと切替が両方向とも止まり、利用者には直す手段がありません。
-        /// 整理の規則:
-        /// ・Materialが元のShaderに戻っている：記録だけを消す（元の状態がそこにある）。
-        /// ・対数Shaderが消えた（Shaderが欠落またはエラーShader）：元のShaderと状態へ戻して記録を消す。
-        /// ・別のRadial Shaderへ替わっている：元の情報を残したまま、記録の対数Shaderを付け替える。
-        /// ・それ以外のShaderへ替わっている：記録を消し、現在のShaderを元として変換し直させる。
-        /// ・Materialが消えている：記録を消す。
-        /// ・管理Material（読取専用Materialの写し／診断表示）が欠けている、または食い違う：
-        ///   参照を元のMaterialへ戻し、管理Materialと記録を消す（次の適用で作り直す）。
+        /// 写し（読取専用Materialの代わり、または診断表示）の記録のうち、今の資産と食い違うものを整理します。
+        /// 切替（対数・標準とも）の解析の前に呼びます。台帳はUnityの外での変更（フォルダの上書き、git checkout、
+        /// 生成物の削除）を知らないためです。写しが欠けている、または食い違うときは、参照を元のMaterialへ戻し、
+        /// 写しと記録を消します（次の適用で作り直します）。その場で替えるMaterialには記録がありません。
         /// 途中終了した適用（TransactionInProgress）は起動時の復旧に任せ、ここでは触りません。
         /// </summary>
-        /// <param name="targetMaterials">対象のMaterial。nullなら台帳の全記録が対象です。
-        /// Materialが消えた記録は範囲にかかわらず整理します。</param>
+        /// <param name="targetMaterials">対象のMaterial。nullなら台帳の全記録が対象です。</param>
         /// <param name="details">整理した内容を1件1行で追加します（null可）。</param>
         /// <returns>整理した記録の数です。</returns>
         public static int ReconcileLedger(
@@ -567,65 +519,6 @@ namespace Omni.Converter{
             int undoGroup=Undo.GetCurrentGroup();
             Undo.RecordObject(store,"Omni: Reconcile Material Ledger");
             int reconciled=0;
-            for(int index=store.Entries.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.Entry entry=store.Entries[index];
-                Material material=entry.Material;
-                if(entry.RestorePending){
-                    AddDetail(details,"Pending Material restore requires review: "+(entry.MaterialGuid??""));
-                    continue;
-                }
-                if(material==null){
-                    store.Remove(entry);
-                    reconciled++;
-                    AddDetail(details,OmniL10n.Tr(
-                        "Removed a ledger record whose Material no longer exists: {0}",
-                        entry.MaterialGuid??"(missing guid)"));
-                    continue;
-                }
-                if(targets!=null&&!targets.Contains(material)){
-                    continue;
-                }
-                Shader current=material.shader;
-                if(entry.OmniShader!=null&&current==entry.OmniShader){
-                    continue;
-                }
-
-                string path=AssetDatabase.GetAssetPath(material);
-                if(entry.OriginalShader!=null&&current==entry.OriginalShader){
-                    store.Remove(entry);
-                    AddDetail(details,OmniL10n.Tr(
-                        "Material is back on its original Shader; removed the old switch record: {0}",
-                        path));
-                }else if(IsMissingShader(current)){
-                    if(entry.OriginalShader!=null){
-                        Undo.RecordObject(material,"Omni: Reconcile Material Ledger");
-                        RestoreOriginal(entry,true,out _);
-                        AddDetail(details,OmniL10n.Tr(
-                            "Logarithmic Shader was missing; restored the original Shader so it is generated again: {0}",
-                            path));
-                    }else{
-                        AddDetail(details,OmniL10n.Tr(
-                            "Both the logarithmic and the original Shader are missing; removed the record: {0}",
-                            path));
-                    }
-                    store.Remove(entry);
-                }else if(IsRadialShader(material)){
-                    entry.OmniShader=current;
-                    CaptureAppliedState(material,entry);
-                    // Omniの適用の外でShaderが替わったので、適用前の保存内容での上書きはしません（APIで戻します）。
-                    entry.AppliedStateHash=string.Empty;
-                    AddDetail(details,OmniL10n.Tr(
-                        "Material uses a different logarithmic Shader; updated the record: {0}",
-                        path));
-                }else{
-                    store.Remove(entry);
-                    AddDetail(details,OmniL10n.Tr(
-                        "Shader was changed after the switch; the current Shader ({1}) becomes the new original and is converted again: {0}",
-                        path,current!=null?current.name:"(missing)"));
-                }
-                reconciled++;
-            }
-
             for(int index=store.BuiltInReplacements.Count-1;index>=0;index--){
                 OmniMaterialShaderMappingStore.BuiltInReplacement entry=store.BuiltInReplacements[index];
                 if(targets!=null&&!targets.Contains(entry.OriginalMaterial)&&
@@ -776,55 +669,8 @@ namespace Omni.Converter{
             }
         }
 
-        private static bool IsMissingShader(Shader shader){
-            return shader==null||
-                string.Equals(shader.name,"Hidden/InternalErrorShader",StringComparison.Ordinal);
-        }
-
-        private static bool IsRadialShader(Material material){
-            return OmniShaderCatalogResolver.IsBundledOmniShader(material.shader)||
-                RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader))||
-                RadialSourceResolver.IsRadialInjected(material);
-        }
-
         private static void AddDetail(List<string> details,string detail){
             details?.Add(detail);
-        }
-
-        /// <summary>中断後、現在の内容が元ファイルと一致し、差が既知の保存形式だけの場合に復元を完了する。</summary>
-        public static Result RecoverInterruptedRestore(Material material){
-            try{
-                OmniMaterialShaderMappingStore store=GetStore(false);
-                OmniMaterialShaderMappingStore.Entry entry=store!=null?store.Find(material):null;
-                if(entry==null||!entry.RestorePending||string.IsNullOrEmpty(entry.OriginalMaterialFile))
-                    return new Result(false,0,"No recoverable interrupted Material restore.");
-                if(material==null||material.shader!=entry.OriginalShader)
-                    return new Result(false,0,"Material Shader changed; preserve and review.");
-                if(!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material,out string guid,out long localId)||
-                   !string.Equals(guid,entry.MaterialGuid,StringComparison.OrdinalIgnoreCase)||localId!=entry.MaterialLocalId||
-                   !Guid.TryParseExact(guid,"N",out Guid assetId))
-                    return new Result(false,0,"Material identity changed; preserve and review.");
-                string path=AssetDatabase.GetAssetPath(material),full=Path.GetFullPath(path);
-                if(!path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||!path.EndsWith(".mat",StringComparison.OrdinalIgnoreCase)||AssetDatabase.IsSubAsset(material))
-                    return new Result(false,0,"Material is not a standalone writable asset.");
-                string ioPath=RecoverableFileWrite.GetIoPath(full);
-                byte[] original=Convert.FromBase64String(entry.OriginalMaterialFile),current=File.ReadAllBytes(ioPath);
-                if(!MaterialTextLineEndings.TryRestoreOriginal(original,current,out byte[] restored)||
-                   !System.Linq.Enumerable.SequenceEqual(restored,original))
-                    return new Result(false,0,"Material contents changed; preserve and review.");
-                string dir=Path.GetFullPath("Library/OmniMaterialRecoveryCandidate"); Directory.CreateDirectory(dir);
-                string journal=Path.Combine(dir,assetId.ToString("N")+".journal");
-                if(File.Exists(journal)) return new Result(false,0,"Existing recovery journal requires review.");
-                if(!System.Linq.Enumerable.SequenceEqual(current,original)){
-                    AssetDatabase.ReleaseCachedFileHandles();
-                    RecoverableFileWrite.Replace(full,current,original,journal,assetId);
-                    AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
-                }
-                if(!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(ioPath),original))
-                    return new Result(false,0,"Material changed during recovery; preserve record.");
-                store.Remove(entry); EditorUtility.SetDirty(store); AssetDatabase.SaveAssets();
-                return new Result(true,1,string.Empty);
-            }catch(Exception error){return new Result(false,0,"Recovery stopped; preserve and review: "+error.Message);}
         }
 
         /// <summary>明示されたMaterialだけを復元します。限定復元のテストにも使用します。</summary>
@@ -837,20 +683,17 @@ namespace Omni.Converter{
                     }
                 }
             }
-            return RevertInternal(
-                target,dryRun,includeBundledCatalogMaterials:true,ReferenceScope.LoadedScenes);
+            return RevertInternal(target,dryRun,ReferenceScope.LoadedScenes);
         }
 
         private static Result RevertInternal(
-            HashSet<Material> targetMaterials,bool dryRun,bool includeBundledCatalogMaterials,
-            ReferenceScope referenceScope){
+            HashSet<Material> targetMaterials,bool dryRun,ReferenceScope referenceScope){
             bool project=referenceScope==ReferenceScope.ProjectAssets;
             if(project){
                 s_ProjectSession=new ProjectMutationSession();
             }
             try{
-                return RevertInternalCore(
-                    targetMaterials,dryRun,includeBundledCatalogMaterials,referenceScope);
+                return RevertInternalCore(targetMaterials,dryRun,referenceScope);
             }finally{
                 if(project){
                     try{
@@ -863,30 +706,23 @@ namespace Omni.Converter{
         }
 
         private static Result RevertInternalCore(
-            HashSet<Material> targetMaterials,bool dryRun,bool includeBundledCatalogMaterials,
-            ReferenceScope referenceScope){
-            OmniMaterialShaderMappingStore store=GetStore(true);
+            HashSet<Material> targetMaterials,bool dryRun,ReferenceScope referenceScope){
+            OmniMaterialShaderMappingStore store=GetStore(false);
             var issues=new List<string>();
-            var entries=new List<OmniMaterialShaderMappingStore.Entry>();
-            for(int index=0;index<store.Entries.Count;index++){
-                OmniMaterialShaderMappingStore.Entry entry=store.Entries[index];
-                if(targetMaterials!=null&&!targetMaterials.Contains(entry.Material)){
-                    continue;
-                }
-                entries.Add(entry);
-                if(entry.RestorePending){
-                    issues.Add("Interrupted Material restore requires review: "+entry.MaterialGuid);
-                }else if(entry.Material==null||entry.OriginalShader==null){
-                    issues.Add("Mapping has a missing Material or source Shader: "+entry.MaterialGuid);
-                }else if(entry.Material.shader!=entry.OmniShader){
-                    issues.Add("Material Shader changed outside Omni: "+AssetDatabase.GetAssetPath(entry.Material));
+            var originals=new List<KeyValuePair<Material,Shader>>();
+            foreach(Material material in targetMaterials??CollectProjectMaterials()){
+                if(OmniMaterialShaderField.TryGetOriginal(material,out Shader original)){
+                    originals.Add(new KeyValuePair<Material,Shader>(material,original));
+                }else if(OmniMaterialShaderField.HasUnknownOriginal(material)){
+                    issues.Add(OmniL10n.Tr(
+                        "The original Shader of {0} no longer exists in the Project, so the Material cannot be restored. Assign a Shader to the Material in the Inspector, then switch again.",
+                        AssetDatabase.GetAssetPath(material)));
                 }
             }
 
-            var bundled=new List<(Material Material,Shader Source)>();
             var builtInReplacements=
                 new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
-            for(int index=0;index<store.BuiltInReplacements.Count;index++){
+            for(int index=0;store!=null&&index<store.BuiltInReplacements.Count;index++){
                 OmniMaterialShaderMappingStore.BuiltInReplacement entry=
                     store.BuiltInReplacements[index];
                 if(targetMaterials!=null&&
@@ -904,7 +740,7 @@ namespace Omni.Converter{
             }
             var diagnosticReplacements=
                 new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
-            for(int index=0;index<store.DiagnosticReplacements.Count;index++){
+            for(int index=0;store!=null&&index<store.DiagnosticReplacements.Count;index++){
                 OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
                     store.DiagnosticReplacements[index];
                 if(targetMaterials!=null&&
@@ -920,20 +756,6 @@ namespace Omni.Converter{
                 }
                 diagnosticReplacements.Add(entry);
             }
-            if(includeBundledCatalogMaterials&&targetMaterials!=null){
-                foreach(Material material in targetMaterials){
-                    if(material==null||store.Find(material)!=null||
-                        store.FindManagedBuiltIn(material)!=null||
-                        store.FindManagedDiagnostic(material)!=null){
-                        continue;
-                    }
-                    if(OmniShaderCatalogResolver.TryResolveSource(
-                            material.shader,out Shader source,out _)){
-                        bundled.Add((material,source));
-                    }
-                }
-            }
-
             if(issues.Count>0){
                 return new Result(false,0,string.Join("\n",issues));
             }
@@ -955,48 +777,22 @@ namespace Omni.Converter{
 
             if(dryRun){
                 return new Result(
-                    true,entries.Count+bundled.Count+builtInReplacements.Count+
+                    true,originals.Count+builtInReplacements.Count+
                         diagnosticReplacements.Count,string.Empty);
             }
 
             int undoGroup=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Omni: Restore Original Shaders");
-            Undo.RecordObject(store,"Omni: Restore Original Shaders");
-            var restoredQueues=new List<int>(entries.Count);
-            var restoredPassStates=new List<List<OmniMaterialShaderMappingStore.PassState>>(entries.Count);
-            // 適用前の保存内容で上書きするかは、APIで戻す前の（適用中の）状態で決めます。
-            var exactRestores=new List<OmniMaterialShaderMappingStore.Entry>();
-            var restartKeywordRestores=new Dictionary<OmniMaterialShaderMappingStore.Entry,string[]>();
-            var uneditedPropertyRestores=new List<OmniMaterialShaderMappingStore.Entry>();
-            // Persist recovery records before modifying or saving any source material.
-            foreach(var entry in entries) entry.RestorePending=true;
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssets();
-            for(int index=0;index<entries.Count;index++){
-                OmniMaterialShaderMappingStore.Entry entry=entries[index];
-                OmniSwitchActivity.Report(
-                    OmniL10n.Tr("Restoring Shaders"),index+1,entries.Count);
-                if(CanRestoreOriginalState(entry)){
-                    exactRestores.Add(entry);
-                    uneditedPropertyRestores.Add(entry);
-                }else{
-                    restartKeywordRestores.Add(entry,(string[])entry.Material.shaderKeywords.Clone());
-                    if(!string.IsNullOrEmpty(entry.AppliedStateHash)&&
-                        string.Equals(ComputeComparableStateHash(entry.Material),entry.AppliedStateHash,StringComparison.Ordinal)){
-                        uneditedPropertyRestores.Add(entry);
-                    }
-                }
-                Undo.RecordObject(entry.Material,"Omni: Restore Original Shaders");
-                restoredQueues.Add(RestoreOriginal(
-                    entry,false,out List<OmniMaterialShaderMappingStore.PassState> passes));
-                restoredPassStates.Add(passes);
+            if(store!=null){
+                Undo.RecordObject(store,"Omni: Restore Original Shaders");
             }
-
-            for(int index=0;index<bundled.Count;index++){
-                Material material=bundled[index].Material;
-                Undo.RecordObject(material,"Omni: Restore Bundled Shader");
-                SwitchShaderPreservingProperties(material,bundled[index].Source);
-                EditorUtility.SetDirty(material);
+            try{
+                SwitchFields(originals,OmniL10n.Tr("Restoring Shaders"),
+                    batch=>OmniMaterialShaderField.ToOriginal(batch,"Omni: Restore Original Shaders"));
+            }catch(Exception exception) when(exception is IOException||
+                exception is UnauthorizedAccessException||exception is InvalidOperationException){
+                // 済んだMaterialは元に戻っています。原因を直してもう一度戻せば、残りから続きます。
+                return new Result(false,0,exception.Message);
             }
 
             if(referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession!=null){
@@ -1047,67 +843,29 @@ namespace Omni.Converter{
             }
 
             FlushProjectSession();
-            store.CompleteTransaction();
-            EditorUtility.SetDirty(store);
+            if(store!=null){
+                store.CompleteTransaction();
+                EditorUtility.SetDirty(store);
+            }
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undoGroup);
-            // Shader変更直後の最初の保存ではURPがMaterialを検証し直し、Surface状態からQueueを、
-            // 自身の規則からPassの有効／無効（MotionVectors等）を再評価します。
-            // 復元で決めた値をその後に確定し、2回目の保存で永続化します。
-            for(int index=0;index<entries.Count;index++){
-                if(!entries[index].PinnedAutomaticQueue&&restoredQueues[index]>=0&&
-                    entries[index].Material.HasProperty("_QueueControl")){
-                    entries[index].Material.SetFloat("_QueueControl",1f);
-                }
-                SetRawRenderQueue(entries[index].Material,restoredQueues[index]);
-                RestorePasses(entries[index].Material,restoredPassStates[index]);
-                EditorUtility.SetDirty(entries[index].Material);
-            }
-            AssetDatabase.SaveAssets();
-            if(RestoreOriginalStates(exactRestores)){
-                AssetDatabase.SaveAssets();
-                Undo.CollapseUndoOperations(undoGroup);
-            }
-            if(RestoreRestartUndeclaredKeywords(restartKeywordRestores)){
-                AssetDatabase.SaveAssets();
-            }
-            if(RemoveUneditedAddedDefaults(uneditedPropertyRestores)){
-                AssetDatabase.SaveAssets();
-            }
-            foreach(var entry in entries){
-                if(string.IsNullOrEmpty(entry.OriginalMaterialFile)) continue;
-                string path=AssetDatabase.GetAssetPath(entry.Material);
-                if(!Guid.TryParseExact(AssetDatabase.AssetPathToGUID(path),"N",out Guid id) ||
-                   !string.Equals(AssetDatabase.AssetPathToGUID(path),entry.MaterialGuid,StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Material identity changed before format restoration.");
-                string full=Path.GetFullPath(path);
-                byte[] saved=File.ReadAllBytes(RecoverableFileWrite.GetIoPath(full));
-                if(!MaterialTextLineEndings.TryRestoreOriginal(Convert.FromBase64String(entry.OriginalMaterialFile),saved,out byte[] restored))
-                    throw new InvalidOperationException("Material format cannot be restored safely.");
-                if(!System.Linq.Enumerable.SequenceEqual(saved,restored)){
-                    string dir=Path.GetFullPath("Library/OmniMaterialRecoveryCandidate"); Directory.CreateDirectory(dir);
-                    AssetDatabase.ReleaseCachedFileHandles();
-                    RecoverableFileWrite.Replace(full,saved,restored,Path.Combine(dir,id.ToString("N")+".journal"),id);
-                    AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-                }
-            }
-            foreach(var entry in entries) store.Remove(entry);
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssets();
             RadialGlobalRenderSystem.MarkDirty();
             return new Result(
-                true,entries.Count+bundled.Count+builtInReplacements.Count+
+                true,originals.Count+builtInReplacements.Count+
                     diagnosticReplacements.Count,string.Empty);
         }
 
-        public static bool IsApplied(Material material){
-            if(material==null){
-                return false;
+        private static HashSet<Material> CollectProjectMaterials(){
+            if(OmniShaderCatalogResolver.HasPairsForTests||s_StoreOverrideForTests!=null){
+                throw new InvalidOperationException(
+                    "A test is running; restore explicit Materials instead of the whole Project.");
             }
-
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            return store!=null&&store.Find(material)!=null;
+            return OmniMaterialShaderField.FindCandidates();
         }
+
+        /// <summary>Materialがその場で対数用Shaderに切り替わっていればtrueです。今のShaderから判定します。</summary>
+        public static bool IsApplied(Material material)=>
+            OmniMaterialShaderField.TryGetOriginal(material,out _);
 
         public static bool TryGetDiagnosticReplacement(Material material,
             out Material original,out Shader originalShader,out string failureReason){
@@ -1201,22 +959,16 @@ namespace Omni.Converter{
         }
 
         /// <summary>
-        /// 台帳に登録された標準／対数Shaderと、現在の割当が競合しているかを返します。
+        /// その場で対数用Shaderに切り替わっているMaterialの、元のShaderと対数用Shaderを返します。
+        /// 対数用Shaderのファイルが消えていれば、対数用Shaderはnullです。
         /// </summary>
         public static bool TryGetAppliedShaderMapping(Material material,
-            out Shader sourceShader,out Shader radialShader,out bool conflict){
-            sourceShader=null;
+            out Shader sourceShader,out Shader radialShader){
             radialShader=null;
-            conflict=false;
-            if(material==null)
+            if(!OmniMaterialShaderField.TryGetOriginal(material,out sourceShader)){
                 return false;
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            OmniMaterialShaderMappingStore.Entry entry=store!=null?store.Find(material):null;
-            if(entry==null)
-                return false;
-            sourceShader=entry.OriginalShader;
-            radialShader=entry.OmniShader;
-            conflict=material.shader!=entry.OmniShader;
+            }
+            radialShader=OmniMaterialShaderField.IsMissing(material.shader)?null:material.shader;
             return true;
         }
 
@@ -1249,16 +1001,6 @@ namespace Omni.Converter{
         private static Plan Analyze(HashSet<Material> materials,
             Dictionary<Material,int> usageCount,bool allowUserGeneration,bool checkPatchExclusion=true){
             var plan=new Plan();
-            // Capture every standalone material before any per-material shader generation can save assets.
-            foreach(Material candidate in materials){
-                string candidatePath=AssetDatabase.GetAssetPath(candidate);
-                if(candidate!=null && candidatePath.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase) &&
-                   candidatePath.EndsWith(".mat",StringComparison.OrdinalIgnoreCase) && !AssetDatabase.IsSubAsset(candidate)){
-                    string full=RecoverableFileWrite.GetIoPath(Path.GetFullPath(candidatePath));
-                    if(File.Exists(full)) plan.OriginalMaterialFiles[candidate]=File.ReadAllBytes(full);
-                }
-            }
-            OmniMaterialShaderMappingStore store=GetStore(false);
             int analyzed=0;
             foreach(Material material in materials){
                 OmniSwitchActivity.Report(OmniL10n.Tr("Analyzing Materials"),++analyzed,materials.Count);
@@ -1314,8 +1056,10 @@ namespace Omni.Converter{
                 // Variant自身のShaderを変えられません（Shader Graph埋込みMaterialを親に持つ等、
                 // 親も書き換えられないことが多い）。これらはその場では差し替えず、組込みMaterialと
                 // 同じ管理Material（Assets/Radial配下の写し）を作って参照だけを差し替えます。
+                // 代わりのShaderを登録したShaderも同じです。対数用Shaderから逆算すると、元ではなく代わりのShaderが出るためです。
                 if(path.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)||material.isVariant||
-                    IsEmbeddedShaderGraphMaterial(material,path)){
+                    IsEmbeddedShaderGraphMaterial(material,path)||
+                    OmniRadialShaderSubstitutes.TryGetSubstitute(material.shader,out _,out _)){
                     if(TryResolveManagedTarget(material,allowUserGeneration,
                             out Shader managedTarget,out string managedReason)){
                         plan.BuiltInItems.Add(new BuiltInPlanItem{
@@ -1328,19 +1072,6 @@ namespace Omni.Converter{
                     }else{
                         AddDiagnosticIssue(plan,material,path+": "+managedReason);
                     }
-                    continue;
-                }
-
-                OmniMaterialShaderMappingStore.Entry existing=store!=null?store.Find(material):null;
-                if(existing!=null){
-                    if(material.shader!=existing.OmniShader){
-                        AddHardIssue(plan,material,
-                            "Applied Material has a conflicting Shader: "+path);
-                    }else{
-                        // 適用済み。再適用は何も変えないが、「切替対象がある」ことの数には入れる。
-                        plan.AlreadyRadialMaterials.Add(material);
-                    }
-
                     continue;
                 }
 
@@ -1393,7 +1124,7 @@ namespace Omni.Converter{
                     if(OmniShaderCatalogResolver.TryResolve(
                             material.shader,out Shader builtInTarget,out string builtInReason)){
                         // Assets配下の独立Materialは書換可能なので、ShaderがBuiltinRPでも
-                        // 通常Materialと同じ完全復元台帳を使う。管理Materialが必要なのは
+                        // 通常Materialと同じく、その場でShaderの欄を替える。管理Materialが必要なのは
                         // unity_builtin_extra等、元Material自身が読取専用の場合だけ。
                         plan.Items.Add(new PlanItem{
                             Material=material,
@@ -1833,9 +1564,7 @@ namespace Omni.Converter{
                 // 先にURPのShaderとProperty名へ移し、その状態から対数Shaderへ切り替えます。
                 OmniBuiltInToUrpUpgrade.Apply(managed,item.UrpUpgrader);
             }
-            OmniMaterialShaderMappingStore.Entry snapshot=Capture(managed,item.TargetShader);
-            ApplyShader(managed,item.TargetShader,snapshot);
-            EditorUtility.SetDirty(managed);
+            OmniMaterialShaderField.SetObject(managed,item.TargetShader);
             AssetDatabase.SaveAssets();
             return managed;
         }
@@ -1844,7 +1573,7 @@ namespace Omni.Converter{
         private static void ApplyText(Material managed,BuiltInPlanItem item){
             managed.shader=item.SourceShader;
             managed.CopyPropertiesFromMaterial(item.OriginalMaterial);
-            ApplyShader(managed,item.TargetShader,Capture(managed,item.TargetShader));
+            OmniMaterialShaderField.SetObject(managed,item.TargetShader);
             OmniTextMeshProText.MarkSourceKind(managed,item.SourceShader);
             EditorUtility.SetDirty(managed);
         }
@@ -2786,682 +2515,6 @@ namespace Omni.Converter{
             return store==null&&create?OmniMaterialShaderMappingStore.LoadOrCreate():store;
         }
 
-        private static OmniMaterialShaderMappingStore.Entry Capture(Material material,Shader target){
-            bool persistedKnown=TryCapturePersistedNames(material,out string[] persistedNames);
-            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material,out string guid,out long localId);
-            return new OmniMaterialShaderMappingStore.Entry{
-                Material=material,
-                OriginalShader=material.shader,
-                OmniShader=target,
-                MaterialGuid=guid,
-                MaterialLocalId=localId,
-                OriginalRawRenderQueue=GetRawRenderQueue(material),
-                OriginalKeywords=(string[])material.shaderKeywords.Clone(),
-                OriginalInstancing=material.enableInstancing,
-                OriginalDoubleSidedGi=material.doubleSidedGI,
-                OriginalGiFlags=material.globalIlluminationFlags,
-                OriginalPasses=CapturePasses(material),
-                OriginalSavedPropertyNames=CaptureSavedPropertyNames(material),
-                OriginalPersistedNamesKnown=persistedKnown,
-                OriginalPersistedPropertyNames=persistedNames??Array.Empty<string>(),
-                OriginalStateJson=EditorJsonUtility.ToJson(material,false),
-                OriginalStateSession=CurrentEditorSession(),
-            };
-        }
-
-        private static void ApplyShader(
-            Material material,Shader target,OmniMaterialShaderMappingStore.Entry entry){
-            // Surface固定のGraphでは、URPが取り込み時のShader既定QueueとOffsetから
-            // 再計算します。ビルド用の取り込みでも、標準で保存されていた個別の順序を維持します。
-            bool preserveQueue=entry.OriginalRawRenderQueue>=0&&
-                material.HasProperty("_QueueControl")&&material.GetFloat("_QueueControl")==0f&&
-                material.shader.FindPropertyIndex("_Surface")<0&&
-                target.FindPropertyIndex("_Surface")<0&&target.FindPropertyIndex("_QueueControl")>=0&&
-                string.Equals(Path.GetExtension(AssetDatabase.GetAssetPath(target)),".shadergraph",
-                    StringComparison.OrdinalIgnoreCase);
-            SwitchShaderPreservingProperties(material,target);
-            RadialMaterialConverter.RemoveRetiredProjectionProperties(material);
-            if(preserveQueue){
-                material.SetFloat("_QueueControl",1f);
-                entry.PinnedAutomaticQueue=true;
-            }
-            SetRawRenderQueue(material,entry.OriginalRawRenderQueue);
-            ApplyDefinedKeywords(material,entry.OriginalKeywords);
-            material.enableInstancing=entry.OriginalInstancing;
-            material.doubleSidedGI=entry.OriginalDoubleSidedGi;
-            material.globalIlluminationFlags=entry.OriginalGiFlags;
-            RestorePasses(material,entry.OriginalPasses);
-            CaptureAppliedState(material,entry);
-        }
-
-        /// <summary>
-        /// 適用後の状態を、復元時に「利用者が編集したか」を判定する基準として記録します。
-        /// URPはShader変更後の最初の保存でMaterialを検証し直し、Pass（MotionVectors等）や
-        /// Keywordを自身の規則で書き換えるため、その保存の後にも取り直します。取り直さないと、
-        /// URPの書換えを利用者の編集と誤判定し、標準へ戻しても元の値に戻りませんでした。
-        /// </summary>
-        private static void CaptureAppliedState(
-            Material material,OmniMaterialShaderMappingStore.Entry entry){
-            entry.AppliedRawRenderQueue=GetRawRenderQueue(material);
-            entry.AppliedKeywords=(string[])material.shaderKeywords.Clone();
-            entry.AppliedInstancing=material.enableInstancing;
-            entry.AppliedDoubleSidedGi=material.doubleSidedGI;
-            entry.AppliedGiFlags=material.globalIlluminationFlags;
-            entry.AppliedPasses=CapturePasses(material);
-        }
-
-        private static int RestoreOriginal(
-            OmniMaterialShaderMappingStore.Entry entry,bool forceSnapshot,
-            out List<OmniMaterialShaderMappingStore.PassState> restoredPasses){
-            restoredPasses=null;
-            Material material=entry.Material;
-            int currentRawRenderQueue=GetRawRenderQueue(material);
-            bool hasCurrentQueueControl=material.HasProperty("_QueueControl");
-            float currentQueueControl=hasCurrentQueueControl
-                ?material.GetFloat("_QueueControl")
-                :0f;
-            // Shader Graph の材質は QueueControl が自動（0）だと、Editor を開き直した取り込みのたびに
-            // Queue を「基準＋オフセット」へ計算し直す（元が1950でも2950になる）。自動の Queue は
-            // 利用者の編集ではないので、適用時と違っても編集とは見なさず、元の値へ戻す。
-            bool queueUnchanged=entry.PinnedAutomaticQueue
-                ?currentRawRenderQueue==entry.AppliedRawRenderQueue&&currentQueueControl==1f
-                :currentRawRenderQueue==entry.AppliedRawRenderQueue||
-                    (hasCurrentQueueControl&&currentQueueControl==0f);
-            string[] currentKeywords=(string[])material.shaderKeywords.Clone();
-            bool keywordsUnchanged=SameStrings(currentKeywords,entry.AppliedKeywords);
-            bool instancingUnchanged=material.enableInstancing==entry.AppliedInstancing;
-            bool doubleSidedUnchanged=material.doubleSidedGI==entry.AppliedDoubleSidedGi;
-            bool giUnchanged=material.globalIlluminationFlags==entry.AppliedGiFlags;
-            bool passesUnchanged=PassesMatch(material,entry.AppliedPasses,UrpDerivedPasses);
-            SwitchShaderPreservingProperties(material,entry.OriginalShader);
-            if(forceSnapshot||keywordsUnchanged){
-                ApplyDefinedKeywords(material,entry.OriginalKeywords);
-            }else{
-                ApplyDefinedKeywords(material,currentKeywords);
-            }
-            if(forceSnapshot||instancingUnchanged){
-                material.enableInstancing=entry.OriginalInstancing;
-            }
-            if(forceSnapshot||doubleSidedUnchanged){
-                material.doubleSidedGI=entry.OriginalDoubleSidedGi;
-            }
-            if(forceSnapshot||giUnchanged){
-                material.globalIlluminationFlags=entry.OriginalGiFlags;
-            }
-            if(forceSnapshot||passesUnchanged){
-                RestorePasses(material,entry.OriginalPasses);
-                restoredPasses=entry.OriginalPasses;
-            }else{
-                // 利用者が編集したPassは残し、URPが決めるPassだけ元へ戻します。
-                restoredPasses=SelectPasses(entry.OriginalPasses,UrpDerivedPasses);
-                RestorePasses(material,restoredPasses);
-            }
-            RemoveSavedPropertiesAddedWhileApplied(material,entry.OriginalSavedPropertyNames);
-            if(entry.PinnedAutomaticQueue&&(forceSnapshot||queueUnchanged)&&material.HasProperty("_QueueControl")){
-                material.SetFloat("_QueueControl",0f);
-            }else if(!forceSnapshot&&!queueUnchanged&&hasCurrentQueueControl&&
-                material.HasProperty("_QueueControl")){
-                material.SetFloat("_QueueControl",currentQueueControl);
-            }
-            // Shader依存状態の再構築後に設定しないと、URP keyword更新がQueueを既定値へ戻します。
-            int restoredRawQueue=forceSnapshot||queueUnchanged
-                ?entry.OriginalRawRenderQueue
-                :currentRawRenderQueue;
-            SetRawRenderQueue(material,restoredRawQueue);
-            EditorUtility.SetDirty(material);
-            return restoredRawQueue;
-        }
-
-        // Only reference-free keyword names cross Editor sessions; the full JSON contains stale instance IDs.
-        private static bool RestoreRestartUndeclaredKeywords(Dictionary<OmniMaterialShaderMappingStore.Entry,string[]> entries){
-            bool changed=false;
-            foreach(KeyValuePair<OmniMaterialShaderMappingStore.Entry,string[]> item in entries){
-                OmniMaterialShaderMappingStore.Entry entry=item.Key;
-                Material material=entry.Material;
-                if(material==null||material.shader==null||entry.OriginalKeywords==null){
-                    continue;
-                }
-                var names=new List<string>();
-                var added=new HashSet<string>(StringComparer.Ordinal);
-                LocalKeywordSpace space=material.shader.keywordSpace;
-                string[] applied=entry.AppliedKeywords??Array.Empty<string>();
-                string[] current=item.Value??Array.Empty<string>();
-                foreach(string name in entry.OriginalKeywords){
-                    if(string.IsNullOrEmpty(name)){
-                        continue;
-                    }
-                    bool explicitlyDisabled=entry.OmniShader!=null&&entry.OmniShader.keywordSpace.FindKeyword(name).isValid&&
-                        Array.IndexOf(applied,name)>=0&&Array.IndexOf(current,name)<0;
-                    if(!space.FindKeyword(name).isValid&&!explicitlyDisabled&&added.Add(name)){
-                        names.Add(name);
-                    }
-                }
-                foreach(string name in current){
-                    if(!string.IsNullOrEmpty(name)&&Array.IndexOf(applied,name)<0&&!space.FindKeyword(name).isValid&&added.Add(name)){
-                        names.Add(name);
-                    }
-                }
-                var serialized=new SerializedObject(material);
-                SerializedProperty invalid=serialized.FindProperty("m_InvalidKeywords");
-                if(invalid==null){
-                    throw new InvalidOperationException("Material m_InvalidKeywords is unavailable");
-                }
-                invalid.arraySize=names.Count;
-                for(int index=0;index<names.Count;index++){
-                    invalid.GetArrayElementAtIndex(index).stringValue=names[index];
-                }
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(material);
-                changed=true;
-            }
-            return changed;
-        }
-
-        /// <summary>適用中に編集されていないMaterialから、元ファイルに無い既定値を取り除きます。</summary>
-        private static bool RemoveUneditedAddedDefaults(List<OmniMaterialShaderMappingStore.Entry> entries){
-            bool any=false;
-            foreach(OmniMaterialShaderMappingStore.Entry entry in entries){
-                Material material=entry.Material;
-                if(material==null||material.shader==null||!entry.OriginalPersistedNamesKnown||entry.OriginalPersistedPropertyNames==null){
-                    continue;
-                }
-                var original=new HashSet<string>(entry.OriginalPersistedPropertyNames,StringComparer.Ordinal);
-                var serialized=new SerializedObject(material);
-                bool changed=false;
-                foreach(string kind in SavedPropertyArrays){
-                    SerializedProperty array=serialized.FindProperty("m_SavedProperties."+kind);
-                    if(array==null||!array.isArray){
-                        continue;
-                    }
-                    for(int index=array.arraySize-1;index>=0;index--){
-                        SerializedProperty element=array.GetArrayElementAtIndex(index);
-                        SerializedProperty name=element.FindPropertyRelative("first");
-                        SerializedProperty value=element.FindPropertyRelative("second");
-                        if(name==null||value==null||original.Contains(name.stringValue)||
-                            !IsShaderDefaultValue(material.shader,name.stringValue,kind,value)){
-                            continue;
-                        }
-                        array.DeleteArrayElementAtIndex(index);
-                        changed=true;
-                    }
-                }
-                if(changed){
-                    serialized.ApplyModifiedPropertiesWithoutUndo();
-                    EditorUtility.SetDirty(material);
-                    any=true;
-                }
-            }
-            return any;
-        }
-
-        private const string EditorSessionKey="Omni.MaterialSwitch.EditorSession";
-
-        /// <summary>
-        /// このEditorの起動の識別子です（SessionStateはEditorを開き直すまで残り、Domain Reloadでは消えません）。
-        /// 適用前の保存内容（<see cref="OmniMaterialShaderMappingStore.Entry.OriginalStateJson"/>）のinstance IDが有効な範囲を表します。
-        /// </summary>
-        internal static string CurrentEditorSession(){
-            string id=SessionState.GetString(EditorSessionKey,string.Empty);
-            if(string.IsNullOrEmpty(id)){
-                id=Guid.NewGuid().ToString("N");
-                SessionState.SetString(EditorSessionKey,id);
-            }
-
-            return id;
-        }
-
-        /// <summary>
-        /// 適用前の保存内容で上書きしてよいかを返します。適用直後と今とで、比べる形
-        /// （<see cref="ComputeComparableStateHash"/>）が一致する（適用中に利用者の編集も、外からの書換えも無い）
-        /// ときだけ上書きします。変わっていれば、編集を消さないようにAPIで戻した状態を残します（利用者の編集で
-        /// .mat はどのみち変わるので、Unityが補う既定値のPropertyが残っても見た目は同じです）。
-        /// 編集のあった項目だけを残して他を上書きする混ぜ方はしません。Surface、keyword、Queue、Passは
-        /// 互いに決め合うので、項目ごとに元と今を混ぜると、どの操作でも作られない組み合わせになり得るためです。
-        /// </summary>
-        private static bool CanRestoreOriginalState(OmniMaterialShaderMappingStore.Entry entry){
-            return entry!=null&&entry.Material!=null&&
-                !string.IsNullOrEmpty(entry.OriginalStateJson)&&
-                string.Equals(entry.OriginalStateSession,CurrentEditorSession(),StringComparison.Ordinal)&&
-                !string.IsNullOrEmpty(entry.AppliedStateHash)&&
-                string.Equals(ComputeComparableStateHash(entry.Material),entry.AppliedStateHash,
-                    StringComparison.Ordinal);
-        }
-
-        /// <summary>
-        /// 適用中の変更が利用者の編集かを見るための、Materialの保存内容のhashです。次の2つは利用者の編集では
-        /// ないので比べる形から外します。
-        /// ・Shaderが宣言していて値が既定値の保存Property：UnityはShaderの代入の後、Materialを描くときに、
-        ///   Shaderが宣言していて保存されていないPropertyを既定値で書き足します（対数の間にSceneやGame Viewが
-        ///   描くだけで <c>_RadialGlobal_*</c> などが増える）。値が既定値なら、無いときと描画は同じです。
-        /// ・URPが決めるPass（<see cref="UrpDerivedPasses"/>）の有効／無効：同じく描くときに有効へ変わります。
-        ///   標準へ戻すときは常に元へ戻す扱いで、APIで戻す経路と同じです。
-        /// Shader・Texture参照はGUIDとlocal idで書くので、Editorを開き直しても同じhashになります。
-        /// </summary>
-        private static string ComputeComparableStateHash(Material material){
-            var builder=new StringBuilder();
-            var serialized=new SerializedObject(material);
-            SerializedProperty iterator=serialized.GetIterator();
-            bool enterChildren=true;
-            while(iterator.Next(enterChildren)){
-                enterChildren=true;
-                string path=iterator.propertyPath;
-                int arrayIndex=Array.IndexOf(SavedPropertyPaths,path);
-                if(arrayIndex>=0){
-                    AppendComparableSavedProperties(
-                        builder,material.shader,iterator.Copy(),SavedPropertyArrays[arrayIndex]);
-                    enterChildren=false;
-                    continue;
-                }
-                if(string.Equals(path,"disabledShaderPasses",StringComparison.Ordinal)&&iterator.isArray){
-                    builder.Append(path).Append('\n');
-                    for(int index=0;index<iterator.arraySize;index++){
-                        string pass=iterator.GetArrayElementAtIndex(index).stringValue;
-                        if(!IsUrpDerivedPass(pass)){
-                            builder.Append(pass).Append('\n');
-                        }
-                    }
-                    enterChildren=false;
-                    continue;
-                }
-                AppendComparableLeaf(builder,iterator);
-                // 参照のGUIDとlocal IDは記録済みなので、再起動で変わるUnity内部IDは含めません。
-                if(iterator.propertyType==SerializedPropertyType.ObjectReference){
-                    enterChildren=false;
-                }
-            }
-            return ComputeTextHash(builder.ToString());
-        }
-
-        private static readonly string[] SavedPropertyPaths={
-            "m_SavedProperties.m_TexEnvs","m_SavedProperties.m_Ints",
-            "m_SavedProperties.m_Floats","m_SavedProperties.m_Colors",
-        };
-
-        private static bool IsUrpDerivedPass(string disabledPass){
-            // disabledShaderPassesはLightModeの値を大文字で保存します（例: MOTIONVECTORS）。
-            foreach(string pass in UrpDerivedPasses){
-                if(string.Equals(pass,disabledPass,StringComparison.OrdinalIgnoreCase)){
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static void AppendComparableSavedProperties(
-            StringBuilder builder,Shader shader,SerializedProperty array,string kind){
-            builder.Append(array.propertyPath).Append('\n');
-            for(int index=0;index<array.arraySize;index++){
-                SerializedProperty element=array.GetArrayElementAtIndex(index);
-                SerializedProperty nameProperty=element.FindPropertyRelative("first");
-                SerializedProperty value=element.FindPropertyRelative("second");
-                if(nameProperty==null||value==null){
-                    continue;
-                }
-                string name=nameProperty.stringValue;
-                if(IsShaderDefaultValue(shader,name,kind,value)){
-                    continue;
-                }
-                builder.Append(name).Append('=');
-                switch(kind){
-                    case "m_TexEnvs":
-                        AppendComparableReference(builder,value.FindPropertyRelative("m_Texture"));
-                        builder.Append(';').Append(FormatVector(value.FindPropertyRelative("m_Scale").vector2Value))
-                            .Append(';').Append(FormatVector(value.FindPropertyRelative("m_Offset").vector2Value));
-                        break;
-                    case "m_Ints":
-                        builder.Append(value.intValue.ToString(CultureInfo.InvariantCulture));
-                        break;
-                    case "m_Floats":
-                        builder.Append(value.floatValue.ToString("R",CultureInfo.InvariantCulture));
-                        break;
-                    default:
-                        Color color=value.colorValue;
-                        builder.Append(FormatVector(new Vector4(color.r,color.g,color.b,color.a)));
-                        break;
-                }
-                builder.Append('\n');
-            }
-        }
-
-        /// <summary>Shaderが宣言していて、値がShaderの既定値と同じ保存Propertyかを返します。</summary>
-        private static bool IsShaderDefaultValue(Shader shader,string name,string kind,SerializedProperty value){
-            int index=shader!=null?shader.FindPropertyIndex(name):-1;
-            if(index<0){
-                return false;
-            }
-            ShaderPropertyType type=shader.GetPropertyType(index);
-            switch(kind){
-                case "m_TexEnvs":
-                    return type==ShaderPropertyType.Texture&&
-                        value.FindPropertyRelative("m_Texture").objectReferenceValue==null&&
-                        value.FindPropertyRelative("m_Scale").vector2Value==Vector2.one&&
-                        value.FindPropertyRelative("m_Offset").vector2Value==Vector2.zero;
-                case "m_Ints":
-                    return type==ShaderPropertyType.Int&&
-                        value.intValue==shader.GetPropertyDefaultIntValue(index);
-                case "m_Floats":
-                    return (type==ShaderPropertyType.Float||type==ShaderPropertyType.Range)&&
-                        value.floatValue.Equals(shader.GetPropertyDefaultFloatValue(index));
-                default:
-                    if(type!=ShaderPropertyType.Color&&type!=ShaderPropertyType.Vector){
-                        return false;
-                    }
-                    Color color=value.colorValue;
-                    Vector4 defaultValue=shader.GetPropertyDefaultVectorValue(index);
-                    return color.r.Equals(defaultValue.x)&&color.g.Equals(defaultValue.y)&&
-                        color.b.Equals(defaultValue.z)&&color.a.Equals(defaultValue.w);
-            }
-        }
-
-        private static void AppendComparableLeaf(StringBuilder builder,SerializedProperty property){
-            string text;
-            switch(property.propertyType){
-                case SerializedPropertyType.Generic:
-                    return;
-                case SerializedPropertyType.ObjectReference:
-                    builder.Append(property.propertyPath).Append('=');
-                    AppendComparableReference(builder,property);
-                    builder.Append('\n');
-                    return;
-                case SerializedPropertyType.Integer:
-                case SerializedPropertyType.LayerMask:
-                case SerializedPropertyType.Character:
-                    text=property.longValue.ToString(CultureInfo.InvariantCulture);
-                    break;
-                case SerializedPropertyType.ArraySize:
-                case SerializedPropertyType.Enum:
-                    text=property.intValue.ToString(CultureInfo.InvariantCulture);
-                    break;
-                case SerializedPropertyType.Boolean:
-                    text=property.boolValue?"1":"0";
-                    break;
-                case SerializedPropertyType.Float:
-                    text=property.doubleValue.ToString("R",CultureInfo.InvariantCulture);
-                    break;
-                case SerializedPropertyType.String:
-                    text=property.stringValue;
-                    break;
-                case SerializedPropertyType.Color:
-                    Color color=property.colorValue;
-                    text=FormatVector(new Vector4(color.r,color.g,color.b,color.a));
-                    break;
-                case SerializedPropertyType.Vector2:
-                    text=FormatVector(property.vector2Value);
-                    break;
-                case SerializedPropertyType.Vector3:
-                    text=FormatVector(property.vector3Value);
-                    break;
-                case SerializedPropertyType.Vector4:
-                    text=FormatVector(property.vector4Value);
-                    break;
-                default:
-                    // Materialに無い型です。値を読めないので型名だけを書きます（値の変化は見えません）。
-                    text="("+property.propertyType+")";
-                    break;
-            }
-            builder.Append(property.propertyPath).Append('=').Append(text).Append('\n');
-        }
-
-        private static void AppendComparableReference(StringBuilder builder,SerializedProperty property){
-            UnityEngine.Object value=property!=null?property.objectReferenceValue:null;
-            if(value==null){
-                builder.Append("null");
-            }else if(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(value,out string guid,out long localId)){
-                builder.Append(guid).Append(':').Append(localId.ToString(CultureInfo.InvariantCulture));
-            }else{
-                builder.Append("entity:").Append(value.GetEntityId().ToString());
-            }
-        }
-
-        private static string FormatVector(Vector4 value){
-            return value.x.ToString("R",CultureInfo.InvariantCulture)+","+
-                value.y.ToString("R",CultureInfo.InvariantCulture)+","+
-                value.z.ToString("R",CultureInfo.InvariantCulture)+","+
-                value.w.ToString("R",CultureInfo.InvariantCulture);
-        }
-
-        /// <summary>独立して読み込んだ元のMaterialから、保存済みProperty名を取得します。</summary>
-        private static bool TryCapturePersistedNames(Material material,out string[] names){
-            names=null;
-            if(material==null||EditorUtility.IsDirty(material)||!AssetDatabase.IsMainAsset(material)) return false;
-            string path=AssetDatabase.GetAssetPath(material);
-            if(!path.StartsWith("Assets/",StringComparison.Ordinal)||!path.EndsWith(".mat",StringComparison.OrdinalIgnoreCase)) return false;
-            UnityEngine.Object[] loaded=null;
-            try{
-                loaded=UnityEditorInternal.InternalEditorUtility.LoadSerializedFileAndForget(Path.GetFullPath(path));
-                Material single=null;
-                foreach(var obj in loaded){
-                    if(obj!=null&&AssetDatabase.Contains(obj)) return false;
-                    if(obj is Material m){if(single!=null) return false;single=m;}
-                }
-                if(single==null) return false;
-                names=CaptureSavedPropertyNames(single);
-                return true;
-            }catch(Exception exception){
-                Debug.LogWarning("[Omni Material] Persisted property inspection unavailable: "+exception.Message);
-                return false;
-            }finally{
-                if(loaded!=null) foreach(var obj in loaded) if(obj!=null&&!AssetDatabase.Contains(obj)) UnityEngine.Object.DestroyImmediate(obj);
-            }
-        }
-
-        /// <summary>
-        /// APIで戻して保存したMaterialを、適用前の保存内容で上書きします。<c>FromJsonOverwrite</c>は同じ
-        /// Materialオブジェクト（同じEntityId）の中身だけを書き換えるので、ロード済みSceneのRendererや
-        /// 他の参照はそのまま同じMaterialを指します（Unity 6000.6.4f1の隔離プロジェクトで確認）。
-        /// 上書きできなかったMaterialは、APIで戻した状態（見た目は元と同じ）のまま警告します。
-        /// </summary>
-        /// <returns>1件でも上書きしたらtrueです（呼び出し側で保存します）。</returns>
-        private static bool RestoreOriginalStates(List<OmniMaterialShaderMappingStore.Entry> entries){
-            bool changed=false;
-            for(int index=0;index<entries.Count;index++){
-                OmniMaterialShaderMappingStore.Entry entry=entries[index];
-                Material material=entry.Material;
-                if(material==null){
-                    continue;
-                }
-                Undo.RecordObject(material,"Omni: Restore Original Shaders");
-                try{
-                    EditorJsonUtility.FromJsonOverwrite(entry.OriginalStateJson,material);
-                }catch(ArgumentException exception){
-                    Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni Material] Could not restore the saved form of the Material from before the switch; it keeps the state restored through the API (Unity adds default Properties): {0}: {1}",
-                        AssetDatabase.GetAssetPath(material),exception.Message));
-                    continue;
-                }
-                EditorUtility.SetDirty(material);
-                changed=true;
-            }
-            return changed;
-        }
-
-        private static readonly string[] SavedPropertyArrays={"m_TexEnvs","m_Ints","m_Floats","m_Colors"};
-
-        private static string[] CaptureSavedPropertyNames(Material material){
-            var names=new List<string>();
-            var serialized=new SerializedObject(material);
-            for(int arrayIndex=0;arrayIndex<SavedPropertyArrays.Length;arrayIndex++){
-                SerializedProperty array=serialized.FindProperty(
-                    "m_SavedProperties."+SavedPropertyArrays[arrayIndex]);
-                if(array==null||!array.isArray){
-                    continue;
-                }
-                for(int index=0;index<array.arraySize;index++){
-                    SerializedProperty name=array.GetArrayElementAtIndex(index).FindPropertyRelative("first");
-                    if(name!=null){
-                        names.Add(name.stringValue);
-                    }
-                }
-            }
-            return names.ToArray();
-        }
-
-        /// <summary>
-        /// 適用中だけ増えた保存Property（元のMaterialに無く、戻したShaderも宣言しないもの）を取り除きます。
-        /// 適用先Shaderの全Propertyを写したままにすると、標準へ戻しても <c>_RadialGlobal_*</c> 等が残ります。
-        /// </summary>
-        private static void RemoveSavedPropertiesAddedWhileApplied(Material material,string[] originalNames){
-            if(originalNames==null||originalNames.Length==0){
-                return;
-            }
-            var original=new HashSet<string>(originalNames,StringComparer.Ordinal);
-            var serialized=new SerializedObject(material);
-            bool changed=false;
-            for(int arrayIndex=0;arrayIndex<SavedPropertyArrays.Length;arrayIndex++){
-                SerializedProperty array=serialized.FindProperty(
-                    "m_SavedProperties."+SavedPropertyArrays[arrayIndex]);
-                if(array==null||!array.isArray){
-                    continue;
-                }
-                for(int index=array.arraySize-1;index>=0;index--){
-                    SerializedProperty name=array.GetArrayElementAtIndex(index).FindPropertyRelative("first");
-                    // Material.HasPropertyは保存済みのPropertyにもtrueを返すため、Shaderの宣言で判定します。
-                    if(name==null||original.Contains(name.stringValue)||
-                        (material.shader!=null&&material.shader.FindPropertyIndex(name.stringValue)>=0)){
-                        continue;
-                    }
-                    array.DeleteArrayElementAtIndex(index);
-                    changed=true;
-                }
-            }
-            if(changed){
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
-        }
-
-        // Pass名はURP用SubShaderから読みます（OmniUrpSubshader）。Materialから読むと、URPが描画する前は
-        // 代替SubShaderのPassしか見えず、無効にしたPassを取りこぼします。
-        private static List<OmniMaterialShaderMappingStore.PassState> CapturePasses(Material material){
-            var result=new List<OmniMaterialShaderMappingStore.PassState>();
-            foreach(string name in OmniUrpSubshader.PassNames(material.shader)){
-                result.Add(new OmniMaterialShaderMappingStore.PassState{
-                    Name=name,
-                    Enabled=material.GetShaderPassEnabled(name),
-                });
-            }
-
-            return result;
-        }
-
-        private static void RestorePasses(
-            Material material,List<OmniMaterialShaderMappingStore.PassState> passes){
-            if(passes==null){
-                return;
-            }
-
-            for(int index=0;index<passes.Count;index++){
-                if(OmniUrpSubshader.FindPass(material.shader,passes[index].Name)>=0){
-                    material.SetShaderPassEnabled(passes[index].Name,passes[index].Enabled);
-                }
-            }
-        }
-
-        /// <summary>
-        /// URPがMaterialのPropertyとShaderの種類から決めるPassです。利用者の編集とはみなしません。
-        /// Radial ShaderはURPにとって未知のShaderなので、適用中の保存でURPがMotionVectorsを有効にし、
-        /// これを利用者の編集と誤判定すると、標準へ戻しても無効にしていたPassが有効のまま残りました。
-        /// </summary>
-        private static readonly HashSet<string> UrpDerivedPasses=
-            new HashSet<string>(StringComparer.Ordinal){ "MotionVectors","XRMotionVectors" };
-
-        private static List<OmniMaterialShaderMappingStore.PassState> SelectPasses(
-            List<OmniMaterialShaderMappingStore.PassState> passes,HashSet<string> names){
-            var result=new List<OmniMaterialShaderMappingStore.PassState>();
-            if(passes==null){
-                return result;
-            }
-            for(int index=0;index<passes.Count;index++){
-                if(names.Contains(passes[index].Name)){
-                    result.Add(passes[index]);
-                }
-            }
-            return result;
-        }
-
-        private static bool PassesMatch(
-            Material material,List<OmniMaterialShaderMappingStore.PassState> expected,
-            HashSet<string> ignored){
-            if(expected==null){
-                return true;
-            }
-            for(int index=0;index<expected.Count;index++){
-                if(ignored.Contains(expected[index].Name)){
-                    continue;
-                }
-                if(OmniUrpSubshader.FindPass(material.shader,expected[index].Name)>=0&&
-                    material.GetShaderPassEnabled(expected[index].Name)!=expected[index].Enabled){
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private static bool SameStrings(string[] left,string[] right){
-            left=left??Array.Empty<string>();
-            right=right??Array.Empty<string>();
-            if(left.Length!=right.Length){
-                return false;
-            }
-            Array.Sort(left,StringComparer.Ordinal);
-            Array.Sort(right,StringComparer.Ordinal);
-            for(int index=0;index<left.Length;index++){
-                if(!string.Equals(left[index],right[index],StringComparison.Ordinal)){
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        internal static void ApplyDefinedKeywords(Material material,string[] names){
-            material.shaderKeywords=Array.Empty<string>();
-            if(material.shader==null||names==null){
-                return;
-            }
-            // Materialは今のShaderが宣言しない古いkeywordを保存していることがある。効かないので読み飛ばす。
-            // new LocalKeyword(shader,name) は宣言が無いとErrorログを出すので、FindKeywordで調べる。
-            LocalKeywordSpace keywordSpace=material.shader.keywordSpace;
-            for(int index=0;index<names.Length;index++){
-                LocalKeyword keyword=keywordSpace.FindKeyword(names[index]);
-                if(keyword.isValid){
-                    material.SetKeyword(keyword,true);
-                }
-            }
-        }
-
-        private static void SetRawRenderQueue(Material material,int rawQueue){
-            if(rawQueue>=0){
-                material.renderQueue=rawQueue;
-                return;
-            }
-            var serialized=new SerializedObject(material);
-            SerializedProperty property=serialized.FindProperty("m_CustomRenderQueue");
-            if(property==null){
-                material.renderQueue=rawQueue;
-                return;
-            }
-            property.intValue=rawQueue;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-        }
-
-        private static void SwitchShaderPreservingProperties(Material material,Shader shader){
-            // 6.5系の孤立Material復元で実績のある順序です。先に切替先Shaderを設定し、
-            // その後に切替直前のMaterial snapshotを写すことで、URPのShader変更時初期化から
-            // Texture scale/offset、Surface、Queueなどのserialized値を保護します。
-            var snapshot=new Material(material);
-            try{
-                material.shader=shader;
-                material.CopyPropertiesFromMaterial(snapshot);
-            }finally{
-                UnityEngine.Object.DestroyImmediate(snapshot);
-            }
-        }
-
-        private static int GetRawRenderQueue(Material material){
-            var serialized=new SerializedObject(material);
-            SerializedProperty property=serialized.FindProperty("m_CustomRenderQueue");
-            return property!=null?property.intValue:material.rawRenderQueue;
-        }
-
         private static IEnumerable<Material> GetMaterials(Plan plan){
             for(int index=0;index<plan.Items.Count;index++){
                 yield return plan.Items[index].Material;
@@ -3532,6 +2585,10 @@ namespace Omni.Converter{
             }
         }
 
+        /// <summary>
+        /// 途中で終わった適用の、写しへの差し替えを戻します。その場で替えるMaterialは記録が無くても今のShaderから分かるので、
+        /// もう一度切り替えれば続きから進みます。
+        /// </summary>
         internal static Result RecoverInterruptedTransaction(){
             OmniMaterialShaderMappingStore store=GetStore(false);
             if(store==null||!store.TransactionInProgress){
@@ -3539,13 +2596,6 @@ namespace Omni.Converter{
             }
 
             string transactionId=store.TransactionId;
-            var pending=new List<OmniMaterialShaderMappingStore.Entry>();
-            for(int index=0;index<store.Entries.Count;index++){
-                OmniMaterialShaderMappingStore.Entry entry=store.Entries[index];
-                if(string.Equals(entry.TransactionId,transactionId,StringComparison.Ordinal)){
-                    pending.Add(entry);
-                }
-            }
             var pendingBuiltIns=
                 new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
             for(int index=0;index<store.BuiltInReplacements.Count;index++){
@@ -3565,15 +2615,6 @@ namespace Omni.Converter{
                 }
             }
 
-            for(int index=0;index<pending.Count;index++){
-                OmniMaterialShaderMappingStore.Entry entry=pending[index];
-                if(entry.Material==null||entry.OriginalShader==null||
-                    (entry.Material.shader!=entry.OmniShader&&entry.Material.shader!=entry.OriginalShader)){
-                    return new Result(false,0,
-                        "Interrupted Material transaction requires manual resolution: "+
-                        (entry.MaterialGuid??"(missing guid)"));
-                }
-            }
             for(int index=0;index<pendingBuiltIns.Count;index++){
                 OmniMaterialShaderMappingStore.BuiltInReplacement entry=pendingBuiltIns[index];
                 if(entry.OriginalMaterial==null||entry.ManagedMaterial==null||
@@ -3594,13 +2635,6 @@ namespace Omni.Converter{
                 }
             }
 
-            for(int index=pending.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.Entry entry=pending[index];
-                if(entry.Material.shader==entry.OmniShader){
-                    RestoreOriginal(entry,true,out _);
-                }
-                store.Remove(entry);
-            }
             for(int index=pendingBuiltIns.Count-1;index>=0;index--){
                 OmniMaterialShaderMappingStore.BuiltInReplacement entry=pendingBuiltIns[index];
                 ReplaceLoadedSceneMaterialReferences(
@@ -3628,7 +2662,7 @@ namespace Omni.Converter{
             EditorUtility.SetDirty(store);
             AssetDatabase.SaveAssets();
             RadialGlobalRenderSystem.MarkDirty();
-            return new Result(true,pending.Count+pendingBuiltIns.Count+
+            return new Result(true,pendingBuiltIns.Count+
                 pendingDiagnostics.Count,string.Empty);
         }
 

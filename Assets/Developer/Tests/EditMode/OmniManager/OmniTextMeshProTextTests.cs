@@ -138,7 +138,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(text.fontSharedMaterial, Is.EqualTo(managed), "作り直しで元の材質へ戻っています。");
             Color[] radial = Capture(radialCamera, text, managed, $"{Short(shaderGuid)}_{style}_switch_radial");
 
-            OmniMaterialShaderSwitchService.Result restored = OmniMaterialShaderSwitchService.RevertAll(false);
+            OmniMaterialShaderSwitchService.Result restored = OmniMaterialShaderSwitchService.Revert(new[] { original }, false);
             Assert.That(restored.Succeeded, Is.True, restored.Reason);
             Assert.That(text.fontSharedMaterial, Is.EqualTo(original));
             Assert.That(text.GetComponent<MeshRenderer>().sharedMaterial, Is.EqualTo(original));
@@ -150,7 +150,7 @@ namespace Omni.Editor.Manager.Tests
             plan = OmniMaterialShaderSwitchService.Analyze(new[] { original });
             Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded, Is.True);
             Assert.That(text.fontSharedMaterial.GetColor("_FaceColor"), Is.EqualTo(Color.red), "古い写しを使っています。");
-            Assert.That(OmniMaterialShaderSwitchService.RevertAll(false).Succeeded, Is.True);
+            Assert.That(OmniMaterialShaderSwitchService.Revert(new[] { original }, false).Succeeded, Is.True);
         }
 
         /// <summary>まとめて描く仕組み（Scene BRG）で描いても、Renderer で描いた時と同じ見た目になること。</summary>

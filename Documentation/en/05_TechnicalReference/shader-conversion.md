@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: fe6b169f8d1a30b8
+translationOf: be8aa49446b6fe45
 ---
 # Shader analysis, conversion and injection
 
@@ -140,7 +140,7 @@ Use "For developers: choose an Omni converter manually" under "Compatibility det
 - When you commit the `.mat` and `.unity` files that were rewritten by switching to logarithmic, put the ledger in the same commit. If a Material that is not in the ledger is referenced, another environment cannot resolve the reference.
 - Generated files are regenerated with the current rule set at every switch preparation. If the contents are the same, nothing is written.
 - The preparation before a Player Build that uses logarithmic rendering requests a regeneration once per Editor domain even if the generated files are already complete, and writes the verdict for each family to the build log. If anything is unconvertible, the build stops. From a build script, call `Prepare` of [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md).
-- When you return to standard rendering, the recorded original state is restored. Just reverting with Git leaves the ledger inconsistent with the actual files.
+- When you return to standard rendering, Omni finds the original shader by a computation from the GUID of the logarithmic shader, and returns only the shader field of the Material. There is no record for each Material, so reverting with Git causes no inconsistency. Only Materials replaced with an Omni copy have a record (`Assets/Radial/Mappings`).
 
 ### Machine verdict for your own shaders
 

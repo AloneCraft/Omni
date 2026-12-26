@@ -11,7 +11,7 @@ Omni の本体は、パッケージ(`Packages/com.alonecraft.omni`)の中にあ�
 
 | 場所 | 内容 | バージョン管理 |
 | --- | --- | --- |
-| `Assets/Radial/` | 変換した Shader、管理 Material、復元の台帳、ベイク、Scene BRG の sidecar などの生成物 | 入れる |
+| `Assets/Radial/` | 変換した Shader、管理 Material とその台帳、ベイク、Scene BRG の sidecar などの生成物 | 入れる |
 | `ProjectSettings/Omni/Generated.manifest.json` | 生成物の GUID と、元の Asset との対応 | 入れる |
 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(標準か対数か) | 入れる |
 | `ProjectSettings/OmniEditorSettings.asset` | Omni の Editor の設定(表示言語、Scene View の既定値など) | 共有するなら入れる |
@@ -34,7 +34,7 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 | `VfxGraphs/` | 対数への切り替え | VFX の写しが使う Shader Graph の写し。画面の奥行きを読むものだけ作る |
 | `ManagedBuiltInMaterials/` | 切り替え(適用) | 管理 Material。書き換えられない Material(Unity 組み込み、パッケージの中、Material Variant)の写し。名前は `BuiltIn_<hash>.mat` |
 | `DiagnosticMaterials/` | 切り替え(適用) | 変換できない Material の代わりに使う診断用の Material。名前は `Unsupported_<hash>.mat` |
-| `Mappings/MaterialShaderMappings.asset` | 切り替え(適用と復元) | 復元の台帳。Material の元の Shader と値、置き換えた参照の記録 |
+| `Mappings/MaterialShaderMappings.asset` | 切り替え(適用と復元) | 台帳。管理 Material と診断用の Material へ置き換えた参照の、元の Material の記録。書き換えられる Material の記録は作らない |
 | `Bake/<Scene 名>.RadialBake.asset` | ベイク | Scene ごとのベイクのデータ |
 | `Resources/RadialBakeRegistry.asset` | ベイク | Scene とベイクのデータの対応。実行時に `Resources` から読む |
 | `BRG/Materials/`、`BRG/Shaders/` | Scene BRG の準備 | 元の Material ごとの sidecar(Material と Shader)。名前は `<GUID>_BRG.mat`、`<GUID>_BRG.shader` |
@@ -51,13 +51,13 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 `Assets/Radial` は、`.meta` を含めて、丸ごとバージョン管理に入れてください。
 
 - Scene や Prefab は、管理 Material と診断用の Material を、GUID で参照します。Scene は、ベイクのデータも GUID で参照します。これらが無いと、参照が切れます。
-- 復元の台帳(`Mappings/`)が無いと、「標準レンダリング」で元に戻せません。
+- 台帳(`Mappings/`)が無いと、管理 Material と診断用の Material に置き換えた参照を、「標準レンダリング」で元に戻せません。書き換えられる Material は、台帳が無くても戻せます。
 - 変換した Shader と sidecar は、作り直せます。GUID は元の Asset の GUID から計算するので、作り直しても同じです。管理 Material とベイクの記録の GUID は、`Generated.manifest.json` に頼ります。台帳や Scene と同じ時点の生成物を、そろえて持つほうが安全です。
 - `Diagnostics/` の診断結果は、入れなくてもかまいません。
 
 ### 消したとき
 
-`Assets/Radial` を消すと、生成物を参照していた Material、Scene、Prefab の参照が切れます。変換した Shader は、対数への切り替えで、同じ GUID のまま作り直します。管理 Material などは、`ProjectSettings/Omni/Generated.manifest.json` が残っていれば、作り直したときに、同じ GUID を復元します。ただし、復元の台帳(`Mappings/`)を消すと、元の Shader と値の記録が失われます。
+`Assets/Radial` を消すと、生成物を参照していた Material、Scene、Prefab の参照が切れます。変換した Shader は、対数への切り替えで、同じ GUID のまま作り直します。管理 Material などは、`ProjectSettings/Omni/Generated.manifest.json` が残っていれば、作り直したときに、同じ GUID を復元します。書き換えられる Material は、`Assets/Radial` を消した後でも、「標準レンダリング」で元の Shader へ戻せます。ただし、台帳(`Mappings/`)を消すと、管理 Material と診断用の Material に置き換えた参照は、元に戻せません。
 
 ## ProjectSettings/Omni/Generated.manifest.json
 

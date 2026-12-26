@@ -196,6 +196,9 @@ namespace Omni.Converter{
             return true;
         }
 
+        /// <summary>テストが対を差し込んでいる間はtrueです。Project全体を対象にする処理は、対に無い資産まで変えないよう断ります。</summary>
+        internal static bool HasPairsForTests=>s_TestPairs!=null;
+
         /// <summary>テストが、元Shaderと対数Shaderの対を差し込みます（差し込んでいる間は、この対だけで解決します）。</summary>
         internal static void SetPairForTests(Shader source,Shader omni){
             s_TestPairs??=new List<KeyValuePair<Shader,Shader>>();

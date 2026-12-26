@@ -508,38 +508,51 @@ namespace Omni.Editor.Manager.Tests
             Material target = CreateMaterial("Target");
             Material otherScene = CreateMaterial("OtherScene");
             Material unconverted = CreateMaterial("Unconverted");
+            Material rendered = CreateMaterial("Rendered");
+            Shader radialLit = RadialTestShaders.Load("Shaders/Lit.shader");
+            target.shader = radialLit;
+            otherScene.shader = radialLit;
+            rendered.shader = radialLit;
             string targetPath = folder + "/Target.mat";
             string otherPath = folder + "/OtherScene.mat";
             string unconvertedPath = folder + "/Unconverted.mat";
+            string renderedPath = folder + "/Rendered.mat";
             AssetDatabase.CreateAsset(target, targetPath);
             AssetDatabase.CreateAsset(otherScene, otherPath);
             AssetDatabase.CreateAsset(unconverted, unconvertedPath);
+            AssetDatabase.CreateAsset(rendered, renderedPath);
 
+            string buildPath = folder + "/Build.unity";
             Scene build = CreateScene();
+            // 名前の無いSceneが開いていると、次のSceneを足せません。
+            Assert.That(EditorSceneManager.SaveScene(build, buildPath), Is.True);
             Scene outside = CreateScene();
             CreateRenderer(build, target, HideFlags.None);
             CreateRenderer(build, unconverted, HideFlags.None);
+            CreateRenderer(build, rendered, HideFlags.None);
             CreateRenderer(outside, otherScene, HideFlags.None);
-            string buildPath = folder + "/Build.unity";
             Assert.That(EditorSceneManager.SaveScene(build, buildPath), Is.True);
             Assert.That(EditorSceneManager.SaveScene(outside, folder + "/Outside.unity"), Is.True);
             Hash128 previousHash = AssetDatabase.GetAssetDependencyHash(targetPath);
             byte[] outsideBytes = File.ReadAllBytes(otherPath);
             byte[] unconvertedBytes = File.ReadAllBytes(unconvertedPath);
+            byte[] renderedBytes = File.ReadAllBytes(renderedPath);
 
             var store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
             try
             {
-                store.Add(new OmniMaterialShaderMappingStore.Entry { Material = target });
-                store.Add(new OmniMaterialShaderMappingStore.Entry { Material = otherScene });
                 OmniMaterialShaderSwitchService.SetStoreForTests(store);
                 manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
                 {
                     CreateEntry(target, null, "old"),
                     CreateEntry(otherScene, null, "unchanged-outside"),
                     CreateEntry(unconverted, null, "unchanged-unconverted"),
+                    CreateEntry(rendered, null, "unchanged-rendered"),
                 });
+                // 描画のたびにURPが行う見直しです。ファイルに残す変更ではありません。
+                OmniMaterialShaderField.Revalidate(rendered);
+                EditorUtility.SetDirty(rendered);
                 foreach (Material source in new[] { target, otherScene, unconverted })
                 {
                     source.renderQueue = 1950;
@@ -557,6 +570,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(EditorUtility.IsDirty(unconverted), Is.True);
                 Assert.That(File.ReadAllBytes(otherPath), Is.EqualTo(outsideBytes));
                 Assert.That(File.ReadAllBytes(unconvertedPath), Is.EqualTo(unconvertedBytes));
+                Assert.That(File.ReadAllBytes(renderedPath), Is.EqualTo(renderedBytes));
             }
             finally
             {

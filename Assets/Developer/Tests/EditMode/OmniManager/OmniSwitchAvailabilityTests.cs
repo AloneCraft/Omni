@@ -199,8 +199,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RecordSummaryShort_OmitsEmptyKindsButKeepsTheTotal()
         {
-            string text = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(5, 0, 2, 3, 0));
-            string empty = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(0, 0, 0, 0, 0));
+            string text = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(5, 2, 3, 0));
+            string empty = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(0, 0, 0, 0));
 
             Assert.That(text, Does.Contain("5"));
             Assert.That(text, Does.Contain("2"));

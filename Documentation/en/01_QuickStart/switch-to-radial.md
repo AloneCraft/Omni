@@ -2,7 +2,7 @@
 id: quickstart.switch-to-radial
 status: draft
 description: How to choose logarithmic rendering in the Omni Manager, review the changes and apply them, what gets created, and how to return to standard rendering.
-translationOf: e91215b210b9b6f2
+translationOf: 3c1206f6f22c81a8
 ---
 # Switch to logarithmic rendering (convert materials)
 
@@ -66,12 +66,12 @@ Applying runs the following steps in one sequence.
 2. Unpack the bundled Shaders for this environment and generate any additional Shaders that need conversion.
 3. Check that Shaders import successfully and meet the logarithmic rendering requirements.
 4. After everything is ready, add `RadialCamera` and enable it, and apply the logarithmic Shaders to the Materials.
-5. Check the Cameras, Materials and VFX, and the ledger used for restoring, and then update the completion status.
+5. Check the Cameras, Materials and VFX, and then update the completion status.
 
 | Location | Contents |
 | --- | --- |
 | `Assets/Radial` | Logarithmic Shaders and related files unpacked or generated for this environment |
-| `Assets/Radial/Mappings` | Ledger for restoring each Material's Shader to the original |
+| `Assets/Radial/Mappings` | Record of the Materials replaced with an Omni copy (ledger) |
 | `ProjectSettings/Omni/RenderingMode.json` | Record of the chosen rendering mode (`Logarithmic` or `Standard`) |
 | `ProjectSettings/Omni/Generated.manifest.json` | GUIDs of the generated files, and their mapping to the original assets |
 

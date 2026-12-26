@@ -232,7 +232,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(AssetDatabase.LoadAssetAtPath<Shader>(output), Is.Null);
                 Assert.That(material.shader, Is.SameAs(source));
                 Assert.That(File.ReadAllBytes(materialPath), Is.EqualTo(before));
-                Assert.That(store.Entries, Is.Empty);
                 Assert.That(store.TransactionInProgress, Is.False);
             }
             finally

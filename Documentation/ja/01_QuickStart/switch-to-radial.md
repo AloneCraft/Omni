@@ -65,12 +65,12 @@ Omni は Unity と、プロジェクトが実際に使う URP と関連パッケ
 2. 環境に合う同梱 Shader を展開し、追加で変換が必要な Shader を生成する。
 3. Shader の読み込みと対数描画に必要な条件を確かめる。
 4. 準備がすべて整ってから、`RadialCamera` を追加して有効にし、Material に対数の Shader を適用する。
-5. Camera、Material、VFX、元に戻すための台帳を確かめ、完了の状態を更新する。
+5. Camera、Material、VFX を確かめ、完了の状態を更新する。
 
 | 場所 | 中身 |
 | --- | --- |
 | `Assets/Radial` | この環境用に展開または生成した対数 Shader と関連ファイル |
-| `Assets/Radial/Mappings` | Material の Shader を元に戻すための台帳 |
+| `Assets/Radial/Mappings` | Omni の複製に置き換えた Material の記録(台帳) |
 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(`Logarithmic` か `Standard`)の記録 |
 | `ProjectSettings/Omni/Generated.manifest.json` | 生成物の GUID と、元の Asset の対応 |
 

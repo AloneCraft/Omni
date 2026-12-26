@@ -1,7 +1,7 @@
 ---
 id: guide.materials
 status: draft
-description: "標準と対数を切り替えたとき、Material に何が起きるか。元へ戻すための記録(Assets/Radial/Mappings)、生成物の置き場、バージョン管理に入れるファイル。"
+description: "標準と対数を切り替えたとき、Material に何が起きるか。元へ戻る仕組み、生成物の置き場、バージョン管理に入れるファイル。"
 ---
 # マテリアルの管理
 
@@ -42,7 +42,7 @@ Material には、切り替えのための設定の項目はありません。�
 
 | もの | 場所 | 中身 | バージョン管理 |
 | --- | --- | --- | --- |
-| 復元の記録(台帳) | `Assets/Radial/Mappings/MaterialShaderMappings.asset` | どの Material を、どの Shader から、どの対数 Shader へ替えたか | 標準へ戻すために要ります。`Assets/Radial` ごと、バージョン管理かバックアップへ入れます |
+| Omni の複製の記録(台帳) | `Assets/Radial/Mappings/MaterialShaderMappings.asset` | 直接書き換えられない Material と、診断表示にした Material を、どの複製へ置き換えたか | 標準へ戻すとき、参照を元の Material へ戻すために要ります。`Assets/Radial` ごと、バージョン管理かバックアップへ入れます |
 | 生成物の GUID の記録 | `ProjectSettings/Omni/Generated.manifest.json` | 生成した Material とベイクの記録の GUID と、元の Asset の対応(Shader と HLSL の GUID は、元の Asset の GUID から計算するので、記録しません) | Scene が生成した Material などを参照しているプロジェクトでは、必ず入れます |
 | 描画方式の記録 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(`Logarithmic` か `Standard`) | 記録のみ |
 | 自作 Shader の対数版 | `Assets/Radial/User` | 自作の Shader と Shader Graph の対数版 | 切り替えで再生成できます。`Assets/Radial` ごと入れておくと安全です |
@@ -50,17 +50,17 @@ Material には、切り替えのための設定の項目はありません。�
 | BRG 用の Material | `Assets/Radial/BRG` | Scene BRG が使う Material | 同上 |
 | ベイクの結果 | `Assets/Radial/Bake` | [事前計算(ベイク)のタブ](omni-manager-bake.md)の結果 | 同上 |
 
+書き換えられる Material には、記録を作りません。標準へ戻すときは、対数の Shader の GUID から、元の Shader を計算で見つけます。
+
 標準の URP の Shader の対数版は、Omni は同梱しません。切り替えのときと、対数を使うビルドの前に、お使いのプロジェクトの URP の Shader から、`Assets/Radial` へ作ります。
 
 ## 設定を変えたときの結果
 
 ### 切り替えで Material に起きること
 
-書き換えられる普通の Material では、同じ `.mat` ファイルと Renderer のスロットの参照を保ったまま、Shader を切り替えます。
+書き換えられる普通の Material では、Material の Shader の欄だけを替えます。同じ `.mat` ファイルと、Renderer のスロットの参照は、そのままです。ほかの値には触りません。
 
-Surface が固定の Shader Graph で、Render Queue が自動でも Material に数値が保存されている場合、対数への切り替え中はその値を手動設定として保持します。再取り込みやビルドで URP が描画順を計算し直すのを防ぐためです。描画順を編集せずに標準へ戻すと、自動設定に戻ります。
-
-保たれるもの: Shader、テクスチャと Scale・Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定または明示した Render Queue。
+保たれるもの: テクスチャと Scale・Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定または明示した Render Queue。
 
 | Material の種類 | 切り替えのときの扱い |
 | --- | --- |
@@ -72,26 +72,22 @@ Surface が固定の Shader Graph で、Render Queue が自動でも Material �
 
 ### 標準へ戻すとき
 
-- Omni が変えた値は、今の値が、適用した直後と同じ場合だけ、元へ戻します。
-- 適用の後に、あなたが変えた共通のプロパティと、元の Shader でも意味が保てる Keyword、Pass、Queue の設定は、残ります。
-- Unity が、標準へ戻すときの保存で、`.mat` に Property を既定値で書き足したり、Shader が宣言しない Keyword を外したりすることがあります。見た目は変わりません。Omni は、適用の間に編集していない Material は、適用前の保存内容へ書き戻して、`.mat` を元のとおりにします。適用の間に編集した Material は、編集を残します。このため、古い URP で保存した Material では、Unity が補った既定値の Property が残ることがあります。
-- 元の Shader が消えているときと、意味を保てない状態のときは、変更の前に止まります。
+- Omni は、Material の Shader の欄だけを、元の Shader へ戻します。対数の間にあなたが変えた値は、そのまま残ります。
+- 対数の間に編集していない Material は、`.mat` の中身が、切り替える前とまったく同じになります。ただし、前の版の Omni が Material に残した対数用の値は、切り替えのときに消します。
+- 対数の間に保存した Material には、対数用の値が残ることがあります。標準へ戻すときに Omni が消し、元の Shader の規則で Pass と Keyword を決め直します。
+- 対数の Material は、描画するだけで Unity が「変更あり」にすることがあります。値を編集していなければ、Omni はその Material の保存を止め、`.mat` を書き換えません。
+- 対数の Shader が消えていても、戻せます。`Assets/Radial` を消した後や、別の PC で開いたときも同じです。Omni の複製に置き換えた Material だけは、`Assets/Radial` が要ります。
+- 切り替えが途中で止まったときは、もう一度押します。残りの Material から続きます。
+- 元の Shader がプロジェクトから消えているときは、Material の名前を示して、変更の前に止まります。その Material に Shader を割り当ててから、もう一度切り替えます。
 - 対数に対応していても、標準の Shader への対応を確定できない自作の Shader は、詳細に「標準へ復元不可」と理由が出ます。
 
-### 台帳の自動の整理
+### Omni の複製の記録の自動の整理
 
-台帳は、Unity の外での変更(フォルダの上書き、git checkout、`Assets/Radial` の削除)を知りません。切り替えの前に、Omni は、台帳と今の Material を突き合わせて、整理します。
-
-| 状況 | 整理 |
-| --- | --- |
-| Material が、元の Shader に戻っている | 記録を消して、通常どおり変換し直す |
-| 対数 Shader が消えた | 元の Shader と状態へ戻し、記録を消して、切り替えで作り直す |
-| 別の対数 Shader に替わっている | 元の情報を残して、記録の対数 Shader を付け替える |
-| それ以外の Shader に替わっている | あなたの Shader は変えずに記録を消し、今の Shader を新しい元として変換し直す |
-| Material が消えている | 記録を消す |
-| 管理用の Material が欠けている、食い違う | 参照を元の Material へ戻し、管理用の Material と記録を消す(次の適用で作り直す) |
+Unity の外での変更(フォルダの上書き、git checkout、`Assets/Radial` の削除)で、Omni の複製が欠けたり、記録と食い違ったりすることがあります。Omni は、切り替えの前にこれを調べます。見つけたときは、参照を元の Material へ戻し、複製と記録を消します。次の適用で作り直します。
 
 整理した件数は、Omni Manager の上部に出ます。内容は Console に出ます。
+
+書き換えられる Material には記録が無いので、整理は要りません。Unity の外で元へ戻した Material も、そのまま切り替えられます。
 
 ### 生成物の更新と削除
 

@@ -5,7 +5,7 @@
 ## 前提
 
 - Unity Editor の操作(対数切替、ビルド、テスト、Scene 保存)は、追跡中の `.mat`、`.unity`、`ProjectSettings` を書き換えることがあります。
-- 対数切替の台帳(`Assets/Radial/Mappings/MaterialShaderMappings.asset`)は git 管理外です。台帳と実ファイルが食い違うと、切替が止まります。
+- 対数切替は、独立した `.mat` のシェーダーの欄だけを書き換え、記録を持ちません。`.mat` を `git restore` で戻しても、切替は止まりません。組み込みやパッケージの材質の写しの台帳(`Assets/Radial/Mappings/MaterialShaderMappings.asset`)は git 管理外です。
 - 並行セッションが同じチェックアウトで作業することがあります。自分の差分と他人の差分は、区別してから扱います。
 
 ## 用語

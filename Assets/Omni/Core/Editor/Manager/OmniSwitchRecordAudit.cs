@@ -12,18 +12,17 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// 切替の台帳（<see cref="OmniMaterialShaderMappingStore"/>）に残る行を、今の資産と照合します。
+    /// Omni が Project で変えている資産を一覧にします。
     /// </summary>
     /// <remarks>
-    /// 台帳の行数は「適用済み」の件数ではありません。台帳を通さずに Material を戻すと、行だけが残ります。
-    /// ここでは行ごとに今のシェーダーを比べ、利用者がコミット・復元・保留を判断できる形にします。
-    /// 読むだけで、資産も台帳も書き換えません。
+    /// その場でシェーダーを替えた Material は、記録ではなく、今のシェーダーから見つけます。複製へ置き換えたものは、
+    /// 台帳（<see cref="OmniMaterialShaderMappingStore"/>）から読みます。読むだけで、資産も台帳も書き換えません。
     /// </remarks>
     internal static class OmniSwitchRecordAudit
     {
         internal enum RecordKind
         {
-            /// <summary>Material 自身のシェーダーを書き換えた行です。</summary>
+            /// <summary>Material 自身のシェーダーの欄を対数用に替えた行です。</summary>
             RewrittenMaterial,
             /// <summary>同梱の Material を Omni の複製へ置き換えた行です。元の Material は書き換えません。</summary>
             BuiltInCopy,
@@ -35,10 +34,6 @@ namespace Omni.Editor.Manager
         {
             /// <summary>今も対数版のシェーダーです。</summary>
             StillLogarithmic,
-            /// <summary>元のシェーダーへ戻っています。記録だけが残っています。</summary>
-            AlreadyRestored,
-            /// <summary>元とも対数版とも違うシェーダーです。手で変えた可能性があります。</summary>
-            Changed,
             /// <summary>Omni の複製を使う置き換えです。</summary>
             UsesCopy,
             /// <summary>記録が指す資産が見つかりません。</summary>
@@ -63,39 +58,24 @@ namespace Omni.Editor.Manager
             internal string AssetPath;
             internal string OriginalShader;
             internal string OmniShader;
-            internal bool RestorePending;
             internal GitState Git = GitState.NotChecked;
         }
 
         internal readonly struct Summary
         {
-            internal Summary(int total, int stillLogarithmic, int alreadyRestored, int usesCopy, int other)
+            internal Summary(int total, int stillLogarithmic, int usesCopy, int other)
             {
                 Total = total;
                 StillLogarithmic = stillLogarithmic;
-                AlreadyRestored = alreadyRestored;
                 UsesCopy = usesCopy;
                 Other = other;
             }
 
             internal int Total { get; }
             internal int StillLogarithmic { get; }
-            internal int AlreadyRestored { get; }
             internal int UsesCopy { get; }
-            /// <summary>手で変えた行と、資産が見つからない行です。</summary>
+            /// <summary>資産が見つからない行です。</summary>
             internal int Other { get; }
-        }
-
-        /// <summary>
-        /// Material を直接書き換えた行の今の状態を決めます。
-        /// 比較は <see cref="object.Equals(object, object)"/> で行います（Unity の Object は同じ資産を同じと判定します）。
-        /// </summary>
-        internal static RecordState ClassifyRewritten(object material, object currentShader, object originalShader, object omniShader)
-        {
-            if (material == null) return RecordState.Missing;
-            if (currentShader != null && Equals(currentShader, omniShader)) return RecordState.StillLogarithmic;
-            if (currentShader != null && Equals(currentShader, originalShader)) return RecordState.AlreadyRestored;
-            return RecordState.Changed;
         }
 
         /// <summary>複製を使う行の今の状態を決めます。複製が無ければ「見つからない」です。</summary>
@@ -104,45 +84,41 @@ namespace Omni.Editor.Manager
 
         internal static Summary Summarize(IEnumerable<RecordState> states)
         {
-            int total = 0, logarithmic = 0, restored = 0, copy = 0, other = 0;
+            int total = 0, logarithmic = 0, copy = 0, other = 0;
             foreach (RecordState state in states)
             {
                 total++;
                 switch (state)
                 {
                     case RecordState.StillLogarithmic: logarithmic++; break;
-                    case RecordState.AlreadyRestored: restored++; break;
                     case RecordState.UsesCopy: copy++; break;
                     default: other++; break;
                 }
             }
-            return new Summary(total, logarithmic, restored, copy, other);
+            return new Summary(total, logarithmic, copy, other);
         }
 
-        /// <summary>台帳を読み、行ごとに照合します。台帳が無ければ空です。</summary>
+        /// <summary>対数用シェーダーを使っている Material と、台帳にある複製を集めます。</summary>
         internal static List<Record> Read()
         {
             var records = new List<Record>();
-            OmniMaterialShaderMappingStore store =
-                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
-            if (store == null) return records;
-
-            foreach (OmniMaterialShaderMappingStore.Entry entry in store.Entries)
+            foreach (Material material in OmniMaterialShaderField.FindCandidates())
             {
-                Material material = entry.Material;
+                if (!OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(material, out Shader original, out Shader omni)) continue;
                 records.Add(new Record
                 {
                     Kind = RecordKind.RewrittenMaterial,
-                    // 壊れた Unity の参照は、object としては null にならないので、ここで null に揃えます。
-                    State = ClassifyRewritten(material != null ? material : null,
-                        material != null ? material.shader : null, entry.OriginalShader, entry.OmniShader),
+                    State = RecordState.StillLogarithmic,
                     Asset = material,
-                    AssetPath = material != null ? AssetDatabase.GetAssetPath(material) : string.Empty,
-                    OriginalShader = ShaderName(entry.OriginalShader),
-                    OmniShader = ShaderName(entry.OmniShader),
-                    RestorePending = entry.RestorePending,
+                    AssetPath = AssetDatabase.GetAssetPath(material),
+                    OriginalShader = ShaderName(original),
+                    OmniShader = ShaderName(omni),
                 });
             }
+
+            OmniMaterialShaderMappingStore store =
+                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
+            if (store == null) return records;
 
             foreach (OmniMaterialShaderMappingStore.BuiltInReplacement entry in store.BuiltInReplacements)
                 records.Add(CopyRecord(RecordKind.BuiltInCopy, entry.OriginalMaterial, entry.ManagedMaterial, entry.OriginalShader, entry.OmniShader));
@@ -265,8 +241,6 @@ namespace Omni.Editor.Manager
             switch (state)
             {
                 case RecordState.StillLogarithmic: return OmniL10n.Tr("Still logarithmic");
-                case RecordState.AlreadyRestored: return OmniL10n.Tr("Already restored (record only)");
-                case RecordState.Changed: return OmniL10n.Tr("Neither (changed by hand)");
                 case RecordState.UsesCopy: return OmniL10n.Tr("Uses the Omni copy");
                 default: return OmniL10n.Tr("Asset not found");
             }

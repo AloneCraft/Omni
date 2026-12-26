@@ -49,10 +49,10 @@ Omni を使う作業を、順番に迷わず進められるようにします。
 | --- | --- |
 | Material のファイル | 複製しません。同じ `.mat` と、Renderer が持つ参照のまま、Shader だけを切り替えます |
 | Material の値 | テクスチャと Scale・Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定または明示した Render Queue |
-| 標準へ戻すとき | Omni が変えた値は、今の値が適用直後と同じ場合だけ元へ戻します。適用の後に自分で変えた値は残ります |
+| 標準へ戻すとき | Material の Shader の欄だけを、元の Shader へ戻します。対数の間に自分で変えた値は残ります |
 | Camera | 対数にすると RadialCamera を足して有効にします。標準へ戻すと無効にします。自分で付けた RadialCamera は、削除しません |
 
-切り替えの記録は、`Assets/Radial/Mappings` に保存されます。詳しくは [マテリアルの管理](materials.md) を見てください。
+詳しくは [マテリアルの管理](materials.md) を見てください。
 
 切り替えは、完了したと表示されるまでは成功と見なされません。処理の後で、Omni Manager が Camera と Material を調べ直し、「標準」「対数」「混在」のどれかを表示します。
 

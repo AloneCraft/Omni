@@ -11,14 +11,13 @@ namespace Omni.Editor.Manager
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 切替は永続Material自身のShaderを書き換えて保存し、台帳（<see cref="OmniMaterialShaderMappingStore"/>）に記録します。
-    /// 台帳は <c>Assets/Radial/</c>（git管理外）にあるので、書き換わった元データだけがgitの差分として残ります。
-    /// 保存を止めると、Domain Reload（コンパイルのたび）でMaterialがディスクから読み直されて対数が解け、
-    /// 台帳だけが「適用済み」のまま食い違うため、保存は止められません。
+    /// 切替は永続Material自身のShaderの欄を書き換えて保存するので、書き換わった元データがgitの差分として残ります。
+    /// 保存を止めると、Domain Reload（コンパイルのたび）でMaterialがディスクから読み直されて対数が解けるため、保存は止められません。
     /// </para>
     /// <para>
     /// 書き換わった資産はコミットしてよい（GUID台帳も同じコミットに含める。DevelopmentDocs/RadialGenerator.md）ので、実行前に確認し、
-    /// 適用後の状態は、切替欄の「Omni が変えたアセット」とその一覧で確かめます。戻すときは <c>git restore</c> ではなく「標準レンダリング」（台帳による厳密な復元）を使います。
+    /// 適用後の状態は、切替欄の「Omni が変えたアセット」とその一覧で確かめます。戻すときは「標準レンダリング」を使います。
+    /// 対数の間に編集していないMaterialは、切り替える前と1バイトも変わらない状態へ戻ります。
     /// 配布パッケージには含めません（<c>OMNI_DEVELOPMENT</c> のときだけコンパイルします）。
     /// </para>
     /// </remarks>

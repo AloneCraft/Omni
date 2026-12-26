@@ -12,7 +12,7 @@ namespace Omni.Converter
 {
     /// <summary>
     /// シーン内の永続Materialを事前解析し、参照を維持したままShaderをOmni版へ切り替える、
-    /// または永続台帳から元へ戻すEditorツールです。旧生成Materialを参照するSceneの復元も
+    /// または対数用ShaderのGUIDから元のShaderを見つけて戻すEditorツールです。旧生成Materialを参照するSceneの復元も
     /// 互換経路として維持します。
     /// </summary>
     public static class RadialMaterialApplier

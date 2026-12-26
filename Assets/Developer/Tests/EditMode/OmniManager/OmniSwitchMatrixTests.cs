@@ -189,8 +189,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(m_ExistingRadial.enabled, Is.True, Describe(scope, round, "the existing RadialCamera is enabled", toRadial));
                 Assert.That(OmniRenderingModeSettings.Mode, Is.EqualTo(OmniRenderingModeSettings.RenderingMode.Logarithmic),
                     Describe(scope, round, "a completed Radial switch records the mode", toRadial));
-                Assert.That(m_Store.Entries, Has.Count.EqualTo(1), Describe(scope, round, "ledger has the record", toRadial));
-                Assert.That(m_Store.Find(m_Material) != null, Is.True, Describe(scope, round, "ledger records the fixture Material", toRadial));
 
                 RadialRenderingSwitch.RadialRenderingSwitchResult toStandard = Switch(scope, Mode.Standard);
                 Assert.That(toStandard.Succeeded, Is.True, Describe(scope, round, "to Standard", toStandard));
@@ -199,7 +197,6 @@ namespace Omni.Editor.Manager.Tests
 
                 // 標準へ戻すと、一時追加分は外し、既存のRadialCameraは同じComponentを無効にします。
                 Assert.That(m_Material.shader == m_Source, Is.True, Describe(scope, round, "material is Standard", toStandard));
-                Assert.That(m_Store.Entries, Is.Empty, Describe(scope, round, "ledger is cleared", toStandard));
                 Assert.That(m_Camera.TryGetComponent(out RadialCamera _), Is.False,
                     Describe(scope, round, "the temporary RadialCamera was withdrawn", toStandard));
                 Assert.That(m_CameraWithExistingRadial.GetComponent<RadialCamera>() == m_ExistingRadial, Is.True);

@@ -469,15 +469,6 @@ namespace Omni.Editor.Manager
         private static MaterialEntry CreateEntry(Material material,UsageRecord usage,
             bool includeProjectDiagnostic=true)
         {
-            return CreateEntry(material,usage,ignoreLedger:false,includeProjectDiagnostic:includeProjectDiagnostic);
-        }
-
-        /// <param name="ignoreLedger">切替台帳の記録を無いものとして分類します。台帳と食い違う
-        /// 記録は次の切替で<see cref="OmniMaterialShaderSwitchService.ReconcileLedger"/>が整理するため、
-        /// 表示は整理後と同じ分類にします（走査は書き込みをしません）。</param>
-        private static MaterialEntry CreateEntry(Material material,UsageRecord usage,
-            bool ignoreLedger,bool includeProjectDiagnostic)
-        {
             string materialPath=AssetDatabase.GetAssetPath(material);
             Shader shader=material.shader;
             string shaderPath=shader!=null?AssetDatabase.GetAssetPath(shader):string.Empty;
@@ -547,21 +538,10 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            if(!ignoreLedger&&OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
-                    material,out Shader mappedSource,out Shader mappedRadial,out bool conflict))
-            {
-                if(conflict)
-                {
-                    MaterialEntry reconciled=CreateEntry(material,usage,ignoreLedger:true,includeProjectDiagnostic:includeProjectDiagnostic);
-                    reconciled.RestoreDetail=string.IsNullOrEmpty(reconciled.RestoreDetail)
-                        ?StaleLedgerDetail
-                        :reconciled.RestoreDetail+" / "+StaleLedgerDetail;
-                    return reconciled;
-                }
-                entry.SourceShaderPath=AssetDatabase.GetAssetPath(mappedSource);
-                entry.RadialShaderPath=AssetDatabase.GetAssetPath(mappedRadial);
-                entry.GenerationOrigin="Omni切替台帳";
-            }
+            bool applied=OmniMaterialShaderSwitchService.TryGetAppliedShaderMapping(
+                material,out Shader originalShaderOfApplied,out _);
+            if(applied)
+                entry.SourceShaderPath=AssetDatabase.GetAssetPath(originalShaderOfApplied);
 
             if(TryGetConversionExclusion(material,shaderPath,out string exclusionReason))
             {
@@ -597,7 +577,7 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            bool radialInUse=(!ignoreLedger&&OmniMaterialShaderSwitchService.IsApplied(material))||
+            bool radialInUse=applied||
                 RadialSourceResolver.IsRadialInjected(material)||
                 RadialSourceResolver.IsGeneratedPath(shaderPath);
             if(radialInUse)
@@ -614,8 +594,7 @@ namespace Omni.Editor.Manager
                 entry.Status=entry.RadialState==RadialVersionState.InUse
                     ?MaterialStatus.Generated
                     :MaterialStatus.SourceChanged;
-                if((ignoreLedger||!OmniMaterialShaderSwitchService.IsApplied(material))&&
-                    !TryResolveGeneratedSourceShader(shaderPath,out _))
+                if(!applied&&!TryResolveGeneratedSourceShader(shaderPath,out _))
                 {
                     entry.RestoreDetail="標準へ復元不可：標準Shaderとの対応が登録されていません。";
                     entry.IsNativeRadial=true;
@@ -737,9 +716,6 @@ namespace Omni.Editor.Manager
             internal readonly Dictionary<string,(bool Stale,string Reason)> GeneratorStale=
                 new Dictionary<string,(bool Stale,string Reason)>(StringComparer.OrdinalIgnoreCase);
         }
-
-        private const string StaleLedgerDetail=
-            "古い切替記録あり（Unityの外で元に戻された等）。次の切替で自動的に整理します。";
 
         private static bool IsUnityBuiltIn(string path)
         {

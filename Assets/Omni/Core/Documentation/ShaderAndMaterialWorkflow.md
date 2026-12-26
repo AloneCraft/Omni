@@ -10,7 +10,7 @@ Omni Manager 上部で「対象」と「使いたい描画方式」を選び、�
 2. 必要な独自Shaderだけを生成し、VFXの対数用の写しを用意する
 3. 生成物のコンパイルと対数描画契約を再検証する
 4. 全対象の準備完了後にRadialCameraを追加・有効化し、Materialへ対数Shaderを適用する
-5. Camera、Material、VFX、復元台帳を事後確認して完了状態を更新する
+5. Camera、Material、VFXを事後確認して完了状態を更新する
 
 RadialCameraを追加・有効化する対象はロード済みSceneのCameraです。Project範囲の切替でも、Materialを切り替えた後にロード済みSceneのCameraへ同じ追加・有効化を行います（標準へ戻すときは無効化。手動で付けたComponentは削除しません。自動で付けた分は下記のとおり外れます）。Materialが全て対数でもCameraのRadialCameraが無効または未追加なら「対数レンダリング」は選択済みと見なされず、選ぶと追加・有効化が走ります。観察Rig（`RadialObserverRig`）の枠Cameraと、保存されない隠しCamera（Scene Viewの隠しアンカー等）は対象外です。観察CameraへRadialCameraを付けると、そのCamera自身がワープ中心になって観察が成立しないためです。
 
@@ -18,7 +18,7 @@ RadialCameraを追加・有効化する対象はロード済みSceneのCameraで
 
 切替対象には非アクティブオブジェクトを含みます。Preview Scene、Prefab Stage、Editor専用一時オブジェクトは含みません。対象Scene名と件数はManager上部とMaterialタブに表示されます。Materialアセットを書き換える方式のため、同じMaterialを共有する未ロードSceneやPrefabにもShader変更が及ぶ場合があります。マテリアルタブの「使用数」を押すと、ロード済みSceneのオブジェクトとスロットを確認できます。
 
-対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、復元台帳の競合、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部の「現在の描画状態」に「対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: 変換できない Material N 件（使っている Renderer のスロット M か所）」と「標準レンダリング」で戻せることを表示し、詳細に変換できないMaterialごとのパスと原因を出します（1つのMaterialを複数のRendererが使うと、スロットの数の方が多くなります。この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在の描画状態」に混在と表示します。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
+対数を選択しただけでは成功扱いになりません。処理中は「処理中」、事後確認後にだけ「標準」「対数」「混在」の実測状態を表示します。Prefab Stage、元のShaderがProjectから消えたMaterial、診断Shader欠落、Asset書込み失敗など、安全な復元を保証できない問題はHardBlockerとして適用前に停止します。一方、厳密な対数Shaderがない、同梱カタログ外、生成失敗、コンパイル失敗など、元Material参照を安全に保持できる変換不能はDiagnosticEligibleとして扱います。正常対象は対数化し、変換不能の使用スロットは専用診断Materialへ置換して、結果を成功ではない`CompletedWithConversionErrors`とします。この場合は自動ロールバックしません。対象Cameraがすべて有効なRadialCameraを持てば、上部の「現在の描画状態」に「対数（警告 N件）」と表示します（Nは診断表示のMaterial数）。切替の直後は、警告欄に「変換エラー・診断表示中: 変換できない Material N 件（使っている Renderer のスロット M か所）」と「標準レンダリング」で戻せることを表示し、詳細に変換できないMaterialごとのパスと原因を出します（1つのMaterialを複数のRendererが使うと、スロットの数の方が多くなります。この警告欄はManagerを開き直すと消えます）。Cameraが条件を満たさないときは「現在の描画状態」に混在と表示します。診断表示のMaterialの行には「変換エラー・診断表示中」と表示します。
 
 Omni 0.1 はDOTS／Entities Graphicsの描画を対数レンダリングの対象にしません。ロード済みSceneにSubScene、またはEditor WorldにEntities Graphicsの描画Entityがある場合、対数切替（ロード済みScene範囲・Project範囲とも）はCamera・Material・VFXへ触れる前に理由を示して停止します。Player Buildでも、有効なRadialCameraを含むSceneとSubSceneを含むSceneが同じBuildにあれば停止します。実行時にコードで作るEntityはBuild前に静的検出できないため、この検査の対象外です。
 
@@ -101,24 +101,17 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 ## Materialの適用と復元
 
-書き込み可能な通常Materialは複製せず、同じ`.mat`とRendererスロット参照を維持したままShaderを切り替えます。復元台帳は`Assets/Radial/Mappings/MaterialShaderMappings.asset`へ保存します。Shader、TextureとScale／Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定／明示Render Queueを維持します。
+書き込み可能な通常Materialは複製せず、MaterialのShaderの欄だけを替えます。同じ`.mat`とRendererスロットの参照はそのままで、描画順、Keyword、Pass、保存値には触りません。元の状態は記録しません。標準へ戻すときは、対数ShaderのGUIDから元のShaderを計算で見つけます。読取専用のMaterialと、診断表示にしたMaterialだけは、写しへ参照を置き換えたことを`Assets/Radial/Mappings/MaterialShaderMappings.asset`（台帳）へ記録します。
 
 再適用は無変更です。同じ未対応Materialが複数スロットで使われている場合は一つの管理診断Materialを再利用し、台帳へ元Materialとの対応を記録します。ロード済みScene範囲の標準復元では診断スロットを元Material参照へ戻してから、対象になっている通常MaterialとCameraを復元します。Project範囲ではScene、Prefab、ScriptableObject等の書換可能なForceText参照を管理診断Materialへ置換し、標準復元で元Materialへ戻します。安全に書き換えられない依存資産があれば、Material変更前のHardBlockerとして停止します。同梱対数Shaderを使用中のMaterialは、カタログの逆対応で同じMaterialを標準Shaderへ戻します。
 
-復元時、Omniが変更した値は現在値が適用直後と同じ場合だけ元へ戻します。適用後に利用者が変更した共通プロパティと、元Shaderでも意味を保てるKeyword、Pass、Queue設定は保持します。標準へ戻すときはUnityのAPIで状態を戻して保存します。このときUnityは、Shaderが宣言していて`.mat`に無かったPropertyを既定値で書き足し、Shaderが宣言しないKeyword（`m_InvalidKeywords`）を外します（見た目は変わりません）。Omniは、適用中に編集されていないMaterialについては、適用前の保存内容をAPIで戻した後に書き戻して、`.mat`を元のとおりへ戻します（同じMaterialのまま）。適用中に編集したMaterialは編集を残すので、古いURPで保存されたMaterialでは、Unityが補った既定値のPropertyが`.mat`に残ることがあります。元Shader消失、意味を保持できない状態では変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、「対数版の準備状態」のツールチップに「標準へ復元不可」と理由を表示します。
+標準へ戻すときは、MaterialのShaderの欄だけを元のShaderへ戻します。適用中に編集していないMaterialは、`.mat`が切り替える前と1バイトも変わりません（前の版のOmniがMaterialに残した対数用の値だけは、切替のときに消します）。適用中に利用者が変えた値は残ります。適用中に編集して保存したMaterialには対数用の値（`_RadialGlobal_…`）が残るので、標準へ戻すときに消し、元のShaderの規則でPassとKeywordを決め直します。描画しただけでUnityが「変更あり」にしたMaterialは、保存の対象から外すので、`.mat`は書き換わりません。対数Shaderのファイルが消えていても戻せます。途中で止まったときは、もう一度切り替えると残りから続きます。元のShaderがProjectから消えているときは、Materialの名前を示して変更前に停止します。対数描画に対応していても標準Shaderへの対応が確定できない独自Shaderは、「対数版の準備状態」のツールチップに「標準へ復元不可」と理由を表示します。
 
 ### 台帳の自動整理
 
-台帳はUnityの外での変更（フォルダの上書き、git checkout、`Assets/Radial`の削除）を知りません。そのため標準・対数のどちらへの切替でも、解析の前に台帳と現在のMaterialを突き合わせて整理します（`OmniMaterialShaderSwitchService.ReconcileLedger`）。整理しないと「Applied Material has a conflicting Shader」で切替が両方向とも止まり、利用者には直す手段がありません。
+台帳に載るのは、読取専用のMaterialの写しと、診断表示の写しだけです。Unityの外での変更（フォルダの上書き、git checkout、`Assets/Radial`の削除）で、写しが欠けたり、台帳と食い違ったりすることがあります。標準・対数のどちらへの切替でも、解析の前にこれを調べます（`OmniMaterialShaderSwitchService.ReconcileLedger`）。見つけたときは、参照を元のMaterialへ戻し、写しと記録を消します（次の適用で作り直します）。
 
-- Materialが元のShaderに戻っている：記録だけを消し、通常どおり変換し直します。
-- 対数Shaderが消えた（Shaderが欠落またはエラーShader）：元のShaderと状態へ戻して記録を消し、切替で作り直します。
-- 別の対数Shaderへ替わっている：元の情報を残したまま、記録の対数Shaderを付け替えます。
-- それ以外のShaderへ替わっている：利用者のShaderは変えずに記録を消し、現在のShaderを新しい元として変換し直します。
-- Materialが消えている：記録を消します。
-- 管理Material（読取専用Materialの写し、診断表示）が欠けている、または食い違う：参照を元のMaterialへ戻し、管理Materialと記録を消します（次の適用で作り直します）。
-
-整理した件数はManager上部に、内容はConsoleに出ます。途中で終了した適用（Transaction）は起動時の復旧に任せ、整理しません。Material一覧は台帳を書き換えず、食い違う記録は整理後と同じ分類で表示し、「対数版の準備状態」のツールチップに「古い切替記録あり」と示します。
+その場で切り替えるMaterialには記録が無いので、整理は要りません。Unityの外で元へ戻したMaterialも、そのまま切り替えられます。整理した件数はManager上部に、内容はConsoleに出ます。
 
 適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照、台帳を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も台帳から診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
 

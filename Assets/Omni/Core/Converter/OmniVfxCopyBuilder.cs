@@ -496,7 +496,7 @@ namespace Omni.Converter
             }
 
             private static string ReadSource(string sourcePath) =>
-                OmniVfxCopyLedger.ReadText(RecoverableFileWrite.GetIoPath(UnityAssetPathResolver.GetFullPath(sourcePath))) ??
+                OmniVfxCopyLedger.ReadText(UnityAssetPathResolver.GetIoPath(UnityAssetPathResolver.GetFullPath(sourcePath))) ??
                 throw new FileNotFoundException("The source asset was not found: " + sourcePath);
 
             private static string ReadGuid(string path)
