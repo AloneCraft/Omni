@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: Compare H2 D16, D24 and D32 with standard and legacy depth. Measure two-plate error and E25, and learn how passes write and recover the same depth.
-translationOf: 48ca4baad7b500d4
+translationOf: cf4ebc534b4bf286
 ---
 # Depth buffer and depth precision
 
@@ -105,9 +105,9 @@ This worked example fixes Near at 0.1 m, View Scale at 1 and the plate at a comp
 | Render Far | Method | One D24 step | One D32 float step | D32 advantage |
 | --- | --- | ---: | ---: | ---: |
 | 20 m | H2 | 1.33 µm | 0.0212 µm | 63.0 times (5.98 bits) |
-| 20 m | Legacy (D24 linear, D32 perspective) | 1.19 µm | 0.32 µm | 3.70 times (1.89 bits) |
+| 20 m | Legacy (D24 linear, D32 perspective) | 1.19 µm | 0.32 µm | 3.71 times (1.89 bits) |
 | 100 m | H2 | 5.86 µm | 0.0930 µm | 63.0 times (5.98 bits) |
-| 100 m | Legacy (D24 linear, D32 perspective) | 5.95 µm | 0.64 µm | 9.25 times (3.21 bits) |
+| 100 m | Legacy (D24 linear, D32 perspective) | 5.95 µm | 0.64 µm | 9.27 times (3.21 bits) |
 
 D32 float values crowd toward zero, and legacy perspective depth left many of them unused. H2 assigns distance to the order of the values instead of their size, so all 1,056,964,608 D32 steps are spread by equal ratios. D24 has 16,777,214 steps, so the difference is $\log_2(1056964608 / 16777214) \approx 5.98$ bits at every distance.
 
