@@ -23,34 +23,40 @@ function labels(){
  put('theory',l('距離と目盛り','Explore depth spacing'));put('trial',l('GPU の撮影結果','Inspect GPU captures'));
  put('intro',l('薄い板をカメラの前後に動かしてみましょう。横軸は対数圧縮後のカメラ前方の距離、縦軸は深度の目盛り一つに相当する長さです。低い線ほど細かい差を記録できます。','Move a thin plate toward or away from the camera. The horizontal axis is forward distance after compression. The vertical axis shows the length of one depth step. A lower line means finer spacing.'));
  put('farLabel',l('描画 Far','Render Far'));put('zLabel',l('板の描画奥行き','Plate distance'));put('modeLabel',l('割り当て','Encoding'));put('assign',el('modeLabel').textContent);
- const enc=[['linear',l('直線','Linear')],['perspective',l('透視','Perspective')]];options('encoding',enc);options('testEncoding',[enc[1],enc[0]]);
- put('read',l('Near は 0.1 m。逆 Z では手前に 1、奥に 0 を割り当てます。直線にして板を 11.75 m に置き、Far を 20 m と 100 m で切り替えてみてください。板を動かさなくても目盛りが変わります。','Near is 0.1 m. Reversed Z assigns 1 at Near and 0 at Far. Select Linear, leave the plate at 11.75 m, and switch Far between 20 and 100 m. The spacing changes even though the plate stays still.'));
+ const enc=[['linear',l('直線','Linear')],['perspective',l('透視','Perspective')]];options('encoding',[['omni',l('Omni の設定(D24 は直線、D32 は透視)','Omni (D24 linear, D32 perspective)')],...enc]);options('testEncoding',[enc[1],enc[0]]);
+ put('read',l('Near は 0.1 m。逆 Z では手前に 1、奥に 0 を割り当てます。Omni は D24 に直線、D32 float に透視の割り当てを使います。板を 11.75 m に置いたまま、Far を 20 m と 100 m で切り替えてみてください。板を動かさなくても目盛りが変わります。「割り当て」を変えると、両方の形式を同じ割り当てで比べられます。','Near is 0.1 m. Reversed Z assigns 1 at Near and 0 at Far. Omni uses linear encoding for D24 and perspective encoding for D32 float. Leave the plate at 11.75 m and switch Far between 20 and 100 m. The spacing changes even though the plate stays still. Change Encoding to compare both formats with the same assignment.'));
  put('float',l('D24 は 0 と 1 の間に 16,777,216 個の値を等間隔に置きます。D32 float は通常の値に有効桁 24 ビットを使い、指数が変わるたびに目盛りの幅が変わります。0 に近い側ほど細かくなります。線は保存の局所的な刻みを示します。二枚が別の値に丸まるかは目盛りの境界との位置関係でも変わります。','D24 has 16,777,216 evenly spaced values including 0 and 1. For normal values, D32 float has 24 significant bits. Its exponent changes the spacing, making it finer toward zero. The curves show local storage spacing. Whether two plates round differently also depends on where each falls relative to the rounding boundary.'));
  put('logical',l('描画上の 100 m を論理距離に戻すときは View Scale が要ります。例として M = 1 の中心視線では、465 億光年が描画上の約 88.5 m に収まります。','Converting 100 render metres back to logical distance requires the view scale. For example, with M = 1 along the central ray, 46.5 billion light-years map to about 88.5 render metres.'));
  put('trialIntro',l('同じカメラから、ほぼ重なる赤と青の板を撮影しました。「後に描く板」を交換してください。順番だけで色が変わる場所では、奥行きで前後を安定して決められていません。','Two nearly overlapping plates were captured from one fixed camera. Swap which plate is drawn last. Wherever the colour flips, depth did not resolve a stable front surface.'));
  put('formatLabel',l('保存形式','Format'));put('imageLabel',l('表示する撮影','Show'));put('pointLabel',l('調べる画素','Probe pixel'));
  options('order',[['red',l('赤を後に描く','Red drawn last')],['blue',l('青を後に描く','Blue drawn last')],['diff',l('色が変わった画素を白で示す','Changed pixels in white')]]);
  put('tableTitle',l('描画順を逆にして色が変わった画素数','Pixels that changed when draw order was reversed'));put('persp',enc[1][1]);put('linear',enc[0][1]);
- put('lesson',l('B を選び、D32 の透視と直線を比べてください。透視では青が 1 刻みだけ手前です。直線にすると 2 枚は同じ深度に丸まります。保存する数値の刻みは約 0.0101 と約 0.8849 で 64 倍違い、割り当て式によって板の差が深度値に写る倍率も変わります。圧縮の途中ですでに消えた差は、保存形式を変えても戻りません。','Select B and compare both D32 encodings. With perspective, blue is closer by one stored step. With linear encoding the two depths round to the same value. Numerical spacing differs by a factor of 64 near 0.0101 and 0.8849, and the encoding also changes how a plate separation maps to a depth difference. A separation already lost during compression cannot be recovered by changing storage format.'));
+ put('lesson',l('B を選び、D32 の透視と直線を比べてください。透視では青が 1 刻みだけ手前です。直線にすると 2 枚は同じ深度に丸まります。保存する数値の刻みは約 0.0101 と約 0.8849 で 64 倍違い、割り当て式によって板の差が深度値に写る倍率も変わります。Omni は、形式ごとに色の変化が少ない組(D32 は透視、D24 は直線)を使います。圧縮の途中ですでに消えた差は、保存形式を変えても戻りません。','Select B and compare both D32 encodings. With perspective, blue is closer by one stored step. With linear encoding the two depths round to the same value. Numerical spacing differs by a factor of 64 near 0.0101 and 0.8849, and the encoding also changes how a plate separation maps to a depth difference. For each format, Omni uses the encoding with fewer changed pixels (perspective for D32, linear for D24). A separation already lost during compression cannot be recovered by changing storage format.'));
  put('conditions',l('実測条件は Unity 6000.6.8f1、URP 17.6.0、D3D12、逆 Z、保存した Near 0.1、診断用 Far 101。640 × 360 の同じ領域を拡大しています。画素数はこの二枚板とカメラ条件での結果です。','Recorded with Unity 6000.6.8f1, URP 17.6.0, D3D12, reversed Z, saved Near 0.1 and diagnostic Far 101. The view enlarges the same crop of each 640 × 360 capture. Counts describe this plate pair and camera setup.'));
  refresh();
 }
-function spacing(z,far,linear){
- const near=.1, range=far-near, d=linear?(far-z)/range:near*(far-z)/(z*range);
- const step32=Math.pow(2,Math.max(-149,Math.floor(Math.log2(d===1?1-Number.EPSILON:d))-23));
- const metres=linear?range:z*z*range/(near*far);
- return {d,d24:metres*1e6/(2**24-1),d32:metres*1e6*step32};
+// 描画奥行き z を保存する深度と、深度 1 あたりの長さ(m)
+function encode(z,far,linear){
+ const near=.1, range=far-near;
+ return linear?{d:(far-z)/range,metres:range}:{d:near*(far-z)/(z*range),metres:z*z*range/(near*far)};
+}
+// 'omni' は本体と同じ組み合わせ(D24 は直線、D32 float は透視。OmniCameraDepthSampling.IsLinearAttachmentFormat)
+function spacing(z,far,encoding){
+ const a=encode(z,far,encoding!=='perspective'), b=encode(z,far,encoding==='linear');
+ const step32=Math.pow(2,Math.max(-149,Math.floor(Math.log2(b.d===1?1-Number.EPSILON:b.d))-23));
+ return {depth24:a.d,depth32:b.d,d24:a.metres*1e6/(2**24-1),d32:b.metres*1e6*step32};
 }
 function plot(){
- const f=Number(el('far').value),lin=el('encoding').value==='linear';el('z').max=f-.05;
- const z=Number(el('z').value),r=spacing(z,f,lin);put('zValue',z.toFixed(2)+' m');
+ const f=Number(el('far').value),encoding=el('encoding').value;el('z').max=f-.05;
+ const z=Number(el('z').value),r=spacing(z,f,encoding);put('zValue',z.toFixed(2)+' m');
  const fmt=v=>v<.01?v.toExponential(2):v.toFixed(2);
- put('numbers',l('保存する深度 ','Stored depth ')+r.d.toFixed(5)+'　·　D24 '+fmt(r.d24)+' µm　·　D32 '+fmt(r.d32)+' µm');
+ const line=(name,depth,step)=>name+l(' 保存する深度 ',' stored depth ')+depth.toFixed(5)+l('、1 刻み ',', one step ')+fmt(step)+' µm';
+ el('numbers').replaceChildren(line('D24',r.depth24,r.d24),document.createElement('br'),line('D32',r.depth32,r.d32));
  const svg=el('plot'), ns='http://www.w3.org/2000/svg';svg.replaceChildren();svg.setAttribute('aria-label',el('intro').textContent);
  const width=Math.max(250,Math.min(620,svg.clientWidth)), left=56, right=width-12;
  svg.setAttribute('viewBox','0 0 '+width+' 240');
  function draw(tag,attrs,text){const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(text!=null)node.textContent=text;svg.append(node);}
- const lo=.1,hi=f-.05, samples=Array.from({length:481},(_,i)=>spacing(lo+(hi-lo)*i/480,f,lin));
+ const lo=.1,hi=f-.05, samples=Array.from({length:481},(_,i)=>spacing(lo+(hi-lo)*i/480,f,encoding));
  const min=Math.floor(Math.log10(Math.min(...samples.map(a=>Math.min(a.d32,a.d24))))), max=Math.ceil(Math.log10(Math.max(...samples.map(a=>Math.max(a.d32,a.d24)))));
  const y=v=>190-155*(Math.log10(v)-min)/(max-min), x=i=>left+(right-left)*i;
  draw('text',{x:8,y:17},l('深度 1 刻みの長さ (µm・対数目盛)','Length of one depth step (µm, log scale)'));

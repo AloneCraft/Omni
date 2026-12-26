@@ -6,9 +6,10 @@
     深度の値(0〜1)  逆 Z: raw = n (f − z) / (z (f − n))   標準の Z: raw = f (z − n) / (z (f − n))
       z は視線の向きの奥行き、n と f はハードウェアの Near と Far。Unity の透視投影の深度を 0〜1 に直したもの
       (RadialDepthEncoding.hlsl の OmniRadialProjectedRawDepth と同じ値)。
-    深度の刻み Δraw  保存の刻み(float32 なら raw の隣の float との差、24 bit 整数なら 2⁻²⁴)と、
+    深度の刻み Δraw  保存の刻み(float32 なら raw の隣の float との差、24 bit 整数なら 1 ÷ (2²⁴ − 1))と、
       深度の値を float で 1 回計算するときの丸め(式の大きい方の項 × 2⁻²⁴)の、大きい方。
     奥行きの刻み Δz = Δraw ÷ |d raw / d z| = Δraw · z² (f − n) / (n f)
+    直線深度(Direct3D 12 の Omni で D24 のとき。OmniCameraDepthSampling): raw = (f − z) / (f − n)、Δz = Δraw · (f − n)。
     標準: Δd = Δz(z = d)。Omni: z = F(d)、Δd = Δz ÷ F′(d)、F′(d) = M / (ln 2 · (1 + d M))。
     Omni の n と f は view-scale-explorer と同じ式(NearClipMath と RadialGlobalRenderSystem)で求める。
   画面の中央の視線(z = F(d))だけを扱う。GPU の計算の丸め、深度を作る計算の誤差は含まない(説明用)。
@@ -67,6 +68,7 @@
 		<label for="fmt"><span data-t="format"></span></label>
 		<select id="fmt">
 			<option value="f32rev" data-t="fF32Rev"></option>
+			<option value="u24rev" data-t="fU24Rev"></option>
 			<option value="f32std" data-t="fF32Std"></option>
 			<option value="u24std" data-t="fU24Std"></option>
 		</select>
@@ -104,9 +106,9 @@ const TEXT = {
 		title: '深度の精度を比べる',
 		sub: '同じ深度バッファの形式で、標準の透視投影と Omni の写像が、距離ごとにどれだけ細かく前後を区別できるかを比べます(画面の中央の視線)。',
 		nc: 'Camera の Near n_c', ncHelp: '標準の投影の Near。Omni では View Scale の分子。',
-		cf: 'Camera の Far f_c', cfHelp: '標準の投影の Far。Omni では Far の下限。',
-		format: '深度バッファの形式', formatHelp: 'どれを使うかは、Graphics API と URP の設定で決まります。',
-		fF32Rev: 'float32、逆 Z(UNITY_REVERSED_Z)', fF32Std: 'float32、標準の Z', fU24Std: '24 bit 整数、標準の Z',
+		cf: 'Camera の Far f_c', cfHelp: '標準の投影の Far。Omni では、影の距離の上限にだけ使います。',
+		format: '深度バッファの形式', formatHelp: 'Direct3D 12 は逆 Z です。Omni は D24 のときだけ直線深度を使います。',
+		fF32Rev: 'D32 float、逆 Z(Omni は透視深度)', fU24Rev: 'D24、逆 Z(Omni は直線深度)', fF32Std: 'float32、標準の Z(どちらも透視深度)', fU24Std: '24 bit 整数、標準の Z(どちらも透視深度)',
 		ln: '論理 Near N', lnHelp: 'M = n_c ÷ N。',
 		lf: '論理 Far L',
 		d: '調べる距離 d',
@@ -114,16 +116,16 @@ const TEXT = {
 		std: '標準の透視投影', omni: 'Omni の写像', clipped: '範囲外(描かれない)',
 		yAxis: 'Δd ÷ d',
 		note1: '刻みは、深度の値の保存の刻みと、深度の値を float で 1 回計算するときの丸めの大きい方から求めた目安です(説明用)。写像の計算の丸めと、画面の端の視線(z = F(d)·cos θ)は含みません。',
-		note2: 'Omni の深度は、写像後の距離 F(d) をハードウェアの投影で深度にしたものです。どの距離でも Δd ÷ d がほぼ一定にそろいます。',
+		note2: 'Omni は、写像後の距離 F(d) を深度にします。D24 は Near から Far までを等間隔に分け(直線深度)、D32 float は透視投影の深度を使います。描画用の Far は、論理 Far を写した距離の 1.05 倍と、影の距離(50 と Camera の Far の短い方)の、長い方です。',
 		other: 'English',
 	},
 	en: {
 		title: 'Depth precision compared',
 		sub: 'With the same depth-buffer format, compares how finely the standard perspective projection and Omni\'s mapping can separate front from back at each distance (center of the screen).',
 		nc: 'Camera near n_c', ncHelp: 'Near of the standard projection. In Omni, the numerator of the View Scale.',
-		cf: 'Camera far f_c', cfHelp: 'Far of the standard projection. In Omni, the lower bound of the far.',
-		format: 'Depth-buffer format', formatHelp: 'Which one applies depends on the graphics API and the URP settings.',
-		fF32Rev: 'float32, reversed Z (UNITY_REVERSED_Z)', fF32Std: 'float32, standard Z', fU24Std: '24-bit integer, standard Z',
+		cf: 'Camera far f_c', cfHelp: 'Far of the standard projection. Omni uses it only to cap the shadow distance.',
+		format: 'Depth-buffer format', formatHelp: 'Direct3D 12 uses reversed Z. Omni uses linear depth only with D24.',
+		fF32Rev: 'D32 float, reversed Z (Omni: perspective)', fU24Rev: 'D24, reversed Z (Omni: linear)', fF32Std: 'float32, standard Z (both perspective)', fU24Std: '24-bit integer, standard Z (both perspective)',
 		ln: 'Logical near N', lnHelp: 'M = n_c ÷ N.',
 		lf: 'Logical far L',
 		d: 'Distance d to inspect',
@@ -131,7 +133,7 @@ const TEXT = {
 		std: 'Standard perspective', omni: 'Omni mapping', clipped: 'outside (not drawn)',
 		yAxis: 'Δd ÷ d',
 		note1: 'The step is an estimate from the larger of the depth storage step and the rounding of one float computation of the depth value (for explanation). Rounding in the mapping and off-center rays (z = F(d)·cos θ) are not included.',
-		note2: 'Omni\'s depth is the mapped distance F(d) turned into depth by the hardware projection. Δd ÷ d stays nearly constant at every distance.',
+		note2: 'Omni turns the mapped distance F(d) into depth. D24 divides the range from near to far evenly (linear depth), and D32 float uses perspective depth. The render far is the longer of 1.05 times the mapped logical far and the shadow distance (the shorter of 50 and the Camera far).',
 		other: '日本語',
 	},
 };
@@ -146,25 +148,27 @@ const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
 const Finv = (f, log2M) => (f <= 0 ? 0 : 2 ** ((f > 50 ? f : Math.log2(Math.expm1(f * Math.LN2))) - log2M));
 const dF = (d, log2M) => { const M = 2 ** log2M; return M / (Math.LN2 * (1 + d * M)); };
 const ulp32 = (v) => (v < 2 ** -126 ? 2 ** -149 : 2 ** (Math.floor(Math.log2(v)) - 23));
-const FOV = 60, ASPECT = 16 / 9;
+const FOV = 60, ASPECT = 16 / 9, SHADOW_DISTANCE = 50;
 
 function hardware(nc, N, cf, L) {
 	const log2M = Math.log2(nc) - Math.log2(N);
 	const tv = Math.tan((FOV * Math.PI) / 360), th = tv * ASPECT;
 	const cos = 1 / Math.sqrt(1 + tv * tv + th * th);
 	const n = F(N / cos, log2M) * cos * (1 - 1e-6);
-	let f = Math.max(cf, Math.min(F(L, log2M) * 1.05, 1e6));
+	const shadow = Math.min(SHADOW_DISTANCE, cf);
+	let f = Math.max(Math.min(F(L, log2M) * 1.05, 1e6), shadow >= nc ? shadow : 0);
 	if (f / n > 2 ** 20) f = n * 2 ** 20;
 	return { log2M, n, f };
 }
 // 奥行き z の深度の値と、区別できる最小の奥行きの差
-function depthStep(z, n, f, format) {
+function depthStep(z, n, f, format, linear) {
 	if (!(z >= n && z <= f)) return null;
-	const reversed = format === 'f32rev';
+	const reversed = format.endsWith('rev'), store24 = 1 / (2 ** 24 - 1);
+	if (linear) return { raw: (f - z) / (f - n), dz: store24 * (f - n) };
 	const raw = reversed ? (n * (f - z)) / (z * (f - n)) : (f * (z - n)) / (z * (f - n));
 	// 保存の刻みと、深度の値を float で 1 回計算するときの丸め(大きい方の項 × 2⁻²⁴)の、大きい方。
 	const term = reversed ? (n * f) / (z * (f - n)) : f / (f - n);
-	const store = format === 'u24std' ? 2 ** -24 : ulp32(Math.max(raw, 2 ** -149));
+	const store = format.startsWith('u24') ? store24 : ulp32(Math.max(raw, 2 ** -149));
 	const dRaw = Math.max(store, term * 2 ** -24);
 	const slope = (n * f) / (z * z * (f - n));
 	return { raw, dz: dRaw / slope };
@@ -173,7 +177,8 @@ function standard(d, nc, cf, format) { const s = depthStep(d, nc, cf, format); r
 function omni(d, hw, L, format) {
 	if (d > L) return null;
 	const z = F(d, hw.log2M);
-	const s = depthStep(z, hw.n, hw.f, format);
+	// 本体と同じ選び方: Direct3D 12(逆 Z)の D24 だけが直線深度
+	const s = depthStep(z, hw.n, hw.f, format, format === 'u24rev');
 	return s ? { z, raw: s.raw, dd: s.dz / dF(d, hw.log2M) } : null;
 }
 

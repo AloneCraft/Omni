@@ -8,7 +8,7 @@
     ハードウェアの Near n_hw = F(N / cos θc) · cos θc · (1 − 10⁻⁶)(NearClipMath.TryGetSafeRenderNear)
     中心の under-clip = 1 − F⁻¹(n_hw) / N(NearClipMath.TryGetCenterUnderClipRatio)
     要る Far = min(F(論理 Far) × 1.05, 10⁶)(RadialGlobalRenderSystem.TryGetRadialFarRequirement)
-    Far = max(Camera の Far, 要る Far)、Far ÷ n_hw が 2²⁰ を超えたら Far = n_hw × 2²⁰(RadialProjectionContract.TryCondition)
+    Far = max(要る Far, 影の距離 min(Shadow Distance, Camera の Far))、Far ÷ n_hw が 2²⁰ を超えたら Far = n_hw × 2²⁰(RadialProjectionContract.TryCondition)
   ここでの計算は倍精度(JavaScript の Number)。実装は単精度で計算するので、下位の桁は一致しないことがある。
   物理カメラ(Physical Camera)のレンズの値と、点光源のための Far の広げ方(比の上限 2²²)は扱わない。
 -->
@@ -124,14 +124,14 @@ const TEXT = {
 		fov: '縦の視野角', fovHelp: '画面の隅の角 θc が変わります。',
 		aspect: '縦横比(横 ÷ 縦)',
 		lf: '論理 Far L', lfHelp: 'RadialCamera の farClip(m)。右端が既定(約 3.96×10²⁸ m)。',
-		cf: 'Camera の Far', cfHelp: 'Camera の Inspector で決めた値(描画空間)。',
+		cf: 'Camera の Far', cfHelp: 'Camera の Inspector で決めた値(描画空間)。影の距離の上限に使い、描画の後に元へ戻します。',
 		capLogical: '論理空間(写像前)。単位は N。青は論理 Near の平面、オレンジはハードウェアの Near が実際に切る位置。',
 		capMapped: '描画空間(写像後)。オレンジはハードウェアの Near の平面、青は論理 Near の平面を写像した曲線。',
 		hNear: 'Near', hFar: 'Far',
 		hUnder: '中心の under-clip と Camera の Near の関係(いまの視野角と縦横比。論理 Near には依りません)',
 		rM: 'View Scale M = n_c ÷ N', rCos: '画面の隅の角 θc', rNhw: 'ハードウェアの Near n_hw', rFN: '中心で論理 Near を写像した距離 F(N)', rCenter: '中心で実際に切る論理の距離 F⁻¹(n_hw)', rUnder: '中心の under-clip',
-		rFL: '論理 Far を写像した距離 F(L)', rNeed: '要る Far = min(1.05·F(L), 10⁶)', rFar1: 'Far = max(Camera の Far, 要る Far)', rFar2: '比の上限 2²⁰ を守った Far', rRatio: 'Far ÷ n_hw', rClamped: '(比の上限で縮めた)',
-		note1: '計算は実装と同じ式を倍精度で行います(実装は単精度)。式の根拠は技術仕様の「View Scale と Near・Far」にあります。',
+		rFL: '論理 Far を写像した距離 F(L)', rNeed: '要る Far = min(1.05·F(L), 10⁶)', rShadow: '影の距離 = min(50, Camera の Far)', rFar1: 'Far = max(要る Far, 影の距離)', rFar2: '比の上限 2²⁰ を守った Far', rRatio: 'Far ÷ n_hw', rClamped: '(比の上限で縮めた)',
+		note1: '計算は実装と同じ式を倍精度で行います(実装は単精度)。影の距離は、URP の影が有効で Shadow Distance が 50 の場合です。影を使わないカメラでは 0 として扱います。式の根拠は技術仕様の「View Scale と Near・Far」にあります。',
 		note2: '変換した URP のシェーダー(Lit、Simple Lit、Baked Lit、Unlit)は、画素ごとに論理 Near の平面で切るので、中央でも論理 Near より手前は描きません。ハードウェアの Near で切られるのは、その処理を持たないシェーダー(Shader Graph など)です。',
 		other: 'English',
 	},
@@ -143,14 +143,14 @@ const TEXT = {
 		fov: 'Vertical field of view', fovHelp: 'Changes the corner angle θc.',
 		aspect: 'Aspect ratio (width ÷ height)',
 		lf: 'Logical far L', lfHelp: 'farClip on RadialCamera (metres). The right end is the default (about 3.96×10²⁸ m).',
-		cf: 'Camera far', cfHelp: 'The value set in the Camera Inspector (render space).',
+		cf: 'Camera far', cfHelp: 'The value set in the Camera Inspector (render space). It caps the shadow distance and is restored after rendering.',
 		capLogical: 'Logical space (unmapped), in units of N. Blue: the logical near plane. Orange: where the hardware near plane actually clips.',
 		capMapped: 'Render space (mapped). Orange: the hardware near plane. Blue: the logical near plane after the mapping.',
 		hNear: 'Near', hFar: 'Far',
 		hUnder: 'Center under-clip against the Camera near (current field of view and aspect; it does not depend on the logical near)',
 		rM: 'View Scale M = n_c ÷ N', rCos: 'Corner angle θc', rNhw: 'Hardware near n_hw', rFN: 'Logical near mapped at the center, F(N)', rCenter: 'Logical distance actually clipped at the center, F⁻¹(n_hw)', rUnder: 'Center under-clip',
-		rFL: 'Logical far mapped, F(L)', rNeed: 'Required far = min(1.05·F(L), 10⁶)', rFar1: 'Far = max(Camera far, required far)', rFar2: 'Far within the 2²⁰ ratio limit', rRatio: 'Far ÷ n_hw', rClamped: '(shortened by the ratio limit)',
-		note1: 'Computed with the implementation\'s formulas in double precision (the implementation uses single precision). See "View Scale, near and far" in the Technical Reference.',
+		rFL: 'Logical far mapped, F(L)', rNeed: 'Required far = min(1.05·F(L), 10⁶)', rShadow: 'Shadow distance = min(50, Camera far)', rFar1: 'Far = max(required far, shadow distance)', rFar2: 'Far within the 2²⁰ ratio limit', rRatio: 'Far ÷ n_hw', rClamped: '(shortened by the ratio limit)',
+		note1: 'Computed with the implementation\'s formulas in double precision (the implementation uses single precision). The shadow distance assumes URP shadows are on with Shadow Distance 50. Without shadows, treat it as 0. See "View Scale, near and far" in the Technical Reference.',
 		note2: 'Converted URP shaders (Lit, Simple Lit, Baked Lit, Unlit) clip at the logical near plane per pixel, so they draw nothing nearer than the logical near even at the center. Shaders without that step (such as Shader Graph) are clipped by the hardware near plane.',
 		other: '日本語',
 	},
@@ -166,7 +166,7 @@ const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2
 const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
 const Finv = (f, log2M) => (f <= 0 ? 0 : 2 ** ((f > 50 ? f : Math.log2(Math.expm1(f * Math.LN2))) - log2M));
 const GUARD = 1 - 1e-6;
-const MAX_FAR = 1e6, FAR_MARGIN = 1.05, RATIO = 2 ** 20;
+const MAX_FAR = 1e6, FAR_MARGIN = 1.05, RATIO = 2 ** 20, SHADOW_DISTANCE = 50;
 
 function fmt(value, digits = 4) {
 	if (!Number.isFinite(value)) return '—';
@@ -187,9 +187,10 @@ function solve(nc, N, fovDeg, aspect, L, cf) {
 	const under = Math.min(1, Math.max(0, 1 - center / N));
 	const FL = F(L, log2M);
 	const need = Math.min(FL * FAR_MARGIN, MAX_FAR);
-	const far1 = Math.max(cf, need);
+	const shadow = Math.min(SHADOW_DISTANCE, cf) >= nc ? Math.min(SHADOW_DISTANCE, cf) : 0;
+	const far1 = Math.max(need, shadow);
 	const far2 = far1 / nhw > RATIO ? nhw * RATIO : far1;
-	return { log2M, cos, theta: Math.acos(cos), nhw, center, under, FN: F(N, log2M), FL, need, far1, far2 };
+	return { log2M, cos, theta: Math.acos(cos), nhw, center, under, FN: F(N, log2M), FL, need, shadow, far1, far2 };
 }
 
 function frustumSvg(el, s, N, mappedSpace) {
@@ -299,6 +300,7 @@ function render() {
 	rows($('farRows'), [
 		[t.rFL, fmt(s.FL, 5)],
 		[t.rNeed, fmt(s.need, 5)],
+		[t.rShadow, fmt(s.shadow, 5)],
 		[t.rFar1, fmt(s.far1, 5)],
 		[t.rFar2, fmt(s.far2, 5) + (clamped ? ` ${t.rClamped}` : ''), '', clamped],
 		[t.rRatio, fmt(s.far2 / s.nhw, 4)],

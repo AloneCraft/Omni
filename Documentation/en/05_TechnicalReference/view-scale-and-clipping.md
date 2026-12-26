@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: b5c12c429724de8b
+translationOf: 57ac1aae8e0b49ed
 ---
 # View Scale, near and far
 
@@ -149,7 +149,7 @@ $$
 ## Limits
 
 - An orthographic Camera does not map, so the near handling on this page applies only to perspective Cameras.
-- The absolute upper limit of the hardware far is $10^{6}$. If $f_c$ is larger than that, $f_c$ is used.
+- The absolute upper limit of the hardware far is $10^{6}$. On cameras whose render far comes from the logical far, a larger $f_c$ is not used as the base render far.
 - The per-object logical far test works on a Camera whose eye is at the center of the mapping (egocentric display). It is not used for the observer camera.
 
 ## Numerical examples
@@ -164,13 +164,13 @@ Values computed from the formulas above in double precision. For a vertical fiel
 
 With the same $n_c = 0.3$ and $N = 0.3$ m, changing only the field of view gives 14.3 % at a vertical field of view of 90° (16:9) and 0.94 % at 30° (1:1).
 
-The logical far is as follows (with $f_c = 1000$, $f_{hw} = 1000$ in every row).
+The logical far is as follows. $f_{hw}$ assumes $f_c = 1000$, URP shadows enabled, Shadow Distance 50, and no extra requirement from lights or reflection probes.
 
-| $M$ | $L$ | $F(L)$ | $f_{\text{need}}$ |
-| --- | --- | --- | --- |
-| 1 | Default (about $3.96\times10^{28}$ m) | 95.000 | 99.750 |
-| $10^{8}$ | Default | 121.58 | 127.65 |
-| 1 | $10^{4}$ m | 13.288 | 13.952 |
+| $M$ | $L$ | $F(L)$ | $f_{\text{need}}$ | $f_{hw}$ |
+| --- | --- | --- | --- | --- |
+| 1 | Default (about $3.96\times10^{28}$ m) | 95.000 | 99.750 | 99.750 |
+| $10^{8}$ | Default | 121.58 | 127.65 | 127.65 |
+| 1 | $10^{4}$ m | 13.288 | 13.952 | 50 (shadow distance) |
 
 ## Try it
 
