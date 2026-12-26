@@ -34,6 +34,8 @@ description: "Omni の対数描画が標準の URP の描画に対して増や�
 | CPU(カメラごと) | 写像の元の解決、ハードウェアの Near・Far の決定、カメラで共有する値の配布、ViewSnapshot の公開 | $N_c$ に比例 |
 | CPU(物ごと) | Logical Transform の下の物の姿勢の合成(192 bit の固定小数点)、仮数と指数の値の書き込み(MaterialPropertyBlock) | おおよそ $N_c \times N_p$。不透明の普通の MeshRenderer は、カメラごとに走査しない |
 | CPU(カリング) | カメラごとに保守的な Bounds を作り、Unity 標準のカリングへ渡す。写像後の位置を必ず含む箱なので、標準より外せる物が少ない | 物の数に比例 |
+| CPU(Scene BRG) | 実行中の変更を見つけるため、載せた Renderer の設定と元の Material の値を見比べる([Scene BRG](../02_UserGuide/scene-brg.md#実行中に-renderer-や-material-を変えたとき)) | 載せた Renderer と Material の数に比例。数が多いときは数フレームに分ける |
+| CPU(Material の複製) | Play 中と Player で、通常の描画に使う Material の複製へ、元の Material の変更を写す | Logical Transform を持つ物が使う Material の数に比例。多いときは数フレームに分ける |
 | CPU(特殊な物) | 遠い Point／Spot Light の置き直し、[OmniNearPatch](../APIReference/CSharp/Runtime/components/omni-near-patch.md) の長い三角形の切り出し(倍精度) | 対象の数に比例 |
 | GPU(頂点) | 写像の計算($\log_2$ と $2^{x}$ を含む)、面の属性を物理の透視補間へ戻すための値 | $N_v$ に比例 |
 | GPU(画素) | 深度を求めるための写像の再計算、物理の位置と視線の復元、`SV_Depth` の書き込み | $N_f$ に比例。重ね描き(overdraw)が多いほど大きい |

@@ -2,7 +2,7 @@
 id: overview.limitations
 status: draft
 description: A short list of what Omni 0.1 cannot do and its limits, which you should know before you buy. The details are in Known issues and the Compatibility table.
-translationOf: 759010fb6bb5a98a
+translationOf: 2c0b0f122d81f5fc
 ---
 # Limitations
 
@@ -18,7 +18,7 @@ Omni 0.1 cannot do some things and has some points you need to watch. Please rea
 | 2D drawing | Sprites and the like are not made logarithmic. 2D under a Logical Transform is hidden by a logarithmic camera |
 | Logarithmic drawing for DOTS (Entities Graphics) | Not supported in 0.1. If there is a SubScene or Entities Graphics drawing, switching stops |
 | HDRP and Built-in | Only URP is supported |
-| Unity 7.0 (URP 17.7) | Not supported. In versions newer than the tested one (Unity 6000.6, URP 17.6), conversion may stop |
+| Unity 6.6 or earlier, Unity 7.0 | Not supported. Omni supports only Unity 6.7 (6000.7) with URP 17.7. In newer versions, conversion may stop |
 
 For the list of supported environments, see [Requirements](requirements.md) and the [Compatibility table](../Support/Compatibility/index.md).
 

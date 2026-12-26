@@ -18,7 +18,7 @@ Omni は、非常に小さい尺度から天体規模までの位置・姿勢を
 
 ### Core を入れる
 
-1. Unity 6000.6 以降で、`Window > Package Management > Package Manager` を開きます。
+1. Unity 6.7（6000.7.1f1 以降）で、`Window > Package Management > Package Manager` を開きます。
 2. `+` > `Add package from tarball...` で `Omni-<version>.tgz` を選びます。
 
 Package Manager は `https` の URL から `.tgz` を入れられません。先にダウンロードしてから選んでください。依存（URP、Input System、Timeline、VFX Graph、Cinemachine、uGUI と、必要な組込みモジュール）は自動で入ります。

@@ -32,9 +32,9 @@ CameraだけのSceneは、対象Cameraがすべて指定状態なら成功しま
 
 ## 標準URP Shader
 
-標準URPのShaderは、Omniが同梱せず、お使いのプロジェクトのURPから、対数（Radial）への切替の準備の段で変換して作ります。生成物は`Assets/Radial`（Unityの管理外のローカル生成物。追跡しません）に置き、お使いのUnity／URPの版に合う形で作られます。元のShaderと生成した対数Shaderの対応は、元のURP Shaderの資産パスと出力先の規則で決まり（`OmniShaderCatalogResolver`）、名前の一致だけでは推測しません。Import、Editor起動、Play、通常Buildは、Shaderを生成しません。
+標準URPのShaderの対数版は、確かめたUnity／URPの版の組ごとに、Omniが同梱しています。対数（Radial）への切替の準備の段で、版の合う組を`Assets/Radial`（Gitで追跡しないローカルの置き場）へ入れます。同梱に無いShaderは、お使いのプロジェクトのShaderから変換して、同じ場所に置きます。元のShaderと生成した対数Shaderの対応は、元のURP Shaderの資産パスと出力先の規則で決まり（`OmniShaderCatalogResolver`）、名前の一致だけでは推測しません。Import、Editor起動、Play、通常Buildは、Shaderを生成しません。
 
-Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneのどれかが有効なRadialCameraかRadialCameraToggleを持つ、RadialCameraを含むPrefabなどを参照している、またはOmniが`Assets/Radial`へ生成した資産を参照している）の前に、対数版を今の変換器で作り直します（Build Settingsからのビルド。作り直しはスクリプトを読み直すたびに1回だけです）。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください（URPのSSAOのRenderer featureが持つShaderの写しも、ここで揃えます。揃えずに始めると「SSAO runtime shader cache is stale」でビルドが止まります）。生成できない、揃わない、「変換不能」がある、またはビルドに入るSceneなどが、無くなった対数版のShaderかMaterialの写しを参照している場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
+Player Buildでは、対数が要るビルド（Omni Managerが対数を記録している、ビルドするSceneのどれかが有効なRadialCameraかRadialCameraToggleを持つ、RadialCameraを含むPrefabなどを参照している、またはOmniが`Assets/Radial`へ生成した資産を参照している）の前に、対数版が揃っているかを確かめ、足りない物を用意します（Build Settingsからのビルド）。同梱の組を使っている標準URPのShaderは、作り直さずに使います。変換保証の判定は、ビルドログの`[Omni][Build Preparation]`に系統ごとに1行で出ます。`BuildPipeline.BuildPlayer`を自分で呼ぶCIやビルド用スクリプトは、その前に`Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths)`を呼んでください（URPのSSAOのRenderer featureが持つShaderの写しも、ここで揃えます。揃えずに始めると「SSAO runtime shader cache is stale」でビルドが止まります）。生成できない、揃わない、「変換不能」がある、またはビルドに入るSceneなどが、無くなった対数版のShaderかMaterialの写しを参照している場合は、理由を示してビルドを中止します（ビルドの最中には生成しません）。
 
 対数を使わないPlayer Build（ビルドするSceneのどれにも有効なRadialCameraが無い）には、Omniは関与しません。対数版の準備、Scene BRGの準備とRender Objectsの検査、BRG用Materialの生成などを行わず、ビルドログに`[Omni][Build]`の1行を出すだけです。そのPlayerはScene BRGを使わず、UnityのMeshRendererで描きます。標準へ戻す切替はRadialCameraを消さずに無効にするので、無効なRadialCameraだけのSceneは対数を使わないものとして扱います。Sceneを読めないなど判定できないときは、対数を使うものとして従来どおり準備と検査をします。
 
@@ -57,7 +57,7 @@ URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準�
 - Shader Graphの視線の警告（下の「独自Shader、Shader Graph、VFX」）は見た目についての警告で、変換保証とは別です。保証済みのGraph（URP同梱のSpeedTreeのGraphなど）にも出ます。
 - 変換不能: 対数へ変換できませんでした。古い対数版は使わず、その材質は診断表示になり、Player Buildは止まります。Consoleの`[OmniShaderGen]`で外れた箇所を確かめ、URPやVFX Graphの版をOmniの対応範囲に合わせてください。TextMesh Proで「規約は引退しました」と出たときは、TMP Essential Resourcesを取り込み直してください。
 - 「変換保証表を読めません」と出たときは、Omniを入れ直してください。そのあいだ、保証済みの扱いはしません。
-- 変換規約の範囲（URP／Shader Graph／VFX Graphは`17.6.x`、Unityは6000.6系）より新しい版では、Omni Managerの通知パネルに「Omni は、導入されている Unity／パッケージの版を検証していません。」が出ます（詳細に導入版と対応範囲）。同じ警告は、Editorの起動時（版の組み合わせごとに1回）と対数への切替の直前にConsoleへも出ます。範囲より新しい版でURPのシェーダー（Lit、Particles、SSAOなど）の変換が失敗したときは、`[OmniConversion] Unconvertible`の詳細にも、導入版が規約の範囲より新しいことが入ります。警告は変換を止めません。
+- 変換規約の範囲（URP／Shader Graph／VFX Graphは`17.7.x`、Unityは6000.7系）より新しい版では、Omni Managerの通知パネルに「Omni は、導入されている Unity／パッケージの版を検証していません。」が出ます（詳細に導入版と対応範囲）。同じ警告は、Editorの起動時（版の組み合わせごとに1回）と対数への切替の直前にConsoleへも出ます。範囲より新しい版でURPのシェーダー（Lit、Particles、SSAOなど）の変換が失敗したときは、`[OmniConversion] Unconvertible`の詳細にも、導入版が規約の範囲より新しいことが入ります。警告は変換を止めません。
 - TextMesh Proの既定の3Dの文字は、切り替えのときに、Omniの対数用の文字Shaderを使うMaterialの写しを作り、文字の部品の参照だけを写しへ替えます。元のMaterial、フォントの資産、画面の文字（UI）は変えません。Overlay・Bitmap・Surface・Spriteなどのほかの ShaderLab Shaderは変換できません。TMP_SDF-URP Lit／UnlitのShader Graphを使うか、`OmniRadialShaderSubstitutes`に代わりのShaderを登録してください。
 - 変換器が 1 つの Pass にもワープを注入できなかった Shader（例: Scene の深度を読む水の Shader）は、生成物が Radial の契約（`_RadialGlobal_UseRadialTransform`）を宣言しません。そのまま切り替えると、切替は完了するのにワープされないまま描かれる（Scene BRG は拒否する）ので、診断表示にします（Material が黄黒の診断Shaderになり、理由に「生成された Radial Shader が契約を宣言していません」が出ます）。Shaders タブの「AI 変換依頼」の判定と合わせて確認してください。
 - 診断表示にした後、Material の Shader を直して再度切り替えると、古い診断の写しは消えます（標準へ戻してから切り替え直さなくても、Player Build が「診断表示が未復元」で止まりません）。直らない（Shader が変わらない）診断は、従来どおり残ります。

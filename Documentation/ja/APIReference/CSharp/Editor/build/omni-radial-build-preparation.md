@@ -20,7 +20,7 @@ description: "対数が要る Player ビルドの前に、対数版の標準 URP
 public static class OmniRadialBuildPreparation
 ```
 
-`OmniRadialBuildPreparation` は、Player ビルドの前に、標準 URP Shader の対数版があなたの環境に揃っていることを確かめる、Editor 専用の静的クラスです。対数版は配布物に含まれず、Assets/Radial(Git で追跡しない)へ生成されます。そのため、新しく取得したプロジェクトや CI の作業ツリーでは、ビルドの前に生成が要ります。
+`OmniRadialBuildPreparation` は、Player ビルドの前に、標準 URP Shader の対数版があなたの環境に揃っていることを確かめる、Editor 専用の静的クラスです。対数版は配布物に同梱していますが、使う場所は Assets/Radial(Git で追跡しない)です。そのため、新しく取得したプロジェクトや CI の作業ツリーでは、ビルドの前に用意が要ります。
 
 - 通常のビルド(Build Settings、Build And Run)では、Omni が自動で [Prepare](./omni-radial-build-preparation.md#prepare) を呼びます。CI やデモのビルダーが `BuildPipeline.BuildPlayer` を直接呼ぶときは、その前に自分で呼びます。
 - 対数が要るかは、Omni Manager が対数を記録しているか、ビルドする Scene が有効な RadialCamera などを持つか、Assets/Radial の生成物を参照しているか、のどれかで決めます。判定できない Scene は、対数が要るものとして扱います。対数を使わないビルドでは何もしません。

@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 1be7bc0a110bd3b9
+translationOf: 7cafa8e02b105fcd
 ---
 # Scene BRG (batched rendering)
 
@@ -62,9 +62,11 @@ Inside the buffer, data is not grouped per object. It is laid out per item: "mat
 
 Drawing with BRG needs a BRG variant of the shader. Scene BRG makes one BRG Material per original Material GUID and shares it across every Scene that uses the same Material. The original Material's values are copied into the copy. The draw order (Render Queue) is copied too, because Unity resets the Render Queue to the default when the shader changes.
 
+During Play and in a Player, Scene BRG draws with an in-memory copy of that BRG Material. When a value of the original Material changes, the new value is written to the in-memory copy. The BRG Material asset is not modified.
+
 ### A problem in one Renderer does not stop everything
 
-A Renderer that batch drawing cannot represent (one with an external MaterialPropertyBlock, SpeedTree, and so on) stays on normal drawing by itself. Batch drawing for the whole Scene does not stop.
+A Renderer that batch drawing cannot represent (one with an external MaterialPropertyBlock, SpeedTree, and so on) stays on normal drawing by itself. Batch drawing for the whole Scene does not stop. During Play and in a Player, the same applies to a Renderer whose Material has no BRG Material (a copy made by `Renderer.material`, for example).
 
 On the other hand, when preparing the BRG Materials itself fails, Scene BRG does not take over Renderers until it succeeds (Fail Closed). This avoids showing a plausible but wrong image.
 
@@ -87,10 +89,11 @@ Scene BRG automatically collects the Mesh Renderers of the loaded normal Scenes.
 | --- | --- |
 | `RadialSceneBatchRendererExclusion` is attached | An explicit marker to exclude it |
 | It has a MaterialPropertyBlock set by something other than Omni (a Renderer whose `material.*` is written by an Animator, for example) | It cannot be expressed in batched rendering |
-| It uses a Material that is not a persistent asset (a copy made by a script, for example) | A BRG Material cannot be made |
+| It uses a Material that is not a persistent asset (a copy made by `Renderer.material`, for example) | A BRG Material cannot be made |
 | `RadialIdentityWarp` is attached | There is no mechanism to switch to the identity for each Instance |
 | Listed in a `LODGroup` on the same GameObject or one of its ancestors | Excluded from automatic Scene BRG registration so regular rendering preserves Unity's LOD selection and CrossFade |
 | A SpeedTree Material (URP's SpeedTree 7, SpeedTree 7 Billboard, SpeedTree 8 and their logarithmic variants) | It falls outside the rules of the SRP Batcher, and BatchRendererGroup refuses to draw it |
+| It has more Materials than its Mesh has Submeshes (except in a static batch) | Unity draws the extra Materials on top of the last Submesh. Batched rendering draws only one Material for each Submesh |
 | A patch that is rebuilt every time near a long triangle (`OmniNearPatch`) | Its shape keeps changing |
 | It is under a hidden GameObject that is not saved | Not a target of automatic collection |
 
@@ -99,6 +102,27 @@ Renderers that have no Material at all, and Renderers that do not yet have a Mes
 A Particle System or VFX is not a Mesh Renderer, so it is not included. The ground surface of a Terrain is drawn with dedicated patches ([Terrain and vegetation](terrain.md)).
 
 There is an entry point for putting Mesh Renderers created by code at run time into batched rendering, but it is outside the official public API.
+
+## Changing Renderers and Materials at run time
+
+During Play and in a Player, Scene BRG checks the settings of the Renderers it draws and the values of their original Materials at the end of `LateUpdate`. Changes made by scripts and animations appear in the same frame.
+
+| What you change | Result |
+| --- | --- |
+| `Renderer.enabled`, `GameObject.SetActive` | Applied. The Renderer stays in batched rendering |
+| Position, rotation or scale | Applied. The Renderer stays in batched rendering. Depending on the execution order of the script that makes the change, it can appear one frame late |
+| Values of the original Material (`sharedMaterial`), such as colors and textures | Applied. The Renderer stays in batched rendering |
+| Shadow casting, Layer, Mesh, a replaced Material, or a MaterialPropertyBlock | Only that Renderer returns to normal rendering |
+| Values of `Renderer.material` | Unity makes a copy of the Material, so only that Renderer returns to normal rendering |
+| Render Queue or Shader of the original Material | Only the Renderers that use that Material return to normal rendering |
+| `Renderer.forceRenderingOff` | Not applied. Omni uses it to hide the original Renderer. To hide an object, use `Renderer.enabled` |
+
+- Renderers that return to normal rendering are still drawn correctly in Logarithmic Rendering. The next time Scene BRG is rebuilt (when a Scene is loaded, for example), they go back to batched rendering if they meet the conditions. Renderers that use a Material whose Shader was replaced stay on normal rendering until you restore the original Shader.
+- In large Scenes, changes other than `Renderer.enabled` are checked over several frames and can appear up to 7 frames late. This applies to receiving shadows, the Rendering Layer Mask, and the second and later Materials when there are more than 256 Renderers, to the other Renderer settings when there are more than 4,096 Renderers, and to the values of the original Materials when there are more than 64 Materials. A Material whose values keep changing is checked every frame from the second change.
+- When you replace the Materials or Meshes of many Renderers at run time, attach `RadialSceneBatchRendererExclusion` from the start to avoid the work of taking them out of batched rendering.
+- While a Renderer with a [Logical Transform](logical-transform.md) uses normal rendering, Omni assigns an in-memory copy of its Material. When you change the original Material, only the changed values are copied. `Renderer.sharedMaterial` returns the copy, and values written directly to the copy also appear.
+- Omni detects changes to values listed in the `Properties` block of the Shader, keywords, enabled Passes and the Render Queue. If you write only values that are not in `Properties` (with `SetMatrix` or `SetFloatArray`, for example) to the original Material later, they do not appear.
+- For a Renderer in batched rendering, `Renderer.isVisible` stays `false`, and `OnBecameVisible` is not called.
 
 ## Steps
 
@@ -159,8 +183,8 @@ When Play starts, the same verification is done while still in edit mode. If it 
 
 ## Result of changing the settings
 
-- When the look does not change although you rewrote a Material value, the BRG Material is still old. Changes that are not saved are not reflected in the copy. Press "Re-check and regenerate". If you only rewrite Material properties, they are reflected without pressing it.
-- Replacing a Renderer's Material from a script is not detected. There is no official procedure for this case (the internal entry point that asks for a rebuild is not an official public API). For a Renderer whose Material you replace, attach `RadialSceneBatchRendererExclusion` to take it out of batched rendering, and it will use normal rendering.
+- When the look does not change although you rewrote a Material value in Edit Mode, the BRG Material is still old. Changes that are not saved are not reflected in the copy. Press "Re-check and regenerate". If you only rewrite Material properties, they are reflected without pressing it.
+- For changes made during Play and in a Player, see "Changing Renderers and Materials at run time" above.
 - When you attach `RadialSceneBatchRendererExclusion`, only that Renderer uses normal rendering.
 
 ## Relation to other features

@@ -10,7 +10,7 @@
 
 ## このガイドの前提
 
-- 対象は Unity 6000.6／URP 17.6 の **Forward と Forward+** です。Deferred、2D、Built-in Render Pipeline、HDRP の Shader は対象外です。Radialの複製Pass（URPのForward、DepthOnly、DepthNormalsの複製）は Shader Model 4.5 を必要とします（契約の一覧は`ShaderApi.md`）。
+- 対象は Unity 6000.7／URP 17.7 の **Forward と Forward+** です。Deferred、2D、Built-in Render Pipeline、HDRP の Shader は対象外です。Radialの複製Pass（URPのForward、DepthOnly、DepthNormalsの複製）は Shader Model 4.5 を必要とします（契約の一覧は`ShaderApi.md`）。
 - 「変換」とは、対数への切替（Omni Manager上部の「対数レンダリング（Logarithmic Rendering）」）のときにOmniが、元のShaderを書き換えずに、Radial対応の写しを生成することです。Shader・Shader Graphの写しは`Assets/Radial/User/`以下へ（先頭の`Assets/`か`Packages/`を外した相対パスで）、差し替え先になるURPのPassファイルの複製は論理パスを保って`Assets/Radial/Hlsl/`以下へ生成されます。元のファイルは変わりません。標準へ戻すと元のShaderへ戻ります。
 - 「変換保証」の判定（保証済み／検査のみ合格／変換不能）が付く対象は、標準のURP Shader 17本とSSAO、URP同梱のShader Graph 5本とDecal、VFX資産、そして TMP_SDF-URP の Shader Graph の一部です。TMP_SDF-URP は、ugui 2.6.0 の原本（Lit／Unlit）と本文が一致する写しだけが判定の対象になり、編集した写しや別の版は自作と同じ扱いで、判定が付きません。このうち「保証済み」になりうるのは、標準のURP ShaderLab 17本、Shader Graph 5本、VFX資産で、Decal、SSAO、TMP_SDF-URP は現在の保証表では「検査のみ合格」止まりです。TextMesh Pro の ShaderLab 版（`TextMeshPro/…`）は変換せず拒否します。**自作のShaderとShader Graphには、この変換保証の判定は付きません。** 代わりに、Omni ManagerのShadersタブが自作Shaderを機械判定して、状態アイコンで示します（「ManagerからAIに変換を依頼する」）。ただし機械判定の合格は、対数で正しく描けることの証明ではないので、対策したあとの確認は、この文書の最後の手順で利用者が行います。
 - この文書は、変換器・検証器・生成器のコードと、既存の文書・テストの読み取りから書いています。Unityで一つ一つ動かして確かめたものではありません。「（推測）」は、読み取りからの導出で、実機で確かめていないことです。Shader Graphの画面の名称や操作は、版によって変わるので、Unityで確かめてください。取りこぼしがあるかもしれないので、最後の確認手順を省かないでください。
@@ -135,7 +135,7 @@ Consoleで探すには、行頭が`[OmniShaderGen]`の行が主な出力先で�
 | `Built-in Render Pipeline or non-source Shader is not supported by Omni conversion.`（検証器の文）/ `[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted.`（生成器の文） | Shaderのアセットのパスが空、または`.shader`／`.shadergraph`でないもの（Unity内蔵のShaderなど）です（日本語の訳はありません）。Assetsの下のMaterialが内蔵のShaderを使い、同梱の完全一致Shaderが無い場合に、切替の診断に`BuiltinRP未対応`と出ます |
 | `Fixed-function Shader cannot be converted by Omni` | 固定機能の条件を満たしていません。理由が続きます（色を書く、`Offset`、`LightMode`、命令など） |
 | `Custom inline URP Lit Shader cannot prove Omni physical lighting and depth contracts` | 照明を自分で計算するPassがあります。文に、Pass、関数、ファイルの名前が続きます。URPのPassファイルを`.shader`で直接includeする形か、Shader GraphのLitへ |
-| `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | URPのPassファイルの形が想定と違います。URPを17.6から更新していないか確認 |
+| `URP Forward pass cannot be converted because its Radial sidecar is unsupported` | URPのPassファイルの形が想定と違います。URPが17.7系か確認 |
 | `TextMesh Pro ShaderLab shaders … cannot be converted` | TMP_SDF-URPのLit／UnlitのGraphを使うか、代わりのShaderを登録。前半の`… Shader cannot be converted by Omni. Material conversion was not started.`は日本語になりません（英語のまま出ます） |
 | `Omni does not convert Hidden/ Shaders` | 名前を`Hidden/`以外へ。この文はConsoleではなく、切替の結果（Omni Managerに出る診断Materialの理由）に出ます |
 | `Omni does not convert this Shader: it is an Omni-generated or bundled Omni Shader, or an asset owned by another tool.` | Omniの生成物・同梱のShader、または他ツールの資産は、変換の対象外です。切替の理由にだけ出ます（Consoleには出ません） |

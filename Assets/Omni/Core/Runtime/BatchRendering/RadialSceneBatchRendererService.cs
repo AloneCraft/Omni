@@ -556,6 +556,7 @@ namespace Omni.BatchRendering
             s_Driver = owner.AddComponent<RadialSceneBatchDriver>();
             if (Application.isPlaying)
             {
+                owner.AddComponent<RadialSceneBatchChangeWatcher>();
                 Object.DontDestroyOnLoad(owner);
             }
         }
@@ -1130,7 +1131,13 @@ namespace Omni.BatchRendering
 #if UNITY_INCLUDE_INSTRUMENTATION
             s_RuntimeDiagnosticsLogged = false;
 #endif
+            RadialBrgRuntimeMaterialCache.ResetReplacedShaders();
             EnsureInitialized();
+            // Domain Reloadを切ったPlayでは、編集中に作ったdriverをそのまま使います。
+            if (s_Driver != null && !s_Driver.TryGetComponent(out RadialSceneBatchChangeWatcher _))
+            {
+                s_Driver.gameObject.AddComponent<RadialSceneBatchChangeWatcher>();
+            }
         }
 
         private static void TryRebuild(
@@ -1354,6 +1361,30 @@ namespace Omni.BatchRendering
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 実行中の決まりを使うかを返します。元のMaterialの値の変更を追い、BRG用のMaterialが無いRendererは
+        /// 1つだけ外します。編集中は、Editorの準備がMaterialの変更と不足を扱います。
+        /// </summary>
+        internal static bool UsesPlayRules => Application.isPlaying || !IsEditorRuntime;
+
+        /// <summary>
+        /// 元のRendererと共有Materialへの変更を、同じフレームの描画に反映します。
+        /// 再構築が決まっているときは、再構築がいまの設定を読むので何もしません。
+        /// </summary>
+        internal static void ApplySourceChanges()
+        {
+            // 通常の描画の後でBRGへ戻ったRendererは、Omniの複製を元Materialとして使います。先に複製へ写します。
+            RadialGlobalRenderSystem.SyncRuntimeMaterialInstances();
+            if (s_ShuttingDown || s_RebuildRequested || s_Backend == null ||
+                !s_Backend.DetectSourceChanges() || !s_PatchRequested)
+            {
+                return;
+            }
+
+            s_PatchRequested = false;
+            ProcessPatch();
         }
 
         /// <summary>
@@ -1782,5 +1813,16 @@ namespace Omni.BatchRendering
                 RadialSceneBatchRendererService.NotifyDriverDestroyed(this);
             }
         }
+    }
+
+    /// <summary>
+    /// Play中だけ、スクリプトとアニメーションの変更が終わった後に、元のRendererの変更を反映します。
+    /// </summary>
+    [DisallowMultipleComponent]
+    [AddComponentMenu("")]
+    [DefaultExecutionOrder(31000)]
+    internal sealed class RadialSceneBatchChangeWatcher : MonoBehaviour
+    {
+        private void LateUpdate() => RadialSceneBatchRendererService.ApplySourceChanges();
     }
 }

@@ -2,7 +2,7 @@
 id: support.faq
 status: draft
 description: Common questions asked before purchase and right after installing, such as whether HDRP or mobile is supported, what happens to existing Materials, and whether you can go back to standard rendering.
-translationOf: 5df83cd0a04891c3
+translationOf: 5b6f552ffc14a95d
 ---
 # FAQ
 
@@ -16,7 +16,7 @@ No. Omni supports URP only. Shaders for HDRP and the Built-in Render Pipeline ar
 
 ### Which Unity and URP versions can I use?
 
-The lowest Unity version that the package manifest specifies is `6000.6.0f1`. Development and testing use Unity `6000.6.12f1` and URP `17.6.0`. Unity 7.0 (URP `17.7.0`) is not supported. For the full list of versions, see the [Compatibility matrix](../Compatibility/index.md).
+The lowest Unity version that the package manifest specifies is `6000.7.1f1`. Development and testing use Unity `6000.7.1f1` and URP `17.7.0`. Unity 6.6 or earlier and Unity 7.0 are not supported. For the full list of versions, see the [Compatibility matrix](../Compatibility/index.md).
 
 ### Does it run on mobile (Android, iOS)?
 

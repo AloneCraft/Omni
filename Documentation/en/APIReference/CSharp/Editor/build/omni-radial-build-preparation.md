@@ -20,7 +20,7 @@ description: "The Editor entry point that regenerates and aligns the logarithmic
 public static class OmniRadialBuildPreparation
 ```
 
-`OmniRadialBuildPreparation` is an Editor-only static class. Before a Player build, it makes sure the logarithmic versions of the standard URP Shaders exist in your environment. The logarithmic versions are not shipped; they are generated into Assets/Radial (not tracked by Git). So a freshly cloned project or a CI work tree needs generation before the build.
+`OmniRadialBuildPreparation` is an Editor-only static class. Before a Player build, it makes sure the logarithmic versions of the standard URP Shaders exist in your environment. The logarithmic versions are bundled, but they are used from Assets/Radial, which Git does not track. So a freshly cloned project or a CI work tree needs preparation before the build.
 
 - For normal builds (Build Settings, Build And Run), Omni calls [Prepare](./omni-radial-build-preparation.md#prepare) automatically. When CI or a demo builder calls `BuildPipeline.BuildPlayer` directly, call it yourself first.
 - Whether logarithmic is needed is decided by any of these: Omni Manager has logarithmic recorded, a Scene being built has an enabled RadialCamera or similar, or something references the generated files in Assets/Radial. A Scene that cannot be judged is treated as needing logarithmic. A build that does not use logarithmic is left alone.

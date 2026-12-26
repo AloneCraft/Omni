@@ -71,6 +71,7 @@ namespace Omni.BatchRendering
         private static readonly Unity.Profiling.ProfilerMarker s_HierarchyChangedMarker = new("Omni.BRG.HierarchyChanged");        private static readonly Comparison<DrawReferenceBuildRecord>
             s_DrawReferenceComparison = CompareDrawReferences;
         private readonly List<RendererOwnership> m_Ownership = new();
+        private readonly HashSet<int> m_RemovedOwnershipSlots = new();
         private readonly List<Resident> m_Residents = new();
         // m_Residents の中の位置(常駐物を外すとき、一覧の全体を探さずに最後の要素と入れ替えて消すため。並び順に意味は無い)。
         private readonly Dictionary<RadialSceneResidentHandle, int> m_ResidentListIndex = new();

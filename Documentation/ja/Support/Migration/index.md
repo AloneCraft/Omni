@@ -23,8 +23,8 @@ Omni の変換は、URP の Shader のソースを文字列として書き換え
 
 ### 先に確かめること
 
-1. [対応表](../Compatibility/index.md) で、上げる先の版が、対応範囲に入っているかを確かめます。0.1.0 の対応範囲は、Unity 6000.6 系、URP 17.6.x、Shader Graph 17.6.x、VFX Graph 17.6.x です。パッケージが指定する最低の Unity は 6000.6.0f1 で、開発と検証に使っている版は 6000.6.8f1 です。
-2. **Unity 7.0(URP 17.7.0)は、未対応です。** 開発側の確認(Unity 7000.0.0a8 と URP 17.7.0、2026-10-13)では、URP Package Samples の Material 66 件のうち 39 件(Lit 36、Particles Unlit 2、固定機能の 3DText 1)が診断表示になり、SSAO も入りませんでした。
+1. [対応表](../Compatibility/index.md) で、上げる先の版が、対応範囲に入っているかを確かめます。0.1.0 の対応範囲は、Unity 6000.7 系、URP 17.7.x、Shader Graph 17.7.x、VFX Graph 17.7.x です。パッケージが指定する最低の Unity は 6000.7.1f1 で、開発と検証に使っている版も 6000.7.1f1 です。
+2. **Unity 7.0 は、未対応です。** 開発側の確認(Unity 7000.0.0a8 と URP 17.7.0、2026-10-13)では、URP Package Samples の Material 66 件のうち 39 件(Lit 36、Particles Unlit 2、固定機能の 3DText 1)が診断表示になり、SSAO も入りませんでした。
 3. 版を上げる前に、作業を、バージョン管理へコミットします。`Assets/Radial` と、`ProjectSettings/Omni/Generated.manifest.json` を含めます。
 
 ### 手順

@@ -2,7 +2,7 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: 10bae5e81639c9d3
+translationOf: edc54c03b1b6fe2e
 ---
 # Using the editor API
 
@@ -18,7 +18,7 @@ This guide illustrates three public APIs commonly used from editor scripts: `Omn
 ## Prerequisites
 
 - All three are in editor assemblies. `OmniRadialBuildPreparation` is in the Omni.Editor assembly (namespace Omni.Editor.Build). `OmniRenderingModeSettings` and `OmniIssueReport` are in the Omni.Manager assembly (namespaces Omni.Editor.Manager and Omni.Editor.Manager.Issues). When you call them from your own asmdef, add references to that asmdef.
-- The logarithmic variants of the standard URP shaders are not included in the distribution. They are created in `Assets/Radial` in your environment when you switch to logarithmic rendering. So in a freshly fetched project or a CI work tree, you need to create them before the build.
+- The logarithmic variants of the standard URP shaders are bundled for each combination of versions. To use them, Omni places them in `Assets/Radial` (not tracked by Git) in your environment. So in a freshly fetched project or a CI work tree, you need to prepare them before the build.
 
 ## Prepare the logarithmic variants from a build script
 

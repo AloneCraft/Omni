@@ -2,7 +2,7 @@
 id: quickstart.check-environment
 status: draft
 description: Where to check the Unity version, the URP version and the Render Pipeline Asset in the Editor before you install Omni.
-translationOf: 1f161012d5ce2162
+translationOf: 87a6dc20baf16ae3
 ---
 # Check your environment
 
@@ -12,21 +12,21 @@ Before you install Omni, check the Unity, URP and Input System versions and the 
 
 | Item | Required version | Version used for development and testing |
 | --- | --- | --- |
-| Unity | `6000.6.0f1` or later | `6000.6.12f1` |
-| Universal Render Pipeline (URP) | `17.6.0` | `17.6.0` |
-| Input System | `1.20.1` or later | `1.20.1` |
+| Unity | `6000.7.1f1` or later in the 6000.7 series | `6000.7.1f1` |
+| Universal Render Pipeline (URP) | `17.7.0` | `17.7.0` |
+| Input System | `6.7.0` or later | `6.7.0` |
 | Main verification environment | Windows Editor and Windows Player | |
 
 - Core depends on Visual Effect Graph. Install Timeline or Cinemachine when using the corresponding integration.
 - Entities and Entities Graphics are optional. DOTS checks are enabled only when they are installed.
-- With a newer Unity or URP than the versions above, the place where Omni rewrites URP Shaders may not match, and conversion may stop. Unity 7.0 (URP `17.7.0`) is not supported.
+- With a newer Unity or URP than the versions above, the place where Omni rewrites URP Shaders may not match, and conversion may stop. Unity 6.6 or earlier and Unity 7.0 are not supported.
 
 ## Steps
 
 ### 1. Check the Unity version
 
 1. Open `Help > About Unity` from the Unity Editor menu.
-2. Check that the version string is `6000.6.0f1` or later.
+2. Check that the version string is `6000.7.1f1` or later in the 6000.7 series.
 
 You can also check the Unity version of a project in the Installs list in Unity Hub.
 
@@ -34,7 +34,7 @@ You can also check the Unity version of a project in the Installs list in Unity 
 
 1. Open `Window > Package Manager`.
 2. Set the list in the upper left to `In Project`.
-3. Select `Universal RP` in the list, and check that the version on the right is `17.6.0`.
+3. Select `Universal RP` in the list, and check that the version on the right is `17.7.0`.
 
 If `Universal RP` is not in the list, the project does not use URP. Create a new project from the URP template, or install `Universal RP` in the Package Manager.
 

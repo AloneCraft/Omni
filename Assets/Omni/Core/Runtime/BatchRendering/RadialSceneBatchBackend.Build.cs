@@ -72,6 +72,7 @@ namespace Omni.BatchRendering
             materials.Clear();
             List<Material> sidecars = m_BuildSidecars;
             sidecars.Clear();
+            bool playRules = RadialSceneBatchRendererService.UsesPlayRules;
             foreach (MeshRenderer renderer in renderers)
             {
                 if (!IsEligible(renderer) || !seen.Add(renderer)) continue;
@@ -132,15 +133,22 @@ namespace Omni.BatchRendering
                     continue;
                 }
 
-                // 静的バッチでは材料スロットが変わっても、隣のRendererの範囲へ進めません。
-                int drawCount = staticBatch ? materials.Count : submeshCount;
+                // Unityと同じく、Materialの無いSubmeshは描きません。静的バッチでは材料スロットが変わっても、
+                // 隣のRendererの範囲へ進めません。
+                int drawCount = staticBatch ? materials.Count : Math.Min(submeshCount, materials.Count);
 
                 // Omni自身が配ったRadial MPBは所有移管時に外すため許可します。
                 bool explicitlyRegistered = RadialBatchRendererRegistry.TryGetValues(renderer, out _);
-                if (renderer.HasPropertyBlock() &&
-                    !explicitlyRegistered &&
-                    !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
-                    !RadialGlobalRenderSystem.IsWarpExcluded(renderer))
+                if (materials.Count > drawCount && !explicitlyRegistered)
+                {
+                    // UnityはSubmeshより多いMaterialを最後のSubmeshへ重ねて描きます。BRGはSubmeshの数だけ描くので、
+                    // そのRendererを通常の描画へ残します。同じMeshを使うRendererが多くても、知らせるのは1回です。
+                    RadialSceneBatchRendererExclusion.LogNativeExclusionOnce(renderer,
+                        "has more Materials than Submeshes (batched rendering draws one Material per Submesh)", mesh);
+                    continue;
+                }
+
+                if (RadialSceneBatchRendererExclusion.HasExternalPropertyBlock(renderer))
                 {
                     reason = OmniL10n.Tr(
                         "{0}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider.",
@@ -148,33 +156,29 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
-                ulong rendererEntityId =
-                    EntityId.ToULong(renderer.GetEntityId());
-                RadialSceneResidentHandle residentHandle =
-                    replacementHandles != null &&
-                    instances.Count < replacementHandles.Count
-                        ? m_ResidentStateIndex.AcquireReplacement(
-                            replacementHandles[instances.Count],
-                            rendererEntityId)
-                        : m_ResidentStateIndex.Acquire(rendererEntityId);
-                int residentIndex = residentHandle.Slot;
+                bool materialUnprepared = false;
                 using (s_BuildMaterialsMarker.Auto())
                 {
                     for (int draw = 0; draw < drawCount; draw++)
                     {
-                        int materialIndex = Math.Min(draw, materials.Count - 1);
-                        Material source = materials[materialIndex];
+                        Material source = materials[draw];
                         Material sidecar = null;
-                        bool resolved = source != null &&
+                        bool replaced = source != null && RadialBrgRuntimeMaterialCache.HasReplacedShader(source);
+                        bool resolved = source != null && !replaced &&
                             TryResolveBuildManifestMaterial(manifest, manifestMaterials, source, out sidecar);
                         Material authoring = null;
-                        bool hasAuthoring = !resolved &&
+                        // Omniの複製は元MaterialのShaderに追従するので、元MaterialのShaderが替わった場合も除きます。
+                        bool hasAuthoring = !resolved && !replaced &&
                             RadialGlobalRenderSystem.TryGetRuntimeOriginalMaterial(
-                                renderer, materialIndex, out authoring);
+                                renderer, draw, out authoring) &&
+                            !RadialBrgRuntimeMaterialCache.HasReplacedShader(authoring) &&
+                            // 実行中に別のShaderのMaterialへ替えていたら、前のMaterialでは描きません。
+                            (!playRules || source == null || authoring == null || authoring.shader == source.shader);
                         if (!resolved && hasAuthoring)
                         {
                             resolved = TryResolveBuildManifestMaterial(manifest, manifestMaterials, authoring, out sidecar);
                         }
+                        bool followsSource = resolved && playRules && !explicitlyRegistered;
                         if (!resolved && explicitlyRegistered)
                         {
                             // 動的textureを保ちつつ、実際のBRG shaderへ複製します。
@@ -189,6 +193,14 @@ namespace Omni.BatchRendering
                                 resolved = this.m_RuntimeMaterialCache.TryResolve(source, manifest, out sidecar);
                                 runtimeMaterials.Add(source, resolved ? sidecar : null);
                             }
+                        }
+
+                        if (!resolved && playRules && !explicitlyRegistered)
+                        {
+                            // 実行中に作ったMaterialにはBRG用のMaterialがありません。そのRendererだけを通常の描画へ残します。
+                            RadialSceneBatchRendererExclusion.LogUnpreparedMaterialOnce(renderer, source);
+                            materialUnprepared = true;
+                            break;
                         }
 
                         if (!resolved)
@@ -209,6 +221,13 @@ namespace Omni.BatchRendering
                                     "Add the RadialSceneBatchRendererExclusion component to this renderer to keep it on the regular path, " +
                                     "or assign a persistent Material asset that a build Scene references.");
                             return RadialSceneBatchInitializationResult.Failed;
+                        }
+
+                        if (followsSource)
+                        {
+                            // 実行中は、元Materialの値の変更を複製へ写します。資産のBRG用Materialは書き換えません。
+                            this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
+                            sidecar = this.m_RuntimeMaterialCache.ResolveShared(source != null ? source : authoring, sidecar);
                         }
 
                         if (renderer.lightmapIndex >= 0 && renderer.lightmapIndex < 65534)
@@ -238,6 +257,21 @@ namespace Omni.BatchRendering
                     }
                 }
 
+                if (materialUnprepared)
+                {
+                    continue;
+                }
+
+                ulong rendererEntityId =
+                    EntityId.ToULong(renderer.GetEntityId());
+                RadialSceneResidentHandle residentHandle =
+                    replacementHandles != null &&
+                    instances.Count < replacementHandles.Count
+                        ? m_ResidentStateIndex.AcquireReplacement(
+                            replacementHandles[instances.Count],
+                            rendererEntityId)
+                        : m_ResidentStateIndex.Acquire(rendererEntityId);
+                int residentIndex = residentHandle.Slot;
                 bool knownResident = preserveResidentPoses &&
                     residentIndex < m_RendererByResident.Length &&
                     ReferenceEquals(m_RendererByResident[residentIndex], renderer);

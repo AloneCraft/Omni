@@ -716,6 +716,7 @@ namespace Omni.BatchRendering
             }
 
             m_RendererByResident[resident] = renderer;
+            CaptureResidentSettings(resident, renderer);
             if (!ReferenceEquals(renderer, null))
             {
                 m_ResidentByRenderer[renderer] = resident;
@@ -726,6 +727,11 @@ namespace Omni.BatchRendering
         private void ResetResidentRenderers(MeshRenderer[] renderers)
         {
             m_RendererByResident = renderers;
+            m_SettingsByResident = renderers.Length == 0
+                ? Array.Empty<ResidentSettings>()
+                : new ResidentSettings[renderers.Length];
+            m_SettingScanCursor = 0;
+            m_DetailedSettingScanCursor = 0;
             m_ResidentByRenderer.Clear();
         }
 

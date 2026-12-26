@@ -1061,6 +1061,7 @@ namespace Omni.BatchRendering.Tests
             {
                 filter.sharedMesh.SetTriangles(new[] { 0, 1, 2 }, index);
             }
+            first.sharedMaterials = new[] { source, source, source };
             for (int index = 1; index < 8; index++)
             {
                 CreateRendererSharing(first, "Shared Material Resident " + index);
@@ -1251,7 +1252,7 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
-        /// <summary>材質リストの長さが変わっても前のRendererの材質を残さず、最後の材質の補完を保ちます。</summary>
+        /// <summary>材質リストの長さが変わっても前のRendererの材質を残さず、材質の無いSubmeshは描きません。</summary>
         [Test]
         public void MaterialBuildScope_MaterialListsDoNotLeakBetweenRenderers()
         {
@@ -1273,7 +1274,7 @@ namespace Omni.BatchRendering.Tests
             manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry });
             SetManifest(manifest);
             ProcessBrgRebuild();
-            AssertDrawMaterials(second, sidecar, 3);
+            AssertDrawMaterials(second, sidecar, 1);
             Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(first, out var handle), Is.True);
             var references = CameraBackendField<System.Collections.IEnumerable>(CameraTestBackend(), "m_DrawReferences");
             var seen = new HashSet<int>();
@@ -1289,7 +1290,7 @@ namespace Omni.BatchRendering.Tests
                     Is.SameAs(key.SubmeshIndex == 0 ? sidecar : otherSidecar));
                 Assert.That(seen.Add(key.SubmeshIndex), Is.True);
             }
-            Assert.That(seen, Is.EquivalentTo(new[] { 0, 1, 2 }));
+            Assert.That(seen, Is.EquivalentTo(new[] { 0, 1 }));
             Assert.That(CameraTestBackend().BuildManifestResolutionCount, Is.EqualTo(2));
             LogAssert.NoUnexpectedReceived();
         }
@@ -3493,6 +3494,472 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>スクリプトやアニメーションがenabledを変えたら、知らせが無くても表示だけを切り替えます。</summary>
+        [Test]
+        public void SourceChange_RendererEnabled_SwitchesVisibilityAndKeepsResident()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                renderer, out RadialSceneResidentHandle before), Is.True);
+
+            foreach (bool enabled in new[] { false, true })
+            {
+                renderer.enabled = enabled;
+                RadialSceneBatchRendererService.ApplySourceChanges();
+
+                Assert.That(RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    before, out bool visible), Is.True, "同じresidentのまま");
+                Assert.That(visible, Is.EqualTo(enabled));
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// batchの分け方が変わる設定を変えたRendererだけを、通常の描画へ戻します。次の再構築では、
+        /// いまの設定でBRGへ戻ります。
+        /// </summary>
+        [TestCase("shadow")]
+        [TestCase("layer")]
+        [TestCase("mesh")]
+        [TestCase("material")]
+        [TestCase("materialList")]
+        [TestCase("receiveShadows")]
+        [TestCase("renderingLayerMask")]
+        public void SourceChange_BatchSetting_ReturnsOnlyThatRendererToNative(string change)
+        {
+            CreateRenderer(out MeshRenderer kept, out _, out Material source, out Material sidecar);
+            MeshRenderer changed = CreateRendererSharing(kept, "Changed");
+            if (change == "materialList")
+            {
+                // 2つ目のMaterialだけを替えます。Submeshより多いMaterialはBRGに載らないので、Submeshも2つにします。
+                Mesh parts = Object.Instantiate(changed.GetComponent<MeshFilter>().sharedMesh);
+                m_Objects.Add(parts);
+                parts.subMeshCount = 2;
+                parts.SetTriangles(new[] { 0, 1, 2 }, 1);
+                changed.GetComponent<MeshFilter>().sharedMesh = parts;
+                changed.sharedMaterials = new[] { source, source };
+            }
+
+            var other = new Material(source) { name = "Other Source" };
+            var otherSidecar = new Material(sidecar) { name = "Other Sidecar", enableInstancing = true };
+            m_Objects.Add(other);
+            m_Objects.Add(otherSidecar);
+            RadialBrgMaterialManifest manifest = CreateManifest(source, sidecar);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(other, otherSidecar, "other");
+            manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry });
+            SetManifest(manifest);
+            ProcessBrgRebuild();
+            RadialSceneBatchRendererService.ApplySourceChanges();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2),
+                "変えていなければ外さない");
+            var backend = CameraTestBackend();
+
+            switch (change)
+            {
+                case "shadow": changed.shadowCastingMode = ShadowCastingMode.ShadowsOnly; break;
+                case "layer": changed.gameObject.layer = 2; break;
+                case "mesh":
+                    Mesh mesh = Object.Instantiate(changed.GetComponent<MeshFilter>().sharedMesh);
+                    m_Objects.Add(mesh);
+                    changed.GetComponent<MeshFilter>().sharedMesh = mesh;
+                    break;
+                case "material": changed.sharedMaterial = other; break;
+                case "materialList": changed.sharedMaterials = new[] { source, other }; break;
+                case "receiveShadows": changed.receiveShadows = false; break;
+                case "renderingLayerMask": changed.renderingLayerMask = 2u; break;
+            }
+
+            RadialSceneBatchRendererService.ApplySourceChanges();
+
+            Assert.That(CameraTestBackend(), Is.SameAs(backend), "全体の再構築はしない");
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(kept.forceRenderingOff, Is.True);
+            Assert.That(changed.forceRenderingOff, Is.False);
+            Assert.That(RadialSceneBatchRendererService.IsRendererWarpExcludedForTests(changed), Is.False,
+                "通常の対数の描画が受け取る");
+
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+            Assert.That(changed.forceRenderingOff, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// BRGが描いているRendererへ外からMaterialPropertyBlockを付けたら、通常の描画へ戻します。
+        /// 再構築しても、値を持つ間はBRGへ戻しません。
+        /// </summary>
+        [Test]
+        public void SourceChange_ExternalPropertyBlock_StaysNativeAcrossRebuild()
+        {
+            CreateRenderer(out MeshRenderer kept, out _, out Material source, out Material sidecar);
+            MeshRenderer changed = CreateRendererSharing(kept, "Changed");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", Color.magenta);
+            changed.SetPropertyBlock(block);
+
+            RadialSceneBatchRendererService.ApplySourceChanges();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(changed.forceRenderingOff, Is.False);
+
+            LogAssert.Expect(LogType.Log, new Regex(
+                @"\[Omni\]\[Scene BRG\] Changed has an external MaterialPropertyBlock",
+                RegexOptions.CultureInvariant));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(changed.forceRenderingOff, Is.False);
+            var restored = new MaterialPropertyBlock();
+            changed.GetPropertyBlock(restored);
+            Assert.That(restored.GetColor("_BaseColor"), Is.EqualTo(Color.magenta));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>BRGが描く最後の1つを外しても、失敗にせず通常の描画へ戻し、再構築で戻れます。</summary>
+        [Test]
+        public void SourceChange_LastResident_ReturnsToNativeWithoutFailure()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            renderer.gameObject.layer = 2;
+
+            RadialSceneBatchRendererService.ApplySourceChanges();
+
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.Zero);
+            Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+            Assert.That(renderer.forceRenderingOff, Is.False);
+            // 描く物が無い間も、見比べと更新は安全に続きます。
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            RadialSceneBatchRendererService.ApplySourceChanges();
+
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(renderer.forceRenderingOff, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 明示登録のRendererは、持ち主がMarkDirtyで変更を知らせます。毎フレームMeshを替える月面岩を、
+        /// 見比べで外してはいけません。
+        /// </summary>
+        [Test]
+        public void SourceChange_RegisteredRenderer_KeepsResidentUntilOwnerNotifies()
+        {
+            CreateRenderer(out MeshRenderer renderer, out MeshFilter filter, out Material source, out Material sidecar);
+            RadialBatchInstanceHandle registration = RadialBatchRendererRegistry.Register(renderer);
+            try
+            {
+                SetManifest(CreateManifest(source, sidecar));
+                ProcessBrgRebuild();
+                Mesh mesh = Object.Instantiate(filter.sharedMesh);
+                m_Objects.Add(mesh);
+                filter.sharedMesh = mesh;
+
+                RadialSceneBatchRendererService.ApplySourceChanges();
+
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+                Assert.That(renderer.forceRenderingOff, Is.True);
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialBatchRendererRegistry.Unregister(registration);
+            }
+        }
+
+        /// <summary>実行中は、共有Materialの値の変更をBRGの描画へ写します。資産のsidecarは書き換えません。</summary>
+        [Test]
+        public void SourceChange_SharedMaterialValue_ReachesDrawMaterialWithoutWritingSidecar()
+        {
+            CreateRenderer(out MeshRenderer renderer, out _, out Material source, out Material sidecar);
+            source.SetColor("_BaseColor", Color.white);
+            sidecar.SetColor("_BaseColor", Color.white);
+            SetManifest(CreateManifest(source, sidecar));
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                ProcessBrgRebuild();
+                Material drawn = SingleDrawMaterial(renderer);
+                Assert.That(drawn, Is.Not.SameAs(sidecar));
+                Assert.That(drawn.shader, Is.SameAs(sidecar.shader));
+
+                source.SetColor("_BaseColor", Color.red);
+                source.SetFloat("_Smoothness", 0.125f);
+                source.SetShaderPassEnabled("DepthOnly", false);
+                RadialSceneBatchRendererService.ApplySourceChanges();
+
+                Assert.That(SingleDrawMaterial(renderer), Is.SameAs(drawn));
+                Assert.That(drawn.GetColor("_BaseColor"), Is.EqualTo(Color.red));
+                Assert.That(drawn.GetFloat("_Smoothness"), Is.EqualTo(0.125f));
+                Assert.That(drawn.GetShaderPassEnabled("DepthOnly"), Is.False);
+                Assert.That(drawn.GetShaderPassEnabled("ShadowCaster"), Is.True);
+                Assert.That(drawn.IsKeywordEnabled("DOTS_INSTANCING_ON"), Is.True);
+                Assert.That(drawn.enableInstancing, Is.True);
+                Assert.That(sidecar.GetColor("_BaseColor"), Is.EqualTo(Color.white));
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+            }
+        }
+
+        /// <summary>
+        /// 共有Materialの描く順番が変わったら通常の描画へ戻し、再構築で新しい順番のBRGへ戻します。Shaderが
+        /// 替わったら、BRG用のMaterialは替わる前のShaderの物なので、再構築しても通常の描画のままにします。
+        /// 通常の描画がOmniの複製を使うRendererでも、途中で複製と元が入れ替わっても同じです。
+        /// </summary>
+        [TestCase(false, "source")]
+        [TestCase(true, "source")]
+        [TestCase(false, "copyAfterChange")]
+        [TestCase(true, "copyAfterChange")]
+        [TestCase(true, "copyBeforeChange")]
+        public void SourceChange_SharedMaterialIdentity_ReturnsItsRenderersToNative(bool changeShader, string assigned)
+        {
+            CreateRenderer(out MeshRenderer kept, out _, out Material source, out Material sidecar);
+            string name = "Changed Source " + System.Guid.NewGuid().ToString("N");
+            var other = new Material(source) { name = name };
+            const System.Reflection.BindingFlags NonPublic = System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object copies = typeof(RadialGlobalRenderSystem).GetField("s_RuntimeMaterialInstances", NonPublic).GetValue(null);
+            Material CopyOfOther() =>
+                (Material)copies.GetType().GetMethod("GetOrCreate", NonPublic).Invoke(copies, new object[] { other });
+            var otherSidecar = new Material(sidecar) { name = "Changed Sidecar", enableInstancing = true };
+            m_Objects.Add(other);
+            m_Objects.Add(otherSidecar);
+            MeshRenderer changed = CreateRendererSharing(kept, "Changed");
+            changed.sharedMaterial = other;
+            RadialBrgMaterialManifest manifest = CreateManifest(source, sidecar);
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(other, otherSidecar, "other");
+            var entries = new List<RadialBrgMaterialManifestEntry> { manifest.Entries[0], entry };
+            manifest.ReplaceEntries(entries);
+            SetManifest(manifest);
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                if (assigned == "copyBeforeChange")
+                {
+                    changed.sharedMaterial = CopyOfOther();
+                }
+
+                ProcessBrgRebuild();
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+
+                if (changeShader)
+                {
+                    other.shader = Shader.Find("Universal Render Pipeline/Unlit");
+                }
+                else
+                {
+                    other.renderQueue = 2600;
+                }
+
+                RadialSceneBatchRendererService.ApplySourceChanges();
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+                Assert.That(kept.forceRenderingOff, Is.True);
+                Assert.That(changed.forceRenderingOff, Is.False);
+
+                if (changeShader)
+                {
+                    LogAssert.Expect(LogType.Log, new Regex(
+                        "uses the Material \"" + name + "( \\(Omni Runtime\\))?\", which has no BRG Material",
+                        RegexOptions.CultureInvariant));
+                }
+
+                if (assigned == "copyAfterChange")
+                {
+                    changed.sharedMaterial = CopyOfOther();
+                }
+                else
+                {
+                    changed.sharedMaterial = other;
+                }
+
+                // Playerは再構築のたびに対応表を作り直すので、替わった後のShaderで照合します。
+                manifest.ReplaceEntries(entries);
+                ProcessBrgRebuild();
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(changeShader ? 1 : 2));
+                Assert.That(changed.forceRenderingOff, Is.EqualTo(!changeShader));
+                if (!changeShader)
+                {
+                    Assert.That(SingleDrawMaterial(changed).renderQueue, Is.EqualTo(2600));
+                }
+
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                copies.GetType().GetMethod("DestroyAll", NonPublic).Invoke(copies, null);
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+            }
+        }
+
+        /// <summary>
+        /// 実行中に作ったMaterial（Renderer.materialの複製など）を使うRendererだけを通常の描画へ残し、
+        /// 他のRendererのScene BRGは止めません。以前はScene全体のBRGが止まりました。
+        /// </summary>
+        [Test]
+        public void ProcessPendingChanges_UnpreparedMaterialAtRuntime_StaysNativeWithoutStoppingBrg()
+        {
+            CreateRenderer(out MeshRenderer kept, out _, out Material source, out Material sidecar);
+            string name = "Runtime Made " + System.Guid.NewGuid().ToString("N");
+            var made = new List<MeshRenderer>();
+            for (int index = 0; index < 3; index++)
+            {
+                MeshRenderer renderer = CreateRendererSharing(kept, "Runtime Made User " + index);
+                var material = new Material(source) { name = name };
+                m_Objects.Add(material);
+                renderer.sharedMaterial = material;
+                made.Add(renderer);
+            }
+
+            SetManifest(CreateManifest(source, sidecar));
+            // 同じ名前のMaterialは、何個あっても1回だけ知らせます。
+            LogAssert.Expect(LogType.Log, new Regex(name, RegexOptions.CultureInvariant));
+            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            try
+            {
+                ProcessBrgRebuild();
+
+                Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+                Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+                Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+                Assert.That(kept.forceRenderingOff, Is.True);
+                foreach (MeshRenderer renderer in made)
+                {
+                    Assert.That(renderer.forceRenderingOff, Is.False);
+                }
+
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(false);
+            }
+        }
+
+        /// <summary>
+        /// Submeshより多いMaterialは、通常の描画では最後のSubmeshへ重ねて描きます。BRGはSubmeshの数だけ描くので、
+        /// そのRendererだけを通常の描画へ残します。以前は余ったMaterialが黙って消えました。
+        /// </summary>
+        [TestCase(1, 1, true)]
+        [TestCase(1, 2, false)]
+        [TestCase(2, 2, true)]
+        [TestCase(2, 3, false)]
+        public void ProcessPendingChanges_MoreMaterialsThanSubmeshes_StaysNative(
+            int submeshes, int materials, bool batched)
+        {
+            CreateRenderer(out MeshRenderer kept, out MeshFilter filter, out Material source, out Material sidecar);
+            string name = "Extra Material User " + System.Guid.NewGuid().ToString("N");
+            MeshRenderer renderer = CreateRendererSharing(kept, name);
+            var mesh = Object.Instantiate(filter.sharedMesh);
+            m_Objects.Add(mesh);
+            mesh.subMeshCount = submeshes;
+            for (int index = 0; index < submeshes; index++)
+            {
+                mesh.SetTriangles(new[] { 0, 1, 2 }, index);
+            }
+
+            renderer.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var list = new Material[materials];
+            System.Array.Fill(list, source);
+            renderer.sharedMaterials = list;
+            SetManifest(CreateManifest(source, sidecar));
+            if (!batched)
+            {
+                LogAssert.Expect(LogType.Log, new Regex(name + ".*more Materials than Submeshes",
+                    RegexOptions.CultureInvariant));
+            }
+
+            ProcessBrgRebuild();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(batched ? 2 : 1));
+            Assert.That(kept.forceRenderingOff, Is.True);
+            Assert.That(renderer.forceRenderingOff, Is.EqualTo(batched));
+            if (batched)
+            {
+                AssertDrawMaterials(renderer, sidecar, submeshes);
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Unityは、Materialの無いSubmeshを描きません。BRGも同じ数だけ描きます。以前は最後のMaterialで余分に描きました。
+        /// </summary>
+        [TestCase(2, 1, false)]
+        [TestCase(3, 2, false)]
+        [TestCase(2, 1, true)]
+        public void ProcessPendingChanges_FewerMaterialsThanSubmeshes_DrawsOnlyAssignedSubmeshes(
+            int submeshes, int materials, bool registered)
+        {
+            CreateRenderer(out MeshRenderer renderer, out MeshFilter filter, out Material source, out Material sidecar);
+            Mesh mesh = filter.sharedMesh;
+            mesh.subMeshCount = submeshes;
+            for (int index = 0; index < submeshes; index++)
+            {
+                mesh.SetTriangles(new[] { 0, 1, 2 }, index);
+            }
+
+            var list = new Material[materials];
+            System.Array.Fill(list, source);
+            renderer.sharedMaterials = list;
+            SetManifest(CreateManifest(source, sidecar));
+            RadialBatchInstanceHandle registration = registered ? RadialBatchRendererRegistry.Register(renderer) : default;
+            try
+            {
+                ProcessBrgRebuild();
+                Assert.That(renderer.forceRenderingOff, Is.True);
+                AssertDrawMaterials(renderer, sidecar, materials);
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                if (registered)
+                {
+                    RadialBatchRendererRegistry.Unregister(registration);
+                }
+            }
+        }
+
+        /// <summary>Materialを足したRendererは、次の再構築でも通常の描画のままです。戻せばBRGへ戻ります。</summary>
+        [Test]
+        public void SourceChange_ExtraMaterial_StaysNativeAcrossRebuildUntilRemoved()
+        {
+            CreateRenderer(out MeshRenderer kept, out _, out Material source, out Material sidecar);
+            string name = "Extra Material Added " + System.Guid.NewGuid().ToString("N");
+            MeshRenderer renderer = CreateRendererSharing(kept, name);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(renderer.forceRenderingOff, Is.True);
+
+            renderer.sharedMaterials = new[] { source, source };
+            RadialSceneBatchRendererService.ApplySourceChanges();
+            Assert.That(renderer.forceRenderingOff, Is.False);
+
+            LogAssert.Expect(LogType.Log, new Regex(name + ".*more Materials than Submeshes",
+                RegexOptions.CultureInvariant));
+            ProcessBrgRebuild();
+            Assert.That(renderer.forceRenderingOff, Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+
+            renderer.sharedMaterials = new[] { source };
+            ProcessBrgRebuild();
+            Assert.That(renderer.forceRenderingOff, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+            LogAssert.NoUnexpectedReceived();
+        }
+
         /// <summary>通常のRepaint相当の更新ではLogical姿勢を再解決しません。</summary>
         [Test]
         public void UpdateResidentData_UnchangedResident_ResolvesZeroTimesAcross100Updates()
@@ -4219,6 +4686,28 @@ namespace Omni.BatchRendering.Tests
                     Assert.That(words[e+1], Is.EqualTo((float)expected.BasisExponent));
                 }
             }
+        }
+
+        private static Material SingleDrawMaterial(MeshRenderer renderer)
+        {
+            Assert.That(RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                renderer, out RadialSceneResidentHandle handle), Is.True);
+            Material found = null;
+            foreach (object reference in CameraBackendField<System.Collections.IEnumerable>(
+                CameraTestBackend(), "m_DrawReferences"))
+            {
+                System.Type type = reference.GetType();
+                if ((int)type.GetField("ResidentIndex").GetValue(reference) != handle.Slot)
+                {
+                    continue;
+                }
+
+                Assert.That(found, Is.Null, "描く材質は1つ");
+                found = (Material)type.GetField("Material").GetValue(reference);
+            }
+
+            Assert.That(found, Is.Not.Null);
+            return found;
         }
 
         private void ProcessBrgRebuild()

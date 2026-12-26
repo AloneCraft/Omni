@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 8fafb71f0f85e478
+translationOf: f29b554e6450dedb
 ---
 # Managing shaders
 
@@ -32,7 +32,7 @@ The `Verification/Examples` scenes listed here belong to the development project
 
 ### Standard URP Shaders
 
-Omni creates logarithmic versions in your environment for 17 hand-written Shaders (including the four TerrainLit ones). There are also five Shader Graphs bundled with URP, and the Decal Shader Graph.
+Omni provides logarithmic versions of 17 hand-written standard URP Shaders (including the four TerrainLit ones). There are also five Shader Graphs bundled with URP, and the Decal Shader Graph.
 
 | Verification Scene | URP Shader | Kind |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ Omni also converts Fullscreen Shader Graphs that use depth to calculate distance
 ## What happens when you change a setting
 
 - When you change the Unity or URP version, the guarantee level may change from "Guaranteed" to "Validated only". Conversion and rendering can still be used as they are.
-- When Unity or URP becomes newer than the range Omni has verified (17.6.x for URP, Shader Graph and VFX Graph, and the Unity 6000.6 series for Unity), conversion may stop. This is because Omni rewrites the source of URP Shaders as strings. Unity 7.0 (URP 17.7.0) is not supported.
+- When Unity or URP becomes newer than the range Omni has verified (17.7.x for URP, Shader Graph and VFX Graph, and the Unity 6000.7 series for Unity), conversion may stop. This is because Omni rewrites the source of URP Shaders as strings. Unity 7.0 is not supported.
 
 ## Relationship to other features
 

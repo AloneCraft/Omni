@@ -2,7 +2,7 @@
 id: guide.limitations
 status: draft
 description: A list that gathers the limits of each logarithmic rendering feature in one place. Each row links to the page that has the detailed explanation.
-translationOf: 0ded7720881d3bf9
+translationOf: 8d591e90473c0b38
 ---
 # Limitations
 
@@ -43,14 +43,16 @@ To know in advance what cannot be done and what to be careful about.
 | A Material that cannot be converted appears as yellow-and-black stripes | It does not guess and replace it with a similar shader | [Shader conversion](shader-conversion.md), [Not visible or not changing](../Support/Troubleshooting/not-visible.md) |
 | 2D (Sprite, Mesh2D) does not become logarithmic | It stays standard | [Managing shaders](shaders.md) |
 | Only the default kinds of TextMesh Pro text switch automatically | For special kinds such as Overlay, use the Shader Graph version or register a substitute | [Shader Graph](shader-graph.md#textmesh-pro-text) |
-| A URP newer than the version range may stop the conversion | URP 17.6.x is the verified version | [Compatibility table](../Support/Compatibility/index.md) |
+| A URP newer than the version range may stop the conversion | URP 17.7.x is the verified version | [Compatibility table](../Support/Compatibility/index.md) |
 
 ## Batched rendering (Scene BRG)
 
 | Limit | In a few words | Detailed page |
 | --- | --- | --- |
 | SpeedTree is not included in batched rendering | Normal rendering is used | [Scene BRG](scene-brg.md) |
-| The look may not change even if you change a Material | Rebuild the BRG Materials | [Scene BRG](scene-brg.md) |
+| The look may not change even if you change a Material in Edit Mode | Rebuild the BRG Materials | [Scene BRG](scene-brg.md) |
+| A Renderer whose Material, Mesh, Layer or shadow settings change at run time returns to normal rendering | It goes back to batched rendering at the next rebuild | [Scene BRG](scene-brg.md) |
+| `Renderer.forceRenderingOff` is not applied | Use `Renderer.enabled` | [Scene BRG](scene-brg.md) |
 | The first Play right after a switch may stop | Press Play again | [Scene BRG](scene-brg.md), [Operation and state symptoms](../Support/Troubleshooting/operation-and-state.md) |
 | Particle System and VFX are not included in batched rendering | They are drawn with normal rendering | [Particles](particles.md), [VFX Graph](vfx-graph.md) |
 

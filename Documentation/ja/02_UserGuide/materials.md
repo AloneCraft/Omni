@@ -52,7 +52,7 @@ Material には、切り替えのための設定の項目はありません。�
 
 どの Material をどの Shader や複製へ替えたかは、記録しません。標準へ戻すときは、対数の Shader の GUID から元の Shader を、複製のファイル名から元の Material を見つけます。
 
-標準の URP の Shader の対数版は、Omni は同梱しません。切り替えのときと、対数を使うビルドの前に、お使いのプロジェクトの URP の Shader から、`Assets/Radial` へ作ります。
+標準の URP の Shader の対数版は、確かめた Unity と URP の組の分を、Omni が同梱しています。切り替えのときに、`Assets/Radial` へ入れます。同梱に無い Shader は、お使いのプロジェクトの Shader から変換します。
 
 ## 設定を変えたときの結果
 

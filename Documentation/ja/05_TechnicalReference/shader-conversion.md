@@ -55,7 +55,7 @@ Omni は、URP のシェーダーを**利用者のプロジェクトの中で**�
 
 | 種類 | 扱い | 主な限界 |
 | --- | --- | --- |
-| URP の標準シェーダー(手書きの 17 本。Terrain Lit を含む) | 利用者の環境で生成する(変換済みのシェーダーは同梱しない) | — |
+| URP の標準シェーダー(手書きの 17 本。Terrain Lit を含む) | Unity と URP の版の組ごとに、変換済みのシェーダーを同梱する(下の「版ごとの変換器」) | — |
 | Shader Graph の Lit・Unlit・Six-Way・Terrain Lit | 一般の注入。生成する写しの Graph の中で、視線のノードを論理の視線へ差し替える | 接空間の View Direction、View Vector、Parallax 系、Sub Graph の中の視線は差し替えられず、警告を出す([Shader Graph](../04_DeveloperGuide/shader-graph.md)) |
 | Shader Graph の Fullscreen と Decal | 専用の経路 | Fullscreen は頂点を変換しない。Scene Depth を物理の深度へ戻す |
 | 旧形式(Master Node)の Graph | 注入しない | 理由と直し方(保存し直し)を出して止まる |
@@ -182,7 +182,7 @@ Shading Rate サンプルの草は、バッファから組み立てたワール�
 | 足りないシェーダーの作り直し | `Assets/Omni/Core/Converter/OmniMissingShaderCopies.cs` | `Restore` |
 | Material とベイクの記録の GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
-| 同梱を廃止した理由と保証の考え方 | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
+| 保証の考え方 | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
 | 画面の言葉 | `Assets/Omni/Core/Localization~/ja.po` | 「開発者向け：Omni の変換器を手動で選ぶ」「選択したプロファイルを有効化」など |
 
 ## 関連

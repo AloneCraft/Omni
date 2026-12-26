@@ -145,6 +145,7 @@ namespace Omni.BatchRendering
                     RemoveResident(removals[index]);
                 }
 
+                RemoveRendererOwnerships(removals);
                 for (int index = 0; index < additions.Count; index++)
                 {
                     InstanceBuildRecord addition = additions[index];
@@ -552,6 +553,7 @@ namespace Omni.BatchRendering
                         RemoveResident(removals[index]);
                     }
 
+                    RemoveRendererOwnerships(removals);
                     for (int index = 0; index < instances.Count; index++)
                     {
                         InstanceBuildRecord addition = instances[index];
@@ -771,7 +773,10 @@ namespace Omni.BatchRendering
                 lease));
         }
 
-        /// <summary>削除residentのTransform、依存、relay、所有権をslot単位で解放します。</summary>
+        /// <summary>
+        /// 削除residentのTransform、依存、relayをslot単位で解放します。所有権は
+        /// <see cref="RemoveRendererOwnerships"/>がまとめて解放します。
+        /// </summary>
         private void RemoveResident(RadialSceneResidentHandle handle)
         {
             int resident = handle.Slot;
@@ -797,7 +802,6 @@ namespace Omni.BatchRendering
 
             RemovePreciseResident(handle);
             RemoveVisibilityRelay(resident);
-            RemoveRendererOwnership(resident);
             ClearResidentSlot(resident);
         }
 
@@ -910,13 +914,31 @@ namespace Omni.BatchRendering
             }
         }
 
-        private void RemoveRendererOwnership(int resident)
+        /// <summary>
+        /// 削除residentの所有権を、一覧を1回だけたどって解放します。多数を同時に外すとき、1件ごとに一覧を
+        /// 探しません。slotを再利用する追加より先に呼びます。
+        /// </summary>
+        private void RemoveRendererOwnerships(List<RadialSceneResidentHandle> handles)
         {
-            for (int index = m_Ownership.Count - 1; index >= 0; index--)
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<int> slots = m_RemovedOwnershipSlots;
+            slots.Clear();
+            for (int index = 0; index < handles.Count; index++)
+            {
+                slots.Add(handles[index].Slot);
+            }
+
+            int kept = 0;
+            for (int index = 0; index < m_Ownership.Count; index++)
             {
                 RendererOwnership ownership = m_Ownership[index];
-                if (ownership.ResidentIndex != resident)
+                if (!slots.Contains(ownership.ResidentIndex))
                 {
+                    m_Ownership[kept++] = ownership;
                     continue;
                 }
 
@@ -928,10 +950,9 @@ namespace Omni.BatchRendering
                         ownership.Renderer,
                         false);
                 }
-
-                m_Ownership.RemoveAt(index);
-                return;
             }
+
+            m_Ownership.RemoveRange(kept, m_Ownership.Count - kept);
         }
 
         private void ClearResidentSlot(int resident)
@@ -1150,8 +1171,10 @@ namespace Omni.BatchRendering
                 m_Group.UnregisterMaterial(m_MaterialIds[material]);
                 m_MaterialIds.Remove(material);
             }
-            this.m_RuntimeMaterialCache?.Prune(usedMaterials);
             this.m_LightmapMaterialCache?.Prune(usedMaterials);
+            // Lightmap用の複製は、元になったBRG用Materialの値の変更も受け取ります。
+            this.m_LightmapMaterialCache?.AppendSidecars(usedMaterials);
+            this.m_RuntimeMaterialCache?.Prune(usedMaterials);
         }
 
         private static int CompareDrawReferences(

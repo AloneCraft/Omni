@@ -17,7 +17,7 @@ Omni 0.1 には、できないこと、気をつけることがあります。�
 | 2D の描画 | Sprite などは、対数になりません。Logical Transform の下の 2D は、対数のカメラでは非表示になります |
 | DOTS(Entities Graphics)の対数描画 | 0.1 では未対応です。SubScene や Entities Graphics の描画があると、切り替えが止まります |
 | HDRP、Built-in | 対象は URP だけです |
-| Unity 7.0(URP 17.7) | 未対応です。確かめた版(Unity 6000.6、URP 17.6)より新しい版では、変換が止まることがあります |
+| Unity 6.6 以前、Unity 7.0 | 未対応です。対応は Unity 6.7(6000.7)と URP 17.7 だけです。これより新しい版では、変換が止まることがあります |
 
 対応する環境の一覧は、[対応環境](requirements.md) と [対応表](../Support/Compatibility/index.md) にあります。
 

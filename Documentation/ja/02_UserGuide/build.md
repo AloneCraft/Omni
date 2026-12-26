@@ -31,7 +31,7 @@ Build Settings の「Build」「Build And Run」では、自動で準備され�
 
 1. Build Settings で、ビルドする Scene を選び、ビルド対象(プラットフォーム)を選びます。
 2. 「Build」または「Build And Run」を押します。
-3. ビルドの前に、標準の URP のシェーダーの対数版が、プロジェクトの URP のシェーダーから `Assets/Radial` へ作り直されます。変換の保証の判定が、ビルドログに系統ごとに 1 行で出ます。
+3. ビルドの前に、標準の URP のシェーダーの対数版が `Assets/Radial` に揃っているかを確かめ、足りない物を用意します。同梱の対数版は、作り直さずに使います。変換の保証の判定が、ビルドログに系統ごとに 1 行で出ます。
 4. 準備ができなければ、Console に `[Omni][Build Preparation]` で理由が出て、ビルドは始まりません。
 
 ### スクリプトから `BuildPipeline.BuildPlayer` を呼ぶとき

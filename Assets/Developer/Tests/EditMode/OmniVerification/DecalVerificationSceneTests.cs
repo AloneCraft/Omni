@@ -542,6 +542,8 @@ namespace Omni.Verification.Tests
             SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
             RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
             bool previousWarp = RadialGlobalRenderSystem.WarpEnabled;
+            // Radial で描いて比べるので、SSAO も Radial 対応の生成物で描く。URP 原本のままだと、縮尺を変えるたびに床の明るさが変わる。
+            using var ssao = RadialSsaoConnection.Acquire();
             string directory = Path.GetFullPath(Path.Combine("TestResults", "DecalTerminalGraphChecker",
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")));
             Directory.CreateDirectory(directory);

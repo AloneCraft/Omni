@@ -17,7 +17,7 @@ description: "ビルドスクリプトから対数版を準備する、描画方
 ## 前提
 
 - 3 つとも、Editor のアセンブリにあります。`OmniRadialBuildPreparation` は Omni.Editor アセンブリ(名前空間は Omni.Editor.Build)、`OmniRenderingModeSettings` と `OmniIssueReport` は Omni.Manager アセンブリ(名前空間は Omni.Editor.Manager と Omni.Editor.Manager.Issues)にあります。独自の asmdef から呼ぶときは、その asmdef に参照を足してください。
-- 標準の URP Shader の対数版は、配布物に含めていません。対数への切り替えのときに、利用者の環境の `Assets/Radial` へ作ります。そのため、新しく取得したプロジェクトや CI の作業ツリーでは、ビルドの前に作る必要があります。
+- 標準の URP Shader の対数版は、版の組ごとに配布物へ同梱しています。使う時は、利用者の環境の `Assets/Radial`(Git で追跡しない)へ入れます。そのため、新しく取得したプロジェクトや CI の作業ツリーでは、ビルドの前に用意する必要があります。
 
 ## ビルドスクリプトから対数版を準備する
 

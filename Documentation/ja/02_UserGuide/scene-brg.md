@@ -61,11 +61,13 @@ Scene BRG のカメラ相対描画では、CPU が Logical の 192 bit の位置
 
 BRG で描くには、BRG 用の Shader の変種が要ります。Scene BRG は、元の Material の GUID ごとに BRG 用の Material を 1 つ作り、同じ Material を使うすべての Scene で共有します。元の Material の値は、複製へ写し直します。描く順番(Render Queue)も写します。Unity は、Shader を変えると Render Queue を既定へ戻すためです。
 
+Play 中と Player では、この複製をさらにメモリの中で複製して描きます。元の Material の値が変わると、メモリの中の複製へ写します。資産の BRG 用の Material は書き換えません。
+
 ### 1 つの Renderer の問題で、全体を止めない
 
-一括描画で表せない Renderer(外の MaterialPropertyBlock を持つ物、SpeedTree など)は、その Renderer だけを通常の描画へ残します。Scene 全体の一括描画は止めません。
+一括描画で表せない Renderer(外の MaterialPropertyBlock を持つ物、SpeedTree など)は、その Renderer だけを通常の描画へ残します。Scene 全体の一括描画は止めません。Play 中と Player では、BRG 用の Material が無い Material(`Renderer.material` が作る複製など)を使う Renderer も同じです。
 
-一方で、BRG 用の Material の準備そのものが失敗したときは、成功するまで一括描画へ引き継ぎません(Fail Closed)。もっともらしいが正しくない絵を出さないためです。
+一方で、Editor で BRG 用の Material の準備そのものが失敗したときは、成功するまで一括描画へ引き継ぎません(Fail Closed)。もっともらしいが正しくない絵を出さないためです。
 
 ## 有効か無効かの見分け方
 
@@ -86,10 +88,11 @@ Scene BRG は、読み込んだ通常の Scene の Mesh Renderer を自動で集
 | --- | --- |
 | `RadialSceneBatchRendererExclusion` を付けた | 明示的に外す印 |
 | Omni 以外が設定した MaterialPropertyBlock を持つ(Animator が `material.*` を書く Renderer など) | 一括描画で表せない |
-| 永続的な資産ではない Material を使う(スクリプトが作った複製など) | BRG 用の Material を作れない |
+| 永続的な資産ではない Material を使う(`Renderer.material` が作る複製など) | BRG 用の Material を作れない |
 | `RadialIdentityWarp` を付けた | Instance ごとに恒等へ切り替える仕組みが無い |
 | Renderer 自身または祖先の `LODGroup` の LOD 一覧に登録されている | Scene BRG の自動登録から除外し、通常の描画で Unity の LOD 選択と CrossFade を維持する |
 | SpeedTree の Material(URP の SpeedTree 7、SpeedTree 7 Billboard、SpeedTree 8 とその対数版) | SRP Batcher の規則から外れ、BatchRendererGroup が描画を拒否する |
+| Mesh の Submesh より多い Material を割り当てた(静的バッチを除く) | Unity は余った Material を最後の Submesh へ重ねて描く。一括描画は、Submesh ごとに 1 つの Material だけを描く |
 | 長い三角形の近くを毎回作り直す patch(`OmniNearPatch`) | 形が変わり続ける |
 | 保存されない隠しの GameObject の下にある | 自動の収集の対象外 |
 
@@ -98,6 +101,27 @@ Material が 1 つも無い Renderer と、Mesh がまだ無い Renderer も集�
 Particle System や VFX は Mesh Renderer ではないので、載りません。Terrain の地表は専用の patch で描きます([Terrain と草木](terrain.md))。
 
 実行時にコードで作る Mesh Renderer を一括描画へ載せる入口はありますが、正式な公開 API の範囲外です。
+
+## 実行中に Renderer や Material を変えたとき
+
+Play 中と Player では、Scene BRG が `LateUpdate` の最後に、載せた Renderer の設定と元の Material の値を見比べます。スクリプトとアニメーションが変えた内容は、同じフレームの描画に出ます。
+
+| 変えたもの | 結果 |
+| --- | --- |
+| `Renderer.enabled`、`GameObject.SetActive` | 一括描画のまま反映する |
+| 位置・向き・大きさ | 一括描画のまま反映する。変えたスクリプトの実行順によっては、1 フレーム遅れて出る |
+| 元の Material(`sharedMaterial`)の色・画像などの値 | 一括描画のまま反映する |
+| 影の落とし方、Layer、Mesh、Material の差し替え、MaterialPropertyBlock | その Renderer だけを通常の描画へ戻す |
+| `Renderer.material` の値 | Unity が Material の複製を作るので、その Renderer だけを通常の描画へ戻す |
+| 元の Material の Render Queue、Shader | その Material を使う Renderer だけを通常の描画へ戻す |
+| `Renderer.forceRenderingOff` | 反映しない。Omni が、元の Renderer を隠すために使っている。物を隠すときは `Renderer.enabled` を使う |
+
+- 通常の描画へ戻した Renderer も、対数レンダリングで正しく描きます。次に Scene BRG を作り直したとき(Scene の読み込みなど)に、条件を満たしていれば一括描画へ戻ります。Shader を替えた Material を使う Renderer は、元の Shader へ戻すまで通常の描画のままです。
+- 数が多い Scene では、`Renderer.enabled` のほかの変更を数フレームに分けて調べます。反映は最大で 7 フレーム遅れます。影を受けるかどうか、Rendering Layer Mask、2 つ目以降の Material は Renderer が 256 個を超えるとき、残りの Renderer の設定は 4,096 個を超えるとき、元の Material の値は Material が 64 個を超えるときです。値が続けて変わる Material は、2 回目から毎フレーム調べます。
+- 多くの Renderer の Material や Mesh を実行中に替えるときは、始めから `RadialSceneBatchRendererExclusion` を付けると、一括描画から外す処理が要りません。
+- [Logical Transform](logical-transform.md) を持つ Renderer が通常の描画のとき、Omni は Material をメモリの中で複製して割り当てます。元の Material の値を変えると、変わった値だけが複製へ写ります。`Renderer.sharedMaterial` は複製を返します。複製へ直接書いた値も出ます。
+- 見つけられるのは、Shader の `Properties` にある値、キーワード、Pass の有効・無効、Render Queue の変更です。`Properties` に無い値(`SetMatrix`、`SetFloatArray` など)だけを元の Material へ後から書いても、出ません。
+- 一括描画の Renderer では、`Renderer.isVisible` は `false` のままで、`OnBecameVisible` は呼ばれません。
 
 ## 操作
 
@@ -158,8 +182,8 @@ Play を始めるとき、同じ検証を編集中のうちに行います。通
 
 ## 設定を変えたときの結果
 
-- Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。Material のプロパティを書き換えるだけなら、押さなくても反映されます。
-- スクリプトで Renderer の Material を差し替えたことは、検知されません。この場合の公式な手順は用意していません(再構築を求める内部の入口は、正式な公開 API ではありません)。差し替える Renderer は、`RadialSceneBatchRendererExclusion` を付けて一括描画から外すと、通常の描画になります。
+- Edit Mode で Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。Material のプロパティを書き換えるだけなら、押さなくても反映されます。
+- Play 中と Player で変えたときの結果は、上の「実行中に Renderer や Material を変えたとき」を見てください。
 - `RadialSceneBatchRendererExclusion` を付けると、その Renderer だけが通常の描画になります。
 
 ## ほかの機能との関係

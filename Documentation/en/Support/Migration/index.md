@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: 32a1e9eacc4da25a
+translationOf: 313fa352714e5515
 ---
 # Migration guide
 
@@ -24,8 +24,8 @@ Omni's conversion rewrites the source text of URP Shaders. If the version of URP
 
 ### Check these first
 
-1. Check in the [Compatibility matrix](../Compatibility/index.md) that the version you are upgrading to is within the supported range. The supported range for 0.1.0 is the Unity 6000.6 series, URP 17.6.x, Shader Graph 17.6.x and VFX Graph 17.6.x. The lowest Unity version that the package manifest specifies is 6000.6.0f1, and the version used for development and verification is 6000.6.8f1.
-2. **Unity 7.0 (URP 17.7.0) is not supported.** In the developers' check (Unity 7000.0.0a8 and URP 17.7.0, 2026-10-13), 39 of the 66 URP Package Samples Materials (36 Lit, 2 Particles Unlit and 1 fixed-function 3DText) showed the diagnostic display, and SSAO was not applied either.
+1. Check in the [Compatibility matrix](../Compatibility/index.md) that the version you are upgrading to is within the supported range. The supported range for 0.1.0 is the Unity 6000.7 series, URP 17.7.x, Shader Graph 17.7.x and VFX Graph 17.7.x. The lowest Unity version that the package manifest specifies is 6000.7.1f1, which is also the version used for development and verification.
+2. **Unity 7.0 is not supported.** In the developers' check (Unity 7000.0.0a8 and URP 17.7.0, 2026-10-13), 39 of the 66 URP Package Samples Materials (36 Lit, 2 Particles Unlit and 1 fixed-function 3DText) showed the diagnostic display, and SSAO was not applied either.
 3. Before you upgrade, commit your work to version control. Include `Assets/Radial` and `ProjectSettings/Omni/Generated.manifest.json`.
 
 ### Steps

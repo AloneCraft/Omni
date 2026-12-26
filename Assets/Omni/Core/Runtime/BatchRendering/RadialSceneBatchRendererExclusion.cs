@@ -287,13 +287,16 @@ namespace Omni.BatchRendering
         /// <summary>
         /// Omniが配ったもの以外のMaterialPropertyBlockを持つかを返します。条件はBRG構築時の
         /// 失敗判定（<c>RadialSceneBatchBackend.Build</c>）と同じで、明示登録されたRendererは除きます。
+        /// 比較表示の複製はwarpの対象から外して値を持たせるので除きます。BRGが所有するRendererも同じ印が
+        /// 付きますが、そちらは外の値として扱います。
         /// </summary>
         internal static bool HasExternalPropertyBlock(MeshRenderer renderer)
         {
             return renderer != null && renderer.HasPropertyBlock() &&
                 !RadialBatchRendererRegistry.TryGetValues(renderer, out _) &&
                 !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
-                !RadialGlobalRenderSystem.IsWarpExcluded(renderer);
+                (!RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||
+                 RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer));
         }
 
         private static bool HasUnmappedSceneMaterial(MeshRenderer renderer,
@@ -316,10 +319,33 @@ namespace Omni.BatchRendering
             return false;
         }
 
-        internal static void LogNativeExclusionOnce(MeshRenderer renderer, string cause)
+        private static readonly System.Collections.Generic.HashSet<string> s_UnpreparedMaterialLogged =
+            new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+
+        /// <summary>
+        /// BRG用のMaterialが無いため通常の描画へ残したことを、Materialの名前ごとに1回だけ知らせます。
+        /// Renderer.materialの複製は同じ名前なので、多数のRendererが使っても1回です。
+        /// </summary>
+        internal static void LogUnpreparedMaterialOnce(MeshRenderer renderer, Material material)
+        {
+            string name = material != null ? material.name : "<null>";
+            if (!s_UnpreparedMaterialLogged.Add(name))
+            {
+                return;
+            }
+
+            Debug.Log(
+                $"[Omni][Scene BRG] {renderer.name} uses the Material \"{name}\", which has no BRG Material, and remains on " +
+                "the native Radial renderer path. Other renderers that use a Material of this name are treated the same way. " +
+                "To batch them, assign a persistent Material asset that a build Scene references.",
+                renderer);
+        }
+
+        /// <param name="once">知らせを1回にまとめる単位です。省略するとRendererごとに知らせます。</param>
+        internal static void LogNativeExclusionOnce(MeshRenderer renderer, string cause, Object once = null)
         {
             ulong entityId = EntityId.ToULong(renderer.GetEntityId());
-            if (!s_ExternalPropertyBlockLogged.Add(entityId))
+            if (!s_ExternalPropertyBlockLogged.Add(once != null ? EntityId.ToULong(once.GetEntityId()) : entityId))
             {
                 return;
             }
