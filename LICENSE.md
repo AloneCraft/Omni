@@ -21,6 +21,16 @@ Unless the copyright holder agrees in writing, you may not:
 - use Omni to create a product that competes with Omni as a rendering package or toolkit;
 - remove or alter copyright or license notices.
 
+## No reverse engineering
+
+You may not reverse engineer, decompile or disassemble any part of Omni that is supplied in compiled or otherwise non-source form, including Omni's compiled code in built applications.
+
+This section does not prohibit:
+
+- reading and modifying the source files supplied with Omni as permitted above;
+- acts that applicable law allows despite a contractual restriction;
+- any use of third-party components that their own license allows.
+
 ## Third-party components
 
 Omni depends on Unity packages and may reference or build on third-party material. Those remain under their own licenses and are not covered by this license. See `Third-Party Notices.txt` in the Omni package.
