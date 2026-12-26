@@ -102,7 +102,7 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 | --- | --- |
 | `RadialSceneBatchRendererExclusion` を付けた | 自分で外す |
 | Omni 以外が設定した MaterialPropertyBlock を持つ(Animator が `material.*` を書く Renderer など) | BRG で表せない。MaterialPropertyBlock は保たれる |
-| 永続的な Asset ではない Material を使う(Edit Mode で、スクリプトが作った複製など) | 元の Asset へ戻せない |
+| 永続的な Asset ではない Material を使う(`Renderer.material` が作る複製など) | BRG 用の Material を作れない |
 | `RadialIdentityWarp` を付けた | Scene BRG には、物ごとに恒等の写像へ切り替える仕組みが無い |
 | SpeedTree 7、SpeedTree 7 Billboard、SpeedTree 8 と、その対数版を使う | SRP Batcher に対応せず、BatchRendererGroup が描画を断る |
 | Shader Graph が SpeedTree 8 または 9 の風の HLSL に依存する | 風の履歴と Scene BRG の座標変換が同じ DOTS 定数バッファーを使うため、通常の対数描画を使う |
@@ -115,7 +115,7 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 - 生成ファイルに手作業の変更がある場合は上書きせずに準備を止めます。Override Shader、対数描画 の互換性要件は従来どおりです。
 
 - URP の Render Objects(Renderer Feature)が、別の Material や Shader で物を描き直す場合、その Pass は、Scene BRG の物も描きます。DOTS instancing に対応していて、対数レンダリングでは、Omni の Radial の投影も持っている必要があります。満たさない Render Objects があると、Scene BRG は止まり、直す対象と直し方が、理由に出ます。
-- Scene BRG は、引き受けた Renderer の `sharedMaterial` を、スクリプトが差し替えたことに気づきません。実行中に Material を変えるときは、差し替えずに、Material のプロパティを書き換えてください。
+- 実行中に Renderer の Material や Mesh などを替えると、その Renderer だけが通常の描画へ戻ります。元の Material の値を書き換えたときは、一括描画のまま反映されます。詳しくは[Scene BRG](scene-brg.md#実行中に-renderer-や-material-を変えたとき)を見てください。
 - 画面に何も映らない、光や影が当たらない、などの症状から原因を探すときは、[サポート](../Support/index.md)を見てください。
 
 ## 関連

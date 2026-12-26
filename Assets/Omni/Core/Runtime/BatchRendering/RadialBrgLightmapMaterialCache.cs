@@ -143,6 +143,33 @@ namespace Omni.BatchRendering
                 enableInstancing = true,
                 hideFlags = HideFlags.DontSave
             };
+            ApplyLightmap(material, set);
+            materials.Add(key, material);
+            return true;
+        }
+
+        /// <summary>値が変わったBRG用Materialから作ったLightmap用の複製へ、値を写し直します。</summary>
+        internal void SyncSidecar(Material sidecar)
+        {
+            foreach (KeyValuePair<CacheKey, Material> pair in materials)
+            {
+                if (pair.Value == null || pair.Key.Sidecar != sidecar ||
+                    !textures.TryGetValue(pair.Key.LightmapIndex, out TextureSet set))
+                    continue;
+                pair.Value.CopyMatchingPropertiesFromMaterial(sidecar);
+                ApplyLightmap(pair.Value, set);
+            }
+        }
+
+        /// <summary>残っている複製の、元になったBRG用Materialを加えます。</summary>
+        internal void AppendSidecars(ISet<Material> destination)
+        {
+            foreach (CacheKey key in materials.Keys)
+                destination.Add(key.Sidecar);
+        }
+
+        private static void ApplyLightmap(Material material, in TextureSet set)
+        {
             material.EnableKeyword("LIGHTMAP_ON");
             material.SetTexture(UnityLightmapsId, set.Color);
             if (set.Direction != null)
@@ -157,8 +184,6 @@ namespace Omni.BatchRendering
             }
 
             material.SetTexture(UnityShadowMasksId, set.ShadowMask);
-            materials.Add(key, material);
-            return true;
         }
 
         public void Prune(ISet<Material> referenced)
@@ -254,6 +279,9 @@ namespace Omni.BatchRendering
         {
             private readonly Material sidecar;
             private readonly int lightmapIndex;
+
+            public Material Sidecar => sidecar;
+            public int LightmapIndex => lightmapIndex;
 
             public CacheKey(Material sidecar, int lightmapIndex)
             {

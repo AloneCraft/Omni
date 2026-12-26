@@ -49,7 +49,9 @@ description: "対数レンダリングの機能ごとの制限を 1 か所に集
 | 制限 | 一言で | 詳しいページ |
 | --- | --- | --- |
 | SpeedTree は一括描画に載らない | 通常の描画になる | [Scene BRG](scene-brg.md) |
-| Material を変えても見た目が変わらないことがある | BRG 用の Material を作り直す | [Scene BRG](scene-brg.md) |
+| Edit Mode で Material を変えても見た目が変わらないことがある | BRG 用の Material を作り直す | [Scene BRG](scene-brg.md) |
+| 実行中に Material、Mesh、Layer、影の設定を替えた Renderer は、通常の描画へ戻る | 次に作り直すときに一括描画へ戻る | [Scene BRG](scene-brg.md) |
+| `Renderer.forceRenderingOff` は反映されない | `Renderer.enabled` を使う | [Scene BRG](scene-brg.md) |
 | 切り替えた直後の最初の Play が止まることがある | もう一度 Play する | [Scene BRG](scene-brg.md)、[操作と状態の症状](../Support/Troubleshooting/operation-and-state.md) |
 | Particle System、VFX は一括描画に載らない | 通常の描画で描く | [パーティクル](particles.md)、[VFX Graph](vfx-graph.md) |
 

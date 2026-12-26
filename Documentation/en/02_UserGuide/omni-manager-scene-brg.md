@@ -2,7 +2,7 @@
 id: guide.omni-manager-scene-brg
 status: draft
 description: "The Batched rendering (BRG) tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: 5c94ceef6bcbdb8b
+translationOf: 36449844b025ccba
 ---
 # Batched rendering (BRG) tab
 
@@ -103,7 +103,7 @@ The following Renderers are not put into Scene BRG, and are drawn through the or
 | --- | --- |
 | You attached `RadialSceneBatchRendererExclusion` | You take it out yourself |
 | It has a MaterialPropertyBlock set by something other than Omni (for example, a Renderer where an Animator writes `material.*`) | BRG cannot express it. The MaterialPropertyBlock is kept |
-| It uses a Material that is not a persistent Asset (for example, a copy a script made in Edit Mode) | It cannot be returned to the original Asset |
+| It uses a Material that is not a persistent Asset (for example, a copy made by `Renderer.material`) | A BRG Material cannot be made |
 | You attached `RadialIdentityWarp` | Scene BRG has no mechanism for switching an object to the identity mapping |
 | It uses SpeedTree 7, SpeedTree 7 Billboard, SpeedTree 8, or their logarithmic versions | They do not support the SRP Batcher, and BatchRendererGroup refuses to draw them |
 | The Shader Graph depends on the SpeedTree 8 or 9 wind HLSL | Wind history and Scene BRG transforms use the same DOTS constant buffer, so Omni uses the regular radial renderer |
@@ -116,7 +116,7 @@ To take one out, attach `RadialSceneBatchRendererExclusion` (Add Component) to t
 - Preparation stops before overwriting a manually edited output file. The existing compatibility requirements still apply to Override Shader and logarithmic rendering.
 
 - When a URP Render Objects (Renderer Feature) draws objects again with a different Material or Shader, that Pass also draws the Scene BRG objects. It must support DOTS instancing, and in logarithmic rendering it must also have Omni's Radial projection. If a Render Objects does not meet this, Scene BRG stops, and the reason shows what to fix and how.
-- Scene BRG does not notice when a script replaces the `sharedMaterial` of a Renderer it has taken over. When you change a Material at run time, do not replace it. Rewrite the Material's properties instead.
+- When you replace the Material, Mesh or similar settings of a Renderer at run time, only that Renderer returns to normal rendering. When you rewrite the values of the original Material, they are applied and the Renderer stays in batched rendering. For details, see [Scene BRG](scene-brg.md#changing-renderers-and-materials-at-run-time).
 - When you look for a cause from symptoms such as nothing showing on screen, or light and shadows not reaching objects, see [Support](../Support/index.md).
 
 ## Related

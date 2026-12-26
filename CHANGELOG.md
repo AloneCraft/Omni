@@ -21,6 +21,11 @@ All notable changes to Omni are listed here. The release workflow copies the sec
 - Omni Core: Custom shaders that compute lighting with a position themselves (for example `UniversalFragmentPBR`, point lights or shadows) are now also rejected when the lighting is in an included file or in one of several Passes. Omni shows the Pass, function and file. Previously, some of these shaders were converted with wrong lighting.
 - Omni Core: Stacked cameras that share depth now use the same depth range. Previously, objects in an Overlay camera could be hidden incorrectly when only one of the cameras rendered shadows.
 - Omni Core: `ExternalDrawPaths.Register` lets render paths outside the collected Renderers (for example GPU-driven custom draws) join the per-camera preparation without writing their own camera packet.
+- Omni Core: Scene BRG now follows changes that scripts and animations make at run time. `Renderer.enabled` and the values of shared Materials are applied while the Renderer stays in batched rendering. A Renderer whose Material, Mesh, Layer or shadow casting changes, or that receives a MaterialPropertyBlock, returns to normal rendering by itself. Previously, these changes did not appear. `Renderer.forceRenderingOff` is still not applied; use `Renderer.enabled`.
+- Omni Core: A Renderer that uses a Material created at run time (for example with `Renderer.material`) no longer stops Scene BRG for the whole Player. Only that Renderer uses normal rendering.
+- Omni Core: A Renderer with more Materials than its Mesh has Submeshes now draws all of them. It uses normal rendering by itself. Previously, Scene BRG did not draw the extra Materials.
+- Omni Core: Scene BRG no longer draws Submeshes that have no Material, which matches normal rendering. Previously, it drew them with the last Material.
+- Omni Core: Changing the original Material asset at run time now also changes Renderers with a Logical Transform in normal rendering. Previously, they kept the values from when they were first drawn.
 - Omni Core: An out-of-date bake no longer hides objects that should be visible. Previously, static objects moved, resized or reordered after baking could disappear.
 
 ## [0.1.0]

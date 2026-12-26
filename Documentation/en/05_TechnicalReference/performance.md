@@ -2,7 +2,7 @@
 id: technical.performance
 status: draft
 description: The work Omni's logarithmic rendering adds compared with standard URP rendering (CPU, vertices, pixels, build), measured results for overdraw, and how to measure performance.
-translationOf: c0f07402901e1c10
+translationOf: cfb96578a41b20ef
 ---
 # Performance characteristics and benchmarks
 
@@ -35,6 +35,8 @@ This is the list of added work, with standard URP rendering as the baseline. The
 | CPU (per camera) | Resolving the source of the mapping, deciding the hardware near and far, distributing the values shared by the camera, publishing the ViewSnapshot | Proportional to $N_c$ |
 | CPU (per object) | Composing the pose of objects under a Logical Transform (192-bit fixed point), writing the mantissa and exponent values (MaterialPropertyBlock) | About $N_c \times N_p$. Ordinary opaque MeshRenderers are not scanned per camera |
 | CPU (culling) | Builds conservative bounds per camera and hands them to Unity's standard culling. Because the box always contains the mapped position, fewer objects can be removed than in standard | Proportional to the number of objects |
+| CPU (Scene BRG) | Comparing the settings of the batched Renderers and the values of their original Materials to find changes made at run time ([Scene BRG](../02_UserGuide/scene-brg.md#changing-renderers-and-materials-at-run-time)) | Proportional to the number of batched Renderers and Materials. Spread over several frames when there are many |
+| CPU (Material copies) | During Play and in a Player, copying changes of the original Materials to the copies that normal rendering uses | Proportional to the number of Materials used by objects with a Logical Transform. Spread over several frames when there are many |
 | CPU (special objects) | Moving distant Point / Spot Lights, and cutting out the long triangles of [OmniNearPatch](../APIReference/CSharp/Runtime/components/omni-near-patch.md) (double precision) | Proportional to the number of targets |
 | GPU (vertex) | The mapping computation (including $\log_2$ and $2^{x}$), and values for returning face attributes to physical perspective interpolation | Proportional to $N_v$ |
 | GPU (pixel) | Recomputing the mapping to get depth, restoring the physical position and view ray, and writing `SV_Depth` | Proportional to $N_f$. Larger with more overdraw |

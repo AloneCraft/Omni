@@ -2,7 +2,7 @@
 id: support.troubleshooting-not-visible
 status: draft
 description: The causes and fixes for when the demo shows nothing, yellow-and-black stripes appear, a SpeedTree does not join batch rendering, or changing a Material has no effect.
-translationOf: 04e95939abf4b864
+translationOf: 9fd3bd5516ef9008
 ---
 # Nothing shows or nothing changes
 
@@ -40,10 +40,10 @@ Select the affected material first. A diagnostic state leads to conversion detai
 
 ## I changed the Material, but the look does not change
 
-- **Symptom**: You change the values of a Material, but the screen does not change. Replacing `sharedMaterial` from a script is not reflected.
-- **Cause**: Scene BRG creates a copy of each original Material (a BRG Material) and draws with the copy. Changes that are not saved do not reach the copy. It also does not detect when a script replaces the Material of a Renderer.
-- **How to check**: If you only rewrite the properties of a Material, the change is reflected. Separate whether the cause is an unsaved change or a replaced Renderer.
-- **Fix**: In the "Batched rendering (BRG)" tab of the Omni Manager, press "Check open Scenes and rebuild batched-rendering Materials when needed". When you replace the Material from a script, call `RadialSceneBatchRendererService.RequestRebuild()`.
+- **Symptom**: You change the values of a Material in Edit Mode, but the screen does not change.
+- **Cause**: Scene BRG creates a copy of each original Material (a BRG Material) and draws with the copy. Changes that are not saved do not reach the copy.
+- **How to check**: During Play and in a Player, changed Material values and replaced Materials are applied automatically. If the look changes when you start Play, this is the cause.
+- **Fix**: In the "Batched rendering (BRG)" tab of the Omni Manager, press "Check open Scenes and rebuild batched-rendering Materials when needed".
 - **In standard Unity**: Standard Renderers do not have this problem. It is a behavior specific to Omni, caused by the Scene BRG mechanism.
 
 ## Related

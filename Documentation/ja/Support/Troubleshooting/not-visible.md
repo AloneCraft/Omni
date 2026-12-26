@@ -39,10 +39,10 @@ description: "デモを開いても何も映らない、黄色と黒の斜線が
 
 ## Material を変えたのに、見た目が変わらない
 
-- **症状**: Material の値を書き換えたのに画面が変わりません。スクリプトで `sharedMaterial` を差し替えても反映されません。
-- **原因**: Scene BRG は、元の Material ごとに複製(BRG 用 Material)を作って描きます。保存されていない変更は複製に反映されません。Renderer の Material をスクリプトで差し替えたことも検知しません。
-- **確かめ方**: Material のプロパティを書き換えるだけなら反映されます。保存前の変更か、Renderer の差し替えかを切り分けます。
-- **直し方**: Omni Manager の「一括描画(BRG)」タブにある「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押します。スクリプトで差し替えたときは、`RadialSceneBatchRendererService.RequestRebuild()` を呼びます。
+- **症状**: Edit Mode で Material の値を書き換えたのに、画面が変わりません。
+- **原因**: Scene BRG は、元の Material ごとに複製(BRG 用 Material)を作って描きます。保存されていない変更は複製に反映されません。
+- **確かめ方**: Play 中と Player では、Material の値の変更と差し替えは自動で反映されます。Play を始めると見た目が変わるなら、これが原因です。
+- **直し方**: Omni Manager の「一括描画(BRG)」タブにある「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押します。
 - **標準の Unity では**: 標準の Renderer では起きません。Scene BRG の仕組みによる Omni 固有の挙動です。
 
 ## 関連

@@ -93,7 +93,12 @@
 - 安全域外の Point／Spot は、影の有無によらず、描画 Camera ごとに「Camera の元の位置 + Logical の差」へ置く（`RadialLightPresentation`。光とその安全域外の Logical の祖先を、所有権つきの表示用代理として置く）。Camera の元の位置は、安全域外で Unity の world 位置が原点から 2¹⁶ m より遠い Camera にも、原点の近くの格子の端数として与える（`RadialCameraPhysicalOrigin`）。Logical の祖先を持たない安全域外の光は置き直せないので、`OmniValidator` が知らせる。写像して描く Camera の far は、Point／Spot の照らす範囲まで広げる（物は写像で far の内側に描くので見え方は変わらない）。far は near との比の上限で縮められるので、それより遠く Camera が範囲の中にある光は、描く間だけ平行光（Camera の位置での減衰を掛けた強さ）として見せ、描き終わったら戻す。Camera が範囲の外で遠くの物だけを照らす光は照らさない（LIGHT-FAR-001、`OmniValidator` が知らせる）。
 - Renderer 抑止、BRG 所有、visible packet、GPU 画像は別の観測点である。画像比較の前に対象が実際に描画されていることを確認する。
 - fragment深度を全対象passで書くshaderだけが、能力Tagと既定offの `_OmniRadialConservativeDepth` で保守的raster深度へopt-inできる。真のnear/far範囲とdepthはfragmentで判定し、可視・Depth・DepthNormals・両Picking経路へ同じ実効material/MPB値を渡す。Shadow等の非対応passへ無条件適用しない。詳細は [SolarMeshConservativeRasterDepth](Plans/0.1.0/SolarMeshConservativeRasterDepth.md)。
-- Sceneの自動収集対象の `MeshRenderer.enabled` を実行時に変更する所有者は、`RadialSceneBatchRendererService.NotifyRendererVisibilityChanged` でresident可視性の更新を通知する。明示登録の対象は既存handleの `MarkDirty(Visibility)` を使う。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。
+- Play中とPlayerでは、Scene BRGが自動収集したRendererと元のMaterialへの変更を、`RadialSceneBatchRendererService.ApplySourceChanges` が毎フレームの `LateUpdate` の最後（実行順31000）に見つけて反映する。`enabled` は表示だけを切り替える。batchの分け方や描く物が変わる設定（影、Layer、Mesh、Material、外部MPB、元MaterialのRender QueueとShader）は、そのRendererだけを通常描画へ戻し、次の再構築で条件を満たせば戻す。元Materialの値は、実行時だけの複製へ写し、BRG用Materialの資産を書き換えない。変更を記録や通知に頼らず、residentを作った時の値との比較だけで見つける。編集中の変更は、Editorの準備が扱う。
+- 明示登録したRendererの変更は見比べない。登録の持ち主が既存handleの `MarkDirty` で知らせる（毎回Meshを替える月面岩などを通常描画へ落とさないため）。`enabled` と破棄だけは、明示登録でも見つける。通知だけのために登録・解除して所有権や自動収集の扱いを変えない。
+- Play中とPlayerでBRG用Materialが無いMaterialを使うRendererは、そのRendererだけを通常描画へ残し、Scene全体のBRGを止めない。編集中と明示登録では、不足を構成不備として報告する。
+- 自動収集したRendererのMaterialがSubmeshより多いときは、そのRendererを通常描画へ残す（UnityはSubmeshより多いMaterialを最後のSubmeshへ重ねて描くが、BRGはSubmeshごとに1つだけ描くため）。静的バッチは材料スロットの数だけ描くので対象外。Editorの準備は、この条件でMaterialを減らさない。
+- Submeshより少ないMaterialしか無いRendererでは、BRGもMaterialの数だけ描く。Unityと同じく、Materialの無いSubmeshを別のMaterialで補わない。明示登録も同じ。
+- Play中とPlayerの通常描画でLogical姿勢のRendererへ割り当てるMaterialの複製（`RadialRuntimeMaterialCopies`）は、元Materialの変わった値だけを写す。複製へ直接書かれた値と、Omniがカメラごとに書く値を消さない。元Materialの資産は書き換えない。
 - キャッシュの正本、version stamp、lease、resident slot と generation、復元条件は [OmniRenderCacheCoherencyArchitecture](Plans/0.1.0/OmniRenderCacheCoherencyArchitecture.md) を正本とする。
 
 ## 負荷の上限

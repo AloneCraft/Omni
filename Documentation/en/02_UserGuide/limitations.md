@@ -2,7 +2,7 @@
 id: guide.limitations
 status: draft
 description: A list that gathers the limits of each logarithmic rendering feature in one place. Each row links to the page that has the detailed explanation.
-translationOf: 0ded7720881d3bf9
+translationOf: 0bb89e405f61d417
 ---
 # Limitations
 
@@ -50,7 +50,9 @@ To know in advance what cannot be done and what to be careful about.
 | Limit | In a few words | Detailed page |
 | --- | --- | --- |
 | SpeedTree is not included in batched rendering | Normal rendering is used | [Scene BRG](scene-brg.md) |
-| The look may not change even if you change a Material | Rebuild the BRG Materials | [Scene BRG](scene-brg.md) |
+| The look may not change even if you change a Material in Edit Mode | Rebuild the BRG Materials | [Scene BRG](scene-brg.md) |
+| A Renderer whose Material, Mesh, Layer or shadow settings change at run time returns to normal rendering | It goes back to batched rendering at the next rebuild | [Scene BRG](scene-brg.md) |
+| `Renderer.forceRenderingOff` is not applied | Use `Renderer.enabled` | [Scene BRG](scene-brg.md) |
 | The first Play right after a switch may stop | Press Play again | [Scene BRG](scene-brg.md), [Operation and state symptoms](../Support/Troubleshooting/operation-and-state.md) |
 | Particle System and VFX are not included in batched rendering | They are drawn with normal rendering | [Particles](particles.md), [VFX Graph](vfx-graph.md) |
 

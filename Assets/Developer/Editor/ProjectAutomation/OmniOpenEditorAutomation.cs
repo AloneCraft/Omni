@@ -2782,6 +2782,29 @@ public static class OmniOpenEditorAutomation
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "ProcessPendingChanges_ExplicitRegistration_OverridesExclusionMarker",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_RendererEnabled_SwitchesVisibilityAndKeepsResident",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_LastResident_ReturnsToNativeWithoutFailure",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_BatchSetting_ReturnsOnlyThatRendererToNative",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_ExternalPropertyBlock_StaysNativeAcrossRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_RegisteredRenderer_KeepsResidentUntilOwnerNotifies",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_SharedMaterialValue_ReachesDrawMaterialWithoutWritingSidecar",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_SharedMaterialIdentity_ReturnsItsRenderersToNative",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_UnpreparedMaterialAtRuntime_StaysNativeWithoutStoppingBrg",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_MoreMaterialsThanSubmeshes_StaysNative",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ProcessPendingChanges_FewerMaterialsThanSubmeshes_DrawsOnlyAssignedSubmeshes",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "SourceChange_ExtraMaterial_StaysNativeAcrossRebuildUntilRemoved",
+                        "Omni.Editor.Manager.Tests.RadialRuntimeMaterialCopiesTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "DynamicPatch_ConcurrentLogicalChange_IsCommittedWithoutRebuild",
                         "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
                         "Rotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",

@@ -274,3 +274,35 @@
 - **修正案**: Logical Transform の無い Renderer の Unity の位置が、安全域の外に出たとき、Inspector に「この物体は Logical Transform が無いため、位置の細かさは float です。遠くに置くなら Logical Transform を付けてください。」と出す。Omni Manager の一覧にも、件数を出す。
 - **文書の扱い**: Logical Transform のページに、計算の仕組みと、安全域の外では Logical Transform を付けることを書いた。
 - **状態**: 報告済み(2026-11-28)。判断待ち
+
+### DOC-F-022 一括描画は、Submesh より多い Material を描かない
+
+- **種類**: 製品の不具合
+- **重さ**: 中(枠線などを重ねるための Material が消える)
+- **見つけた場所**: 実行中の変更を Scene BRG へ反映する直しを、Player で確かめたとき(2026-12-26)
+- **事実**: Submesh が 1 つの Mesh に Material を 2 つ割り当てると、通常の描画では 2 つ目も最後の Submesh に重ねて描く。Scene BRG では 1 つ目だけを描く。`RadialSceneBatchBackend.Build.cs` が、静的バッチでない Renderer を Submesh の数だけ描くため。実行中に Material を足すと通常の描画へ戻るので出るが、次に Scene BRG を作り直すと消える(6000.7.1f1、D3D12 の Player で確認)。
+- **範囲**: 始めから 2 つ割り当ててある Renderer でも、同じく 2 つ目が出なかった(試験で確認)。直した後は、Player でも通常の描画と同じ絵になった。静的バッチの Renderer と、明示登録の Renderer は対象外。
+- **直し方**: Material の数が Submesh の数より多い Renderer(静的バッチを除く)を、通常の描画へ残す。
+- **文書の扱い**: Scene BRG のページの「載らない Renderer」の表に足した。
+- **状態**: 修正済み(2026-12-26)
+
+### DOC-F-023 Logical Transform を持つ Renderer の通常の描画が、元の Material 資産の変更に追従しない
+
+- **種類**: 製品の不具合
+- **重さ**: 中(Material 資産の参照から色などを変えるスクリプトが効かない)
+- **見つけた場所**: DOC-F-022 と同じ確かめ(2026-12-26)
+- **事実**: Play 中と Player では、`RadialGlobalRenderSystem.EnsureRuntimeMaterialInstances` が、Material をメモリの中の複製(`(Omni Runtime)`)へ替える。複製を作った後は、元の値を写さない。元の Material 資産の色、画像、Render Queue を変えても表示が変わらない(Player で確認)。`Renderer.sharedMaterial` から取り出した Material を変えると出る。Scene BRG で描く Renderer では、元の資産の変更も出る。
+- **直し方**: 元の Material の値が変わったら、変わった値だけを複製へ写す(`RadialRuntimeMaterialCopies`)。複製へ直接書いた値と、Omni が毎回書く値は残す。
+- **残る制限**: Shader の `Properties` に無い値(`SetMatrix` など)だけの変更は、Unity の CRC に出ないので見つけられない。Scene BRG も同じ。
+- **文書の扱い**: Scene BRG のページに、今の動きと残る制限を書いた。
+- **状態**: 修正済み(2026-12-26)
+
+### DOC-F-024 一括描画は、Material より多い Submesh も描く
+
+- **種類**: 製品の不具合
+- **重さ**: 低(Material の割り当て漏れがある Renderer だけ。余分に描く側の違い)
+- **見つけた場所**: DOC-F-022 の直しを Player で確かめたとき(2026-12-26)
+- **事実**: Submesh が 2 つの Mesh に Material を 1 つだけ割り当てると、通常の描画は 2 つ目の Submesh を描かない。Scene BRG は、最後の Material で 2 つ目も描く(6000.7.1f1、D3D12 の Player で確認)。`RadialSceneBatchBackend.Build.cs` が、足りない分に最後の Material を使うため。
+- **直し方**: 描く Submesh の数を、Material の数までにした。明示登録の Renderer も同じ。
+- **文書の扱い**: Unity と同じ動きになったので、利用者向けの説明は足さない。
+- **状態**: 修正済み(2026-12-26)

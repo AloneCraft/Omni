@@ -580,9 +580,10 @@ namespace Omni
         // Renderer ごとに複製すると値が同じインスタンスを対象数だけ無駄に増やし、
         // SRP Batcher / GPU Instancing のバッチ判定（Material インスタンス単位）を
         // 必要以上に分断してしまう。
-        private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
+        private static readonly RadialRuntimeMaterialCopies s_RuntimeMaterialInstances = new(" (Omni Runtime)");
         // 恒等の Renderer 用です。Material に直接書く値が対数の Renderer と混ざらないよう、別の複製を使います。
-        private static readonly Dictionary<Material, Material> s_RuntimeIdentityMaterialInstanceCache = new();
+        private static readonly RadialRuntimeMaterialCopies s_RuntimeIdentityMaterialInstances =
+            new(" (Omni Runtime Identity)");
         private static MaterialPropertyBlock s_Block;
         private static MaterialPropertyBlock s_OwnershipProbeBlock;
         private static CommandBuffer s_SharedPacketCommandBuffer;
@@ -3613,6 +3614,7 @@ namespace Omni
         private static void OnBeginContextRendering(ScriptableRenderContext context, System.Collections.Generic.List<Camera> cameras)
         {
             OmniDecalEntityGuard.BeginContext();
+            SyncRuntimeMaterialInstances();
             RadialCameraPhysicalOrigin.BeginContext(cameras);
             RadialLightPresentation.BeginContext();
             s_AdditionalShadowLightFrame = -1;
@@ -5313,11 +5315,9 @@ namespace Omni
                 if (original == null || !IsRadialMaterial(original) || !RadialMaterialContract.DeclaresRadialTransform(original))
                     continue;
 
-                runtime[i] = s_IdentityWarp.Contains(renderer)
-                    ? GetOrCreateSharedRuntimeInstance(
-                        original, s_RuntimeIdentityMaterialInstanceCache, " (Omni Runtime Identity)")
-                    : GetOrCreateSharedRuntimeInstance(
-                        original, s_RuntimeMaterialInstanceCache, " (Omni Runtime)");
+                runtime[i] = (s_IdentityWarp.Contains(renderer)
+                    ? s_RuntimeIdentityMaterialInstances
+                    : s_RuntimeMaterialInstances).GetOrCreate(original);
                 changed = true;
             }
 
@@ -5329,23 +5329,21 @@ namespace Omni
         }
 
         /// <summary>
-        /// 元Materialに対応するランタイムインスタンスを返します。無ければ生成してキャッシュします。
+        /// Play中に元Materialへ書かれた値を、ランタイムインスタンスへ写します。無ければ何もしません。
         /// </summary>
-        private static Material GetOrCreateSharedRuntimeInstance(
-            Material original, Dictionary<Material, Material> cache, string suffix)
+        internal static void SyncRuntimeMaterialInstances()
         {
-            if (cache.TryGetValue(original, out Material instance) &&
-                instance != null)
-            {
-                return instance;
-            }
+            s_RuntimeMaterialInstances.Sync();
+            s_RuntimeIdentityMaterialInstances.Sync();
+        }
 
-            instance = new Material(original)
-            {
-                name = original.name + suffix
-            };
-            cache[original] = instance;
-            return instance;
+        /// <summary>ランタイムインスタンスの元Materialを返します。それ以外のMaterialは、そのまま返します。</summary>
+        internal static Material GetRuntimeMaterialSource(Material material)
+        {
+            return s_RuntimeMaterialInstances.TryGetSource(material, out Material source) ||
+                s_RuntimeIdentityMaterialInstances.TryGetSource(material, out source)
+                    ? source
+                    : material;
         }
 
         /// <summary>
@@ -5373,9 +5371,9 @@ namespace Omni
         private static void WriteMaterialParametersForCachedInstances(
             in WarpParameters parameters, in WarpParameters identityParameters)
         {
-            WriteMaterialParametersForCachedInstances(s_RuntimeMaterialInstanceCache, in parameters);
+            WriteMaterialParametersForCachedInstances(s_RuntimeMaterialInstances, in parameters);
             WriteMaterialParametersForCachedInstances(
-                s_RuntimeIdentityMaterialInstanceCache, in identityParameters);
+                s_RuntimeIdentityMaterialInstances, in identityParameters);
             // Near Patch のスロットは既にパッチが単独所有する描画用複製。
             if (Application.isPlaying && OmniNearPatchSystem.Count != 0)
             {
@@ -5391,10 +5389,10 @@ namespace Omni
         }
 
         private static void WriteMaterialParametersForCachedInstances(
-            Dictionary<Material, Material> cache, in WarpParameters parameters)
+            RadialRuntimeMaterialCopies copies, in WarpParameters parameters)
         {
-            foreach (Material instance in cache.Values)
-                WriteRuntimeMaterialParameters(instance, in parameters);
+            for (int i = 0; i < copies.Count; i++)
+                WriteRuntimeMaterialParameters(copies[i], in parameters);
         }
 
         private static void WriteRuntimeMaterialParameters(Material instance, in WarpParameters parameters)
@@ -5418,25 +5416,9 @@ namespace Omni
                     pair.Key.sharedMaterials = pair.Value;
             }
 
-            DestroyRuntimeMaterialInstances(s_RuntimeMaterialInstanceCache);
-            DestroyRuntimeMaterialInstances(s_RuntimeIdentityMaterialInstanceCache);
+            s_RuntimeMaterialInstances.DestroyAll();
+            s_RuntimeIdentityMaterialInstances.DestroyAll();
             s_RuntimeOriginalMaterials.Clear();
-        }
-
-        private static void DestroyRuntimeMaterialInstances(Dictionary<Material, Material> cache)
-        {
-            foreach (Material instance in cache.Values)
-            {
-                if (instance == null)
-                    continue;
-
-                if (Application.isPlaying)
-                    UnityEngine.Object.Destroy(instance);
-                else
-                    UnityEngine.Object.DestroyImmediate(instance);
-            }
-
-            cache.Clear();
         }
 
         private static void OnEndCameraRendering(
