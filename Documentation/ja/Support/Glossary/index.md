@@ -28,7 +28,7 @@ Editor の画面に出る言葉は、画面の表記のまま書いています�
 | <a id="mapping"></a>**写像** | mapping | 論理の距離を描画の距離へ写す関数。Omni の写像は F(d) = log2(1 + d·M) の 1 つだけ。 |
 | <a id="diagnostic-display"></a>**診断表示** | diagnostic display | 変換できない Material を、黄色と黒の斜線に赤い X で描く表示。どこで使われているかを見つけるためのもの。 |
 | <a id="logarithmic-rendering"></a>**対数レンダリング** | Logarithmic Rendering | Omni Manager で選ぶ描画方式のひとつ。Material を対数版のシェーダーへ切り替え、Radial の写像で描く。 |
-| <a id="ledger"></a>**台帳** | ledger | Material を標準のシェーダーへ戻すために、切替の前のシェーダーを記録したもの(Assets/Radial/Mappings)。 |
+| <a id="ledger"></a>**台帳** | ledger | ベイクの記録などの GUID を、パスごとに記録したファイル(ProjectSettings/Omni/Generated.manifest.json)。 |
 | <a id="center-under-clip"></a>**中心の under-clip** | Center Under-clip | 画面の中央で、クリップの位置が論理 Near よりわずかに手前へずれる量。四隅で切りすぎないよう、ハードウェアの Near を安全側へ倒すために生じる。 |
 | <a id="standard-rendering"></a>**標準レンダリング** | Standard Rendering | Omni Manager で選ぶ描画方式のひとつ。Unity 標準(URP)のシェーダーのまま描く。 |
 | <a id="mapped-space"></a>**描画空間(写像後)** | render space (mapped) | 写像をかけた後の空間。GPU がラスタライズに使う。遠くほど縮む。単位は Unity の距離の単位。 |

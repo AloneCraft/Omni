@@ -64,7 +64,7 @@ public static class MyBuild
 }
 ```
 
-準備を呼ばずにビルドを始めると、対数版のシェーダーが揃っていない場合は、ビルドの開始の時点で止まります。メッセージに「Call OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings」と出ます。
+準備を呼ばずにビルドを始めると、次の場合は、ビルドの開始の時点で止まります。標準のシェーダーの対数版が揃っていない場合と、ビルドに入る Scene などが、無くなった対数版のシェーダーか、Omni が作る Material の複製を参照している場合です。メッセージに「Call OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings」と出ます。
 
 ## ビルドが止まる条件
 
@@ -102,7 +102,7 @@ public static class MyBuild
 
 - 対象のプラットフォームは[プラットフォームの互換性](platforms.md)、URP の設定は[レンダリングパイプラインの設定](rendering-pipeline.md)です。
 - 対数版のシェーダーの作り方は[シェーダー変換](shader-conversion.md)にあります。
-- 生成物(`Assets/Radial`)と、生成物の台帳(`ProjectSettings/Omni/Generated.manifest.json`)は、バージョン管理とバックアップへ含めてください。Scene が生成 Material を参照しているプロジェクトでは、台帳が残っていれば、再生成のとき同じ GUID を復元できます。対数用の Shader の GUID は、台帳が無くても変わりません。
+- 生成物(`Assets/Radial`)と、生成物の台帳(`ProjectSettings/Omni/Generated.manifest.json`)は、バージョン管理とバックアップへ含めてください。ベイクの記録は、台帳が残っていれば、再生成のとき同じ GUID を復元できます。対数用の Shader と、Omni の Material の複製の GUID は、台帳が無くても変わりません。
 
 ## 注意
 

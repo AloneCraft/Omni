@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSwitchRecordAuditTests
     {
         [Test]
-        public void ClassifyCopy_UsesCopyOnlyWhileTheCopyExists()
+        public void ClassifyCopy_UsesCopyOnlyWhileTheOriginalExists()
         {
             Assert.That(OmniSwitchRecordAudit.ClassifyCopy(new object()), Is.EqualTo(AuditState.UsesCopy));
             Assert.That(OmniSwitchRecordAudit.ClassifyCopy(null), Is.EqualTo(AuditState.Missing));

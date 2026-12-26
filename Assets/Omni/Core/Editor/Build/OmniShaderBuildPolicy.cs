@@ -96,22 +96,19 @@ namespace Omni.Editor.Build
         internal static bool TryValidateNoDiagnosticState(out string reason)
         {
             var diagnostics=new List<string>();
-            OmniMaterialShaderMappingStore store=
-                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(
-                    OmniGeneratedAssetPaths.MaterialMappingPath);
-            if(store!=null)
+            var seen=new HashSet<string>();
+            foreach(OmniMaterialCopies.Copy copy in OmniMaterialCopies.Enumerate(OmniMaterialCopies.Kind.Diagnostic))
             {
-                for(int index=0;index<store.DiagnosticReplacements.Count;index++)
-                {
-                    OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                        store.DiagnosticReplacements[index];
-                    diagnostics.Add(
-                        $"元Shader={entry.OriginalShader?.name??"<missing>"}; "+
-                        $"理由={entry.FailureReason}; Material={entry.SourceIdentity}");
-                }
+                OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
+                    copy.Material,out Material original,out Shader originalShader,out string failureReason);
+                diagnostics.Add(
+                    $"元Shader={(originalShader!=null?originalShader.name:"<missing>")}; "+
+                    $"理由={failureReason}; Material="+(original!=null
+                        ?AssetDatabase.GetAssetPath(original)+" ("+original.name+")"
+                        :AssetDatabase.GetAssetPath(copy.Material)));
+                seen.Add(AssetDatabase.GetAssetPath(copy.Material));
             }
 
-            var seen=new HashSet<string>();
             foreach(EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
             {
                 if(!scene.enabled||string.IsNullOrEmpty(scene.path))
@@ -126,7 +123,7 @@ namespace Omni.Editor.Build
                         continue;
                     diagnostics.Add(
                         $"Build Scene診断Material={dependencies[index]}; "+
-                        "元Shader=<台帳なし>; 理由=未復元の診断Shader参照");
+                        "元Shader=<不明>; 理由=未復元の診断Shader参照");
                 }
             }
 

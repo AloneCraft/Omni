@@ -24,7 +24,6 @@ namespace Omni.Editor.Manager.Tests
         private const string MissingGuid = "fedcba9876543210fedcba9876543210";
 
         private string m_ManifestPath;
-        private OmniMaterialShaderMappingStore m_Store;
 
         [SetUp]
         public void SetUp()
@@ -32,8 +31,6 @@ namespace Omni.Editor.Manager.Tests
             m_ManifestPath = Path.Combine(Path.GetTempPath(), "OmniOrphanSweepTests.manifest.json");
             File.Delete(m_ManifestPath);
             OmniGuidManifest.SetManifestPathsForTests(m_ManifestPath, null);
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            RadialOrphanGeneratedAssetSweeper.SetStoreForTests(m_Store, true);
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(
                 SourceRoot + "/", ProjectRoot + "/", UserRoot + "/", BrgSidecarPath);
             RadialOrphanGeneratedAssetSweeper.SetTrashOverrideForTests((paths, failed) =>
@@ -53,9 +50,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RadialOrphanGeneratedAssetSweeper.SetTrashOverrideForTests(null);
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(null);
-            RadialOrphanGeneratedAssetSweeper.SetStoreForTests(null, false);
             OmniGuidManifest.SetManifestPathsForTests(null, null);
-            Object.DestroyImmediate(m_Store);
             AssetDatabase.DeleteAsset(SourceRoot);
             AssetDatabase.DeleteAsset(ProjectRoot);
             AssetDatabase.DeleteAsset(UserRoot);
@@ -91,7 +86,6 @@ namespace Omni.Editor.Manager.Tests
 
             foreach (string path in new[]
                      {
-                         "Assets/Radial/Mappings/MaterialShaderMappings.asset",
                          "Assets/Radial/Resources/RadialBakeRegistry.asset",
                          "Assets/Radial/Bake/Lit.RadialBake.asset",
                          "Assets/Radial/PlanetSurfaceBuild/WebGpuStandard/MoonProcedural.WebGpu.mat",
@@ -355,9 +349,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ProjectDryRun_OnlyContainsAllowListedPaths()
         {
-            //実プロジェクトの判定結果に、許可リスト外（Bake・Resources・Mappings等）が絶対に入らないテスト
+            //実プロジェクトの判定結果に、許可リスト外（Bake・Resources等）が絶対に入らないテスト
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(null);
-            RadialOrphanGeneratedAssetSweeper.SetStoreForTests(null, false);
             OmniGuidManifest.SetManifestPathsForTests(null, null);
 
             RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
@@ -371,6 +364,38 @@ namespace Omni.Editor.Manager.Tests
 
             foreach (string path in plan.ManifestEntriesToRemove)
                 Assert.IsTrue(path.StartsWith("Assets/Radial/"), path);
+        }
+
+        /// <summary>Material の写しは、元が消えたときだけ片づけます。元はファイル名の番号から引きます。</summary>
+        [Test]
+        public void MaterialCopy_IsTrashedOnlyAfterItsOriginalIsGone()
+        {
+            string copies = OmniGeneratedAssetPaths.ManagedBuiltInMaterialRoot;
+            string sourcePath = SourceRoot + "/Original.mat";
+            CreateMaterial(sourcePath, LitShader());
+            string guid = AssetDatabase.AssetPathToGUID(sourcePath);
+            string live = copies + "/" + guid + "_2100000.mat";
+            string old = copies + "/BuiltIn_0123456789abcdef.mat";
+            CreateFolder(copies);
+            RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(SourceRoot + "/", live, old);
+            try
+            {
+                CreateMaterial(live, LitShader());
+                CreateMaterial(old, LitShader());
+                RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
+                Assert.IsNull(Find(plan, live), "元があるのに片づける候補になりました。");
+                AssertDecision(plan, old, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+
+                AssetDatabase.DeleteAsset(sourcePath);
+                plan = RadialOrphanGeneratedAssetSweeper.CollectSourceChangePlanForTests(sourcePath, guid);
+                AssertDecision(plan, live, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
+                Assert.IsNull(Find(plan, old), "変わった元と関わりのない写しまで調べました。");
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(live);
+                AssetDatabase.DeleteAsset(old);
+            }
         }
 
         private static RadialOrphanGeneratedAssetSweeper.Item AssertDecision(

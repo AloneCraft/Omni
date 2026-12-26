@@ -20,8 +20,8 @@ namespace Omni.Editor.Manager
     /// <remarks>
     /// <para>
     /// <b>許可リスト方式。</b>旧コピーMaterial（Project／Packages／User の <c>*_Materials</c>）、
-    /// User生成Shader、BRG sidecar／BRG Shader、管理Material（ManagedBuiltIn／Diagnostic）だけを
-    /// 対象にします。Bake、Resources、Mappings、PlanetSurfaceBuild などには触れません。
+    /// User生成Shader、BRG sidecar／BRG Shader、Material の写し（ManagedBuiltIn／Diagnostic）だけを
+    /// 対象にします。Bake、Resources、PlanetSurfaceBuild などには触れません。
     /// </para>
     /// <para>
     /// <b>削除は元の消失を証明できたときだけ。</b>判定できないもの（コンテナはあるが名前が一致
@@ -51,17 +51,8 @@ namespace Omni.Editor.Manager
         private const string BrgManifestPath = Root + "BRG/Editor/RadialBrgMaterialManifest.asset";
         private const string BrgSuffix = "_BRG";
         private const string EmbeddedSuffix = "_Materials";
-        private const string PendingChangesKey = "Omni.RadialOrphanSweep.PendingChanges";
         private const string PendingSourcesKey = "Omni.RadialOrphanSweep.PendingSources";
         private const double IdleDelaySeconds = 1;
-
-        [Flags]
-        private enum Change
-        {
-            None = 0,
-            Source = 1,
-            Mapping = 2,
-        }
 
         [Serializable]
         private sealed class AssetChange
@@ -113,10 +104,6 @@ namespace Omni.Editor.Manager
             /// <summary>生成物も元も消えたGUID manifestのエントリです。</summary>
             public readonly List<string> ManifestEntriesToRemove = new List<string>();
 
-            /// <summary>元Materialが消えた台帳の記録数（ファイルを伴わないもの）です。</summary>
-            public int StoreRecordsToRemove;
-            internal List<object> OrphanStoreRecords;
-
             /// <summary>実行しない理由。null なら実行できます。</summary>
             public string SkipReason;
 
@@ -156,11 +143,8 @@ namespace Omni.Editor.Manager
             public string Reason;
         }
 
-        private static OmniMaterialShaderMappingStore s_StoreOverrideForTests;
-        private static bool s_HasStoreOverrideForTests;
         private static string[] s_PathFiltersForTests;
         private static Func<string[], List<string>, bool> s_TrashOverrideForTests;
-        private static Change s_PendingChanges;
         private static readonly Dictionary<string, AssetChange> s_PendingSources =
             new Dictionary<string, AssetChange>(StringComparer.OrdinalIgnoreCase);
         private static double s_NextAttempt;
@@ -170,17 +154,15 @@ namespace Omni.Editor.Manager
 
         static RadialOrphanGeneratedAssetSweeper()
         {
-            s_PendingChanges = (Change)SessionState.GetInt(PendingChangesKey, 0);
             string sources = SessionState.GetString(PendingSourcesKey, string.Empty);
             if (sources.Length > 0)
             {
                 foreach (AssetChange source in JsonUtility.FromJson<AssetChanges>(sources).Sources)
                     s_PendingSources[source.Path + "|" + source.Guid] = source;
             }
-            if (s_PendingChanges != Change.None && !Application.isBatchMode)
+            if (s_PendingSources.Count > 0 && !Application.isBatchMode)
                 ScheduleUpdate();
             AssemblyReloadEvents.beforeAssemblyReload += () => s_Reloading = true;
-            OmniMaterialShaderMappingStore.ManagedReplacementRemoved += QueueManagedReplacementRemoval;
         }
 
         /// <summary>直近の実行結果です。Manager上部の表示に使います。</summary>
@@ -191,12 +173,6 @@ namespace Omni.Editor.Manager
 
         /// <summary>テスト用アセットの変更を本番の保守要求へ混ぜないために使います。</summary>
         internal static void SetTestRunActive(bool active) => s_TestRunActive = active;
-
-        internal static void SetStoreForTests(OmniMaterialShaderMappingStore store, bool active)
-        {
-            s_StoreOverrideForTests = store;
-            s_HasStoreOverrideForTests = active;
-        }
 
         /// <summary>テストが作った生成物だけを対象にするための接頭辞です。null で解除します。</summary>
         internal static void SetPathFiltersForTests(params string[] prefixes)
@@ -211,7 +187,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>インポート処理中は保守要求だけを記録します。</summary>
-        internal static void QueueAssetChanges(string[] imported, string[] deleted, string[] movedTo, string[] movedFrom)
+        internal static void QueueAssetChanges(string[] deleted, string[] movedTo, string[] movedFrom)
         {
             if (s_Running || IsAutomaticSuppressed)
                 return;
@@ -222,24 +198,16 @@ namespace Omni.Editor.Manager
             for (int i = 0; i < movedFrom.Length; i++)
                 RememberSource(movedFrom[i], movedTo[i]);
 
-            Change changes = Change.None;
-            if (s_PendingSources.Count != previousCount)
-            {
-                var pending = new AssetChanges { Sources = new List<AssetChange>(s_PendingSources.Values) };
-                SessionState.SetString(PendingSourcesKey, JsonUtility.ToJson(pending));
-                changes |= Change.Source;
-            }
-            if ((!OmniSwitchActivity.IsActive && Array.Exists(imported, IsMappingPath)) ||
-                Array.Exists(deleted, IsMappingPath) || Array.Exists(movedFrom, IsMappingPath))
-            {
-                changes |= Change.Mapping;
-            }
-            QueueChanges(changes);
+            if (s_PendingSources.Count == previousCount)
+                return;
+            var pending = new AssetChanges { Sources = new List<AssetChange>(s_PendingSources.Values) };
+            SessionState.SetString(PendingSourcesKey, JsonUtility.ToJson(pending));
+            ScheduleUpdate();
         }
 
         private static void RememberSource(string oldPath, string guidPath)
         {
-            if (IsMappingPath(oldPath) || (!StartsWith(oldPath, "Assets/") && !StartsWith(oldPath, "Packages/")))
+            if (!StartsWith(oldPath, "Assets/") && !StartsWith(oldPath, "Packages/"))
                 return;
 
             if (StartsWith(oldPath, Root) && (!TryClassify(oldPath, out Kind kind) ||
@@ -250,36 +218,9 @@ namespace Omni.Editor.Manager
             s_PendingSources[oldPath + "|" + guid] = new AssetChange { Path = oldPath, Guid = guid };
         }
 
-        /// <summary>Inspector等で保存した対応表を次の保守処理へ取り込みます。</summary>
-        internal static void QueueSavedMappings(string[] paths)
-        {
-            // 通常の切替は復元状態を保存します。管理Materialの対応を外すときは専用の通知が来ます。
-            if (!OmniSwitchActivity.IsActive && Array.Exists(paths, IsMappingPath))
-                QueueChanges(Change.Mapping);
-        }
-
-        private static bool IsMappingPath(string path) =>
-            string.Equals(path, OmniGeneratedAssetPaths.MaterialMappingPath, StringComparison.OrdinalIgnoreCase);
-
-        private static void QueueManagedReplacementRemoval(OmniMaterialShaderMappingStore store)
-        {
-            if (EditorUtility.IsPersistent(store) && IsMappingPath(AssetDatabase.GetAssetPath(store)))
-                QueueChanges(Change.Mapping);
-        }
-
         private static bool IsAutomaticSuppressed => Application.isBatchMode || s_TestRunActive ||
-            s_HasStoreOverrideForTests || s_PathFiltersForTests != null || s_TrashOverrideForTests != null ||
+            s_PathFiltersForTests != null || s_TrashOverrideForTests != null ||
             RadialSwitchSceneScope.IsLimited || BuildPipeline.isBuildingPlayer;
-
-        private static void QueueChanges(Change changes)
-        {
-            if (changes == Change.None || s_Running || IsAutomaticSuppressed)
-                return;
-
-            s_PendingChanges |= changes;
-            SessionState.SetInt(PendingChangesKey, (int)s_PendingChanges);
-            ScheduleUpdate();
-        }
 
         private static void ScheduleUpdate()
         {
@@ -300,22 +241,17 @@ namespace Omni.Editor.Manager
                 return;
             }
 
-            OmniMaterialShaderMappingStore store = GetStore();
-            if (GetMetadataSkipReason(store) != null)
+            if (GetMetadataSkipReason() != null)
             {
                 s_NextAttempt = now + IdleDelaySeconds;
                 return;
             }
 
-            Change changes = s_PendingChanges;
             var sources = new List<AssetChange>(s_PendingSources.Values);
             EditorApplication.update -= RunWhenIdle;
-            s_PendingChanges = Change.None;
             s_PendingSources.Clear();
-            SessionState.EraseInt(PendingChangesKey);
             SessionState.EraseString(PendingSourcesKey);
-            RunSweep(store, () => CollectChangedSources(store, sources, (changes & Change.Mapping) != 0),
-                changes.ToString(), sources.Count);
+            RunSweep(() => CollectChangedSources(sources), "Source", sources.Count);
         }
 
         /// <summary>
@@ -323,14 +259,12 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static Result RunAfterRadialSwitch()
         {
-            OmniMaterialShaderMappingStore store = GetStore();
-            return RunSweep(store, () => CollectPlan(store, null, true), "Explicit", 0);
+            return RunSweep(() => CollectPlan(null, true), "Explicit", 0);
         }
 
-        private static Result RunSweep(
-            OmniMaterialShaderMappingStore store, Func<Plan> collect, string changes, int sourceChangeCount)
+        private static Result RunSweep(Func<Plan> collect, string changes, int sourceChangeCount)
         {
-            string skip = GetBusyReason() ?? GetMetadataSkipReason(store);
+            string skip = GetBusyReason() ?? GetMetadataSkipReason();
             if (skip != null)
                 return new Result { SkipReason = skip };
 
@@ -342,7 +276,7 @@ namespace Omni.Editor.Manager
             {
                 Plan plan = collect();
                 checkedItems = plan.Items.Count;
-                Result result = ApplyPlan(plan, store);
+                Result result = ApplyPlan(plan);
                 LastResult = result;
                 Report(plan, result);
             }
@@ -367,7 +301,7 @@ namespace Omni.Editor.Manager
         /// <summary>プロジェクト全体の判定結果を返します。アセットは変更しません。</summary>
         public static Plan CollectPlan()
         {
-            Plan plan = CollectPlan(GetStore(), null, true);
+            Plan plan = CollectPlan(null, true);
             // 呼び出し元が後からExecuteする計画にだけ、承認時の資産内容を記録します。
             foreach (Item item in plan.Items)
             {
@@ -378,18 +312,15 @@ namespace Omni.Editor.Manager
         }
 
         internal static Plan CollectSourceChangePlanForTests(string path, string guid) =>
-            CollectChangedSources(GetStore(), new[] { new AssetChange { Path = path, Guid = guid } }, false);
+            CollectChangedSources(new[] { new AssetChange { Path = path, Guid = guid } });
 
-        /// <summary>変更前のパス、GUIDと管理Materialの対応から候補を絞ります。</summary>
-        private static Plan CollectChangedSources(
-            OmniMaterialShaderMappingStore store, IReadOnlyList<AssetChange> sources, bool mappingChanged)
+        /// <summary>変更前のパスとGUIDから候補を絞ります。</summary>
+        private static Plan CollectChangedSources(IReadOnlyList<AssetChange> sources)
         {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sourceGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var sourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (AssetChange change in sources)
             {
-                sourcePaths.Add(change.Path);
                 AddBrgOutputs(change.Guid);
                 if (!string.IsNullOrEmpty(change.Guid))
                     sourceGuids.Add(change.Guid);
@@ -410,24 +341,18 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            if (mappingChanged)
+            // Material の写しは、ファイル名に元のGUIDを持っています。
+            foreach (string copy in EnumerateManagedPaths())
             {
-                paths.UnionWith(EnumerateManagedPaths());
-            }
-            else if (store != null)
-            {
-                foreach ((Material managed, Material _, string identity) in EnumerateReplacements(store))
-                {
-                    if (managed != null && MatchesSourcePath(IdentityPath(identity)))
-                        paths.Add(PathOf(managed));
-                }
+                if (OmniMaterialCopies.TryParse(copy, out _, out string sourceGuid, out _) && sourceGuids.Contains(sourceGuid))
+                    paths.Add(copy);
             }
 
             // 派生BRGの元が生成物のときも、元と派生先を同じ計画で判定します。
             foreach (string path in new List<string>(paths))
                 AddBrgOutputs(ExistingGuid(path));
 
-            return CollectPlan(store, paths, true, paths, mappingChanged ? null : IsAffectedRecord);
+            return CollectPlan(paths, true, paths);
 
             void AddBrgOutputs(string guid)
             {
@@ -449,38 +374,12 @@ namespace Omni.Editor.Manager
                 foreach (string guid in AssetDatabase.FindAssets(string.Empty, new[] { path }))
                     paths.Add(AssetDatabase.GUIDToAssetPath(guid));
             }
-
-            bool MatchesSourcePath(string path)
-            {
-                while (!string.IsNullOrEmpty(path))
-                {
-                    if (sourcePaths.Contains(path)) return true;
-                    int separator = path.LastIndexOf('/');
-                    if (separator < 0) return false;
-                    path = path.Substring(0, separator);
-                }
-                return false;
-            }
-
-            bool IsAffectedRecord(object record)
-            {
-                switch (record)
-                {
-                    case OmniMaterialShaderMappingStore.BuiltInReplacement builtIn:
-                        return MatchesSourcePath(IdentityPath(builtIn.SourceIdentity));
-                    case OmniMaterialShaderMappingStore.DiagnosticReplacement diagnostic:
-                        return MatchesSourcePath(IdentityPath(diagnostic.SourceIdentity));
-                    default:
-                        return false;
-                }
-            }
         }
 
         private static Plan CollectPlan(
-            OmniMaterialShaderMappingStore store, IEnumerable<string> paths, bool includeManifest,
-            HashSet<string> manifestFilter = null, Predicate<object> storeFilter = null)
+            IEnumerable<string> paths, bool includeManifest, HashSet<string> manifestFilter = null)
         {
-            var plan = new Plan { SkipReason = GetBusyReason() ?? GetMetadataSkipReason(store) };
+            var plan = new Plan { SkipReason = GetBusyReason() ?? GetMetadataSkipReason() };
 
             var items = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
             var probes = new Dictionary<string, Probe>(StringComparer.OrdinalIgnoreCase);
@@ -493,7 +392,7 @@ namespace Omni.Editor.Manager
                 string guid = ExistingGuid(path);
                 if (string.IsNullOrEmpty(guid)) continue;
 
-                Probe probe = ProbeSource(path, kind, store);
+                Probe probe = ProbeSource(path, kind);
                 if (probe.State == SourceState.Present &&
                     !RadialSourceResolver.IsGeneratedPath(probe.SourcePath))
                 {
@@ -521,10 +420,6 @@ namespace Omni.Editor.Manager
 
             if (includeManifest)
                 CollectManifestEntriesToRemove(plan, manifestFilter);
-            plan.OrphanStoreRecords = CollectOrphanStoreRecords(store);
-            if (storeFilter != null)
-                plan.OrphanStoreRecords.RemoveAll(record => !storeFilter(record));
-            plan.StoreRecordsToRemove = plan.OrphanStoreRecords.Count;
             return plan;
         }
 
@@ -550,12 +445,11 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// <see cref="Decision.Delete"/> の生成物をごみ箱へ移し、削除に成功した分だけ
-        /// GUID manifest、台帳、BRG manifest から記録を取り除きます。
+        /// GUID manifest と BRG manifest から記録を取り除きます。
         /// </summary>
         public static Result Execute(Plan plan)
         {
-            OmniMaterialShaderMappingStore store = GetStore();
-            string skip = plan.SkipReason ?? GetBusyReason() ?? GetMetadataSkipReason(store);
+            string skip = plan.SkipReason ?? GetBusyReason() ?? GetMetadataSkipReason();
             if (skip != null)
                 return new Result { SkipReason = skip };
 
@@ -569,7 +463,7 @@ namespace Omni.Editor.Manager
                     approved.Add(item.Path);
             }
             // 元が復元された候補とその依存先を含め、現在のアセットと未保存状態から判定し直します。
-            Plan current = CollectPlan(store, approved, plan.ManifestEntriesToRemove.Count > 0);
+            Plan current = CollectPlan(approved, plan.ManifestEntriesToRemove.Count > 0);
             var approvedManifest = new HashSet<string>(plan.ManifestEntriesToRemove, StringComparer.OrdinalIgnoreCase);
             current.ManifestEntriesToRemove.RemoveAll(path => !approvedManifest.Contains(path));
             foreach (Item item in plan.Items)
@@ -577,17 +471,17 @@ namespace Omni.Editor.Manager
                 if (item.Decision != Decision.Delete)
                     current.Items.Add(item);
             }
-            return ApplyPlan(current, store);
+            return ApplyPlan(current);
         }
 
-        private static Result ApplyPlan(Plan plan, OmniMaterialShaderMappingStore store)
+        private static Result ApplyPlan(Plan plan)
         {
             var result = new Result
             {
                 KeptReferenced = plan.Count(Decision.KeptReferenced),
                 Unverifiable = plan.Count(Decision.Unverifiable),
             };
-            string skip = plan.SkipReason ?? GetBusyReason() ?? GetMetadataSkipReason(store);
+            string skip = plan.SkipReason ?? GetBusyReason() ?? GetMetadataSkipReason();
             if (skip != null)
             {
                 result.SkipReason = skip;
@@ -599,16 +493,6 @@ namespace Omni.Editor.Manager
             {
                 if (item.Decision == Decision.Delete)
                     deletePaths.Add(item.Path);
-            }
-
-            // 削除するとManagedMaterialの参照がnullになり台帳の記録を特定できなくなるため、先に控えます。
-            var managedPathByRecord = new Dictionary<object, string>();
-            if (store != null)
-            {
-                foreach (OmniMaterialShaderMappingStore.BuiltInReplacement record in store.BuiltInReplacements)
-                    managedPathByRecord[record] = PathOf(record.ManagedMaterial);
-                foreach (OmniMaterialShaderMappingStore.DiagnosticReplacement record in store.DiagnosticReplacements)
-                    managedPathByRecord[record] = PathOf(record.ManagedMaterial);
             }
 
             RadialBrgMaterialManifest brgManifest = GetBrgManifest();
@@ -647,37 +531,6 @@ namespace Omni.Editor.Manager
             foreach (string path in plan.ManifestEntriesToRemove)
             {
                 if (!AssetExists(path) && OmniGuidManifest.RemoveEntry(path)) result.RecordsRemoved++;
-            }
-
-            if (store != null)
-            {
-                List<object> records = plan.OrphanStoreRecords;
-                foreach (KeyValuePair<object, string> pair in managedPathByRecord)
-                {
-                    if (!string.IsNullOrEmpty(pair.Value) && trashed.Contains(pair.Value) &&
-                        !records.Contains(pair.Key))
-                        records.Add(pair.Key);
-                }
-
-                foreach (object record in records)
-                {
-                    switch (record)
-                    {
-                        case OmniMaterialShaderMappingStore.BuiltInReplacement builtIn:
-                            store.Remove(builtIn);
-                            break;
-                        case OmniMaterialShaderMappingStore.DiagnosticReplacement diagnostic:
-                            store.Remove(diagnostic);
-                            break;
-                    }
-                }
-
-                if (records.Count > 0)
-                {
-                    result.RecordsRemoved += records.Count;
-                    EditorUtility.SetDirty(store);
-                    if (EditorUtility.IsPersistent(store)) AssetDatabase.SaveAssetIfDirty(store);
-                }
             }
 
             if (brgManifest != null && trashed.Count > 0)
@@ -722,29 +575,17 @@ namespace Omni.Editor.Manager
             return null;
         }
 
-        private static string GetMetadataSkipReason(OmniMaterialShaderMappingStore store)
+        private static string GetMetadataSkipReason()
         {
-            if (store != null && store.TransactionInProgress)
-                return OmniL10n.Tr("A material switch transaction is still in progress.");
-
             RadialBrgMaterialManifest brgManifest = GetBrgManifest();
-            if ((store != null && EditorUtility.IsPersistent(store) && EditorUtility.IsDirty(store)) ||
-                (brgManifest != null && EditorUtility.IsDirty(brgManifest)))
-                return OmniL10n.Tr("The material mapping or BRG manifest has unsaved changes.");
-
-            return null;
+            return brgManifest != null && EditorUtility.IsDirty(brgManifest)
+                ? OmniL10n.Tr("The BRG material manifest has unsaved changes.")
+                : null;
         }
 
-        private static RadialBrgMaterialManifest GetBrgManifest() => s_HasStoreOverrideForTests
+        private static RadialBrgMaterialManifest GetBrgManifest() => s_PathFiltersForTests != null
             ? null
             : AssetDatabase.LoadAssetAtPath<RadialBrgMaterialManifest>(BrgManifestPath);
-
-        private static OmniMaterialShaderMappingStore GetStore()
-        {
-            if (s_HasStoreOverrideForTests) return s_StoreOverrideForTests;
-            return AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(
-                OmniGeneratedAssetPaths.MaterialMappingPath);
-        }
 
         private static bool PassesTestFilter(string path)
         {
@@ -819,7 +660,7 @@ namespace Omni.Editor.Manager
             return false;
         }
 
-        private static Probe ProbeSource(string path, Kind kind, OmniMaterialShaderMappingStore store)
+        private static Probe ProbeSource(string path, Kind kind)
         {
             switch (kind)
             {
@@ -833,7 +674,7 @@ namespace Omni.Editor.Manager
                     return ProbeGuid(guid,
                         OmniL10n.Tr("The source asset of GUID {0} no longer exists.", guid));
                 default:
-                    return ProbeManagedMaterial(path, store);
+                    return ProbeManagedMaterial(path);
             }
         }
 
@@ -887,66 +728,14 @@ namespace Omni.Editor.Manager
                 : Missing(missingReason);
         }
 
-        private static Probe ProbeManagedMaterial(string path, OmniMaterialShaderMappingStore store)
+        // 写しは元の番号から同じGUIDで作り直せるので、元が消えていれば、消しても失うものはありません。
+        private static Probe ProbeManagedMaterial(string path)
         {
-            if (store == null)
-            {
-                return Unverifiable(OmniL10n.Tr(
-                    "The material mapping store is missing, so the source cannot be determined."));
-            }
-
-            var managed = AssetDatabase.LoadAssetAtPath<Material>(path);
-            bool recorded = false;
-            bool unverifiable = false;
-            foreach ((Material managedMaterial, Material original, string identity) in EnumerateReplacements(store))
-            {
-                if (managed == null || managedMaterial != managed) continue;
-                recorded = true;
-                if (original != null) return Present(AssetDatabase.GetAssetPath(original));
-                if (!IdentityPathIsGone(identity)) unverifiable = true;
-            }
-
-            if (!recorded)
-                return Missing(OmniL10n.Tr("No record in the material mapping store refers to this managed material."));
-            if (unverifiable)
-                return Unverifiable(OmniL10n.Tr(
-                    "The recorded source material is missing, but the asset it came from still exists."));
-            return Missing(OmniL10n.Tr("The source material of this managed material no longer exists."));
-        }
-
-        private static IEnumerable<(Material managed, Material original, string identity)> EnumerateReplacements(
-            OmniMaterialShaderMappingStore store)
-        {
-            foreach (OmniMaterialShaderMappingStore.BuiltInReplacement record in store.BuiltInReplacements)
-                yield return (record.ManagedMaterial, record.OriginalMaterial, record.SourceIdentity);
-            foreach (OmniMaterialShaderMappingStore.DiagnosticReplacement record in store.DiagnosticReplacements)
-                yield return (record.ManagedMaterial, record.OriginalMaterial, record.SourceIdentity);
-        }
-
-        /// <summary>
-        /// 台帳の記録のうち、元Materialが消えていると確定できるものを返します。
-        /// 管理Materialがまだ残っている記録は、管理Materialの削除と同時にだけ取り除きます。
-        /// </summary>
-        private static List<object> CollectOrphanStoreRecords(OmniMaterialShaderMappingStore store)
-        {
-            var records = new List<object>();
-            if (store == null) return records;
-
-            foreach (OmniMaterialShaderMappingStore.BuiltInReplacement record in store.BuiltInReplacements)
-            {
-                if (record.ManagedMaterial == null && record.OriginalMaterial == null &&
-                    IdentityPathIsGone(record.SourceIdentity))
-                    records.Add(record);
-            }
-
-            foreach (OmniMaterialShaderMappingStore.DiagnosticReplacement record in store.DiagnosticReplacements)
-            {
-                if (record.ManagedMaterial == null && record.OriginalMaterial == null &&
-                    IdentityPathIsGone(record.SourceIdentity))
-                    records.Add(record);
-            }
-
-            return records;
+            if (!OmniMaterialCopies.TryGetCopy(AssetDatabase.LoadAssetAtPath<Material>(path), out OmniMaterialCopies.Copy copy))
+                return Missing(OmniL10n.Tr("This Material copy was not made by this version of Omni."));
+            return copy.Original != null
+                ? Present(AssetDatabase.GetAssetPath(copy.Original))
+                : Missing(OmniL10n.Tr("The original Material of this copy no longer exists."));
         }
 
         private static void CollectManifestEntriesToRemove(Plan plan, HashSet<string> filter)
@@ -1034,7 +823,7 @@ namespace Omni.Editor.Manager
             foreach (string path in allPaths)
             {
                 if ((!StartsWith(path, "Assets/") && !StartsWith(path, "Packages/")) ||
-                    !PassesTestFilter(path) || AssetDatabase.IsValidFolder(path) || IsSweepMetadata(path))
+                    !PassesTestFilter(path) || AssetDatabase.IsValidFolder(path) || IsBrgManifest(path))
                 {
                     continue;
                 }
@@ -1065,7 +854,7 @@ namespace Omni.Editor.Manager
             {
                 if (asset == null || !EditorUtility.IsPersistent(asset) || !EditorUtility.IsDirty(asset)) continue;
                 string path = AssetDatabase.GetAssetPath(asset);
-                if (string.IsNullOrEmpty(path) || !PassesTestFilter(path) || IsSweepMetadata(path)) continue;
+                if (string.IsNullOrEmpty(path) || !PassesTestFilter(path) || IsBrgManifest(path)) continue;
                 roots.Clear();
                 roots.Add(asset);
                 AddObjectReferrers(roots, path);
@@ -1106,7 +895,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static bool IsSweepMetadata(string path) => IsMappingPath(path) ||
+        private static bool IsBrgManifest(string path) =>
             string.Equals(path, BrgManifestPath, StringComparison.OrdinalIgnoreCase);
 
         private static void Report(Plan plan, Result result)
@@ -1194,27 +983,6 @@ namespace Omni.Editor.Manager
             ? null
             : AssetDatabase.AssetPathToGUID(path, AssetPathToGUIDOptions.OnlyExistingAssets);
 
-        /// <summary>
-        /// 台帳の SourceIdentity（<c>パス|名前|Shader名</c>）のパスが消えていれば true。
-        /// 識別子が無い、または組込みリソースの場合は消えたと言えないので false です。
-        /// </summary>
-        private static bool IdentityPathIsGone(string identity)
-        {
-            string path = IdentityPath(identity);
-            if (string.IsNullOrEmpty(path) ||
-                path.StartsWith("Resources/", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith("Library/", StringComparison.OrdinalIgnoreCase))
-                return false;
-            return !AssetExists(path);
-        }
-
-        private static string IdentityPath(string identity)
-        {
-            if (string.IsNullOrEmpty(identity)) return null;
-            int separator = identity.IndexOf('|');
-            return separator >= 0 ? identity.Substring(0, separator) : identity;
-        }
-
         private static bool TryGetBrgGuid(string path, out string guid)
         {
             string name = Path.GetFileNameWithoutExtension(path);
@@ -1241,23 +1009,13 @@ namespace Omni.Editor.Manager
             Path.GetFileName(Path.GetDirectoryName(path)?.Replace('\\', '/') ?? string.Empty);
     }
 
-    /// <summary>削除・移動と対応表の取込みを、アイドル時の保守要求へまとめます。</summary>
+    /// <summary>削除と移動を、アイドル時の保守要求へまとめます。</summary>
     internal sealed class RadialOrphanSweepAssetChanges : AssetPostprocessor
     {
         private static void OnPostprocessAllAssets(
             string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
-            RadialOrphanGeneratedAssetSweeper.QueueAssetChanges(importedAssets, deletedAssets, movedAssets, movedFromAssetPaths);
-        }
-    }
-
-    /// <summary>対応表が保存されたときに保守を予約します。</summary>
-    internal sealed class RadialOrphanSweepMappingSave : AssetModificationProcessor
-    {
-        private static string[] OnWillSaveAssets(string[] paths)
-        {
-            RadialOrphanGeneratedAssetSweeper.QueueSavedMappings(paths);
-            return paths;
+            RadialOrphanGeneratedAssetSweeper.QueueAssetChanges(deletedAssets, movedAssets, movedFromAssetPaths);
         }
     }
 }

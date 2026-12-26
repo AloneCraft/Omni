@@ -13,13 +13,11 @@ namespace Omni.Editor.Manager.Tests
             "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Lit-Default.mat";
 
         private GameObject m_Object;
-        private OmniMaterialShaderMappingStore m_Store;
 
         [SetUp]
         public void SetUp()
         {
-            this.m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(this.m_Store);
+            OmniMaterialCopyTestScope.Begin();
         }
 
         [TearDown]
@@ -30,12 +28,7 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(this.m_Object);
                 this.m_Object = null;
             }
-            if (this.m_Store != null)
-            {
-                OmniMaterialShaderSwitchService.SetStoreForTests(null);
-                Object.DestroyImmediate(this.m_Store);
-                this.m_Store = null;
-            }
+            OmniMaterialCopyTestScope.End();
         }
 
         /// <summary>切替の計画が変換対象から外すマテリアルは、「変換できていない標準」として数えません。</summary>

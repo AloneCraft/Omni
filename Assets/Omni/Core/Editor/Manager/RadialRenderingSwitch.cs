@@ -120,35 +120,43 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 直前の切替で整理した、Omni の複製の古い記録の要約です。整理が無ければ空です。
+        /// 直前の切替で片づけた、使えなくなった Omni の複製の要約です。片づけが無ければ空です。
         /// </summary>
-        public static string LastLedgerReconcileSummary { get; private set; } = string.Empty;
+        public static string LastCopyReconcileSummary { get; private set; } = string.Empty;
 
         /// <summary>
-        /// 切替の解析の前に、Omni の複製の古い記録（Unityの外で消された複製など）を整理します。
-        /// その場で切り替えたMaterialには記録が無いので、対象になりません。
+        /// 切替の前に、消えた対数用Shaderと、消えた Omni の複製を作り直します（Assets/Radial を消した、入れずに受け取ったなど）。
         /// </summary>
-        private static void ReconcileLedgerBeforeSwitch(
+        private static void RestoreMissingOutputs(OmniMaterialShaderSwitchService.ReferenceScope scope)
+        {
+            OmniMissingShaderCopies.Restore();
+            using (OmniSwitchActivity.Measure("restoreCopies"))
+                OmniMaterialShaderSwitchService.RestoreMissingCopies(scope);
+        }
+
+        /// <summary>
+        /// 切替の解析の前に、使えなくなった Omni の複製（シェーダーが替わった複製、今は変換できる診断表示）を片づけます。
+        /// </summary>
+        private static void ReconcileCopiesBeforeSwitch(
             IEnumerable<Material> materials,
             OmniMaterialShaderSwitchService.ReferenceScope scope)
         {
             var details = new List<string>();
             int count;
-            using (OmniSwitchActivity.Measure("ledger"))
+            using (OmniSwitchActivity.Measure("reconcileCopies"))
             {
-                count = OmniMaterialShaderSwitchService.ReconcileLedger(materials, scope, details);
+                count = OmniMaterialShaderSwitchService.ReconcileCopies(materials, scope, details);
             }
             if (count == 0)
             {
-                LastLedgerReconcileSummary = string.Empty;
+                LastCopyReconcileSummary = string.Empty;
                 return;
             }
 
-            LastLedgerReconcileSummary = OmniL10n.Tr(
-                "Cleaned up {0} stale record(s) of Omni copies (for example copies deleted outside Unity).",
+            LastCopyReconcileSummary = OmniL10n.Tr(
+                "Removed {0} Omni copies of Materials that could no longer be used. Omni creates them again when they are needed.",
                 count);
-            // 台帳の整理が要るのは、Unityの外での変更や、切替の中断のあとだけです。異常の兆候なので警告にします。
-            Debug.LogWarning("[RadialSwitch] " + LastLedgerReconcileSummary + Environment.NewLine +
+            Debug.LogWarning("[RadialSwitch] " + LastCopyReconcileSummary + Environment.NewLine +
                 string.Join(Environment.NewLine, details));
         }
 
@@ -265,7 +273,7 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
-                Omni.Converter.OmniMissingShaderCopies.Restore();
+                RestoreMissingOutputs(OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
                 RadialRenderingSwitchResult result = mode == RenderingMode.Logarithmic
                     ? TrySwitchToRadial(bakeAfterSwitch)
                     : TrySwitchToUnity();
@@ -356,7 +364,7 @@ namespace Omni.Editor.Manager
             try
             {
                 Omni.Converter.OmniRadialOutputMigration.EnsureMigrated();
-                Omni.Converter.OmniMissingShaderCopies.Restore();
+                RestoreMissingOutputs(OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
                 RadialRenderingSwitchResult switched=RecordRenderingMode(mode,mode==RenderingMode.Logarithmic
                     ?EnsureRendererResourcesAfterRadial(TrySwitchProjectToRadial(unique))
                     :TrySwitchProjectToStandard(unique));
@@ -388,7 +396,8 @@ namespace Omni.Editor.Manager
             try
             {
                 // Omni Manager の Project 範囲は、切り替える Material が無ければここだけを呼びます。
-                if (mode == RenderingMode.Logarithmic) Omni.Converter.OmniMissingShaderCopies.Restore();
+                if (mode == RenderingMode.Logarithmic)
+                    RestoreMissingOutputs(OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
                 var missing = new List<Camera>();
                 var disabled = new List<RadialCamera>();
                 var enabled = new List<RadialCamera>();
@@ -625,7 +634,7 @@ namespace Omni.Editor.Manager
                 return Failed(FailureStage.PreValidation, dotsReason, rollbackSucceeded: true);
             }
 
-            ReconcileLedgerBeforeSwitch(
+            ReconcileCopiesBeforeSwitch(
                 materials,OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
             OmniMaterialShaderSwitchService.Plan plan=
                 OmniMaterialShaderSwitchService.PrepareProjectAssets(materials);
@@ -687,7 +696,7 @@ namespace Omni.Editor.Manager
         private static RadialRenderingSwitchResult TrySwitchProjectToStandard(
             HashSet<Material> materials)
         {
-            ReconcileLedgerBeforeSwitch(
+            ReconcileCopiesBeforeSwitch(
                 materials,OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
             OmniMaterialShaderSwitchService.Result preflight=
                 OmniMaterialShaderSwitchService.RevertProjectAssets(materials,dryRun:true);
@@ -859,7 +868,7 @@ namespace Omni.Editor.Manager
             // 同梱URP Shaderはカタログから解決され、製品Shader生成器へは渡されません。
             using (OmniSwitchActivity.Measure("reconcileSceneMaterials"))
             {
-                ReconcileLedgerBeforeSwitch(
+                ReconcileCopiesBeforeSwitch(
                     OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
                     OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
             }
@@ -1048,7 +1057,7 @@ namespace Omni.Editor.Manager
                 if (rc != null) present.Add(rc);
             }
 
-            ReconcileLedgerBeforeSwitch(
+            ReconcileCopiesBeforeSwitch(
                 OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
                 OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes);
             OmniMaterialShaderSwitchService.Result directPreflight=
@@ -1183,7 +1192,7 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
-            // スロット単位の判定では、対数の Material が台帳の外に残っても「標準」になってしまいます。
+            // スロット単位の判定では、Scene の参照に出ない対数の Material が残っても「標準」になってしまいます。
             // ラジオボタン（MaterialRenderingComposition）と同じ材質単位で確かめ、残りがあれば巻き戻して
             // どの Material が残ったかを理由として返します。
             List<string> remainingMaterials =
@@ -1513,8 +1522,8 @@ namespace Omni.Editor.Manager
             try
             {
                 Undo.RevertAllDownToGroup(undoGroup);
-                // Material適用は途中終了耐性のため各段階で保存します。Undoをメモリだけに
-                // 留めると再起動後に失敗時のShader／台帳が復活するため、復元状態も保存します。
+                // Material適用は結果をファイルへ保存します。Undoをメモリだけに留めると、
+                // 再起動後に失敗時の状態が復活するため、復元状態も保存します。
                 AssetDatabase.SaveAssets();
                 RadialGlobalRenderSystem.MarkDirty();
                 return true;

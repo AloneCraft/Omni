@@ -38,13 +38,10 @@ namespace Omni.Converter
         /// <summary>初回移行時だけ読み取る旧GUIDマニフェストです。書込み・削除は行いません。</summary>
         public const string LegacyGuidManifestPath = UserDataRoot + "/Generated.manifest.json";
 
-        /// <summary>既存Materialを直接切り替えたときの復元情報です。</summary>
-        public const string MaterialMappingPath = UserDataRoot + "/Mappings/MaterialShaderMappings.asset";
-
-        /// <summary>読取専用のBuiltinRP Materialから作る管理Materialの保存先です。</summary>
+        /// <summary>その場で書き換えられないMaterialの、対数用の写しの保存先です。</summary>
         public const string ManagedBuiltInMaterialRoot = UserDataRoot + "/ManagedBuiltInMaterials";
 
-        /// <summary>対応先がないShaderを可視化し、元参照へ復元するための管理Material保存先です。</summary>
+        /// <summary>変換できないMaterialの代わりに出す、診断表示の写しの保存先です。</summary>
         public const string ManagedDiagnosticMaterialRoot = UserDataRoot + "/DiagnosticMaterials";
     }
 }

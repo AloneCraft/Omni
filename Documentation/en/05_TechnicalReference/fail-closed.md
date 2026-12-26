@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: 6e062ecd69f7e682
+translationOf: 93a057193ec537dd
 ---
 # The fail-closed policy
 
@@ -73,6 +73,7 @@ Camera MotionVectors and SSAO are connected automatically by the switch to logar
 | --- | --- |
 | The diagnostic display from a conversion error has not been undone | In Omni Manager, choose "Standard Rendering" to undo it |
 | In the preparation before the build, a family has the conversion guarantee verdict "unconvertible" | Look at the anchor that failed under `[OmniShaderGen]` in the Console, and set the package to a version within the rule set range ([Shader analysis, conversion and injection](shader-conversion.md)) |
+| A Scene to be built, or an asset in Resources, refers to a logarithmic shader or an Omni copy of a Material that no longer exists | Build again from Build Settings. Omni recreates it with the same GUID. If you call `BuildPipeline.BuildPlayer` directly, call `OmniRadialBuildPreparation.Prepare()` before it. If the build still stops, the original Material no longer exists, so assign another Material |
 | The logarithmic copy of a VFX used by a Scene to be built, or in Resources, is missing, out of date, or failed the check | See the reason in the Console, fix the original VFX, and build again from Build Settings. If you call `BuildPipeline.BuildPlayer` directly, call `OmniRadialBuildPreparation.Prepare()` before it ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | A Scene that contains an enabled RadialCamera and a Scene that contains a DOTS SubScene go into the same Player | Split them into separate Players. 0.1 does not apply logarithmic rendering to DOTS / Entities Graphics drawing |
 | At a Root that has `OmniLightProbeSpaceRequirement`, the Light Probe space contract is not met | Check the Omni Light Probe Space of the Root again ([Light Probes, APV and Lightmaps](../02_UserGuide/light-probes.md)) |

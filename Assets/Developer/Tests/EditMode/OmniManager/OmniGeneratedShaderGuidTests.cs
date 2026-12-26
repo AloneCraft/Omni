@@ -107,10 +107,12 @@ namespace Omni.Editor.Manager.Tests
             AssetDatabase.CreateAsset(new Material(AssetDatabase.LoadAssetAtPath<Shader>(output)), materialPath);
             AssetDatabase.SaveAssets();
             Assert.That(OmniMissingShaderCopies.Restore(Folder), Is.Zero);
+            Assert.That(OmniMaterialShaderSwitchService.FindFilesWithMissingOutputs(new[] { materialPath }), Is.Empty);
             Assert.That(AssetDatabase.DeleteAsset(output), Is.True);
             AssetDatabase.ImportAsset(materialPath, ImportAssetOptions.ForceUpdate);
             Assert.That(AssetDatabase.GetAssetPath(AssetDatabase.LoadAssetAtPath<Material>(materialPath).shader), Is.Not.EqualTo(output));
 
+            Assert.That(OmniMaterialShaderSwitchService.FindFilesWithMissingOutputs(new[] { materialPath }), Is.EqualTo(new[] { materialPath }));
             Assert.That(OmniMissingShaderCopies.Restore(Folder), Is.EqualTo(1));
 
             Assert.That(AssetDatabase.GetAssetPath(AssetDatabase.LoadAssetAtPath<Material>(materialPath).shader), Is.EqualTo(output));

@@ -240,7 +240,8 @@ namespace Omni.Converter
                 .Where(path => RadialVfxUsage.IsVfxPath(path) && !OmniVfxCopyLedger.IsCopyPath(path)).ToList();
 
         // Player に入る Resources です。Editor フォルダーの下のものは入りません。
-        private static bool IsResource(string path) =>
+        /// <summary>Resources から Player に入る資産のパスかを返します。</summary>
+        internal static bool IsResource(string path) =>
             path.IndexOf("/Resources/", StringComparison.OrdinalIgnoreCase) >= 0 &&
             path.IndexOf("/Editor/", StringComparison.OrdinalIgnoreCase) < 0 && !AssetDatabase.IsValidFolder(path);
     }

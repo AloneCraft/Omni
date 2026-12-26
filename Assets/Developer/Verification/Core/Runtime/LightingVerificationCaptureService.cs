@@ -252,7 +252,8 @@ namespace Omni.Verification
                 camera.targetTexture = previousTarget;
                 if (additionalCameraData != null)
                     additionalCameraData.volumeStack = previousCameraStack;
-                if (previousVolumeStack != null)
+                // 描画の要求で URP が作り直されると、前の stack は片づけずみです。戻すと次の Camera が失敗します。
+                if (previousVolumeStack != null && previousVolumeStack.isValid)
                     volumeManager.stack = previousVolumeStack;
                 else if (volumeManager.isInitialized)
                     volumeManager.ResetMainStack();

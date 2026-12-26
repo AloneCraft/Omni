@@ -3878,8 +3878,8 @@ msgstr "Materialの切替処理がまだ完了していません。"
 msgid "A Player build is in progress."
 msgstr "Playerをビルドしています。"
 
-msgid "The material mapping or BRG manifest has unsaved changes."
-msgstr "Material対応表またはBRG manifestに未保存の変更があります。"
+msgid "The BRG material manifest has unsaved changes."
+msgstr "BRGのMaterial一覧に未保存の変更があります。"
 
 msgid "The source asset of GUID {0} no longer exists."
 msgstr "GUID {0} の元アセットがもう存在しません。"
@@ -3899,17 +3899,11 @@ msgstr "生成物のパスに対応する元アセットが存在しません。
 msgid "A source candidate exists but does not match, or its package is not available."
 msgstr "元の候補はあるが一致しない、または元のPackageが見つかりません。"
 
-msgid "The material mapping store is missing, so the source cannot be determined."
-msgstr "Material切替の台帳が無いため、元を判定できません。"
+msgid "This Material copy was not made by this version of Omni."
+msgstr "この版のOmniが作ったMaterialの写しではありません。"
 
-msgid "No record in the material mapping store refers to this managed material."
-msgstr "この管理Materialを指す記録がMaterial切替の台帳にありません。"
-
-msgid "The recorded source material is missing, but the asset it came from still exists."
-msgstr "記録された元Materialは見つかりませんが、それを含んでいたアセットはまだ存在します。"
-
-msgid "The source material of this managed material no longer exists."
-msgstr "この管理Materialの元Materialがもう存在しません。"
+msgid "The original Material of this copy no longer exists."
+msgstr "この写しの元のMaterialがもう存在しません。"
 
 msgid "Its source {0} is also an orphan being removed."
 msgstr "元の {0} も削除対象の孤児です。"
@@ -3945,11 +3939,20 @@ msgstr "参照中の生成物は「元のマテリアルへ復元」（Restore O
 msgid "The original Shader of {0} no longer exists in the Project, so the Material cannot be restored. Assign a Shader to the Material in the Inspector, then switch again."
 msgstr "{0} の元の Shader がプロジェクトに無いため、Material を元に戻せません。Inspector で Material に Shader を割り当ててから、もう一度切り替えてください。"
 
-msgid "Could not restore references of a stale managed Material ({0}): {1}"
-msgstr "古い管理Materialの参照を元へ戻せませんでした（{0}）: {1}"
+msgid "Could not restore references to a Material from its unusable copy ({0}): {1}"
+msgstr "使えなくなった写しへの参照を、元のMaterialへ戻せませんでした（{0}）: {1}"
 
-msgid "Removed a stale managed Material record; it is created again on the next switch: {0}"
-msgstr "古い管理Materialを消しました（次の切替で作り直します）: {0}"
+msgid "The original Material of the copy {0} no longer exists in the Project, so references to it cannot be restored. Assign another Material to the objects that use the copy, then switch again."
+msgstr "写し {0} の元のMaterialがProjectに無いため、参照を元へ戻せません。この写しを使っているオブジェクトに別のMaterialを割り当ててから、もう一度切り替えてください。"
+
+msgid "Removed an unusable Material copy; it is created again on the next switch: {0}"
+msgstr "使えなくなったMaterialの写しを片づけました。次に切り替えた時に作り直します: {0}"
+
+msgid "[Omni] Recreated {0} Material copies that Scenes or Prefabs refer to:\n{1}"
+msgstr "[Omni] SceneやPrefabが参照しているMaterialの写し {0} 件を作り直しました:\n{1}"
+
+msgid "[Omni] {0} Material copies that Scenes or Prefabs refer to could not be recreated, because their original Materials no longer exist in the Project."
+msgstr "[Omni] SceneやPrefabが参照しているMaterialの写し {0} 件は、元のMaterialがProjectに無いため作り直せませんでした。"
 
 msgid "pre-check"
 msgstr "事前確認"
@@ -3963,8 +3966,8 @@ msgstr "適用"
 msgid "post-check"
 msgstr "事後確認"
 
-msgid "Cleaned up {0} stale record(s) of Omni copies (for example copies deleted outside Unity)."
-msgstr "Omni の複製の古い記録を{0}件整理しました（Unityの外で消された複製など）。"
+msgid "Removed {0} Omni copies of Materials that could no longer be used. Omni creates them again when they are needed."
+msgstr "使えなくなったMaterialの写し {0} 件を片づけました。必要になった時に、Omniが作り直します。"
 
 msgid "These cannot be converted and will be shown with the diagnostic Shader (they do not stop the switch):"
 msgstr "次のMaterialは変換できないため、診断表示になります（切替は止めません）:"
@@ -4403,6 +4406,9 @@ msgstr "[Omni][Build Preparation] BuildPlayerWindowのハンドラを登録で�
 
 msgid "The Player build was stopped because the logarithmic versions of the standard URP Shaders are incomplete (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings."
 msgstr "対数版の標準URP Shaderが揃っていないため、Player Buildを中止しました（理由: {0}）。\n{1}\nビルドの前に OmniRadialBuildPreparation.Prepare() を呼ぶか、Build SettingsからBuildしてください。"
+
+msgid "The Player build was stopped because these files refer to logarithmic Shaders or Omni copies of Materials that do not exist (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings. If the build still stops, the original Material no longer exists in the Project. Assign another Material."
+msgstr "次のファイルが、無くなった対数用の Shader か、Omni が作る Material の複製を参照しているため、Player Buildを中止しました（理由: {0}）。\n{1}\nビルドの前に OmniRadialBuildPreparation.Prepare() を呼ぶか、Build SettingsからBuildしてください。それでも止まるときは、元の Material が Project にありません。別の Material を割り当ててください。"
 
 msgid "The Player build was stopped because some items cannot be converted to logarithmic rendering (reason: {0})."
 msgstr "対数レンダリングへ変換できない物があるため、Player Buildを中止しました（理由: {0}）。"

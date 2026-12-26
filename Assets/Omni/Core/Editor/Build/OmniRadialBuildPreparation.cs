@@ -78,6 +78,7 @@ namespace Omni.Editor.Build
             // 旧配置（User/<パッケージ名>）の生成物が残っていれば、先に新配置へ移す（GUID を保つため移動する）。
             OmniRadialOutputMigration.EnsureMigrated();
             OmniMissingShaderCopies.Restore();
+            OmniMaterialShaderSwitchService.RestoreMissingCopies(OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
 
             // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
             // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。
@@ -460,6 +461,24 @@ namespace Omni.Editor.Build
             return false;
         }
 
+        /// <summary>
+        /// ビルドに入るSceneとResourcesのうち、消えている対数用ShaderかMaterialの複製を指すファイルです。そのままビルドすると、
+        /// Playerでその部品が正しく出ません。標準の一覧（<see cref="TryVerify"/>）では分からない、自作のShaderと複製を見ます。
+        /// </summary>
+        internal static List<string> CollectFilesWithMissingOutputs(IReadOnlyList<string> scenes)
+        {
+            var roots = new List<string>(scenes);
+            foreach (string path in AssetDatabase.GetAllAssetPaths())
+            {
+                if (OmniVfxSceneProcessor.IsResource(path))
+                {
+                    roots.Add(path);
+                }
+            }
+
+            return OmniMaterialShaderSwitchService.FindFilesWithMissingOutputs(roots);
+        }
+
         /// <summary>Guardが検査するSceneです。Build Settingsで有効なSceneと、<see cref="Prepare"/>が受けたSceneの和集合です。</summary>
         internal static List<string> ScenesForGuard()
         {
@@ -529,7 +548,8 @@ namespace Omni.Editor.Build
     }
 
     /// <summary>
-    /// 対数が要るビルドで、対数版の標準URP Shaderが揃っていない、または「変換不能」の判定があればビルドを止めます（Fail Closed）。
+    /// 対数が要るビルドで、対数版の標準URP Shaderが揃っていない、ビルドに入るSceneが消えた対数用ShaderやMaterialの複製を
+    /// 指している、または「変換不能」の判定があればビルドを止めます（Fail Closed）。
     /// 生成も判定の計算もしません。<see cref="OmniRadialBuildPreparation.Prepare"/>を先に呼びます。
     /// 対数が要るかは、このビルドの判定（<see cref="OmniBuildRadialScope.ForBuild"/>、ビルドのScene）で決めます。
     /// </summary>
@@ -556,6 +576,17 @@ namespace Omni.Editor.Build
                     "incomplete (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before building, or " +
                     "build from Build Settings.",
                     why, reason));
+            }
+
+            List<string> broken = OmniRadialBuildPreparation.CollectFilesWithMissingOutputs(scenes);
+            if (broken.Count > 0)
+            {
+                throw new BuildFailedException(OmniL10n.Tr(
+                    "The Player build was stopped because these files refer to logarithmic Shaders or Omni copies of " +
+                    "Materials that do not exist (reason: {0}).\n{1}\nCall OmniRadialBuildPreparation.Prepare() before " +
+                    "building, or build from Build Settings. If the build still stops, the original Material no longer " +
+                    "exists in the Project. Assign another Material.",
+                    why, string.Join("\n", broken)));
             }
 
             // 判定は読むだけです。判定が無い（Prepareを通っていない）ときは、既存のBuildPlayerの流れを壊さないよう警告に留めます。

@@ -7369,7 +7369,6 @@ public static class OmniOpenEditorAutomation
             " unverifiable=" +
             plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.Unverifiable) +
             " manifestEntries=" + plan.ManifestEntriesToRemove.Count +
-            " storeRecords=" + plan.StoreRecordsToRemove +
             " skip=" + (plan.SkipReason ?? "none"),
         };
         foreach (Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Item item in plan.Items)

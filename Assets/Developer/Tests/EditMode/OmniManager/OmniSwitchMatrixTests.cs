@@ -14,7 +14,7 @@ namespace Omni.Editor.Manager.Tests
     /// 切替の組み合わせ表: 範囲（ロード済み Scene／プロジェクト全体）×方向（標準／対数）×RadialCamera の自動付与（記録の入切）。
     /// 各セルで、同じ期待を表の 1 行として確かめます（Material の Shader、RadialCamera の有無と有効、描画方式の記録、台帳の記録数、
     /// 資産ファイルが生成物を参照しないこと）。標準へ戻した後の資産ファイルは、もう一度往復しても変わらないこと（冪等）も確かめます。
-    /// 一時の Material、Scene、URP、台帳を使い、切替で追加するカメラと既存のカメラを比べます。
+    /// 一時の Material、Scene、URP、写しの置き場を使い、切替で追加するカメラと既存のカメラを比べます。
     /// </summary>
     [TestFixture]
     public sealed class OmniSwitchMatrixTests
@@ -22,7 +22,6 @@ namespace Omni.Editor.Manager.Tests
         private const string TestRoot = "Assets/Developer/Tests/Temp/SwitchMatrix";
 
         private SceneSetup[] m_PreviousSceneSetup;
-        private OmniMaterialShaderMappingStore m_Store;
         private string m_ModeSettingsPath;
         private int m_ResumedSuspensions;
         private Shader m_Source;
@@ -68,8 +67,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Source != null, Is.True);
             Assert.That(m_Target != null, Is.True);
             OmniShaderCatalogResolver.SetPairForTests(m_Source, m_Target);
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
+            OmniMaterialCopyTestScope.Begin();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(true);
 
             m_Material = new Material(m_Source) { name = "Matrix" };
@@ -91,9 +89,7 @@ namespace Omni.Editor.Manager.Tests
             OmniMaterialScanner.SetScanRootsForTests(null);
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            if (m_Store != null) Object.DestroyImmediate(m_Store);
-            m_Store = null;
+            OmniMaterialCopyTestScope.End();
             OmniMaterialShaderSwitchService.SetLoadedScenePipelineForTests(null);
             if (m_TestPipeline != null) Object.DestroyImmediate(m_TestPipeline);
             if (m_TestRenderer != null) Object.DestroyImmediate(m_TestRenderer);

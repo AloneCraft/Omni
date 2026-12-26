@@ -9,7 +9,7 @@ namespace Omni.Editor.Manager
 {
     /// <summary>
     /// 切替欄の「すでに変わったもの」と「描画方式を変える」の判定、および記録の一覧画面です。
-    /// 一覧は読むだけで、資産も台帳も書き換えません。戻す操作は、既存の確認画面へ渡します。
+    /// 一覧は読むだけで、資産は書き換えません。戻す操作は、既存の確認画面へ渡します。
     /// </summary>
     public sealed partial class OmniManagerWindow
     {

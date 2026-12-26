@@ -229,13 +229,13 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// 診断表示（変換エラー）にしたMaterialのうち、今は変換できるものを、この画面を前面にしただけで
         /// 変換し直します。変換器やShaderを直した後に、標準へ戻して切り替え直す手間をなくすためです。
-        /// 診断の記録が無い、または原因が残っているときは何も書き換えません（解析だけです）。
+        /// 診断表示の写しが無い、または原因が残っているときは何も書き換えません（解析だけです）。
         /// </summary>
         private void RetryResolvedDiagnostics()
         {
             if (m_SwitchPending || Application.isPlaying || EditorApplication.isCompiling ||
                 EditorApplication.isUpdating ||
-                OmniMaterialShaderSwitchService.DiagnosticReplacementCount() == 0)
+                OmniMaterialShaderSwitchService.DiagnosticCopyCount() == 0)
             {
                 return;
             }
@@ -255,12 +255,12 @@ namespace Omni.Editor.Manager
                     if (grass != null && grass.Current != GrassSwitchIntent.Phase.Restored)
                         return;
 
-                    int before = OmniMaterialShaderSwitchService.DiagnosticReplacementCount();
+                    int before = OmniMaterialShaderSwitchService.DiagnosticCopyCount();
                     var details = new List<string>();
-                    OmniMaterialShaderSwitchService.ReconcileLedger(
+                    OmniMaterialShaderSwitchService.ReconcileCopies(
                         OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials(),
                         OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes, details);
-                    if (OmniMaterialShaderSwitchService.DiagnosticReplacementCount() >= before)
+                    if (OmniMaterialShaderSwitchService.DiagnosticCopyCount() >= before)
                     {
                         return;
                     }
@@ -961,10 +961,10 @@ namespace Omni.Editor.Manager
                 MaterialsTabForTesting?.ScanScope == MaterialScanScope.ProjectAssets);
         }
 
-        /// <summary>直前の切替で自動的に行った整備（Omni の複製の古い記録の整理、URP共有resourceの接続）を通知にします。</summary>
+        /// <summary>直前の切替で自動的に行った整備（使えなくなった Omni の複製の整理、URP共有resourceの接続）を通知にします。</summary>
         private void CollectSwitchMaintenanceNotices(List<OmniManagerNotice> notices)
         {
-            string reconciled=RadialRenderingSwitch.LastLedgerReconcileSummary;
+            string reconciled=RadialRenderingSwitch.LastCopyReconcileSummary;
             if(!string.IsNullOrEmpty(reconciled))
             {
                 notices.Add(new OmniManagerNotice(OmniNoticeSeverity.Info,reconciled));

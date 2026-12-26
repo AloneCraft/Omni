@@ -2,7 +2,7 @@
 id: guide.build
 status: draft
 description: The preparation done automatically before a Player build that uses Logarithmic Rendering, the preparation needed when you call BuildPipeline.BuildPlayer directly, the conditions under which a build stops, and how to read the messages.
-translationOf: e6d987f57ea7f245
+translationOf: 8285f924ca5c0f95
 ---
 # Building a player
 
@@ -65,7 +65,7 @@ public static class MyBuild
 }
 ```
 
-If you start a build without calling the preparation, and the logarithmic shaders are not all in place, the build stops at its start. The message says "Call OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings".
+If you start a build without calling the preparation, the build stops at its start in these cases: the logarithmic versions of the standard shaders are not all in place, or a Scene or other file in the build refers to a logarithmic shader or an Omni copy of a Material that no longer exists. The message says "Call OmniRadialBuildPreparation.Prepare() before building, or build from Build Settings".
 
 ## Conditions under which a build stops
 
@@ -103,7 +103,7 @@ There are no Omni-specific settings for builds in the Inspector. Use the followi
 
 - For target platforms, see [Platform compatibility](platforms.md); for URP settings, [Render pipeline settings](rendering-pipeline.md).
 - How the logarithmic shaders are made is in [Shader conversion](shader-conversion.md).
-- Include the generated files (`Assets/Radial`) and the ledger of generated files (`ProjectSettings/Omni/Generated.manifest.json`) in version control and backups. In a project where Scenes reference generated Materials, if the ledger remains, the same GUIDs can be restored when regenerating. The GUIDs of logarithmic Shaders do not change even without the ledger.
+- Include the generated files (`Assets/Radial`) and the ledger of generated files (`ProjectSettings/Omni/Generated.manifest.json`) in version control and backups. For bake records, if the ledger remains, the same GUIDs can be restored when regenerating. The GUIDs of logarithmic Shaders and of Omni copies of Materials do not change even without the ledger.
 
 ## Notes
 

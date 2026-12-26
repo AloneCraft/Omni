@@ -249,5 +249,5 @@ terms:
     ja: "台帳"
     en: "ledger"
     definition:
-      ja: "Material を標準のシェーダーへ戻すために、切替の前のシェーダーを記録したもの(Assets/Radial/Mappings)。"
-      en: "The record of each material's shader before switching, used to return materials to the standard shaders (Assets/Radial/Mappings)."
+      ja: "ベイクの記録などの GUID を、パスごとに記録したファイル(ProjectSettings/Omni/Generated.manifest.json)。"
+      en: "The file that records the GUIDs of bake records and similar items for each path (ProjectSettings/Omni/Generated.manifest.json)."

@@ -28,7 +28,6 @@ namespace Omni.Editor.Manager.Tests
         private bool m_OwnsScene;
         private bool m_WarpEnabledBackup;
         private bool m_WarpEnabledCaptured;
-        private OmniMaterialShaderMappingStore m_MappingStore;
 
         [SetUp]
         public void SetUp()
@@ -42,8 +41,7 @@ namespace Omni.Editor.Manager.Tests
             // 対象が丸ごと消える（互換性非表示）。実際にこの事故を起こしていた。
             m_WarpEnabledBackup = RadialGlobalRenderSystem.WarpEnabled;
             m_WarpEnabledCaptured = true;
-            m_MappingStore = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_MappingStore);
+            OmniMaterialCopyTestScope.Begin();
 
             // EditorSceneManager.NewScene(..., Additive) は、現在アクティブなシーンが
             // 未保存の Untitled シーン（path == ""）だと例外を投げる（Unity 側の制約）。
@@ -70,14 +68,9 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            if (m_MappingStore != null)
-            {
-                // Assert失敗時も実MaterialのShaderを必ず元へ戻し、次のテストへ状態を漏らさない。
-                OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
-                OmniMaterialShaderSwitchService.SetStoreForTests(null);
-                Object.DestroyImmediate(m_MappingStore);
-                m_MappingStore = null;
-            }
+            // Assert失敗時も実MaterialのShaderを必ず元へ戻し、次のテストへ状態を漏らさない。
+            OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
+            OmniMaterialCopyTestScope.End();
 
             if (m_WarpEnabledCaptured)
             {

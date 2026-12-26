@@ -33,7 +33,6 @@ namespace Omni.Editor.Manager.Tests
 
         private readonly List<GameObject> m_Objects = new();
         private readonly List<Object> m_Assets = new();
-        private OmniMaterialShaderMappingStore m_Store;
         private bool m_Saved, m_WarpEnabled, m_Async, m_Fog;
 
         [SetUp]
@@ -49,26 +48,18 @@ namespace Omni.Editor.Manager.Tests
             AssetDatabase.DeleteAsset(TestRoot);
             Directory.CreateDirectory(TestRoot);
             AssetDatabase.Refresh();
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            // Scene を開くと、どこからも参照されない物は消えます。消えると本物の記録へ書いてしまいます。
-            m_Store.hideFlags = HideFlags.HideAndDontSave;
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
+            OmniMaterialCopyTestScope.Begin();
         }
 
         [TearDown]
         public void TearDown()
         {
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
-            foreach (OmniMaterialShaderMappingStore.BuiltInReplacement entry in m_Store.BuiltInReplacements)
-                AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(entry.ManagedMaterial));
-            foreach (OmniMaterialShaderMappingStore.DiagnosticReplacement entry in m_Store.DiagnosticReplacements)
-                AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(entry.ManagedMaterial));
             for (int i = m_Objects.Count - 1; i >= 0; i--) if (m_Objects[i] != null) Object.DestroyImmediate(m_Objects[i]);
             foreach (Object asset in m_Assets) if (asset != null) Object.DestroyImmediate(asset);
             m_Objects.Clear();
             m_Assets.Clear();
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            Object.DestroyImmediate(m_Store);
+            OmniMaterialCopyTestScope.End();
             AssetDatabase.DeleteAsset(TestRoot);
             if (!m_Saved) return;
             RadialGlobalRenderSystem.WarpEnabled = m_WarpEnabled;
@@ -254,7 +245,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(plan.BuiltInItems, Has.Count.EqualTo(1), string.Join("\n", plan.Issues));
                 OmniMaterialShaderSwitchService.Result applied = OmniMaterialShaderSwitchService.Apply(plan);
                 Assert.That(applied.Succeeded, Is.True, applied.Reason);
-                Material managed = m_Store.BuiltInReplacements[0].ManagedMaterial;
+                Material managed = OmniMaterialCopyTestScope.Radial[0];
 
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(basePath);
                 TextMeshPro worldNow = prefab.transform.Find("TMP World Text").GetComponent<TextMeshPro>();
@@ -269,7 +260,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(restored.Succeeded, Is.True, restored.Reason);
                 Assert.That(File.ReadAllText(basePath), Is.EqualTo(baseText));
                 Assert.That(File.ReadAllText(variantPath), Is.EqualTo(variantText));
-                Assert.That(m_Store.BuiltInReplacements, Is.Empty);
+                Assert.That(OmniMaterialCopyTestScope.Radial, Is.Empty);
             }
             finally
             {
@@ -292,7 +283,7 @@ namespace Omni.Editor.Manager.Tests
                 SceneManager.MoveGameObjectToScene(CreateText(original).gameObject, scene);
                 EditorSceneManager.SaveScene(scene, scenePath);
                 Assert.That(OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.Analyze(new[] { original })).Succeeded, Is.True);
-                Material managed = m_Store.BuiltInReplacements[0].ManagedMaterial;
+                Material managed = OmniMaterialCopyTestScope.Radial[0];
                 EditorSceneManager.SaveScene(scene, scenePath);
                 EditorSceneManager.CloseScene(scene, true);
                 scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);

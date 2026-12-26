@@ -458,7 +458,7 @@ namespace Omni.Converter
                         return result;
                     }
 
-                    // 診断Materialと管理Materialは台帳による参照の差し戻しで戻すので、ここでは扱いません。
+                    // 診断Materialと管理Materialは、参照の差し戻しで戻すので、ここでは扱いません。
                     if(OmniMaterialShaderSwitchService.TryGetDiagnosticReplacement(
                             mats[i],out _,out _,out _)||
                         OmniMaterialShaderSwitchService.TryGetManagedReplacementSource(mats[i],out _))

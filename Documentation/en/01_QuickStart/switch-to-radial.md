@@ -2,7 +2,7 @@
 id: quickstart.switch-to-radial
 status: draft
 description: How to choose logarithmic rendering in the Omni Manager, review the changes and apply them, what gets created, and how to return to standard rendering.
-translationOf: 3c1206f6f22c81a8
+translationOf: 7f276e85521b5eee
 ---
 # Switch to logarithmic rendering (convert materials)
 
@@ -71,13 +71,13 @@ Applying runs the following steps in one sequence.
 | Location | Contents |
 | --- | --- |
 | `Assets/Radial` | Logarithmic Shaders and related files unpacked or generated for this environment |
-| `Assets/Radial/Mappings` | Record of the Materials replaced with an Omni copy (ledger) |
+| `Assets/Radial/ManagedBuiltInMaterials`, `Assets/Radial/DiagnosticMaterials` | Omni copies that are referenced in place of Materials that cannot be written directly |
 | `ProjectSettings/Omni/RenderingMode.json` | Record of the chosen rendering mode (`Logarithmic` or `Standard`) |
 | `ProjectSettings/Omni/Generated.manifest.json` | GUIDs of the generated files, and their mapping to the original assets |
 
 - Omni bundles logarithmic Shaders for standard URP in supported environments. It converts custom and other uncovered Shaders for the project's URP.
 - `Assets/Radial` is separate from the purchased package. Updating the package does not overwrite it.
-- In a project where a Scene refers to Materials that Omni generated, include `ProjectSettings/Omni/Generated.manifest.json` in version control and backups.
+- In a project that uses bake records, include `ProjectSettings/Omni/Generated.manifest.json` in version control and backups.
 
 ## Return to standard rendering
 

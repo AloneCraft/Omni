@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Omni.Localization;
@@ -19,11 +20,12 @@ namespace Omni.Converter{
     /// </summary>
     public static class OmniMaterialShaderSwitchService{
         public const string DiagnosticShaderName="Omni/Radial/Diagnostics/UnsupportedConversion";
+        // 変換できない理由は、もう一度変換しないと分からないので、診断表示の写し自身に書いておきます。表示にだけ使います。
+        private const string DiagnosticReasonTag="OmniUnsupportedReason";
         public enum ReferenceScope{
             LoadedScenes,
             ProjectAssets,
         }
-        private static OmniMaterialShaderMappingStore s_StoreOverrideForTests;
         private static UniversalRenderPipelineAsset s_LoadedScenePipelineForTests;
         private static bool s_IgnoreProjectDirtySceneGuardForTests;
         public sealed class PlanItem{
@@ -222,189 +224,48 @@ namespace Omni.Converter{
                 }
             }
 
-            // 台帳は、写しへ参照を差し替えるMaterialがあるときだけ使います。その場で替えるMaterialは記録しません。
-            OmniMaterialShaderMappingStore store=
-                plan.BuiltInItems.Count+plan.DiagnosticItems.Count>0?GetStore(true):null;
             int undoGroup=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Omni: Apply Shaders In Place");
-            string transactionId=Guid.NewGuid().ToString("N");
-            if(store!=null){
-                Undo.RecordObject(store,"Omni: Apply Shaders In Place");
-                store.BeginTransaction(transactionId);
-                EditorUtility.SetDirty(store);
-                AssetDatabase.SaveAssets();
-            }
-
-            var addedBuiltIns=new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
-            var replacedBuiltIns=new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
-            var addedDiagnostics=
-                new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
-            var replacedDiagnostics=
-                new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
-            var repairedDiagnostics=
-                new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
+            var created=new List<Material>();
+            var replaced=new List<OmniMaterialCopies.Copy>();
             try{
                 SwitchFields(
                     plan.Items.ConvertAll(item=>new KeyValuePair<Material,Shader>(item.Material,item.TargetShader)),
                     OmniL10n.Tr("Applying Shaders"),
                     batch=>OmniMaterialShaderField.ToRadial(batch,"Omni: Apply Shaders In Place"));
 
-                for(int index=0;index<plan.BuiltInItems.Count;index++){
-                    BuiltInPlanItem item=plan.BuiltInItems[index];
-                    OmniSwitchActivity.Report(
-                        OmniL10n.Tr("Replacing Material references"),index+1,plan.BuiltInItems.Count);
-                    OmniMaterialShaderMappingStore.BuiltInReplacement replacement=
-                        store.FindBuiltIn(item.OriginalMaterial,item.TargetShader);
-                    if(replacement==null){
-                        Material managed;
-                        using(OmniSwitchActivity.Measure("createManaged")){
-                            managed=CreateManagedBuiltInMaterial(item);
-                        }
-                        replacement=new OmniMaterialShaderMappingStore.BuiltInReplacement{
-                            TransactionId=transactionId,
-                            OriginalMaterial=item.OriginalMaterial,
-                            ManagedMaterial=managed,
-                            OriginalShader=item.SourceShader,
-                            OmniShader=item.TargetShader,
-                            SourceIdentity=BuiltInSourceIdentity(item.OriginalMaterial),
-                            SourceStateHash=item.IsText?item.StateHash:string.Empty,
-                        };
-                        store.Add(replacement);
-                        addedBuiltIns.Add(replacement);
-                    }else if(replacement.ManagedMaterial==null||
-                        replacement.ManagedMaterial.shader!=item.TargetShader){
-                        throw new InvalidOperationException(
-                            "Managed built-in Material has a conflicting or missing Shader: "+
-                            item.AssetPath);
-                    }else if(item.IsText&&
-                        !string.Equals(replacement.SourceStateHash,item.StateHash,StringComparison.Ordinal)){
-                        // 標準へ戻している間に元のMaterialが編集されていれば、残っていた写しへも反映します。
-                        Undo.RecordObject(replacement.ManagedMaterial,"Omni: Update TextMesh Pro Material");
-                        ApplyText(replacement.ManagedMaterial,item);
-                        replacement.SourceStateHash=item.StateHash;
-                    }
-
-                    int changedReferences=ReplaceMaterialReferences(
-                        plan.Scope,item.OriginalMaterial,replacement.ManagedMaterial,true,
-                        "Omni: Replace Built-in Material");
-                    if(changedReferences>0){
-                        replacedBuiltIns.Add(replacement);
-                    }
-                    EditorUtility.SetDirty(store);
-                    AssetDatabase.SaveAssets();
+                List<OmniMaterialCopies.Copy> copies;
+                using(OmniSwitchActivity.Measure("createManaged")){
+                    copies=WriteCopies(plan,created);
                 }
-
-                Shader diagnosticShader=plan.DiagnosticItems.Count>0
-                    ?Shader.Find(DiagnosticShaderName):null;
-                if(plan.DiagnosticItems.Count>0&&diagnosticShader==null){
-                    throw new InvalidOperationException(
-                        "Omni diagnostic Shader is missing: "+DiagnosticShaderName);
-                }
-                for(int index=0;index<plan.DiagnosticItems.Count;index++){
-                    DiagnosticPlanItem item=plan.DiagnosticItems[index];
+                int replacedDiagnostics=0;
+                for(int index=0;index<copies.Count;index++){
+                    OmniMaterialCopies.Copy copy=copies[index];
                     OmniSwitchActivity.Report(
-                        OmniL10n.Tr("Replacing Material references"),index+1,plan.DiagnosticItems.Count);
-                    OmniMaterialShaderMappingStore.DiagnosticReplacement replacement=
-                        store.FindDiagnostic(item.OriginalMaterial);
-                    if(replacement==null){
-                        Material managed;
-                        using(OmniSwitchActivity.Measure("createManaged")){
-                            managed=CreateManagedDiagnosticMaterial(item,diagnosticShader);
+                        OmniL10n.Tr("Replacing Material references"),index+1,copies.Count);
+                    if(ReplaceMaterialReferences(plan.Scope,copy.Original,copy.Material,true,
+                        "Omni: Replace Material With Copy")>0){
+                        replaced.Add(copy);
+                        if(copy.Kind==OmniMaterialCopies.Kind.Diagnostic){
+                            replacedDiagnostics++;
                         }
-                        replacement=new OmniMaterialShaderMappingStore.DiagnosticReplacement{
-                            TransactionId=transactionId,
-                            OriginalMaterial=item.OriginalMaterial,
-                            ManagedMaterial=managed,
-                            OriginalShader=item.SourceShader,
-                            DiagnosticShader=diagnosticShader,
-                            SourceIdentity=BuiltInSourceIdentity(item.OriginalMaterial),
-                            FailureReason=item.FailureReason,
-                        };
-                        store.Add(replacement);
-                        addedDiagnostics.Add(replacement);
-                    }else if(replacement.ManagedMaterial==null){
-                        replacement.ManagedMaterial=
-                            CreateManagedDiagnosticMaterial(item,diagnosticShader);
-                        replacement.DiagnosticShader=diagnosticShader;
-                        replacement.OriginalShader=item.SourceShader;
-                        replacement.FailureReason=item.FailureReason;
-                        repairedDiagnostics.Add(replacement);
-                    }else if(replacement.ManagedMaterial.shader!=diagnosticShader){
-                        throw new InvalidOperationException(
-                            "Managed diagnostic Material has a conflicting or missing Shader: "+
-                            item.AssetPath);
                     }
-
-                    int changedReferences=ReplaceMaterialReferences(
-                        plan.Scope,item.OriginalMaterial,replacement.ManagedMaterial,true,
-                        "Omni: Show Unsupported Shader Diagnostic");
-                    if(changedReferences>0){
-                        replacedDiagnostics.Add(replacement);
-                    }
-                    EditorUtility.SetDirty(store);
-                    AssetDatabase.SaveAssets();
                 }
 
                 FlushProjectSession();
-                for(int index=0;index<addedBuiltIns.Count;index++){
-                    addedBuiltIns[index].TransactionId=string.Empty;
-                }
-                for(int index=0;index<addedDiagnostics.Count;index++){
-                    addedDiagnostics[index].TransactionId=string.Empty;
-                }
-                if(store!=null){
-                    store.CompleteTransaction();
-                    EditorUtility.SetDirty(store);
-                    AssetDatabase.SaveAssets();
-                }
+                AssetDatabase.SaveAssets();
                 Undo.CollapseUndoOperations(undoGroup);
                 RadialGlobalRenderSystem.MarkDirty();
-                return new Result(true,
-                    plan.Items.Count+replacedBuiltIns.Count+replacedDiagnostics.Count,
-                    string.Empty,plan.DiagnosticItems.Count,replacedDiagnostics.Count);
+                return new Result(true,plan.Items.Count+replaced.Count,
+                    string.Empty,plan.DiagnosticItems.Count,replacedDiagnostics);
             }catch(Exception exception){
-                for(int index=replacedDiagnostics.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                        replacedDiagnostics[index];
+                for(int index=replaced.Count-1;index>=0;index--){
                     ReplaceMaterialReferences(
-                        plan.Scope,entry.ManagedMaterial,entry.OriginalMaterial,false,
-                        "Omni: Roll Back Unsupported Shader Diagnostic");
+                        plan.Scope,replaced[index].Material,replaced[index].Original,false,
+                        "Omni: Roll Back Material Copy");
                 }
-                for(int index=addedDiagnostics.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                        addedDiagnostics[index];
-                    store.Remove(entry);
-                    if(entry.ManagedMaterial!=null){
-                        AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(entry.ManagedMaterial));
-                    }
-                }
-                for(int index=repairedDiagnostics.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                        repairedDiagnostics[index];
-                    string managedPath=AssetDatabase.GetAssetPath(entry.ManagedMaterial);
-                    entry.ManagedMaterial=null;
-                    if(!string.IsNullOrEmpty(managedPath)){
-                        AssetDatabase.DeleteAsset(managedPath);
-                    }
-                }
-                for(int index=replacedBuiltIns.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.BuiltInReplacement entry=
-                        replacedBuiltIns[index];
-                    ReplaceMaterialReferences(
-                        plan.Scope,entry.ManagedMaterial,entry.OriginalMaterial,false,
-                        "Omni: Roll Back Built-in Material");
-                }
-                for(int index=addedBuiltIns.Count-1;index>=0;index--){
-                    OmniMaterialShaderMappingStore.BuiltInReplacement entry=addedBuiltIns[index];
-                    store.Remove(entry);
-                    if(entry.ManagedMaterial!=null){
-                        AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(entry.ManagedMaterial));
-                    }
-                }
-                if(store!=null){
-                    store.CompleteTransaction();
-                    EditorUtility.SetDirty(store);
-                    AssetDatabase.SaveAssets();
+                foreach(Material copy in created){
+                    AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(copy));
                 }
                 string reason=exception.Message;
                 try{
@@ -416,6 +277,7 @@ namespace Omni.Converter{
                     reason+=Environment.NewLine+restore.Message;
                 }
                 Undo.RevertAllDownToGroup(undoGroup);
+                AssetDatabase.SaveAssets();
                 return new Result(false,0,reason);
             }
         }
@@ -454,129 +316,76 @@ namespace Omni.Converter{
         }
 
         /// <summary>
-        /// 写し（読取専用Materialの代わり、または診断表示）の記録のうち、今の資産と食い違うものを整理します。
-        /// 切替（対数・標準とも）の解析の前に呼びます。台帳はUnityの外での変更（フォルダの上書き、git checkout、
-        /// 生成物の削除）を知らないためです。写しが欠けている、または食い違うときは、参照を元のMaterialへ戻し、
-        /// 写しと記録を消します（次の適用で作り直します）。その場で替えるMaterialには記録がありません。
-        /// 途中終了した適用（TransactionInProgress）は起動時の復旧に任せ、ここでは触りません。
+        /// 写し（読取専用Materialの代わり、または診断表示）のうち、もう使えないものを片づけます。
+        /// 切替（対数・標準とも）の解析の前に呼びます。対数用Shaderでなくなった写しと、今は変換できるMaterialの診断表示は、
+        /// 参照を元のMaterialへ戻してから消します（次の適用で作り直します）。
         /// </summary>
-        /// <param name="targetMaterials">対象のMaterial。nullなら台帳の全記録が対象です。</param>
-        /// <param name="details">整理した内容を1件1行で追加します（null可）。</param>
-        /// <returns>整理した記録の数です。</returns>
-        public static int ReconcileLedger(
+        /// <param name="targetMaterials">対象のMaterial。nullなら全部の写しが対象です。</param>
+        /// <param name="details">片づけた内容を1件1行で追加します（null可）。</param>
+        /// <returns>片づけた写しの数です。</returns>
+        public static int ReconcileCopies(
             IEnumerable<Material> targetMaterials,ReferenceScope referenceScope,List<string> details){
-            bool ownsSession=referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession==null;
-            if(!ownsSession){
-                return ReconcileLedgerCore(targetMaterials,referenceScope,details);
-            }
-
-            // 古い記録を1件ずつ復元するたびに、全資産の走査を繰り返さないよう、整理の全体を1つのセッションで囲みます。
-            // 索引は、最初に復元が要る記録が出たときに、整理しうる管理Materialの分を1回だけ作ります
-            // （古い記録が無い通常の切替では、索引を作りません）。
-            s_ProjectSession=new ProjectMutationSession{ReuseIndexAcrossWrites=true};
-            try{
-                OmniMaterialShaderMappingStore ledger=GetStore(false);
-                if(ledger!=null&&!ledger.TransactionInProgress){
-                    var managed=new List<Material>();
-                    foreach(OmniMaterialShaderMappingStore.BuiltInReplacement entry in ledger.BuiltInReplacements){
-                        if(entry.ManagedMaterial!=null&&!managed.Contains(entry.ManagedMaterial)){
-                            managed.Add(entry.ManagedMaterial);
-                        }
-                    }
-                    foreach(OmniMaterialShaderMappingStore.DiagnosticReplacement entry in ledger.DiagnosticReplacements){
-                        if(entry.ManagedMaterial!=null&&!managed.Contains(entry.ManagedMaterial)){
-                            managed.Add(entry.ManagedMaterial);
-                        }
-                    }
-                    s_ProjectSession.IndexSources=managed;
-                }
-                return ReconcileLedgerCore(targetMaterials,referenceScope,details);
-            }finally{
-                try{
-                    FlushProjectSession();
-                }finally{
-                    s_ProjectSession=null;
-                }
-            }
-        }
-
-        private static int ReconcileLedgerCore(
-            IEnumerable<Material> targetMaterials,ReferenceScope referenceScope,List<string> details){
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            if(store==null||store.TransactionInProgress){
+            List<OmniMaterialCopies.Copy> stale=OmniMaterialCopies.Collect(targetMaterials).FindAll(IsStale);
+            if(stale.Count==0){
                 return 0;
             }
-            HashSet<Material> targets=null;
-            if(targetMaterials!=null){
-                targets=new HashSet<Material>();
-                foreach(Material material in targetMaterials){
-                    if(material!=null){
-                        targets.Add(material);
+
+            bool ownsSession=referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession==null;
+            if(ownsSession){
+                // 写しを1件ずつ戻すたびに全資産を走査しないよう、整理の全体を1つのセッションで囲み、索引を1回だけ作ります。
+                s_ProjectSession=new ProjectMutationSession{
+                    ReuseIndexAcrossWrites=true,
+                    IndexSources=stale.ConvertAll(copy=>copy.Material),
+                };
+            }
+            try{
+                int undoGroup=Undo.GetCurrentGroup();
+                int reconciled=0;
+                foreach(OmniMaterialCopies.Copy copy in stale){
+                    if(TryDropCopy(referenceScope,copy,details)){
+                        reconciled++;
+                    }
+                }
+                if(reconciled>0){
+                    AssetDatabase.SaveAssets();
+                    Undo.CollapseUndoOperations(undoGroup);
+                    RadialGlobalRenderSystem.MarkDirty();
+                }
+                return reconciled;
+            }finally{
+                if(ownsSession){
+                    try{
+                        FlushProjectSession();
+                    }finally{
+                        s_ProjectSession=null;
                     }
                 }
             }
-
-            int undoGroup=Undo.GetCurrentGroup();
-            Undo.RecordObject(store,"Omni: Reconcile Material Ledger");
-            int reconciled=0;
-            for(int index=store.BuiltInReplacements.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=store.BuiltInReplacements[index];
-                if(targets!=null&&!targets.Contains(entry.OriginalMaterial)&&
-                    !targets.Contains(entry.ManagedMaterial)){
-                    continue;
-                }
-                bool missing=entry.OriginalMaterial==null||entry.ManagedMaterial==null;
-                if(!missing&&entry.ManagedMaterial.shader==entry.OmniShader){
-                    continue;
-                }
-                if(!TryDropManagedReplacement(referenceScope,entry.OriginalMaterial,
-                        entry.ManagedMaterial,entry.SourceIdentity,details)){
-                    continue;
-                }
-                store.Remove(entry);
-                reconciled++;
-            }
-
-            for(int index=store.DiagnosticReplacements.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    store.DiagnosticReplacements[index];
-                if(targets!=null&&!targets.Contains(entry.OriginalMaterial)&&
-                    !targets.Contains(entry.ManagedMaterial)){
-                    continue;
-                }
-                bool missing=entry.OriginalMaterial==null||entry.ManagedMaterial==null;
-                // 診断にした後で、利用者が Original の Shader を替えた（原因を直した、または別の Shader にした）記録は
-                // 古い。残すと、直した Material が通常に変換されても台帳だけが残り、Player Build が
-                // 「診断表示が未復元」で止まる。Original の Shader が変わらない（原因が残っている）記録は従来どおり残す。
-                bool causeReplaced=!missing&&entry.OriginalShader!=null&&
-                    entry.OriginalMaterial.shader!=entry.OriginalShader;
-                // Materialは変えていなくても、変換器の側が直って今は変換できる場合も、診断の記録は古い
-                // （例: Built-inのParticle ShaderをURPへ移せるようになった）。外して、次の適用で変換し直させる。
-                causeReplaced=causeReplaced||(!missing&&IsDiagnosticCauseResolved(entry.OriginalMaterial));
-                if(!missing&&!causeReplaced&&entry.ManagedMaterial.shader==entry.DiagnosticShader){
-                    continue;
-                }
-                if(!TryDropManagedReplacement(referenceScope,entry.OriginalMaterial,
-                        entry.ManagedMaterial,entry.SourceIdentity,details)){
-                    continue;
-                }
-                store.Remove(entry);
-                reconciled++;
-            }
-
-            if(reconciled>0){
-                EditorUtility.SetDirty(store);
-                AssetDatabase.SaveAssets();
-                Undo.CollapseUndoOperations(undoGroup);
-                RadialGlobalRenderSystem.MarkDirty();
-            }
-            return reconciled;
         }
 
-        /// <summary>診断表示の記録の件数です。0なら診断の再評価は要りません。</summary>
-        public static int DiagnosticReplacementCount(){
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            return store!=null?store.DiagnosticReplacements.Count:0;
+        private static bool IsStale(OmniMaterialCopies.Copy copy){
+            if(copy.Original==null){
+                // 参照を戻す先がありません。標準へ戻すときに、Materialを示して止まります。
+                return false;
+            }
+            Shader shader=copy.Material.shader;
+            if(copy.Kind==OmniMaterialCopies.Kind.Diagnostic){
+                return shader==null||!string.Equals(shader.name,DiagnosticShaderName,StringComparison.Ordinal)||
+                    IsDiagnosticCauseResolved(copy.Original);
+            }
+            return !IsRadialMaterial(copy.Material)&&!OmniShaderCatalogResolver.TryResolveSource(shader,out _,out _);
+        }
+
+        private static bool IsRadialMaterial(Material material)=>
+            OmniShaderCatalogResolver.IsBundledOmniShader(material.shader)||
+            RadialMaterialContract.DeclaresRadialTransform(material)||
+            RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader));
+
+        /// <summary>診断表示の写しの件数です。0なら診断の再評価は要りません。</summary>
+        public static int DiagnosticCopyCount(){
+            string folder=OmniMaterialCopies.Folder(OmniMaterialCopies.Kind.Diagnostic);
+            return AssetDatabase.IsValidFolder(folder)
+                ?AssetDatabase.FindAssets("t:Material",new[]{folder}).Length:0;
         }
 
         /// <summary>
@@ -593,52 +402,42 @@ namespace Omni.Converter{
         }
 
         /// <summary>
-        /// 欠けた、または食い違った管理Materialを外します。参照は元のMaterialへ戻し、
-        /// 管理Materialの資産を消します。参照を戻せない（未保存Sceneなどで止まる）ときは
-        /// 記録を残してfalseを返します。
+        /// 写しへの参照を元のMaterialへ戻し、写しを消します。参照を戻せない（未保存Sceneなどで止まる）ときや、
+        /// ほかのSceneがまだ使っているときは、写しを残してfalseを返します。
         /// </summary>
-        private static bool TryDropManagedReplacement(ReferenceScope referenceScope,
-            Material original,Material managed,string sourceIdentity,List<string> details){
-            if(original!=null&&managed!=null){
-                try{
-                    if(referenceScope==ReferenceScope.ProjectAssets){
-                        EnsureReconcileIndex();
-                        ValidateProjectReferenceMutation(new[]{managed});
-                    }
-                    ReplaceMaterialReferences(referenceScope,managed,original,true,
-                        "Omni: Reconcile Managed Material");
-                }catch(Exception exception){
-                    AddDetail(details,OmniL10n.Tr(
-                        "Could not restore references of a stale managed Material ({0}): {1}",
-                        sourceIdentity,exception.Message));
-                    return false;
+        private static bool TryDropCopy(
+            ReferenceScope referenceScope,OmniMaterialCopies.Copy copy,List<string> details){
+            string original=AssetDatabase.GetAssetPath(copy.Original)+" ("+copy.Original.name+")";
+            try{
+                if(referenceScope==ReferenceScope.ProjectAssets){
+                    EnsureReconcileIndex();
+                    ValidateProjectReferenceMutation(new[]{copy.Material});
                 }
+                ReplaceMaterialReferences(referenceScope,copy.Material,copy.Original,true,
+                    "Omni: Reconcile Material Copy");
+            }catch(Exception exception){
+                AddDetail(details,OmniL10n.Tr(
+                    "Could not restore references to a Material from its unusable copy ({0}): {1}",
+                    original,exception.Message));
+                return false;
             }
-            if(!TryDeleteManagedReplacement(referenceScope,managed)){
+            if(!TryDeleteCopy(referenceScope,copy.Material)){
                 return false;
             }
             AddDetail(details,OmniL10n.Tr(
-                "Removed a stale managed Material record; it is created again on the next switch: {0}",
-                sourceIdentity));
+                "Removed an unusable Material copy; it is created again on the next switch: {0}",
+                original));
             return true;
         }
 
-        private static bool TryDeleteManagedReplacement(ReferenceScope scope,Material managed){
-            if(managed==null){
-                return true;
-            }
-            string path=AssetDatabase.GetAssetPath(managed);
-            if(string.IsNullOrEmpty(path)){
-                return true;
-            }
+        private static bool TryDeleteCopy(ReferenceScope scope,Material copy){
             if(scope==ReferenceScope.LoadedScenes){
-                // 未ロードSceneや未保存の復元前データは、まだ診断Materialを参照し得ます。
-                // 書換範囲外にも安全に復元できるよう、資産と対応表を一緒に保持します。
-                if(CollectLoadedSceneMaterials().Contains(managed)){
+                // 未ロードSceneや未保存の復元前データは、まだ写しを参照し得ます。使われている写しは残します。
+                if(CollectLoadedSceneMaterials().Contains(copy)){
                     return false;
                 }
                 try{
-                    using(var references=EnumerateProjectReferenceAssetsByScan(managed).GetEnumerator()){
+                    using(var references=EnumerateProjectReferenceAssetsByScan(copy).GetEnumerator()){
                         if(references.MoveNext()){
                             return false;
                         }
@@ -648,11 +447,11 @@ namespace Omni.Converter{
                     return false;
                 }
             }
-            return AssetDatabase.DeleteAsset(path);
+            return AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(copy));
         }
 
         /// <summary>
-        /// 台帳の整理のセッションで、最初の復元のときだけ、整理しうる管理Material全部の索引を作ります。
+        /// 写しの整理で、最初の復元のときだけ、整理する写し全部の索引を作ります。
         /// 作れなければ、従来どおり1件ごとに作ります。
         /// </summary>
         private static void EnsureReconcileIndex(){
@@ -707,7 +506,6 @@ namespace Omni.Converter{
 
         private static Result RevertInternalCore(
             HashSet<Material> targetMaterials,bool dryRun,ReferenceScope referenceScope){
-            OmniMaterialShaderMappingStore store=GetStore(false);
             var issues=new List<string>();
             var originals=new List<KeyValuePair<Material,Shader>>();
             foreach(Material material in targetMaterials??CollectProjectMaterials()){
@@ -720,72 +518,32 @@ namespace Omni.Converter{
                 }
             }
 
-            var builtInReplacements=
-                new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
-            for(int index=0;store!=null&&index<store.BuiltInReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=
-                    store.BuiltInReplacements[index];
-                if(targetMaterials!=null&&
-                    !targetMaterials.Contains(entry.ManagedMaterial)&&
-                    !targetMaterials.Contains(entry.OriginalMaterial)){
-                    continue;
+            List<OmniMaterialCopies.Copy> copies=OmniMaterialCopies.Collect(targetMaterials);
+            foreach(OmniMaterialCopies.Copy copy in copies){
+                if(copy.Original==null){
+                    issues.Add(OmniL10n.Tr(
+                        "The original Material of the copy {0} no longer exists in the Project, so references to it cannot be restored. Assign another Material to the objects that use the copy, then switch again.",
+                        AssetDatabase.GetAssetPath(copy.Material)));
                 }
-                if(entry.OriginalMaterial==null||entry.ManagedMaterial==null||
-                    entry.ManagedMaterial.shader!=entry.OmniShader){
-                    issues.Add("Managed built-in Material mapping is missing or conflicting: "+
-                        entry.SourceIdentity);
-                    continue;
-                }
-                builtInReplacements.Add(entry);
-            }
-            var diagnosticReplacements=
-                new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
-            for(int index=0;store!=null&&index<store.DiagnosticReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    store.DiagnosticReplacements[index];
-                if(targetMaterials!=null&&
-                    !targetMaterials.Contains(entry.ManagedMaterial)&&
-                    !targetMaterials.Contains(entry.OriginalMaterial)){
-                    continue;
-                }
-                if(entry.OriginalMaterial==null||entry.ManagedMaterial==null||
-                    entry.ManagedMaterial.shader!=entry.DiagnosticShader){
-                    issues.Add("Managed diagnostic Material mapping is missing or conflicting: "+
-                        entry.SourceIdentity);
-                    continue;
-                }
-                diagnosticReplacements.Add(entry);
             }
             if(issues.Count>0){
                 return new Result(false,0,string.Join("\n",issues));
             }
 
             if(referenceScope==ReferenceScope.ProjectAssets){
-                var replacementSources=new List<Material>();
-                for(int index=0;index<builtInReplacements.Count;index++){
-                    replacementSources.Add(builtInReplacements[index].ManagedMaterial);
-                }
-                for(int index=0;index<diagnosticReplacements.Count;index++){
-                    replacementSources.Add(diagnosticReplacements[index].ManagedMaterial);
-                }
                 try{
-                    ValidateProjectReferenceMutation(replacementSources);
+                    ValidateProjectReferenceMutation(copies.ConvertAll(copy=>copy.Material));
                 }catch(Exception exception){
                     return new Result(false,0,exception.Message);
                 }
             }
 
             if(dryRun){
-                return new Result(
-                    true,originals.Count+builtInReplacements.Count+
-                        diagnosticReplacements.Count,string.Empty);
+                return new Result(true,originals.Count+copies.Count,string.Empty);
             }
 
             int undoGroup=Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("Omni: Restore Original Shaders");
-            if(store!=null){
-                Undo.RecordObject(store,"Omni: Restore Original Shaders");
-            }
             try{
                 SwitchFields(originals,OmniL10n.Tr("Restoring Shaders"),
                     batch=>OmniMaterialShaderField.ToOriginal(batch,"Omni: Restore Original Shaders"));
@@ -798,65 +556,36 @@ namespace Omni.Converter{
             if(referenceScope==ReferenceScope.ProjectAssets&&s_ProjectSession!=null){
                 // 読み込み済みSceneの全コンポーネントの走査は、差し替えるMaterialごとではなく、全部まとめて1回で済ませます。
                 var sceneReplacements=new Dictionary<Material,Material>();
-                for(int index=0;index<builtInReplacements.Count;index++){
-                    sceneReplacements[builtInReplacements[index].ManagedMaterial]=
-                        builtInReplacements[index].OriginalMaterial;
-                }
-                for(int index=0;index<diagnosticReplacements.Count;index++){
-                    sceneReplacements[diagnosticReplacements[index].ManagedMaterial]=
-                        diagnosticReplacements[index].OriginalMaterial;
+                foreach(OmniMaterialCopies.Copy copy in copies){
+                    sceneReplacements[copy.Material]=copy.Original;
                 }
                 PrepareLoadedSceneSerializedReplacements(
                     sceneReplacements,"Omni: Restore Project Material References");
             }
 
-            for(int index=0;index<builtInReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=
-                    builtInReplacements[index];
+            for(int index=0;index<copies.Count;index++){
+                OmniMaterialCopies.Copy copy=copies[index];
                 OmniSwitchActivity.Report(
-                    OmniL10n.Tr("Restoring Material references"),index+1,builtInReplacements.Count);
+                    OmniL10n.Tr("Restoring Material references"),index+1,copies.Count);
                 ReplaceMaterialReferences(
-                    referenceScope,entry.ManagedMaterial,entry.OriginalMaterial,true,
-                    "Omni: Restore Built-in Material");
-                // Project範囲は全参照を元Materialへ戻すので、記録と写しも消します（診断Materialと同じ）。
-                // 残すと元Materialが「対数」と数えられ、標準へ戻った状態を確認できません。
-                // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得るので残します。
-                if(referenceScope==ReferenceScope.ProjectAssets){
-                    string managedPath=AssetDatabase.GetAssetPath(entry.ManagedMaterial);
-                    store.Remove(entry);
-                    if(!string.IsNullOrEmpty(managedPath)){
-                        AssetDatabase.DeleteAsset(managedPath);
-                    }
-                }
-            }
-            for(int index=0;index<diagnosticReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    diagnosticReplacements[index];
-                OmniSwitchActivity.Report(
-                    OmniL10n.Tr("Restoring Material references"),index+1,diagnosticReplacements.Count);
-                ReplaceMaterialReferences(
-                    referenceScope,entry.ManagedMaterial,entry.OriginalMaterial,true,
-                    "Omni: Restore Unsupported Shader Material");
-                if(TryDeleteManagedReplacement(referenceScope,entry.ManagedMaterial)){
-                    store.Remove(entry);
+                    referenceScope,copy.Material,copy.Original,true,"Omni: Restore Material From Copy");
+                // Project範囲は全参照を元Materialへ戻すので、写しも消します。残すと元Materialが「対数」と数えられます。
+                // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得ます。診断表示の写しは、どこからも使われなければ
+                // 消します（残っているとビルドが止まります）。
+                if(referenceScope==ReferenceScope.ProjectAssets||copy.Kind==OmniMaterialCopies.Kind.Diagnostic){
+                    TryDeleteCopy(referenceScope,copy.Material);
                 }
             }
 
             FlushProjectSession();
-            if(store!=null){
-                store.CompleteTransaction();
-                EditorUtility.SetDirty(store);
-            }
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undoGroup);
             RadialGlobalRenderSystem.MarkDirty();
-            return new Result(
-                true,originals.Count+builtInReplacements.Count+
-                    diagnosticReplacements.Count,string.Empty);
+            return new Result(true,originals.Count+copies.Count,string.Empty);
         }
 
         private static HashSet<Material> CollectProjectMaterials(){
-            if(OmniShaderCatalogResolver.HasPairsForTests||s_StoreOverrideForTests!=null){
+            if(OmniShaderCatalogResolver.HasPairsForTests||OmniMaterialCopies.HasRootForTests){
                 throw new InvalidOperationException(
                     "A test is running; restore explicit Materials instead of the whole Project.");
             }
@@ -875,34 +604,30 @@ namespace Omni.Converter{
             if(material==null){
                 return false;
             }
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                store!=null?store.FindManagedDiagnostic(material):null;
-            if(entry==null){
+            if(!OmniMaterialCopies.TryGetCopy(material,out OmniMaterialCopies.Copy copy)||
+                copy.Kind!=OmniMaterialCopies.Kind.Diagnostic){
                 return false;
             }
-            original=entry.OriginalMaterial;
-            originalShader=entry.OriginalShader;
-            failureReason=entry.FailureReason??string.Empty;
+            original=copy.Original;
+            originalShader=original!=null?original.shader:null;
+            failureReason=material.GetTag(DiagnosticReasonTag,false,string.Empty);
             return true;
         }
 
         /// <summary>
         /// 管理Material（読取専用MaterialやVariantの代わりに参照させた写し）なら、その元Materialを返します。
-        /// 管理Materialは生成物の配下にありますが、元はGUID manifestではなく台帳で引きます。
+        /// 元は、写しのファイル名にある番号から引きます。元が消えていれば<paramref name="original"/>はnullです。
         /// </summary>
         public static bool TryGetManagedReplacementSource(Material managed,out Material original){
             original=null;
             if(managed==null){
                 return false;
             }
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            OmniMaterialShaderMappingStore.BuiltInReplacement entry=
-                store!=null?store.FindManagedBuiltIn(managed):null;
-            if(entry==null){
+            if(!OmniMaterialCopies.TryGetCopy(managed,out OmniMaterialCopies.Copy copy)||
+                copy.Kind!=OmniMaterialCopies.Kind.Radial){
                 return false;
             }
-            original=entry.OriginalMaterial;
+            original=copy.Original;
             return true;
         }
 
@@ -918,15 +643,12 @@ namespace Omni.Converter{
             if(original==null){
                 return false;
             }
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                store!=null?store.FindDiagnostic(original):null;
-            if(entry==null){
+            managed=OmniMaterialCopies.Find(OmniMaterialCopies.Kind.Diagnostic,original);
+            if(managed==null){
                 return false;
             }
-            managed=entry.ManagedMaterial;
-            originalShader=entry.OriginalShader;
-            failureReason=entry.FailureReason??string.Empty;
+            originalShader=original.shader;
+            failureReason=managed.GetTag(DiagnosticReasonTag,false,string.Empty);
             return true;
         }
 
@@ -942,20 +664,13 @@ namespace Omni.Converter{
             if(original==null){
                 return false;
             }
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            if(store==null){
+            managed=OmniMaterialCopies.Find(OmniMaterialCopies.Kind.Radial,original);
+            if(managed==null||OmniMaterialShaderField.IsMissing(managed.shader)){
+                managed=null;
                 return false;
             }
-            for(int index=0;index<store.BuiltInReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=store.BuiltInReplacements[index];
-                if(entry.OriginalMaterial==original&&entry.ManagedMaterial!=null&&
-                    entry.ManagedMaterial.shader==entry.OmniShader){
-                    managed=entry.ManagedMaterial;
-                    radialShader=entry.OmniShader;
-                    return true;
-                }
-            }
-            return false;
+            radialShader=managed.shader;
+            return true;
         }
 
         /// <summary>
@@ -1060,26 +775,17 @@ namespace Omni.Converter{
                 if(path.StartsWith("Packages/",StringComparison.OrdinalIgnoreCase)||material.isVariant||
                     IsEmbeddedShaderGraphMaterial(material,path)||
                     OmniRadialShaderSubstitutes.TryGetSubstitute(material.shader,out _,out _)){
-                    if(TryResolveManagedTarget(material,allowUserGeneration,
-                            out Shader managedTarget,out string managedReason)){
-                        plan.BuiltInItems.Add(new BuiltInPlanItem{
-                            OriginalMaterial=material,
-                            SourceShader=material.shader,
-                            TargetShader=managedTarget,
-                            AssetPath=path,
-                            StateHash=ComputeStateHash(material),
-                        });
-                    }else{
-                        AddDiagnosticIssue(plan,material,path+": "+managedReason);
-                    }
+                    AddCopyItem(plan,material,path,allowUserGeneration);
                     continue;
                 }
 
-                string shaderPath=AssetDatabase.GetAssetPath(material.shader);
-                if(OmniShaderCatalogResolver.IsBundledOmniShader(material.shader)||
-                    RadialMaterialContract.DeclaresRadialTransform(material)||
-                    RadialSourceResolver.IsGeneratedPath(shaderPath)){
+                if(IsRadialMaterial(material)){
                     plan.AlreadyRadialMaterials.Add(material);
+                    continue;
+                }
+                // モデルやフォントの中のMaterialは、取り込み直すと元へ戻るので、その場では替えられません。
+                if(AssetDatabase.IsForeignAsset(material)){
+                    AddCopyItem(plan,material,path,allowUserGeneration);
                     continue;
                 }
                 if(IsBuiltInAssetPath(path)){
@@ -1120,7 +826,7 @@ namespace Omni.Converter{
                     continue;
                 }
 
-                if(IsBuiltInAssetPath(shaderPath)){
+                if(IsBuiltInAssetPath(AssetDatabase.GetAssetPath(material.shader))){
                     if(OmniShaderCatalogResolver.TryResolve(
                             material.shader,out Shader builtInTarget,out string builtInReason)){
                         // Assets配下の独立Materialは書換可能なので、ShaderがBuiltinRPでも
@@ -1160,14 +866,15 @@ namespace Omni.Converter{
                 }
             }
 
-            plan.Items.Sort((left,right)=>string.CompareOrdinal(left.AssetPath,right.AssetPath));
-            plan.BuiltInItems.Sort(
-                (left,right)=>string.CompareOrdinal(left.AssetPath,right.AssetPath));
-            plan.DiagnosticItems.Sort(
-                (left,right)=>string.CompareOrdinal(left.AssetPath,right.AssetPath));
+            plan.Items.Sort((left,right)=>ComparePlanOrder(
+                left.AssetPath,left.Material,right.AssetPath,right.Material));
+            plan.BuiltInItems.Sort((left,right)=>ComparePlanOrder(
+                left.AssetPath,left.OriginalMaterial,right.AssetPath,right.OriginalMaterial));
+            plan.DiagnosticItems.Sort((left,right)=>ComparePlanOrder(
+                left.AssetPath,left.OriginalMaterial,right.AssetPath,right.OriginalMaterial));
             if(checkPatchExclusion){
                 // 再照合では選択済みの材質だけを調べます。ソースと出力が同じなら
-                // Fullscreen判定のパッチ解析を再実行せず、現在の参照と台帳を調べられます。
+                // Fullscreen判定のパッチ解析を再実行せず、現在の参照を調べられます。
                 foreach(Material material in GetMaterials(plan)){
                     RecordShaderDependencyHash(plan,material.shader);
                 }
@@ -1179,6 +886,20 @@ namespace Omni.Converter{
                 }
             }
             return plan;
+        }
+
+        private static void AddCopyItem(Plan plan,Material material,string path,bool allowUserGeneration){
+            if(!TryResolveManagedTarget(material,allowUserGeneration,out Shader target,out string reason)){
+                AddDiagnosticIssue(plan,material,path+": "+reason);
+                return;
+            }
+            plan.BuiltInItems.Add(new BuiltInPlanItem{
+                OriginalMaterial=material,
+                SourceShader=material.shader,
+                TargetShader=target,
+                AssetPath=path,
+                StateHash=ComputeStateHash(material),
+            });
         }
 
         private static void RecordShaderDependencyHash(Plan plan,Shader shader){
@@ -1309,16 +1030,6 @@ namespace Omni.Converter{
         private static void CollectLoadedFullscreenComponentMaterials(
             HashSet<Material> materials,Dictionary<Material,int> usageCount){
             var eligible=new Dictionary<Material,bool>();
-            var store=GetStore(false);
-            if(store!=null){
-                foreach(var entry in store.BuiltInReplacements){
-                    RememberFullscreenReplacement(eligible,entry.ManagedMaterial,entry.OriginalMaterial);
-                }
-                foreach(var entry in store.DiagnosticReplacements){
-                    RememberFullscreenReplacement(eligible,entry.ManagedMaterial,entry.OriginalMaterial);
-                }
-            }
-
             // シーンのスクリプトから登録する全画面Passは、Rendererのスロットには現れない。
             foreach(MonoBehaviour behaviour in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include)){
                 if(!RadialSceneMaterialState.IsPersistentSceneComponent(behaviour)){
@@ -1332,21 +1043,16 @@ namespace Omni.Converter{
                         continue;
                     }
                     if(!eligible.TryGetValue(material,out bool include)){
-                        include=IsEmbeddedFullscreenGraphMaterial(material,AssetDatabase.GetAssetPath(material));
+                        // 写しに替わっていれば、元のMaterialで判定します。
+                        Material source=OmniMaterialCopies.TryGetCopy(material,out OmniMaterialCopies.Copy copy)
+                            ?copy.Original:material;
+                        include=IsEmbeddedFullscreenGraphMaterial(source,AssetDatabase.GetAssetPath(source));
                         eligible.Add(material,include);
                     }
                     if(include){
                         AddMaterial(material,materials,usageCount);
                     }
                 }
-            }
-        }
-
-        private static void RememberFullscreenReplacement(Dictionary<Material,bool> eligible,
-            Material managed,Material original){
-            if(managed!=null&&original!=null&&
-                IsEmbeddedFullscreenGraphMaterial(original,AssetDatabase.GetAssetPath(original))){
-                eligible[managed]=true;
             }
         }
 
@@ -1528,108 +1234,140 @@ namespace Omni.Converter{
                  path.StartsWith("Resources/",StringComparison.OrdinalIgnoreCase));
         }
 
-        private static Material CreateManagedBuiltInMaterial(BuiltInPlanItem item){
-            EnsureAssetFolder(OmniGeneratedAssetPaths.ManagedBuiltInMaterialRoot);
-            string identity=BuiltInSourceIdentity(item.OriginalMaterial)+"|"+
-                item.TargetShader.name;
-            string hash=ComputeTextHash(identity).Substring(0,16);
-            string path=OmniGeneratedAssetPaths.ManagedBuiltInMaterialRoot+
-                "/BuiltIn_"+hash+".mat";
-            Material existing=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(existing!=null){
-                if(existing.shader!=item.TargetShader){
-                    throw new InvalidOperationException(
-                        "Managed built-in Material path is already occupied by a conflicting asset: "+path);
+        /// <summary>計画の写しを全部そろえます。対数の写し、診断表示の写しの順に返します。</summary>
+        private static List<OmniMaterialCopies.Copy> WriteCopies(Plan plan,List<Material> created){
+            var copies=new List<OmniMaterialCopies.Copy>();
+            var contents=new List<OmniMaterialCopies.Copy>();
+            foreach(BuiltInPlanItem item in plan.BuiltInItems){
+                Material existing=OmniMaterialCopies.Find(OmniMaterialCopies.Kind.Radial,item.OriginalMaterial);
+                if(existing!=null&&existing.shader==item.TargetShader&&
+                    !item.AssetPath.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)){
+                    // 組み込みとPackageのMaterialは利用者が編集できないので、写しへの編集を残します。
+                    copies.Add(new OmniMaterialCopies.Copy(OmniMaterialCopies.Kind.Radial,existing,item.OriginalMaterial));
+                    continue;
                 }
-                if(item.IsText){
-                    ApplyText(existing,item);
-                }
-                return existing;
+                // Assetsの中のMaterialは、標準へ戻している間の編集も入るよう、毎回、元の今の値から作り直します。
+                contents.Add(new OmniMaterialCopies.Copy(
+                    OmniMaterialCopies.Kind.Radial,BuildRadialCopy(item),item.OriginalMaterial));
+            }
+            foreach(DiagnosticPlanItem item in plan.DiagnosticItems){
+                contents.Add(new OmniMaterialCopies.Copy(OmniMaterialCopies.Kind.Diagnostic,
+                    BuildDiagnosticCopy(item.FailureReason),item.OriginalMaterial));
             }
 
-            var managed=new Material(item.OriginalMaterial){
-                name=item.OriginalMaterial.name+" (Omni Managed)",
-            };
-            if(managed.isVariant){
+            List<Material> written=OmniMaterialCopies.Write(contents,created);
+            for(int index=0;index<contents.Count;index++){
+                copies.Add(new OmniMaterialCopies.Copy(contents[index].Kind,written[index],contents[index].Original));
+            }
+            return copies;
+        }
+
+        private static Material BuildStandaloneCopy(Material original){
+            var copy=new Material(original);
+            if(copy.isVariant){
                 // VariantはShaderを持てないので、親を外して現在の値を持つ独立Materialにします。
-                managed.parent=null;
+                copy.parent=null;
             }
-            AssetDatabase.CreateAsset(managed,path);
-            if(item.IsText){
-                ApplyText(managed,item);
-                AssetDatabase.SaveAssets();
-                return managed;
-            }
+            return copy;
+        }
+
+        private static Material BuildRadialCopy(BuiltInPlanItem item){
+            Material copy=BuildStandaloneCopy(item.OriginalMaterial);
             if(item.UrpUpgrader!=null){
                 // 先にURPのShaderとProperty名へ移し、その状態から対数Shaderへ切り替えます。
-                OmniBuiltInToUrpUpgrade.Apply(managed,item.UrpUpgrader);
+                OmniBuiltInToUrpUpgrade.Apply(copy,item.UrpUpgrader);
             }
-            OmniMaterialShaderField.SetObject(managed,item.TargetShader);
-            AssetDatabase.SaveAssets();
-            return managed;
+            OmniMaterialShaderField.SetObject(copy,item.TargetShader);
+            if(item.IsText){
+                OmniTextMeshProText.MarkSourceKind(copy,item.SourceShader);
+            }
+            return copy;
         }
 
-        /// <summary>文字のMaterialの写しを、元の今の値で対数用のShaderへ替えます。写しが先にあっても作り直しません。</summary>
-        private static void ApplyText(Material managed,BuiltInPlanItem item){
-            managed.shader=item.SourceShader;
-            managed.CopyPropertiesFromMaterial(item.OriginalMaterial);
-            OmniMaterialShaderField.SetObject(managed,item.TargetShader);
-            OmniTextMeshProText.MarkSourceKind(managed,item.SourceShader);
-            EditorUtility.SetDirty(managed);
-        }
-
-        private static Material CreateManagedDiagnosticMaterial(
-            DiagnosticPlanItem item,Shader diagnosticShader){
-            EnsureAssetFolder(OmniGeneratedAssetPaths.ManagedDiagnosticMaterialRoot);
-            string identity=BuiltInSourceIdentity(item.OriginalMaterial)+"|"+
-                DiagnosticShaderName;
-            string hash=ComputeTextHash(identity).Substring(0,16);
-            string path=OmniGeneratedAssetPaths.ManagedDiagnosticMaterialRoot+
-                "/Unsupported_"+hash+".mat";
-            Material existing=AssetDatabase.LoadAssetAtPath<Material>(path);
-            if(existing!=null){
-                if(existing.shader!=diagnosticShader){
-                    throw new InvalidOperationException(
-                        "Managed diagnostic Material path is occupied by a conflicting asset: "+path);
-                }
-                return existing;
+        private static Material BuildDiagnosticCopy(string reason){
+            Shader shader=Shader.Find(DiagnosticShaderName);
+            if(shader==null){
+                throw new InvalidOperationException("Omni diagnostic Shader is missing: "+DiagnosticShaderName);
             }
-
-            var managed=new Material(diagnosticShader){
-                name=item.OriginalMaterial.name+" (Omni Conversion Error)",
-            };
-            if(managed.HasProperty("_RadialGlobal_UseRadialTransform")){
+            var copy=new Material(shader);
+            if(copy.HasProperty("_RadialGlobal_UseRadialTransform")){
                 // 診断置換対象は通常のUnity Transformを持つため、shared transform契約を
                 // 明示します。0のままではRadialCamera下でnative clipへ縮退し、診断面が消えます。
-                managed.SetFloat("_RadialGlobal_UseRadialTransform",-1f);
+                copy.SetFloat("_RadialGlobal_UseRadialTransform",-1f);
             }
             // SRPDefaultUnlit is selected from the transparent renderer list. The diagnostic
             // pass still uses Blend One Zero, alpha=1 and ZWrite On, so the surface is opaque.
-            managed.renderQueue=diagnosticShader.renderQueue;
-            AssetDatabase.CreateAsset(managed,path);
-            EditorUtility.SetDirty(managed);
-            AssetDatabase.SaveAssets();
-            return managed;
+            copy.renderQueue=shader.renderQueue;
+            copy.SetOverrideTag(DiagnosticReasonTag,reason??string.Empty);
+            return copy;
         }
 
-        private static string BuiltInSourceIdentity(Material material){
-            if(material==null){
-                return "<missing>";
+        /// <summary>
+        /// SceneやPrefabが参照しているのに消えている写しを、同じGUIDで作り直します（Assets/Radialを消した、入れずに受け取った
+        /// など）。切替とビルドの準備の前に、対数用Shaderの作り直し（<see cref="OmniMissingShaderCopies"/>）に続けて呼びます。
+        /// </summary>
+        /// <returns>作り直した写しの数です。</returns>
+        internal static int RestoreMissingCopies(ReferenceScope scope){
+            var missing=new HashSet<string>(OmniMaterialCopies.FindMissing(scope==ReferenceScope.ProjectAssets
+                ?AssetDatabase.GetAllAssetPaths().Where(IsReferenceTextPath)
+                :EnumerateLoadedReferencePaths()).Select(reference=>reference.Key));
+            if(missing.Count==0){
+                return 0;
             }
-            return AssetDatabase.GetAssetPath(material)+"|"+material.name+"|"+
-                (material.shader!=null?material.shader.name:"<missing shader>");
-        }
 
-        private static void EnsureAssetFolder(string path){
-            string[] parts=path.Split('/');
-            string current=parts[0];
-            for(int index=1;index<parts.Length;index++){
-                string next=current+"/"+parts[index];
-                if(!AssetDatabase.IsValidFolder(next)){
-                    AssetDatabase.CreateFolder(current,parts[index]);
+            List<OmniMaterialCopies.Copy> found=OmniMaterialCopies.FindOriginals(missing);
+            Plan plan=Analyze(new HashSet<Material>(found.Select(copy=>copy.Original)),null,
+                allowUserGeneration:true,checkPatchExclusion:false);
+            var contents=new List<OmniMaterialCopies.Copy>();
+            foreach(OmniMaterialCopies.Copy copy in found){
+                Material content;
+                if(copy.Kind==OmniMaterialCopies.Kind.Diagnostic){
+                    content=BuildDiagnosticCopy(
+                        plan.DiagnosticItems.Find(item=>item.OriginalMaterial==copy.Original)?.FailureReason);
+                }else{
+                    // 今は変換できなければ、元のままの写しにします。続く整理が、参照を元へ戻して消します。
+                    BuiltInPlanItem item=plan.BuiltInItems.Find(candidate=>candidate.OriginalMaterial==copy.Original);
+                    content=item!=null?BuildRadialCopy(item):BuildStandaloneCopy(copy.Original);
                 }
-                current=next;
+                contents.Add(new OmniMaterialCopies.Copy(copy.Kind,content,copy.Original));
             }
+            OmniMaterialCopies.Write(contents,null);
+
+            if(found.Count>0){
+                Debug.Log(OmniL10n.Tr("[Omni] Recreated {0} Material copies that Scenes or Prefabs refer to:\n{1}",
+                    found.Count,string.Join("\n",found.Select(
+                        copy=>AssetDatabase.GetAssetPath(copy.Original)+" ("+copy.Original.name+")"))));
+            }
+            if(found.Count<missing.Count){
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] {0} Material copies that Scenes or Prefabs refer to could not be recreated, because their original Materials no longer exist in the Project.",
+                    missing.Count-found.Count));
+            }
+            return found.Count;
+        }
+
+        /// <summary>
+        /// 渡した資産と、そこからたどれる資産のうち、消えている対数用Shaderか写しを指すファイルを返します。作り直しはしません。
+        /// </summary>
+        internal static List<string> FindFilesWithMissingOutputs(IEnumerable<string> roots){
+            string[] files=AssetDatabase.GetDependencies(
+                roots.Where(path=>!string.IsNullOrEmpty(path)).ToArray(),true).Where(IsReferenceTextPath).ToArray();
+            return OmniMaterialCopies.FindMissing(files).Select(reference=>reference.Value)
+                .Concat(OmniMissingShaderCopies.FindReferrers(files))
+                .Distinct().OrderBy(path=>path,StringComparer.Ordinal).ToList();
+        }
+
+        private static bool IsReferenceTextPath(string path)=>
+            path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)&&CanContainSerializedMaterialReference(path);
+
+        private static IEnumerable<string> EnumerateLoadedReferencePaths(){
+            var roots=new List<string>();
+            for(int index=0;index<SceneManager.sceneCount;index++){
+                roots.Add(SceneManager.GetSceneAt(index).path);
+            }
+            roots.Add(AssetDatabase.GetAssetPath(GraphicsSettings.currentRenderPipeline));
+            roots.RemoveAll(string.IsNullOrEmpty);
+            return AssetDatabase.GetDependencies(roots.ToArray(),true).Where(IsReferenceTextPath);
         }
 
         private sealed class ProjectTextChange{
@@ -1828,11 +1566,11 @@ namespace Omni.Converter{
         private sealed class ProjectMutationSession{
             internal ProjectReferenceIndex Index;
             /// <summary>
-            /// 真のとき、書き込みの後も、索引が全ての対象を含んでいれば使い回します。台帳の整理は、1件ごとに別のMaterialの
+            /// 真のとき、書き込みの後も、索引が全ての対象を含んでいれば使い回します。写しの整理は、1件ごとに別のMaterialの
             /// 参照だけを書き換え、他のMaterialの参照先は変わらないので、索引を1回だけ作れば足ります。
             /// </summary>
             internal bool ReuseIndexAcrossWrites;
-            /// <summary>台帳の整理が復元しうる管理Materialです。最初の復元で、これらの索引を1回だけ作ります。</summary>
+            /// <summary>写しの整理が、参照を戻す写しです。最初の復元で、これらの索引を1回だけ作ります。</summary>
             internal List<Material> IndexSources;
             internal readonly HashSet<string> PendingImports=
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1911,10 +1649,9 @@ namespace Omni.Converter{
         }
 
         /// <summary>索引の対象になりうる資産の絶対パスです。対象外、またはファイルが無い資産は null を返します。</summary>
-        private static string ReferenceCandidateFullPath(string path,string mappingPath){
+        private static string ReferenceCandidateFullPath(string path){
             if(string.IsNullOrEmpty(path)||
                 !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
-                string.Equals(path,mappingPath,StringComparison.OrdinalIgnoreCase)||
                 AssetDatabase.IsValidFolder(path)||
                 !CanContainSerializedMaterialReference(path)){
                 return null;
@@ -1931,12 +1668,12 @@ namespace Omni.Converter{
         /// <paramref name="startIndex"/> 以降の候補を、件数と合計サイズの上限まで並列に読みます。
         /// 全候補を一度に読むと、大きなプロジェクトでは数百MBの文字列を索引の完成まで抱えるため、束に分けます。
         /// </summary>
-        private static Dictionary<string,string> PrefetchProjectTextBatch(string[] paths,int startIndex,string mappingPath,out int endIndex){
+        private static Dictionary<string,string> PrefetchProjectTextBatch(string[] paths,int startIndex,out int endIndex){
             var fullPaths=new List<string>();
             long bytes=0;
             endIndex=startIndex;
             for(int index=startIndex;index<paths.Length&&fullPaths.Count<PrefetchBatchMaxFiles;index++){
-                string fullPath=ReferenceCandidateFullPath(paths[index],mappingPath);
+                string fullPath=ReferenceCandidateFullPath(paths[index]);
                 if(fullPath==null){
                     continue;
                 }
@@ -2002,7 +1739,6 @@ namespace Omni.Converter{
                 sameGuid.Add(token);
             }
 
-            string mappingPath=OmniGeneratedAssetPaths.MaterialMappingPath;
             string[] paths=AssetDatabase.GetAllAssetPaths();
             Dictionary<string,string> prefetched=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             var found=new List<string>();
@@ -2011,7 +1747,7 @@ namespace Omni.Converter{
                 OmniSwitchActivity.Report(
                     OmniL10n.Tr("Scanning project assets"),pathIndex+1,paths.Length);
                 string path=paths[pathIndex];
-                string fullPath=ReferenceCandidateFullPath(path,mappingPath);
+                string fullPath=ReferenceCandidateFullPath(path);
                 if(fullPath==null){
                     continue;
                 }
@@ -2020,7 +1756,7 @@ namespace Omni.Converter{
                     if(pathIndex>=prefetchEnd){
                         // 束の範囲の外に来たときだけ、今の資産から始まる次の束を読みます。古い束は、次の束を読む前に手放します。
                         prefetched=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-                        prefetched=PrefetchProjectTextBatch(paths,pathIndex,mappingPath,out prefetchEnd);
+                        prefetched=PrefetchProjectTextBatch(paths,pathIndex,out prefetchEnd);
                     }
                     // 束の範囲にあるのに読めなかった資産は、後続を読み直さず、この資産だけ直接読みます。
                     if(!prefetched.TryGetValue(fullPath,out text)){
@@ -2203,7 +1939,6 @@ namespace Omni.Converter{
 
         private static IEnumerable<string> EnumerateProjectReferenceAssetsByScan(Material source){
             string sourcePath=AssetDatabase.GetAssetPath(source);
-            string mappingPath=OmniGeneratedAssetPaths.MaterialMappingPath;
             string token=GetSerializedObjectReferenceToken(source);
             string[] paths=AssetDatabase.GetAllAssetPaths();
             for(int index=0;index<paths.Length;index++){
@@ -2211,7 +1946,6 @@ namespace Omni.Converter{
                 if(string.IsNullOrEmpty(path)||
                     !path.StartsWith("Assets/",StringComparison.OrdinalIgnoreCase)||
                     string.Equals(path,sourcePath,StringComparison.OrdinalIgnoreCase)||
-                    string.Equals(path,mappingPath,StringComparison.OrdinalIgnoreCase)||
                     AssetDatabase.IsValidFolder(path)||
                     !CanContainSerializedMaterialReference(path)){
                     continue;
@@ -2492,10 +2226,6 @@ namespace Omni.Converter{
             return changed;
         }
 
-        internal static void SetStoreForTests(OmniMaterialShaderMappingStore store){
-            s_StoreOverrideForTests=store;
-        }
-
         /// <summary>SceneのMaterial収集だけに使うURPを一時的に指定します。nullで解除します。</summary>
         internal static void SetLoadedScenePipelineForTests(UniversalRenderPipelineAsset pipeline){
             s_LoadedScenePipelineForTests=pipeline;
@@ -2503,16 +2233,6 @@ namespace Omni.Converter{
 
         internal static void SetProjectDirtySceneGuardOverrideForTests(bool ignore){
             s_IgnoreProjectDirtySceneGuardForTests=ignore;
-        }
-
-        private static OmniMaterialShaderMappingStore GetStore(bool create){
-            if(s_StoreOverrideForTests!=null){
-                return s_StoreOverrideForTests;
-            }
-            OmniMaterialShaderMappingStore store=
-                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(
-                    OmniGeneratedAssetPaths.MaterialMappingPath);
-            return store==null&&create?OmniMaterialShaderMappingStore.LoadOrCreate():store;
         }
 
         private static IEnumerable<Material> GetMaterials(Plan plan){
@@ -2525,6 +2245,21 @@ namespace Omni.Converter{
             for(int index=0;index<plan.DiagnosticItems.Count;index++){
                 yield return plan.DiagnosticItems[index].OriginalMaterial;
             }
+        }
+
+        /// <summary>
+        /// 計画の並び順です。組み込みやモデルの中のMaterialは置き場所が同じなので、中の番号でも並べます。
+        /// 置き場所だけだと並びが毎回変わり、<see cref="SamePlan"/>が「状態が変わった」と誤って止めます。
+        /// </summary>
+        private static int ComparePlanOrder(
+            string leftPath,Material left,string rightPath,Material right){
+            int order=string.CompareOrdinal(leftPath,rightPath);
+            if(order!=0||ReferenceEquals(left,right)){
+                return order;
+            }
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(left,out _,out long leftId);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(right,out _,out long rightId);
+            return leftId.CompareTo(rightId);
         }
 
         private static bool SamePlan(Plan expected,Plan actual){
@@ -2585,87 +2320,6 @@ namespace Omni.Converter{
             }
         }
 
-        /// <summary>
-        /// 途中で終わった適用の、写しへの差し替えを戻します。その場で替えるMaterialは記録が無くても今のShaderから分かるので、
-        /// もう一度切り替えれば続きから進みます。
-        /// </summary>
-        internal static Result RecoverInterruptedTransaction(){
-            OmniMaterialShaderMappingStore store=GetStore(false);
-            if(store==null||!store.TransactionInProgress){
-                return new Result(true,0,string.Empty);
-            }
-
-            string transactionId=store.TransactionId;
-            var pendingBuiltIns=
-                new List<OmniMaterialShaderMappingStore.BuiltInReplacement>();
-            for(int index=0;index<store.BuiltInReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=
-                    store.BuiltInReplacements[index];
-                if(string.Equals(entry.TransactionId,transactionId,StringComparison.Ordinal)){
-                    pendingBuiltIns.Add(entry);
-                }
-            }
-            var pendingDiagnostics=
-                new List<OmniMaterialShaderMappingStore.DiagnosticReplacement>();
-            for(int index=0;index<store.DiagnosticReplacements.Count;index++){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    store.DiagnosticReplacements[index];
-                if(string.Equals(entry.TransactionId,transactionId,StringComparison.Ordinal)){
-                    pendingDiagnostics.Add(entry);
-                }
-            }
-
-            for(int index=0;index<pendingBuiltIns.Count;index++){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=pendingBuiltIns[index];
-                if(entry.OriginalMaterial==null||entry.ManagedMaterial==null||
-                    entry.ManagedMaterial.shader!=entry.OmniShader){
-                    return new Result(false,0,
-                        "Interrupted managed built-in Material transaction requires manual resolution: "+
-                        entry.SourceIdentity);
-                }
-            }
-            for(int index=0;index<pendingDiagnostics.Count;index++){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    pendingDiagnostics[index];
-                if(entry.OriginalMaterial==null||entry.ManagedMaterial==null||
-                    entry.ManagedMaterial.shader!=entry.DiagnosticShader){
-                    return new Result(false,0,
-                        "Interrupted diagnostic Material transaction requires manual resolution: "+
-                        entry.SourceIdentity);
-                }
-            }
-
-            for(int index=pendingBuiltIns.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.BuiltInReplacement entry=pendingBuiltIns[index];
-                ReplaceLoadedSceneMaterialReferences(
-                    entry.ManagedMaterial,entry.OriginalMaterial,false,
-                    "Omni: Recover Built-in Material");
-                string managedPath=AssetDatabase.GetAssetPath(entry.ManagedMaterial);
-                store.Remove(entry);
-                if(!string.IsNullOrEmpty(managedPath)){
-                    AssetDatabase.DeleteAsset(managedPath);
-                }
-            }
-            for(int index=pendingDiagnostics.Count-1;index>=0;index--){
-                OmniMaterialShaderMappingStore.DiagnosticReplacement entry=
-                    pendingDiagnostics[index];
-                ReplaceLoadedSceneMaterialReferences(
-                    entry.ManagedMaterial,entry.OriginalMaterial,false,
-                    "Omni: Recover Unsupported Shader Diagnostic");
-                string managedPath=AssetDatabase.GetAssetPath(entry.ManagedMaterial);
-                store.Remove(entry);
-                if(!string.IsNullOrEmpty(managedPath)){
-                    AssetDatabase.DeleteAsset(managedPath);
-                }
-            }
-            store.CompleteTransaction();
-            EditorUtility.SetDirty(store);
-            AssetDatabase.SaveAssets();
-            RadialGlobalRenderSystem.MarkDirty();
-            return new Result(true,pendingBuiltIns.Count+
-                pendingDiagnostics.Count,string.Empty);
-        }
-
         private static void AddMaterial(
             Material material,HashSet<Material> materials,Dictionary<Material,int> usageCount){
             if(material==null){
@@ -2719,23 +2373,10 @@ namespace Omni.Converter{
     internal static class OmniMaterialShaderSwitchUndoBridge{
         static OmniMaterialShaderSwitchUndoBridge(){
             Undo.undoRedoPerformed+=OnUndoRedo;
-            EditorApplication.delayCall+=RecoverInterruptedTransaction;
         }
 
         private static void OnUndoRedo(){
             RadialGlobalRenderSystem.MarkDirty();
-        }
-
-        private static void RecoverInterruptedTransaction(){
-            OmniMaterialShaderSwitchService.Result result=
-                OmniMaterialShaderSwitchService.RecoverInterruptedTransaction();
-            if(!result.Succeeded){
-                Debug.LogError("[Omni Material] "+result.Reason);
-            }else if(result.Changed>0){
-                Debug.LogWarning(
-                    "[Omni Material] Recovered "+result.Changed+
-                    " Material(s) from an interrupted Shader switch transaction.");
-            }
         }
     }
 }

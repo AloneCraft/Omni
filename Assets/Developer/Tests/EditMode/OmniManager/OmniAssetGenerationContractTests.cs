@@ -46,9 +46,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniGeneratedAssetPaths.GeneratedRoot,
                 Is.EqualTo("Assets/Radial"));
-            Assert.That(
-                OmniGeneratedAssetPaths.MaterialMappingPath,
-                Is.EqualTo("Assets/Radial/Mappings/MaterialShaderMappings.asset"));
         }
 
         /// <summary>

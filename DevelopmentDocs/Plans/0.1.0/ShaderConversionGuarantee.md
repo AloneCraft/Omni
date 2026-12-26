@@ -113,7 +113,7 @@ URP 標準 Shader の Radial 版を「変換済みの写し（カタログ）」
 
 - コミットするときは URP 原本の SSAO を指します。
 - 対数への切替時に、SSAO も他と同じく生成し、接続します。標準へ戻すときに URP 原本へ戻します。
-- 自己修復: エディタの起動時と切替の前に、SSAO が存在しない生成物を指していないかを確かめます。指していれば URP 原本へ戻し、理由を Console に出します。Material の台帳の自動整理（`ReconcileLedger`）と同じ考え方です。
+- 自己修復: エディタの起動時と切替の前に、SSAO が存在しない生成物を指していないかを確かめます。指していれば URP 原本へ戻し、理由を Console に出します。Material の写しの整理（`ReconcileCopies`）と同じ考え方です。
 - 他者が URP 標準以外の値にしている場合は、上書きせずに警告します（今の規則を維持します）。
 - Camera MotionVectors の `RadialCameraMotionVectors.shader` は、Omni が自分で書いた Shader で、追跡したまま残します。この規則の対象外です。
 

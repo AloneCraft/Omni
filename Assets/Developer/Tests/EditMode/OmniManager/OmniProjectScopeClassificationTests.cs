@@ -10,7 +10,7 @@ namespace Omni.Editor.Manager.Tests
     /// <summary>
     /// 「プロジェクト全体」の切替対象の分類を検証します。Omniの生成物（Assets/Radial）と、標準版の無い
     /// 対数専用Materialは対象外にし、管理Material（写し）で置き換え済みのMaterial Variantは対数と数えます。
-    /// 標準へ戻すと、写しと台帳の記録も消えます。
+    /// 標準へ戻すと、写しも消えます。
     /// </summary>
     public sealed class OmniProjectScopeClassificationTests
     {
@@ -18,7 +18,6 @@ namespace Omni.Editor.Manager.Tests
         private const string UserRoot = "Assets/Developer/Tests/Temp/ProjectScopeClassification";
         private const string GeneratedTestRoot = OmniGeneratedAssetPaths.GeneratedRoot + "/Tests/ProjectScopeClassification";
 
-        private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
 
@@ -34,8 +33,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Target, Is.Not.Null);
 
             OmniShaderCatalogResolver.SetPairForTests(m_Source, m_Target);
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
+            OmniMaterialCopyTestScope.Begin();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(true);
         }
 
@@ -44,8 +42,7 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            Object.DestroyImmediate(m_Store);
+            OmniMaterialCopyTestScope.End();
             DeleteFolders();
             AssetDatabase.Refresh();
         }
@@ -85,7 +82,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ProjectScan_FlagsRadialOnlyShaderAsNativeRadial_AndOtherMaterialsAreNotFlagged()
         {
-            // UB-009: Shader自身が対数契約を実装し、台帳にも標準版にも対応しないMaterialは「ネイティブ」。
+            // UB-009: Shader自身が対数契約を実装し、写しにも標準版にも対応しないMaterialは「ネイティブ」。
             Shader radialOnly = Shader.Find("Omni/RadialGlobalLit");
             Shader standard = Shader.Find("Universal Render Pipeline/Lit");
             Assert.That(radialOnly, Is.Not.Null);
@@ -126,26 +123,24 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ProjectRevert_RemovesManagedCopyAndRecord_LoadedSceneRevertKeepsThem()
+        public void ProjectRevert_RemovesManagedCopy_LoadedSceneRevertKeepsIt()
         {
             Material variant = CreateVariant(out Material managed);
             string managedPath = AssetDatabase.GetAssetPath(managed);
             try
             {
                 {
-                    // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得るので写しと記録を残します。
+                    // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得るので写しを残します。
                     OmniMaterialShaderSwitchService.Result result =
                         OmniMaterialShaderSwitchService.Revert(new[] { variant }, dryRun: false);
                     Assert.That(result.Succeeded, Is.True, result.Reason);
-                    Assert.That(m_Store.FindBuiltIn(variant, m_Target), Is.Not.Null);
                     Assert.That(AssetDatabase.LoadAssetAtPath<Material>(managedPath), Is.Not.Null);
                 }
                 {
-                    // Project範囲は全参照を元へ戻すので、写しも記録も消えて、元Materialは標準と数えられます。
+                    // Project範囲は全参照を元へ戻すので、写しも消えて、元Materialは標準と数えられます。
                     OmniMaterialShaderSwitchService.Result result =
                         OmniMaterialShaderSwitchService.RevertProjectAssets(new[] { variant }, dryRun: false);
                     Assert.That(result.Succeeded, Is.True, result.Reason);
-                    Assert.That(m_Store.FindBuiltIn(variant, m_Target), Is.Null);
                     Assert.That(AssetDatabase.LoadAssetAtPath<Material>(managedPath), Is.Null);
 
                     ProjectMaterialScanResult scan = OmniMaterialScanner.ScanWritableProjectAssets();
@@ -174,9 +169,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(plan.IsApplicable, Is.True, string.Join("\n", plan.Issues));
             OmniMaterialShaderSwitchService.Result applied = OmniMaterialShaderSwitchService.Apply(plan);
             Assert.That(applied.Succeeded, Is.True, applied.Reason);
-            OmniMaterialShaderMappingStore.BuiltInReplacement replacement = m_Store.FindBuiltIn(variant, m_Target);
-            Assert.That(replacement, Is.Not.Null);
-            managed = replacement.ManagedMaterial;
+            managed = OmniMaterialCopies.Find(OmniMaterialCopies.Kind.Radial, variant);
             Assert.That(managed, Is.Not.Null);
             return variant;
         }

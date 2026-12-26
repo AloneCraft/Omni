@@ -538,11 +538,10 @@ namespace Omni.Editor.Manager.Tests
             byte[] unconvertedBytes = File.ReadAllBytes(unconvertedPath);
             byte[] renderedBytes = File.ReadAllBytes(renderedPath);
 
-            var store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
             var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
             try
             {
-                OmniMaterialShaderSwitchService.SetStoreForTests(store);
+                OmniMaterialCopyTestScope.Begin();
                 manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry>
                 {
                     CreateEntry(target, null, "old"),
@@ -574,8 +573,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
-                OmniMaterialShaderSwitchService.SetStoreForTests(null);
-                Object.DestroyImmediate(store);
+                OmniMaterialCopyTestScope.End();
                 Object.DestroyImmediate(manifest);
             }
         }

@@ -18,7 +18,6 @@ namespace Omni.Editor.Manager.Tests
         private const string TestRoot = "Assets/Radial/Tests/CameraLessSwitch";
 
         private SceneSetup[] m_PreviousSceneSetup;
-        private OmniMaterialShaderMappingStore m_Store;
         private string m_ModeSettingsPath;
         private Shader m_Source;
         private Shader m_Target;
@@ -43,8 +42,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_Source, Is.Not.Null);
             Assert.That(m_Target, Is.Not.Null);
             OmniShaderCatalogResolver.SetPairForTests(m_Source, m_Target);
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
+            OmniMaterialCopyTestScope.Begin();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
         }
 
@@ -53,9 +51,7 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            if (m_Store != null) Object.DestroyImmediate(m_Store);
-            m_Store = null;
+            OmniMaterialCopyTestScope.End();
             OmniRenderingModeSettings.SetPathForTests(null);
             if (!string.IsNullOrEmpty(m_ModeSettingsPath) && File.Exists(m_ModeSettingsPath)) File.Delete(m_ModeSettingsPath);
 

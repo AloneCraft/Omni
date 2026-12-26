@@ -464,9 +464,9 @@ sections:
         editor: true
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
-          - Assets/Omni/Core/Converter/OmniMaterialShaderMappingStore.cs
+          - Assets/Omni/Core/Converter/OmniMaterialCopies.cs
           - Assets/Omni/Core/Documentation/README.md
-        brief: "切替で Material に何が起きるか、元へ戻すための台帳(Assets/Radial/Mappings)、生成物の置き場とバージョン管理に入れるべきファイルを書く。"
+        brief: "切替で Material に何が起きるか、記録を持たずに元へ戻す仕組み、生成物の置き場とバージョン管理に入れるべきファイルを書く。"
       - id: guide.shaders
         file: shaders
         group: materials

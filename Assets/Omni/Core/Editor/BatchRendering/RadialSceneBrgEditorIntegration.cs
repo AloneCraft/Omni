@@ -476,7 +476,7 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// Player Build開始時にManifestを準備します。未作成ならBuild Settingsとロード済みSceneから生成します。
+        /// Player Build開始時にManifestを準備します。未作成か空ならBuild Settingsとロード済みSceneから生成します。
         /// ビルドで使う変換済みMaterialに未保存の取り込み結果がある場合は、
         /// そのMaterialを同期保存し、影響するsidecarを確定した依存Hashで更新します。
         /// Build対象Sceneのsidecar不足・古いHash・
@@ -491,7 +491,8 @@ namespace Omni.Editor.BatchRendering
             try
             {
                 RadialBrgMaterialManifest manifest = LoadEditorManifest();
-                if (manifest == null)
+                // 途中で止まった準備は、空の一覧だけを残します。空なら、まだ無いときと同じに作ります。
+                if (manifest == null || manifest.Entries.Count == 0)
                 {
                     GenerateSidecars();
                     manifest = LoadEditorManifest();
@@ -518,7 +519,7 @@ namespace Omni.Editor.BatchRendering
         }
 
         /// <summary>
-        /// 選択したBuild Sceneが参照する、対数用シェーダーの未保存な元Materialだけを確定します。
+        /// 選択したBuild Sceneが参照する、対数用シェーダーの未保存な元Materialと、Omniの写しだけを確定します。
         /// </summary>
         internal static HashSet<Material> CommitDirtyBuildMaterialSources(
             RadialBrgMaterialManifest manifest, IReadOnlyList<string> buildScenes)
@@ -536,6 +537,7 @@ namespace Omni.Editor.BatchRendering
                 if (string.IsNullOrEmpty(path) || !path.StartsWith("Assets/", StringComparison.Ordinal) ||
                     !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) ||
                     AssetDatabase.IsSubAsset(source) ||
+                    !OmniMaterialCopies.TryParse(path, out _, out _, out _) &&
                     !OmniMaterialShaderSwitchService.IsApplied(source)) continue;
 
                 if (dependencies == null)

@@ -3,6 +3,7 @@ using Omni.Converter;
 using Omni.Editor.Build;
 using UnityEditor;
 using UnityEditor.Rendering;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -126,34 +127,37 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(budget.TotalVariantCount, Is.Zero);
         }
 
-        /// <summary>未復元の診断台帳は元Shaderと理由を示してBuildを拒否します。</summary>
+        /// <summary>診断表示の写しが残っていれば、元Shaderと理由を示してBuildを拒否します。</summary>
         [Test]
-        public void DiagnosticLedger_FailsClosedWithOriginalShaderAndReason()
+        public void DiagnosticCopy_FailsClosedWithOriginalShaderAndReason()
         {
-            OmniMaterialShaderMappingStore store=
-                OmniMaterialShaderMappingStore.LoadOrCreate();
-            Shader original=Shader.Find("Legacy Shaders/Diffuse");
-            Assert.That(original, Is.Not.Null);
-            var entry=new OmniMaterialShaderMappingStore.DiagnosticReplacement
-            {
-                TransactionId="build-policy-test",
-                OriginalShader=original,
-                SourceIdentity="Assets/Test/Unsupported.mat|Unsupported",
-                FailureReason="Built-in未対応",
-            };
-            store.Add(entry);
+            const string folder="Assets/__OmniShaderBuildPolicyTests";
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            AssetDatabase.CreateFolder("Assets","__OmniShaderBuildPolicyTests");
+            OmniMaterialCopyTestScope.Begin();
+            var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
             try
             {
+                var original=new Material(Shader.Find("Legacy Shaders/Diffuse"));
+                AssetDatabase.CreateAsset(original,folder+"/Unsupported.mat");
+                cube.GetComponent<Renderer>().sharedMaterial=original;
+                Assert.That(OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(new[]{original})).Succeeded,Is.True);
+
                 Assert.That(
                     OmniShaderBuildPolicy.TryValidateNoDiagnosticState(out string reason),
                     Is.False);
                 StringAssert.Contains("Legacy Shaders/Diffuse",reason);
-                StringAssert.Contains("Built-in未対応",reason);
+                StringAssert.Contains("BuiltinRP未対応",reason);
+                StringAssert.Contains(folder+"/Unsupported.mat",reason);
                 StringAssert.Contains("標準レンダリング",reason);
             }
             finally
             {
-                store.Remove(entry);
+                // 物を消すだけでは Scene が「変更あり」のまま残り、後の試験が始まりません。
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+                OmniMaterialCopyTestScope.End();
+                AssetDatabase.DeleteAsset(folder);
             }
         }
     }

@@ -70,13 +70,13 @@ Omni は Unity と、プロジェクトが実際に使う URP と関連パッケ
 | 場所 | 中身 |
 | --- | --- |
 | `Assets/Radial` | この環境用に展開または生成した対数 Shader と関連ファイル |
-| `Assets/Radial/Mappings` | Omni の複製に置き換えた Material の記録(台帳) |
+| `Assets/Radial/ManagedBuiltInMaterials`、`Assets/Radial/DiagnosticMaterials` | 直接書き換えられない Material の代わりに参照させる、Omni の複製 |
 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(`Logarithmic` か `Standard`)の記録 |
 | `ProjectSettings/Omni/Generated.manifest.json` | 生成物の GUID と、元の Asset の対応 |
 
 - Omni は対応環境用の標準 URP の対数 Shader を同梱しています。独自 Shader など同梱品でカバーできないものは、プロジェクトの URP に合わせて変換します。
 - `Assets/Radial` の中は、購入したパッケージとは別の場所です。パッケージを更新しても、上書きされません。
-- Scene が生成した Material を参照するプロジェクトでは、`ProjectSettings/Omni/Generated.manifest.json` を、バージョン管理とバックアップに含めます。
+- ベイクの記録を使うプロジェクトでは、`ProjectSettings/Omni/Generated.manifest.json` を、バージョン管理とバックアップに含めます。
 
 ## 標準へ戻す
 

@@ -214,8 +214,7 @@ namespace Omni.Editor.Manager.Tests
                 WriteShader(output, "Hidden/OmniTests/ApplyPrepared", declaresRadialTransform: true);
                 return output;
             });
-            var store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(store);
+            OmniMaterialCopyTestScope.Begin();
             try
             {
                 OmniMaterialShaderSwitchService.Plan plan =
@@ -232,12 +231,10 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(AssetDatabase.LoadAssetAtPath<Shader>(output), Is.Null);
                 Assert.That(material.shader, Is.SameAs(source));
                 Assert.That(File.ReadAllBytes(materialPath), Is.EqualTo(before));
-                Assert.That(store.TransactionInProgress, Is.False);
             }
             finally
             {
-                OmniMaterialShaderSwitchService.SetStoreForTests(null);
-                UnityEngine.Object.DestroyImmediate(store);
+                OmniMaterialCopyTestScope.End();
             }
         }
 

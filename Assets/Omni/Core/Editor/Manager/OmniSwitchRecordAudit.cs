@@ -15,8 +15,8 @@ namespace Omni.Editor.Manager
     /// Omni が Project で変えている資産を一覧にします。
     /// </summary>
     /// <remarks>
-    /// その場でシェーダーを替えた Material は、記録ではなく、今のシェーダーから見つけます。複製へ置き換えたものは、
-    /// 台帳（<see cref="OmniMaterialShaderMappingStore"/>）から読みます。読むだけで、資産も台帳も書き換えません。
+    /// その場でシェーダーを替えた Material は、今のシェーダーから見つけます。複製へ置き換えたものは、
+    /// 複製のファイル名にある元の番号から見つけます（<see cref="OmniMaterialCopies"/>）。読むだけで、資産は書き換えません。
     /// </remarks>
     internal static class OmniSwitchRecordAudit
     {
@@ -36,7 +36,7 @@ namespace Omni.Editor.Manager
             StillLogarithmic,
             /// <summary>Omni の複製を使う置き換えです。</summary>
             UsesCopy,
-            /// <summary>記録が指す資産が見つかりません。</summary>
+            /// <summary>複製の元の Material が見つかりません。</summary>
             Missing,
         }
 
@@ -78,9 +78,9 @@ namespace Omni.Editor.Manager
             internal int Other { get; }
         }
 
-        /// <summary>複製を使う行の今の状態を決めます。複製が無ければ「見つからない」です。</summary>
-        internal static RecordState ClassifyCopy(object managedMaterial) =>
-            managedMaterial == null ? RecordState.Missing : RecordState.UsesCopy;
+        /// <summary>複製を使う行の今の状態を決めます。元の Material が無ければ「見つからない」です。</summary>
+        internal static RecordState ClassifyCopy(object originalMaterial) =>
+            originalMaterial == null ? RecordState.Missing : RecordState.UsesCopy;
 
         internal static Summary Summarize(IEnumerable<RecordState> states)
         {
@@ -98,7 +98,7 @@ namespace Omni.Editor.Manager
             return new Summary(total, logarithmic, copy, other);
         }
 
-        /// <summary>対数用シェーダーを使っている Material と、台帳にある複製を集めます。</summary>
+        /// <summary>対数用シェーダーを使っている Material と、Omni の複製を集めます。</summary>
         internal static List<Record> Read()
         {
             var records = new List<Record>();
@@ -116,27 +116,22 @@ namespace Omni.Editor.Manager
                 });
             }
 
-            OmniMaterialShaderMappingStore store =
-                AssetDatabase.LoadAssetAtPath<OmniMaterialShaderMappingStore>(OmniGeneratedAssetPaths.MaterialMappingPath);
-            if (store == null) return records;
-
-            foreach (OmniMaterialShaderMappingStore.BuiltInReplacement entry in store.BuiltInReplacements)
-                records.Add(CopyRecord(RecordKind.BuiltInCopy, entry.OriginalMaterial, entry.ManagedMaterial, entry.OriginalShader, entry.OmniShader));
-            foreach (OmniMaterialShaderMappingStore.DiagnosticReplacement entry in store.DiagnosticReplacements)
-                records.Add(CopyRecord(RecordKind.DiagnosticCopy, entry.OriginalMaterial, entry.ManagedMaterial, entry.OriginalShader, entry.DiagnosticShader));
+            foreach (OmniMaterialCopies.Copy copy in OmniMaterialCopies.Collect(null))
+            {
+                Shader original = copy.Original != null ? copy.Original.shader : null;
+                records.Add(new Record
+                {
+                    Kind = copy.Kind == OmniMaterialCopies.Kind.Radial ? RecordKind.BuiltInCopy : RecordKind.DiagnosticCopy,
+                    State = ClassifyCopy(copy.Original != null ? copy.Original : null),
+                    Asset = copy.Original != null ? copy.Original : copy.Material,
+                    // Git で確かめるのは、Omni が作った複製です。元の Material は書き換えません。
+                    AssetPath = AssetDatabase.GetAssetPath(copy.Material),
+                    OriginalShader = ShaderName(original),
+                    OmniShader = ShaderName(copy.Material.shader),
+                });
+            }
             return records;
         }
-
-        private static Record CopyRecord(RecordKind kind, Material original, Material managed, Shader originalShader, Shader omniShader) => new Record
-        {
-            Kind = kind,
-            State = ClassifyCopy(managed != null ? managed : null),
-            Asset = (UnityEngine.Object)original ?? managed,
-            // Git で確かめるのは、Omni が作った複製です。元の Material は書き換えません。
-            AssetPath = managed != null ? AssetDatabase.GetAssetPath(managed) : string.Empty,
-            OriginalShader = ShaderName(originalShader),
-            OmniShader = ShaderName(omniShader),
-        };
 
         private static string ShaderName(Shader shader) => shader != null ? shader.name : "—";
 

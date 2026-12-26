@@ -21,7 +21,7 @@ Terms that appear in the editor UI are written exactly as the UI shows them.
 | <a id="diagnostic-display"></a>**diagnostic display** | 診断表示 | The yellow-and-black stripes with a red X drawn for materials that cannot be converted. It shows where such materials are used. |
 | <a id="fail-closed"></a>**fail closed** | Fail Closed | The policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to render correctly. |
 | <a id="guaranteed"></a>**guaranteed** | 保証済み | One of the conversion guarantee levels. The guarantee table has a record of rendering verified with these exact inputs. |
-| <a id="ledger"></a>**ledger** | 台帳 | The record of each material's shader before switching, used to return materials to the standard shaders (Assets/Radial/Mappings). |
+| <a id="ledger"></a>**ledger** | 台帳 | The file that records the GUIDs of bake records and similar items for each path (ProjectSettings/Omni/Generated.manifest.json). |
 | <a id="logarithmic-rendering"></a>**Logarithmic Rendering** | 対数レンダリング | One of the rendering modes chosen in the Omni Manager. Materials are switched to the logarithmic shader variants and drawn with the Radial mapping. |
 | <a id="logical-coordinates"></a>**Logical coordinates** | Logical 座標 | The high-precision coordinates Omni keeps as the source of truth for position, rotation and scale. Positions are 192-bit fixed-point numbers (Q95.96). |
 | <a id="logical-far"></a>**logical far** | 論理 Far | The logical-space distance beyond which objects are not drawn (farClip on RadialCamera). |

@@ -47,7 +47,7 @@ description: "シェーダーの変換が利用者の目線で何をするか。
 
 - 元の Shader と HLSL のファイルは、書き換えません。変更していない Package の include は、複製せず、元の `Packages/...` を参照します。
 - 標準へ戻すと、元の Shader へ戻ります。
-- 生成した Shader と HLSL の GUID は、元の Asset の GUID から計算します。`Assets/Radial` を消して作り直しても、元のファイルを移動しても、同じ GUID になるので、参照は切れません。ただし、`Assets/Radial` には、Omni の複製に置き換えた Material と、その記録(台帳)も入っています。消す前に、標準へ戻してください([マテリアルの管理](materials.md))。
+- 生成した Shader と HLSL の GUID は、元の Asset の GUID から計算します。`Assets/Radial` を消して作り直しても、元のファイルを移動しても、同じ GUID になるので、参照は切れません。Omni が作る Material の複製も同じです。ただし、組み込みや Package の Material の複製に自分で加えた編集は、`Assets/Radial` を消すと失われます([マテリアルの管理](materials.md))。
 - 対数のまま保存した Material が使う Shader が `Assets/Radial` に無いときは、対数へ切り替えるときと、ビルドの前に、作り直します。
 - 生成した本文に、日時や、開発した機械の絶対のパスは入りません。
 - 生成した物を、手で編集すると、出力のハッシュが合わないとして、上書きを止めます。

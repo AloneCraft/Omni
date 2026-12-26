@@ -20,22 +20,19 @@ namespace Omni.Editor.Manager.Tests
         private const string GeneratedFolder = "Assets/Radial/User/__OmniMaterialShaderFieldTests";
         private const string Fixture = "Assets/Developer/Tests/Fixtures/CustomShaders/A_CleanUnlit.shader";
         private const string RadialValue = "_RadialGlobal_";
-        private OmniMaterialShaderMappingStore m_Store;
 
         [SetUp]
         public void SetUp()
         {
             Delete();
             AssetDatabase.CreateFolder("Assets", Path.GetFileName(Folder));
-            m_Store = ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            OmniMaterialShaderSwitchService.SetStoreForTests(m_Store);
+            OmniMaterialCopyTestScope.Begin();
         }
 
         [TearDown]
         public void TearDown()
         {
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            UnityEngine.Object.DestroyImmediate(m_Store);
+            OmniMaterialCopyTestScope.End();
             Delete();
         }
 
@@ -219,7 +216,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Shader source = CreateSource(out Shader copy);
             string path = Folder + "/Holder.asset";
-            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>(), path);
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<OmniMaterialReferenceHolderForTests>(), path);
             var material = new Material(source) { name = "Inside" };
             material.SetColor("_BaseColor", Color.green);
             AssetDatabase.AddObjectToAsset(material, path);

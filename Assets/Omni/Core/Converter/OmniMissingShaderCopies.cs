@@ -23,7 +23,9 @@ namespace Omni.Converter
         /// </summary>
         internal static int Restore(string folder = "Assets")
         {
-            Dictionary<string, List<string>> missing = FindMissing(folder);
+            var paths = new List<string>();
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { folder })) paths.Add(AssetDatabase.GUIDToAssetPath(guid));
+            Dictionary<string, List<string>> missing = FindMissing(paths);
             if (missing.Count == 0) return 0;
 
             var restored = new List<string>();
@@ -50,6 +52,21 @@ namespace Omni.Converter
             return restored.Count;
         }
 
+        /// <summary>
+        /// 渡した資産のうち、消えている対数用シェーダーを指す Material を返します。Omni が作る物でないシェーダーは数えません。
+        /// </summary>
+        internal static List<string> FindReferrers(IEnumerable<string> assetPaths)
+        {
+            var referrers = new List<string>();
+            Dictionary<string, List<string>> missing = FindMissing(assetPaths);
+            if (missing.Count == 0) return referrers;
+            foreach (string sourceGuid in AssetDatabase.FindAssets("t:Shader"))
+                if (missing.TryGetValue(
+                        OmniGeneratedShaderGuid.Compute(OmniGeneratedShaderGuid.ShaderKind, sourceGuid), out List<string> materials))
+                    referrers.AddRange(materials);
+            return referrers;
+        }
+
         private static void RestoreOriginal(IEnumerable<string> paths)
         {
             var targets = new List<KeyValuePair<Material, Shader>>();
@@ -63,13 +80,12 @@ namespace Omni.Converter
         }
 
         // 見つからないシェーダーの GUID と、それを指す Material のパスです。
-        private static Dictionary<string, List<string>> FindMissing(string folder)
+        private static Dictionary<string, List<string>> FindMissing(IEnumerable<string> assetPaths)
         {
             var missing = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             var known = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string materialGuid in AssetDatabase.FindAssets("t:Material", new[] { folder }))
+            foreach (string path in assetPaths)
             {
-                string path = AssetDatabase.GUIDToAssetPath(materialGuid);
                 // Material を中に持つ .asset（TextMesh Pro のフォントなど）も調べます。モデルなど、文字で読めない物は対象外です。
                 if (!path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) &&
                     !path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
@@ -90,7 +106,7 @@ namespace Omni.Converter
             return missing;
         }
 
-        private static bool Exists(string guid)
+        internal static bool Exists(string guid)
         {
             // 消えた資産のパスを、GUIDToAssetPath がしばらく返すことがあるので、ファイルも確かめます。
             string path = AssetDatabase.GUIDToAssetPath(guid);

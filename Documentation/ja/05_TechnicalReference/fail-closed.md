@@ -72,6 +72,7 @@ Camera MotionVectors と SSAO は、対数への切替が自動でつなぎま�
 | --- | --- |
 | 変換エラーの診断表示が元に戻されていない | Omni Manager で「標準レンダリング」を選んで元に戻す |
 | ビルド前の準備で、変換保証の判定が「変換不能」の系統がある | Console の `[OmniShaderGen]` で外れた目印を見て、パッケージを規約の範囲の版にする([シェーダーの解析・変換・注入](shader-conversion.md)) |
+| ビルドする Scene か Resources が、無くなった対数版の Shader か、Omni が作る Material の複製を参照している | Build Settings からビルドし直す。同じ GUID で作り直される。`BuildPipeline.BuildPlayer` を直接呼ぶときは、その前に `OmniRadialBuildPreparation.Prepare()` を呼ぶ。それでも止まるときは、元の Material が無いので、別の Material を割り当てる |
 | ビルドする Scene か Resources の VFX の対数用の写しが無い、古い、または検査に落ちた | Console の理由を見て元の VFX を直し、Build Settings からビルドし直す。`BuildPipeline.BuildPlayer` を直接呼ぶときは、その前に `OmniRadialBuildPreparation.Prepare()` を呼ぶ([VFX Graph](../02_UserGuide/vfx-graph.md)) |
 | 有効な RadialCamera を含む Scene と、DOTS の SubScene を含む Scene を同じ Player に入れる | 別の Player に分ける。0.1 は DOTS／Entities Graphics の描画を対数の対象にしない |
 | `OmniLightProbeSpaceRequirement` を置いた Root で、Light Probe の空間の約束が満たされない | Root の Omni Light Probe Space を確かめ直す([Light Probe](../02_UserGuide/light-probes.md)) |

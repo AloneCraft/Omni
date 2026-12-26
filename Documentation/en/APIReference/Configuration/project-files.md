@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: de3503fd07d198f9
+translationOf: 8fa884122e5cf7dd
 ---
 # Files Omni creates in your project
 
@@ -12,7 +12,7 @@ The core of Omni is inside the package (`Packages/com.alonecraft.omni`). This pa
 
 | Location | Contents | Version control |
 | --- | --- | --- |
-| `Assets/Radial/` | Generated items such as converted Shaders, managed Materials and their ledger, bakes, and sidecars for Scene BRG | Commit |
+| `Assets/Radial/` | Generated items such as converted Shaders, managed Materials, bakes, and sidecars for Scene BRG | Commit |
 | `ProjectSettings/Omni/Generated.manifest.json` | The GUIDs of generated items and their correspondence with the original Assets | Commit |
 | `ProjectSettings/Omni/RenderingMode.json` | The rendering mode you chose (standard or logarithmic) | Commit |
 | `ProjectSettings/OmniEditorSettings.asset` | Settings of the Omni Editor (display language, default values for the Scene View, and so on) | Commit if you share it |
@@ -33,9 +33,8 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 | `Hlsl/` | Switching to logarithmic rendering | Your own includes (HLSL) that needed conversion |
 | `Project/`, `Packages/` | Preparing Scene BRG, switching to logarithmic rendering, and similar | Logarithmic Materials made from the original Materials, and logarithmic copies (`.vfx`) made from the original VFX. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path. Only for VFX copies, `Resources` in the path becomes `Resources_Omni`, so that Unity does not treat it as a Resources folder |
 | `VfxGraphs/` | Switching to logarithmic rendering | Copies of the Shader Graphs that VFX copies use. Made only for those that read scene depth |
-| `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, or Material Variants). Named `BuiltIn_<hash>.mat` |
-| `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named `Unsupported_<hash>.mat` |
-| `Mappings/MaterialShaderMappings.asset` | Switching (applying and restoring) | The ledger. A record of the original Material for each reference replaced with a managed or diagnostic Material. Writable Materials have no record |
+| `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, inside a model or a Shader Graph, used by 3D text, or Material Variants). Named `<original GUID>_<number inside the original file>.mat` |
+| `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named in the same way as managed Materials |
 | `Bake/<Scene name>.RadialBake.asset` | Baking | Bake data for each Scene |
 | `Resources/RadialBakeRegistry.asset` | Baking | Correspondence between Scenes and bake data. Read from `Resources` at runtime |
 | `BRG/Materials/`, `BRG/Shaders/` | Preparing Scene BRG | Sidecars (Material and Shader) for each original Material. Named `<GUID>_BRG.mat` and `<GUID>_BRG.shader` |
@@ -43,8 +42,9 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 | `BRG/Editor/RadialBrgMaterialManifest.asset` | Preparing Scene BRG | Correspondence between original Materials and sidecars |
 | `Diagnostics/` | "Export Report" in "Omni Shader Diagnostic" | Shader diagnostic results (`<Shader name>.omni-shader-diagnostic.json`). Created only when needed |
 
-- Generated items that are confirmed to have lost their original file and that nothing refers to are moved to the OS recycle bin when the Editor is idle. In version control, they appear as deletions. Only converted Shaders, sidecars, managed Materials, and diagnostic Materials are removed. Bake records and the ledger are not removed.
-- When you return to "Standard Rendering", the references are restored to the original Materials. Diagnostic Materials are removed together with their records. Managed Materials are removed in the "entire project" scope. In the "loaded Scenes" scope, they are kept, because other Scenes may still refer to them.
+- Generated items that are confirmed to have lost their original file and that nothing refers to are moved to the OS recycle bin when the Editor is idle. In version control, they appear as deletions. Only converted Shaders, sidecars, managed Materials, and diagnostic Materials are removed. Bake records are not removed.
+- When you return to "Standard Rendering", the references are restored to the original Materials. Diagnostic Materials are removed. In the "entire project" scope, only the managed Materials that are copies of Materials in that scope are removed. In the "loaded Scenes" scope, they are kept, because other Scenes may still refer to them.
+- Copies of Materials inside a model (such as FBX), Package Materials, and built-in Materials are not in the "entire project" scope. Open the Scenes that use them and go back in the "loaded Scenes" scope.
 - The old `Assets/Radial/Generated.manifest.json` used by earlier versions is read only during the first migration. Omni neither rewrites nor deletes this file.
 
 ### Version control
@@ -52,13 +52,13 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 Put all of `Assets/Radial`, including the `.meta` files, under version control.
 
 - Scenes and Prefabs refer to managed Materials and diagnostic Materials by GUID. A Scene also refers to bake data by GUID. Without them, the references break.
-- Without the ledger (`Mappings/`), "Standard Rendering" cannot return the references that were replaced with managed or diagnostic Materials. Writable Materials go back without the ledger.
-- Converted Shaders and sidecars can be regenerated. Their GUIDs are computed from the GUID of the original Asset, so they stay the same. The GUIDs of managed Materials and bake records depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the ledger and the Scenes.
+- The GUIDs of managed Materials and diagnostic Materials are computed from the GUID of the original Material. If the files are missing, Omni recreates them with the same GUIDs at a switch and before a build that uses logarithmic rendering, so the references come back. However, edits you made yourself to a copy of a built-in or package Material are lost if the file is missing.
+- Converted Shaders and sidecars can be regenerated. Their GUIDs are computed from the GUID of the original Asset, so they stay the same. The GUIDs of bake records depend on `Generated.manifest.json`. It is safer to keep generated items from the same point in time as the Scenes.
 - You do not need to commit the diagnostic results in `Diagnostics/`.
 
 ### If you delete it
 
-If you delete `Assets/Radial`, the references in Materials, Scenes, and Prefabs that used the generated items break. Converted Shaders are recreated with the same GUIDs when you switch to logarithmic rendering. For managed Materials and similar items, the same GUIDs are restored when they are recreated, if `ProjectSettings/Omni/Generated.manifest.json` remains. Writable Materials can go back to the original Shader with "Standard Rendering" even after you delete `Assets/Radial`. However, if you delete the ledger (`Mappings/`), the references that were replaced with managed or diagnostic Materials cannot be returned.
+If you delete `Assets/Radial`, the references in Materials, Scenes, and Prefabs that used the generated items break. Converted Shaders are recreated with the same GUIDs when you switch to logarithmic rendering. For managed Materials and diagnostic Materials, Omni finds the original Materials from the references that remain in Scenes and Prefabs, and recreates the files with the same GUIDs at a switch and before a build that uses logarithmic rendering. Even after you delete `Assets/Radial`, "Standard Rendering" returns both the Shaders and the references. For bake records, the same GUIDs are restored when they are recreated, if `ProjectSettings/Omni/Generated.manifest.json` remains.
 
 ## ProjectSettings/Omni/Generated.manifest.json
 
@@ -158,7 +158,7 @@ At the top of the Omni Manager, switch back to "Standard Rendering", and check t
 
 | Content | File | Function or constant |
 | --- | --- | --- |
-| Paths of generated items | `Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs` | `UserDataRoot`, `UserShaderRoot`, `PackagesRoot`, `UserHlslRoot`, `GuidManifestPath`, `LegacyGuidManifestPath`, `MaterialMappingPath`, `ManagedBuiltInMaterialRoot`, `ManagedDiagnosticMaterialRoot` |
+| Paths of generated items | `Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs` | `UserDataRoot`, `UserShaderRoot`, `PackagesRoot`, `UserHlslRoot`, `GuidManifestPath`, `LegacyGuidManifestPath`, `ManagedBuiltInMaterialRoot`, `ManagedDiagnosticMaterialRoot` |
 | GUID records | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `ManifestData`, `Entry` (`path`, `guid`, `sourceGuid`, `sourceLocalId`, `sourceName`) |
 | Rendering mode record | `Assets/Omni/Core/Editor/Manager/OmniRenderingModeSettings.cs` | `DefaultPath`, `SetMode` |
 | Editor settings | `Assets/Omni/Core/Editor/State/OmniEditorSettings.cs` | `FilePath` attribute |
@@ -166,6 +166,7 @@ At the top of the Omni Manager, switch back to "Standard Rendering", and check t
 | BRG sidecars | `Assets/Omni/Core/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs` | `GeneratedRoot`, `MaterialsRoot`, `ShadersRoot`, `ManifestPath` |
 | Cleaning up generated items whose original was lost | `Assets/Omni/Core/Editor/Manager/RadialOrphanGeneratedAssetSweeper.cs` | Class description (allow-list method) |
 | Handling when returning to standard | `Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs` | Branch for `ReferenceScope.ProjectAssets` |
+| Names and GUIDs of managed and diagnostic Materials | `Assets/Omni/Core/Converter/OmniMaterialCopies.cs` | `ComputeGuid`, `Write`, `FindMissing` |
 | Records of confirmations | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs`, `OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
 | Records of AI conversion requests | `Assets/Omni/Core/Editor/Manager/AiConversion/OmniAiConversionStore.cs` | `RelativeBaseDirectory` |
 | Record of the VFX copy check | `Assets/Omni/Core/Converter/OmniVfxCopyInspector.cs` | `VerifiedPath` |

@@ -265,6 +265,46 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Guard_StopsABuildWhoseSceneRefersToAMissingMaterialCopy()
+        {
+            const string folder = "Assets/__OmniRadialBuildPreparationTests";
+            const string litPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat";
+            OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);
+            OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" });
+            EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
+            AssetDatabase.DeleteAsset(folder);
+            AssetDatabase.CreateFolder("Assets", System.IO.Path.GetFileName(folder));
+            try
+            {
+                string path = folder + "/Missing.unity";
+                var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                    UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+                GameObject.CreatePrimitive(PrimitiveType.Cube).GetComponent<Renderer>().sharedMaterial =
+                    AssetDatabase.LoadAssetAtPath<Material>(litPath);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, path);
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                    UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+                // 元の無い写しへの参照に書き換えます。
+                string text = System.IO.File.ReadAllText(path), material = AssetDatabase.AssetPathToGUID(litPath);
+                StringAssert.Contains(material, text);
+                System.IO.File.WriteAllText(path, text.Replace(material, OmniMaterialCopies.ComputeGuid(
+                    OmniMaterialCopies.Kind.Radial, new string('f', 32), 2100000)));
+                AssetDatabase.ImportAsset(path);
+                EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
+                Assert.IsTrue(OmniRadialBuildPreparation.TryVerify(out string reason), reason);
+
+                BuildFailedException exception = Assert.Throws<BuildFailedException>(
+                    () => new OmniRadialBuildPreparationGuard().OnPreprocessBuild(null));
+                StringAssert.Contains(path, exception.Message);
+            }
+            finally
+            {
+                EditorBuildSettings.scenes = scenes;
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [Test]
         public void Prepare_RegeneratesEvenWhenOutputsExist_LogsVerdicts()
         {
             OmniRadialBuildPreparation.RegisterRadialModeProbe(() => true);

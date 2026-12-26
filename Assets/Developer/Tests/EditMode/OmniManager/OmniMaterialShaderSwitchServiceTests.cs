@@ -15,7 +15,6 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniMaterialShaderSwitchServiceTests
     {
         private const string TestRoot="Assets/__OmniMaterialShaderSwitchTests";
-        private OmniMaterialShaderMappingStore m_Store;
         private Shader m_Source;
         private Shader m_Target;
         private string m_QueueGraphPath;
@@ -31,10 +30,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(this.m_Target,Is.Not.Null);
 
             OmniShaderCatalogResolver.SetPairForTests(this.m_Source,this.m_Target);
-            this.m_Store=ScriptableObject.CreateInstance<OmniMaterialShaderMappingStore>();
-            // Scene を開くと、どこからも参照されない物は消えます。消えると、本物の記録へ書いてしまいます。
-            this.m_Store.hideFlags=HideFlags.HideAndDontSave;
-            OmniMaterialShaderSwitchService.SetStoreForTests(this.m_Store);
+            OmniMaterialCopyTestScope.Begin();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
         }
 
@@ -43,8 +39,7 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniShaderCatalogResolver.ResetForTests();
             OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
-            OmniMaterialShaderSwitchService.SetStoreForTests(null);
-            Object.DestroyImmediate(this.m_Store);
+            OmniMaterialCopyTestScope.End();
             AssetDatabase.DeleteAsset(TestRoot);
             if(!string.IsNullOrEmpty(this.m_QueueGraphPath))
             {
@@ -62,13 +57,9 @@ namespace Omni.Editor.Manager.Tests
             {
                 materials.Add(AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid)));
             }
-            foreach(OmniMaterialShaderMappingStore.BuiltInReplacement entry in this.m_Store.BuiltInReplacements)
+            foreach(OmniMaterialCopies.Copy copy in OmniMaterialCopies.Collect(null))
             {
-                materials.Add(entry.OriginalMaterial);
-            }
-            foreach(OmniMaterialShaderMappingStore.DiagnosticReplacement entry in this.m_Store.DiagnosticReplacements)
-            {
-                materials.Add(entry.OriginalMaterial);
+                materials.Add(copy.Original);
             }
             return OmniMaterialShaderSwitchService.Revert(materials,false);
         }
@@ -713,7 +704,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(plan.DiagnosticItems[0].FailureReason,Is.Not.Empty);
             Assert.That(valid.shader,Is.SameAs(this.m_Source));
             Assert.That(invalid.shader,Is.SameAs(unsupported));
-            Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+            Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
         }
 
         [Test]
@@ -739,7 +730,7 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.Apply(plan);
                 Assert.That(applied.Succeeded,Is.True,applied.Reason);
                 Assert.That(applied.ConversionErrorCount,Is.EqualTo(1));
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
                 Material diagnostic=firstRenderer.sharedMaterial;
                 Assert.That(diagnostic,Is.Not.Null);
                 Assert.That(secondRenderer.sharedMaterial,Is.SameAs(diagnostic));
@@ -750,18 +741,18 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.Analyze(new[] { diagnostic });
                 Assert.That(repeated.IsApplicable,Is.True,string.Join("\n",repeated.HardIssues));
                 Assert.That(OmniMaterialShaderSwitchService.Apply(repeated).Changed,Is.Zero);
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
 
                 OmniMaterialShaderSwitchService.Result restored=
                     RevertTestMaterials();
                 Assert.That(restored.Succeeded,Is.True,restored.Reason);
                 Assert.That(firstRenderer.sharedMaterial,Is.SameAs(original));
                 Assert.That(secondRenderer.sharedMaterial,Is.SameAs(original));
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
             }
             finally
             {
-                if(this.m_Store.DiagnosticReplacements.Count>0)
+                if(OmniMaterialCopyTestScope.Diagnostic.Count>0)
                     RevertTestMaterials();
                 Object.DestroyImmediate(first);
                 Object.DestroyImmediate(second);
@@ -795,7 +786,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(scenes.ReopenSecond().sharedMaterial,Is.SameAs(diagnostic));
             Assert.That(RadialRenderingSwitch.RemainingRadialMaterialPaths(
                 OmniMaterialScanner.ScanUsedInActiveScene()),Does.Contain(AssetDatabase.GetAssetPath(original)));
-            Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+            Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
 
             restored=OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
             Assert.That(restored.Succeeded,Is.True,restored.Reason);
@@ -803,7 +794,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.SameAs(original));
             scenes.SaveBoth();
             Assert.That(RevertTestMaterials().Succeeded,Is.True);
-            Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+            Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
         }
 
         private sealed class DiagnosticScenePair:System.IDisposable
@@ -903,11 +894,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(restored.Succeeded,Is.True,restored.Reason);
                 holder=AssetDatabase.LoadAssetAtPath<OmniMaterialReferenceHolderForTests>(holderPath);
                 Assert.That(holder.Material,Is.SameAs(original));
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
             }
             finally
             {
-                if(this.m_Store.DiagnosticReplacements.Count>0)
+                if(OmniMaterialCopyTestScope.Diagnostic.Count>0)
                     OmniMaterialShaderSwitchService.RevertProjectAssets(
                         new[]{original},dryRun:false);
                 OmniMaterialShaderSwitchService.SetProjectDirtySceneGuardOverrideForTests(false);
@@ -933,6 +924,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>途中で止まって対数と標準が混ざっても、記録なしで続きから進み、戻せます。</summary>
+        /// <summary>モデルや組み込みのように、1 つのファイルに Material がたくさんあると、置き場所だけでは並びが決まりません。</summary>
+        [Test]
+        public void ManyMaterialsInOneFile_AreNotMistakenForAChangeAfterPreflight()
+        {
+            string path=TestRoot+"/Holder.asset";
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<OmniMaterialReferenceHolderForTests>(),path);
+            var materials=new List<Material>();
+            for(int index=0;index<40;index++)
+            {
+                var material=new Material(this.m_Source) { name="Inside"+index };
+                AssetDatabase.AddObjectToAsset(material,path);
+                // 置き場所の順ではない渡し方にします。
+                materials.Insert(index*7%(index+1),material);
+            }
+            AssetDatabase.SaveAssets();
+
+            OmniMaterialShaderSwitchService.Result applied=
+                OmniMaterialShaderSwitchService.Apply(OmniMaterialShaderSwitchService.Analyze(materials));
+
+            Assert.That(applied.Succeeded,Is.True,applied.Reason);
+            Assert.That(applied.Changed,Is.EqualTo(materials.Count));
+            Assert.That(materials.TrueForAll(material=>material.shader==this.m_Target),Is.True);
+        }
+
         [Test]
         public void HalfSwitchedMaterials_ContinueAndRestoreWithoutARecord()
         {
@@ -1124,7 +1139,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ReconcileLedger_ReleasesDiagnosticOnlyWhenItsCauseIsResolvedThenConvertsAgain()
+        public void ReconcileCopies_ReleasesDiagnosticOnlyWhenItsCauseIsResolvedThenConvertsAgain()
         {
             Material builtIn=AssetDatabase.GetBuiltinExtraResource<Material>("Default-ParticleSystem.mat");
             Shader urpParticlesUnlit=Shader.Find("Universal Render Pipeline/Particles/Unlit");
@@ -1139,21 +1154,21 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.Analyze(new[] { builtIn });
                 Assert.That(diagnosticPlan.DiagnosticItems,Has.Count.EqualTo(1));
                 Assert.That(OmniMaterialShaderSwitchService.Apply(diagnosticPlan).Succeeded,Is.True);
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
 
-                // 原因が残っている間は、記録を外さず何も変えない。
-                Assert.That(OmniMaterialShaderSwitchService.ReconcileLedger(
+                // 原因が残っている間は、写しを外さず何も変えない。
+                Assert.That(OmniMaterialShaderSwitchService.ReconcileCopies(
                     new[] { builtIn },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details),
                     Is.Zero);
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
                 Assert.That(renderer.sharedMaterial,Is.Not.SameAs(builtIn));
 
-                // 変換器の側が直って変換できるようになったら、記録を外して元の参照へ戻す。
+                // 変換器の側が直って変換できるようになったら、写しを外して元の参照へ戻す。
                 OmniShaderCatalogResolver.SetPairForTests(urpParticlesUnlit,this.m_Target);
-                Assert.That(OmniMaterialShaderSwitchService.ReconcileLedger(
+                Assert.That(OmniMaterialShaderSwitchService.ReconcileCopies(
                     new[] { builtIn },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details),
                     Is.EqualTo(1));
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
                 Assert.That(renderer.sharedMaterial,Is.SameAs(builtIn));
 
                 OmniMaterialShaderSwitchService.Plan convertPlan=
@@ -1286,10 +1301,7 @@ namespace Omni.Editor.Manager.Tests
                 }
                 {
                     //管理Materialは親を持たない独立Materialで、変換先Shaderと上書き値を持ちます
-                    OmniMaterialShaderMappingStore.BuiltInReplacement replacement=
-                        this.m_Store.FindBuiltIn(variant,this.m_Target);
-                    Assert.That(replacement,Is.Not.Null);
-                    managed=replacement.ManagedMaterial;
+                    managed=OmniMaterialCopies.Find(OmniMaterialCopies.Kind.Radial,variant);
                     Assert.That(managed,Is.Not.Null);
                     Assert.That(managed.isVariant,Is.False);
                     Assert.That(managed.shader,Is.SameAs(this.m_Target));
@@ -1464,11 +1476,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 診断表示にしたあと、利用者が原因（Original の Shader）を直した記録は古い。残すと、直した Material が通常に
-        /// 変換されても台帳だけが残り、Player Build が「診断表示が未復元」で止まる（Boat Attack の受入で再現）。
+        /// 診断表示にしたあと、利用者が原因（Original の Shader）を直した写しは古い。残すと、直した Material が通常に
+        /// 変換されても写しだけが残り、Player Build が「診断表示が未復元」で止まる（Boat Attack の受入で再現）。
         /// </summary>
         [Test]
-        public void ReconcileLedger_DiagnosticCauseFixed_SceneReferencesOriginal_RetiresTheStaleRecord()
+        public void ReconcileCopies_DiagnosticCauseFixed_SceneReferencesOriginal_RetiresTheStaleCopy()
         {
             Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
             Assert.That(unsupported,Is.Not.Null);
@@ -1482,7 +1494,7 @@ namespace Omni.Editor.Manager.Tests
                     OmniMaterialShaderSwitchService.Analyze(new[] { original });
                 Assert.That(plan.DiagnosticItems,Has.Count.EqualTo(1),string.Join("\n",plan.Issues));
                 Assert.That(OmniMaterialShaderSwitchService.Apply(plan).Succeeded,Is.True);
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
 
                 // 利用者が原因を直す（Material の Shader を URP の Shader へ替える）。Scene は元の Material を参照している。
                 original.shader=this.m_Source;
@@ -1490,16 +1502,16 @@ namespace Omni.Editor.Manager.Tests
                 EditorUtility.SetDirty(original);
 
                 var details=new List<string>();
-                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileCopies(
                     new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,details);
 
-                Assert.That(reconciled,Is.EqualTo(1),"the stale diagnostic record is retired");
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(reconciled,Is.EqualTo(1),"the stale diagnostic copy is retired");
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
                 OmniMaterialShaderSwitchService.Plan again=
                     OmniMaterialShaderSwitchService.Analyze(new[] { original });
                 Assert.That(again.Items,Has.Count.EqualTo(1),string.Join("\n",again.Issues));
                 Assert.That(OmniMaterialShaderSwitchService.Apply(again).Succeeded,Is.True);
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty,"no diagnostic ledger entry remains after the re-switch");
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty,"no diagnostic copy remains after the re-switch");
                 Assert.That(OmniMaterialShaderSwitchService.IsApplied(original),Is.True);
             }
             finally
@@ -1509,9 +1521,9 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>シーンが管理の診断 Material を参照したまま Original の Shader だけを直した場合も、参照を戻して記録を退役させる。</summary>
+        /// <summary>シーンが管理の診断 Material を参照したまま Original の Shader だけを直した場合も、参照を戻して写しを片づける。</summary>
         [Test]
-        public void ReconcileLedger_DiagnosticCauseFixed_SceneStillReferencesManaged_RestoresTheReference()
+        public void ReconcileCopies_DiagnosticCauseFixed_SceneStillReferencesManaged_RestoresTheReference()
         {
             Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
             Material original=CreateMaterial("DiagnosticCauseFixedManaged",unsupported);
@@ -1526,11 +1538,11 @@ namespace Omni.Editor.Manager.Tests
 
                 original.shader=this.m_Source;
                 EditorUtility.SetDirty(original);
-                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileCopies(
                     new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
 
                 Assert.That(reconciled,Is.EqualTo(1));
-                Assert.That(this.m_Store.DiagnosticReplacements,Is.Empty);
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
                 Material after=renderer.sharedMaterial;
                 Assert.That(after==original,Is.True,
                     "the reference goes back to the original Material: after id="+after.GetEntityId()+" path='"+
@@ -1544,9 +1556,9 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>意図した失敗は維持する: 原因（Original の Shader）が変わらない診断の記録は、整理しても残る。</summary>
+        /// <summary>意図した失敗は維持する: 原因（Original の Shader）が変わらない診断の写しは、整理しても残る。</summary>
         [Test]
-        public void ReconcileLedger_DiagnosticCauseNotFixed_KeepsTheRecord()
+        public void ReconcileCopies_DiagnosticCauseNotFixed_KeepsTheCopy()
         {
             Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
             Material original=CreateMaterial("DiagnosticCauseRemains",unsupported);
@@ -1557,11 +1569,11 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniMaterialShaderSwitchService.Apply(
                     OmniMaterialShaderSwitchService.Analyze(new[] { original })).Succeeded,Is.True);
 
-                int reconciled=OmniMaterialShaderSwitchService.ReconcileLedger(
+                int reconciled=OmniMaterialShaderSwitchService.ReconcileCopies(
                     new[] { original },OmniMaterialShaderSwitchService.ReferenceScope.LoadedScenes,null);
 
                 Assert.That(reconciled,Is.Zero);
-                Assert.That(this.m_Store.DiagnosticReplacements,Has.Count.EqualTo(1));
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(1));
             }
             finally
             {

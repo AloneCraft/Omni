@@ -204,7 +204,7 @@ namespace Omni.Editor.Manager
         public string RestoreDetail;
 
         /// <summary>
-        /// 最初からRadialのMaterialです（UB-009）。Shader自身が対数契約を実装し、台帳にも標準版にも
+        /// 最初からRadialのMaterialです（UB-009）。Shader自身が対数契約を実装し、写しにも標準版にも
         /// 対応しないため、標準へ戻す対象ではありません。<see cref="RestoreDetail"/> が設定される条件と同じです。
         /// </summary>
         public bool IsNativeRadial;
@@ -516,7 +516,7 @@ namespace Omni.Editor.Manager
                 return entry;
             }
 
-            // Project表示では台帳上の診断も表示する。Sceneでは実際に参照する管理Materialだけを数える。
+            // Project表示では、診断表示の写しがあるMaterialも表示する。Sceneでは実際に参照する管理Materialだけを数える。
             if(includeProjectDiagnostic&&OmniMaterialShaderSwitchService.TryGetManagedDiagnostic(
                     material,out Material managedDiagnostic,out Shader originalShader,
                     out string sourceDiagnosticReason))

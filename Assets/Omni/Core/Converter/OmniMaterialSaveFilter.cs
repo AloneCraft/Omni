@@ -7,9 +7,10 @@ using UnityEngine;
 namespace Omni.Converter
 {
     /// <summary>
-    /// 対数用シェーダーの Material のうち、Unity の見直しだけで変わった物を保存しません。
+    /// 対数用シェーダーの Material と、Omni の写しのうち、Unity の見直しだけで変わった物を保存しません。
     /// URP は、名前の違う対数用シェーダーを知らないので、描画や読み込みのたびに MotionVectors の Pass を有効にして
     /// 「変更あり」にします。そのまま保存すると、触っていない .mat まで今の形式で書き直され、標準へ戻しても差分が残ります。
+    /// 写し（<see cref="OmniMaterialCopies"/>）の中身も、元だけで決まらなくなります。
     /// </summary>
     internal sealed class OmniMaterialSaveFilter : AssetModificationProcessor
     {
@@ -35,10 +36,11 @@ namespace Omni.Converter
         /// <summary>ファイルの中身に Unity の見直しだけを当てると、今の Material と同じになるなら true です。</summary>
         internal static bool IsOnlyRevalidated(string path)
         {
-            if (!path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) || !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) ||
-                RadialSourceResolver.IsGeneratedPath(path)) return false;
+            if (!path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) || !path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase)) return false;
+            bool isCopy = OmniMaterialCopies.TryParse(path, out _, out _, out _);
+            if (!isCopy && RadialSourceResolver.IsGeneratedPath(path)) return false;
             var material = AssetDatabase.LoadMainAssetAtPath(path) as Material;
-            if (material == null || !RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader))) return false;
+            if (material == null || !isCopy && !RadialSourceResolver.IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader))) return false;
             foreach (UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(path))
                 if (asset != material && EditorUtility.IsDirty(asset)) return false;
 

@@ -2,7 +2,7 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: 7f2f9f273e6e51cd
+translationOf: 10bae5e81639c9d3
 ---
 # Using the editor API
 
@@ -24,9 +24,10 @@ This guide illustrates three public APIs commonly used from editor scripts: `Omn
 
 `OmniRadialBuildPreparation.Prepare(scenePaths)` does the following before a build that needs logarithmic rendering.
 
-1. It recreates the logarithmic variants of the standard URP shaders with the current converter.
-2. It writes the conversion-guarantee result (guaranteed, validated only, or unconvertible) to the build log, one line for each family.
-3. If a variant cannot be created, or any result is "unconvertible", it throws `BuildFailedException`. This is a state in which the build must not start.
+1. It recreates, with the same GUIDs, the logarithmic shaders and the Omni copies of Materials that Materials, Scenes, or Prefabs refer to but that no longer exist.
+2. It recreates the logarithmic variants of the standard URP shaders with the current converter.
+3. It writes the conversion-guarantee result (guaranteed, validated only, or unconvertible) to the build log, one line for each family.
+4. If a variant cannot be created, or any result is "unconvertible", it throws `BuildFailedException`. This is a state in which the build must not start.
 
 Omni decides whether logarithmic rendering is needed. For a build that does not use logarithmic rendering, `Prepare` does nothing.
 

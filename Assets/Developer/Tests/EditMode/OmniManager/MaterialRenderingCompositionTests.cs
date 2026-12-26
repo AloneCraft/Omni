@@ -169,7 +169,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(OmniL10n.Tr(expectedKey)));
         }
 
-        // UB-009: 最初からRadialのMaterial（Shader自身が対数契約を実装し、標準版も台帳も無い）は、
+        // UB-009: 最初からRadialのMaterial（Shader自身が対数契約を実装し、標準版も写しも無い）は、
         // 対数として数えつつ、標準へ戻す対象からは外す。
 
         [Test]
