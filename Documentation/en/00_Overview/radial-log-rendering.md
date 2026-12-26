@@ -2,7 +2,7 @@
 id: overview.radial-log-rendering
 status: draft
 description: This page explains the idea behind logarithmic rendering (Radial) without equations. The direction from your eye is kept, and only the distance is compressed when drawing. You can check this with a ruler diagram and a 3D diagram.
-translationOf: 69b899a40208c372
+translationOf: 6dc66c609c8e3107
 ---
 # Radial logarithmic rendering, intuitively
 
@@ -56,7 +56,7 @@ Things you can try in the 3D diagram:
 
 ## Things to note
 
-- **Shapes compress differently along different directions.** Large distant objects become thin in the depth direction. When you get close to a very large sphere, such as one the size of Jupiter or Saturn, it can look angular. This is a known limit of Omni ([see the symptoms for rendering and lighting](../Support/Troubleshooting/rendering-and-lighting.md)).
+- **Shapes compress differently along different directions.** Large distant objects become thin in the depth direction, but not flat: a giant sphere becomes a dish whose hollow side faces the eye. When you get close to a very large sphere, such as one the size of Jupiter or Saturn, it can look angular. This is a known limit of Omni ([see the symptoms for rendering and lighting](../Support/Troubleshooting/rendering-and-lighting.md)).
 - **The compressed world looks correct only from the position of the eye.** Using an observer camera (Radial Observer Rig), you can view the compressed world from another place.
 - **Position calculations are not compressed.** Positions are held in Logical coordinates, and only the drawing step compresses them. Position and size values never become compressed values.
 

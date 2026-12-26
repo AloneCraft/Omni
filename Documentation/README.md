@@ -176,7 +176,7 @@ node Documentation/Tools/docs.mjs check
 
 ### 操作できる図
 
-`Shared/Interactive/<名前>/index.html` に、外部のファイルを読まない 1 つの HTML として置きます。見本は `Shared/Interactive/radial-mapping-explorer/` です。
+`Shared/Interactive/<名前>/index.html` に、1 つの HTML として置きます。外部のファイルは読みません(共通の部品 `../figure-dock.js` だけは読みます)。見本は `Shared/Interactive/radial-mapping-explorer/` です。
 
 ```html
 <iframe class="omni-interactive" src="../../Shared/Interactive/<名前>/index.html" title="題" loading="lazy" height="760"></iframe>
@@ -186,6 +186,10 @@ node Documentation/Tools/docs.mjs check
 
 - 言語は、埋め込み先のページの言語に合わせます(見本の冒頭の処理を使う)。
 - 枠の高さは、図のほうが中身に合わせます(見本の `fitFrame`)。
+- つまみ・ボタン・選択は、絵の外に置く物をすべて `figure-dock.js` の板へ入れます。操作部の要素に `data-dock` を付け、本体の最後で `<script src="../figure-dock.js"></script>` を読みます。
+  - 板は、操作している図の 1 枚だけが画面の下へ浮かびます。図の番号と、変わった所の囲みも、この部品が付けます。
+  - 浮かぶ操作部と浮かばない操作部を混ぜません。読む人が、どこを動かすと何が変わるかを見失うためです。
+  - 絵そのものを押す所(点を動かす、記号を選ぶ)は、絵の中に残します。
 - 図の計算が実装と同じ式か、説明用の式かを、図の中に書きます。
 
 操作できる図は、積極的に足します。数式や仕組みは、スライダーなどで動かして確かめられる形にすると伝わります。3D で見せる見本は `Shared/Interactive/radial-world-explorer/`(主観カメラと客観カメラを並べる図)です。作りたい図は、先に `docs.manifest.yaml` の `media` へ足します。

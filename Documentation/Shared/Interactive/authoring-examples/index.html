@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f6f4;color:#193c41;font:16px/1.55 system-ui,sans-serif}main{max-width:810px;margin:auto;padding:clamp(12px,3vw,25px)}header{display:flex;align-items:start;justify-content:space-between;gap:14px}h1{font-size:clamp(19px,4vw,27px);margin:0}p{margin:.55em 0}button,input,select{font:inherit;accent-color:#14665c}button,select{border:1px solid #75938d;border-radius:6px;background:#fff;color:#193c41;padding:.32em .58em}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #bd5d10}#controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px 18px;margin:14px 0}label{display:grid;font-size:.92em;gap:4px}input[type=range]{min-width:145px}output{display:block;font-weight:700}svg{width:100%;height:auto;display:block;background:#153540;border-radius:8px;margin:.65em 0}svg text{font:16px system-ui,sans-serif;fill:#fff}small{display:block;color:#496369}
 </style>
-<main><header><h1 id="title"></h1><button id="language" type="button"></button></header><p id="task"></p><div id="controls"></div><svg id="plot" viewBox="0 0 540 190" role="img" aria-labelledby="title result"></svg><output id="result" aria-live="polite"></output><p id="why"></p><small id="scope"></small></main>
+<main><header><h1 id="title"></h1><button id="language" type="button"></button></header><p id="task"></p><div id="controls" data-dock></div><svg id="plot" viewBox="0 0 540 190" role="img" aria-labelledby="title result"></svg><output id="result" aria-live="polite"></output><p id="why"></p><small id="scope"></small></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id), query=new URLSearchParams(location.search);
@@ -149,4 +149,5 @@ el('language').onclick=()=>{ja=!ja;initialize()};initialize();
 new ResizeObserver(()=>{
   try { if(frameElement) frameElement.style.height=Math.ceil(document.querySelector('main').getBoundingClientRect().height+3)+'px'; } catch {}
 }).observe(document.querySelector('main'));
-</script></html>
+</script><script src="../figure-dock.js"></script>
+</html>

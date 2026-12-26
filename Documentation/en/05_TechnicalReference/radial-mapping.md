@@ -6,7 +6,7 @@ verified:
   commit: f71de82f4
   date: 2026-11-28
   method: Every formula, constant and function name was checked against the files listed under Sources. The numerical examples were computed from the same formula in double precision. No numerical comparison with GPU output was made.
-translationOf: c7de988778f7b0ad
+translationOf: f375939ffce860cb
 ---
 # The radial logarithmic mapping
 
@@ -101,6 +101,7 @@ $$
 - Normals are transformed by the inverse transpose of $J$ and then normalized: the radial component is multiplied by $1/s_r$ and the tangential component by $1/s_t$.
 - In the limit at the origin $s_t = s_r = M/\ln 2$, and the mapping is a uniform magnification.
 - Far away, $s_r$ shrinks faster than $s_t$. The ratio $s_t / s_r$ grows like $\ln(d\,M)$, so objects become thinner along the depth direction. With $M = 1$ the ratio is about 6.9 at 1 km and about 36.8 at one light year.
+- An object that covers a wide angle as seen from the eye does not only become thin; it also bends, because a spherical surface centered on the eye is still a spherical surface centered on the eye after the mapping. For a distant sphere with angular radius $\theta$, the near side approaches a spherical surface of radius $F$, and the rim comes closer to the eye than the center by about $F(1 - \cos\theta)$. The result is a dish whose hollow side faces the eye.
 
 Lighting is computed at the unmapped position, not at the mapped position ([The space lighting is evaluated in](lighting-space.md)).
 

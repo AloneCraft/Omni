@@ -67,7 +67,7 @@
 	<button class="lang" id="lang" type="button"></button>
 </div>
 
-<div class="controls">
+<div class="controls" data-dock>
 	<div><label for="len"><span data-t="len"></span> <output id="lenOut"></output></label><input id="len" type="range" min="1" max="6" step="0.05" value="5.7"><small data-t="lenHelp"></small></div>
 	<div><label for="h"><span data-t="h"></span> <output id="hOut"></output></label><input id="h" type="range" min="-1" max="3" step="0.02" value="1.08"><small data-t="hHelp"></small></div>
 	<div><label for="wall"><span data-t="wall"></span> <output id="wallOut"></output></label><input id="wall" type="range" min="0.3" max="5" step="0.02" value="1.6"><small data-t="wallHelp"></small></div>
@@ -78,11 +78,13 @@
 	<div><label data-t="reset0"></label><button id="reset" type="button" data-t="reset"></button><small data-t="resetHelp"></small></div>
 </div>
 
+<div data-dock="line"><label for="depthMethod" data-t="depthMethod"></label><select id="depthMethod"><option value="1" data-t="mLinear"></option><option value="2" data-t="mTrue"></option></select></div>
+
 <h2 data-t="topTitle"></h2>
 <div class="labels" id="topLabels">
 	<div class="lab" id="cap0"></div>
 	<div class="lab" id="cap1"></div>
-	<div class="lab" id="cap2"><span id="cap2t"></span><select id="depthMethod"><option value="1" data-t="mLinear"></option><option value="2" data-t="mTrue"></option></select></div>
+	<div class="lab" id="cap2"><span id="cap2t"></span></div>
 </div>
 <div class="stage" id="topStage">
 	<canvas id="topGl"></canvas>
@@ -128,6 +130,7 @@ const TEXT = {
 		c0: '<b>① 論理空間</b> 本当の床と壁',
 		c1: '<b>② 写像後: GPU が描く三角形</b> 頂点を結んだ平らな面',
 		c2: '<b>③ 写像後: 陰面消去に使う奥行き</b>',
+		depthMethod: '3 つ目の絵の、奥行きの決め方',
 		mLinear: '奥行き線形補間(平らな面)', mTrue: '奥行き対数補間・交点方式(本当の面)',
 		eyeTitle: '2. 目から見る(画素をクリックすると、その視線を上段に出す)',
 		eTruth: '正解', eLinear: '奥行き線形補間', eLog: '奥行き対数補間', eFace: '交点方式',
@@ -157,6 +160,7 @@ const TEXT = {
 		c0: '<b>① Logical space</b> the real floor and wall',
 		c1: '<b>② Mapped: triangles the GPU draws</b> flat faces between mapped vertices',
 		c2: '<b>③ Mapped: depth used for hidden-surface removal</b>',
+		depthMethod: 'Depth method in the third view',
 		mLinear: 'Linear depth interpolation (flat face)', mTrue: 'Logarithmic depth interpolation / face-plane method (true surface)',
 		eyeTitle: '2. Seen from the eye (click a pixel to show its ray in the top row)',
 		eTruth: 'Ground truth', eLinear: 'Linear depth interpolation', eLog: 'Logarithmic depth interpolation', eFace: 'Face-plane method',
@@ -723,5 +727,6 @@ if (!topCtx) { const t = TEXT[lang]; for (const el of document.querySelectorAll(
 fitFrame();
 window.omniLongTriangle = { params, render, view, get ray() { return ray; }, set ray(v) { ray = v; } };
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>

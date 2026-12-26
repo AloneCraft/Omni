@@ -49,7 +49,7 @@
 	<button class="lang" id="lang" type="button"></button>
 </div>
 
-<div class="controls">
+<div class="controls" data-dock>
 	<div>
 		<label for="x"><span data-t="x"></span> <output id="xOut"></output></label>
 		<input id="x" type="range" min="-3" max="28.597" step="any" value="11.175">
@@ -221,5 +221,6 @@ window.addEventListener('resize', fitFrame);
 render();
 fitFrame();
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>

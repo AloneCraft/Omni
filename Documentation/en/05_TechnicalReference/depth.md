@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: Compare H2 D16, D24 and D32 with standard and legacy depth. Measure two-plate error and E25, and learn how passes write and recover the same depth.
-translationOf: 9e019084fe63acaa
+translationOf: 48ca4baad7b500d4
 ---
 # Depth buffer and depth precision
 
@@ -92,26 +92,28 @@ We measured LargeWorld with Unity 6000.6.12f1, Direct3D 12, a GeForce RTX 4060 T
 
 The horizontal axis shows forward distance from logical Near to Far and the vertical axis shows the gap in cm. Each curve represents one depth step. Move the handle horizontally for distance and vertically for gap. The legacy options compare storage steps for linear D24 and perspective D32. Their noise pattern is illustrative. Check both draw orders in your scene, including screen edges and camera motion.
 
-## Compare GPU captures of the red and blue plates
+## Compare D24 and D32 steps with two plates
 
-These GPU captures show **legacy depth**. See the chart above for H2 measurements.
-
-Imagine two plates covering the same pixel. To keep the nearer one visible, the GPU needs distinct depths. First hold the plate still and change Far, then open the GPU captures and swap which plate was drawn last.
+Imagine two plates covering the same pixel. To keep the nearer one visible, the values written to the depth buffer must still differ. The figure starts with H2. Change Encoding to Legacy Omni to see how much finer H2 makes the D32 step. Legacy GPU captures shows images recorded before H2, where you can swap which plate was drawn last.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/depth-format-test/index.html" title="How close can two plates be before they tie?" loading="lazy" height="940"></iframe>
 
 [Open the interactive example on its own](../../Shared/Interactive/depth-format-test/index.html)
 
-This worked example fixes render Near at 0.1 m and the plate at a compressed view depth of 11.75 m. Lengths are in render space, with linear reversed Z.
+This worked example fixes Near at 0.1 m, View Scale at 1 and the plate at a compressed view depth of 11.75 m (a logical distance of about 3.44 km). Step lengths are in render space. The H2 logical Far is the distance whose mapped value times 1.05 equals Render Far, up to the representable limit of $2^{95}$ m.
 
-| Render Far | Encoded depth | One D24 step | One D32 float step |
-| --- | ---: | ---: | ---: |
-| 20 m | 0.4146 | 1.19 µm | 0.59 µm |
-| 100 m | 0.8834 | 5.95 µm | 5.95 µm |
+| Render Far | Method | One D24 step | One D32 float step | D32 advantage |
+| --- | --- | ---: | ---: | ---: |
+| 20 m | H2 | 1.33 µm | 0.0212 µm | 63.0 times (5.98 bits) |
+| 20 m | Legacy (D24 linear, D32 perspective) | 1.19 µm | 0.32 µm | 3.70 times (1.89 bits) |
+| 100 m | H2 | 5.86 µm | 0.0930 µm | 63.0 times (5.98 bits) |
+| 100 m | Legacy (D24 linear, D32 perspective) | 5.95 µm | 0.64 µm | 9.25 times (3.21 bits) |
 
-At Far 20 m, D24 divides 19.9 m into 16,777,215 equal intervals. D32 has numerical spacing `2⁻²⁵` around 0.4146, so multiply that step by 19.9 m. Extending Far to 100 m moves the same plate above 0.5 in depth and the two formats have almost identical spacing there.
+D32 float values crowd toward zero, and legacy perspective depth left many of them unused. H2 assigns distance to the order of the values instead of their size, so all 1,056,964,608 D32 steps are spread by equal ratios. D24 has 16,777,214 steps, so the difference is $\log_2(1056964608 / 16777214) \approx 5.98$ bits at every distance.
 
-The GPU plate test held diagnostic Far at 101. Swapping draw order changed 238 pixels with D32 perspective and 911 with D32 linear, versus 1,070 with D24 perspective and 911 with D24 linear. When the plates were drawn individually, blue was one D32 step closer at pixel B under perspective and tied with red under linear encoding. In custom passes, use the same camera encoding when reading and writing depth.
+For D24 alone, legacy linear depth can be slightly finer at this distance. H2 keeps the relative step size even from near to far.
+
+The legacy GPU plate test held diagnostic Far at 101. Swapping draw order changed 238 pixels with D32 perspective and 911 with D32 linear, versus 1,070 with D24 perspective and 911 with D24 linear. For each format, legacy Omni used the encoding with fewer changed pixels: perspective for D32 and linear for D24. The H2 measurements are in the plate-gap section above. In custom passes, use the same camera encoding when reading and writing depth.
 
 ## Symbols
 
@@ -254,22 +256,22 @@ $$
 
 With reversed-Z float32 perspective depth, $\Delta z / z$ is nearly constant across distance. Linear depth changes how precision is distributed along the view. Standard perspective projection cannot draw beyond $f_{hw}$.
 
-### Numerical examples for perspective depth
+### Numerical examples for legacy depth
 
-The ratio $\Delta d / d$ of distinguishable distance differences, computed with the formulas above in double precision. Conditions: $n_c = 0.3$, $f_c = 1000$, $N = 0.3$ m ($M = 1$), default logical far, vertical field of view 60° and 16:9 (Omni's $n_{hw} = 0.3556$, $f_{hw} = 1000$), along the line of sight at the center of the screen. $\Delta D$ is an estimate taken as the larger of the storage step and the rounding when the depth value is computed once in float (the larger term of the formula × $2^{-24}$). It does not include rounding in the mapping computation.
+The ratio $\Delta d / d$ of distinguishable distance differences, computed with the formulas above in double precision. Conditions: $n_c = 0.3$, $f_c = 1000$, $N = 0.3$ m ($M = 1$), default logical far, vertical field of view 60° and 16:9 (Omni's $n_{hw} = 0.3556$, $f_{hw} = 99.75$), reversed Z, along the line of sight at the center of the screen. $\Delta D$ is an estimate taken as the larger of the storage step and the rounding when the depth value is computed once in float (the larger term of the formula × $2^{-24}$). It does not include rounding in the mapping computation.
 
-| Distance $d$ | Standard (float32, reversed Z) | Omni (float32, reversed Z) | Standard (24 bit, standard Z) | Omni (24 bit, standard Z) |
+| Distance $d$ | Standard (D32 float) | Legacy Omni (D32 float, perspective) | Standard (D24) | Legacy Omni (D24, linear) |
 | --- | --- | --- | --- | --- |
-| 1 m | $9.9\times10^{-8}$ | $1.2\times10^{-7}$ | $2.0\times10^{-7}$ | $2.3\times10^{-7}$ |
-| 10 m | $6.2\times10^{-8}$ | $1.9\times10^{-7}$ | $2.0\times10^{-6}$ | $1.5\times10^{-6}$ |
-| 100 m | $7.8\times10^{-8}$ | $3.3\times10^{-7}$ | $2.0\times10^{-5}$ | $5.2\times10^{-6}$ |
-| 900 m | $6.0\times10^{-8}$ | $7.0\times10^{-7}$ | $1.8\times10^{-4}$ | $1.1\times10^{-5}$ |
-| $6.371\times10^{6}$ m (radius of the Earth) | Cannot be drawn | $9.3\times10^{-7}$ | Cannot be drawn | $5.9\times10^{-5}$ |
-| $1.496\times10^{11}$ m (1 astronomical unit) | Cannot be drawn | $2.5\times10^{-6}$ | Cannot be drawn | $1.6\times10^{-4}$ |
-| $9.461\times10^{15}$ m (1 light year) | Cannot be drawn | $2.6\times10^{-6}$ | Cannot be drawn | $3.3\times10^{-4}$ |
-| $2^{95}$ m | Cannot be drawn | $4.1\times10^{-6}$ | Cannot be drawn | $1.0\times10^{-3}$ |
+| 1 m | $9.9\times10^{-8}$ | $1.2\times10^{-7}$ | $2.0\times10^{-7}$ | $8.2\times10^{-6}$ |
+| 10 m | $6.2\times10^{-8}$ | $1.9\times10^{-7}$ | $2.0\times10^{-6}$ | $4.5\times10^{-6}$ |
+| 100 m | $7.8\times10^{-8}$ | $3.2\times10^{-7}$ | $2.0\times10^{-5}$ | $4.1\times10^{-6}$ |
+| 900 m | $6.0\times10^{-8}$ | $7.0\times10^{-7}$ | $1.8\times10^{-4}$ | $4.1\times10^{-6}$ |
+| $6.371\times10^{6}$ m (radius of the Earth) | Cannot be drawn | $9.3\times10^{-7}$ | Cannot be drawn | $4.1\times10^{-6}$ |
+| $1.496\times10^{11}$ m (1 astronomical unit) | Cannot be drawn | $1.5\times10^{-6}$ | Cannot be drawn | $4.1\times10^{-6}$ |
+| $9.461\times10^{15}$ m (1 light year) | Cannot be drawn | $2.2\times10^{-6}$ | Cannot be drawn | $4.1\times10^{-6}$ |
+| $2^{95}$ m | Cannot be drawn | $3.9\times10^{-6}$ | Cannot be drawn | $4.1\times10^{-6}$ |
 
-Which depth format is used is decided by the Graphics API (`UNITY_REVERSED_Z`) and the URP settings. This table is a calculation for comparing the formats.
+Which depth format is used is decided by the Graphics API (`UNITY_REVERSED_Z`) and the URP settings. This table assumes Direct3D 12 with reversed Z and no H2. With H2 and the same logical Near and Far, $\Delta d / d$ is about $4.0\times10^{-6}$ for D24 and $6.3\times10^{-8}$ for D32 float at every distance.
 
 ### Try it
 
