@@ -168,6 +168,20 @@ namespace Omni.Verification
                 ? additionalCameraData.volumeStack
                 : null;
             VolumeStack requestVolumeStack = null;
+            void PrepareRequestVolumeStack()
+            {
+                if (additionalCameraData == null)
+                    return;
+                requestVolumeStack = volumeManager.CreateStack();
+                Transform trigger = additionalCameraData.volumeTrigger != null
+                    ? additionalCameraData.volumeTrigger
+                    : camera.transform;
+                volumeManager.Update(requestVolumeStack, trigger,
+                    additionalCameraData.volumeLayerMask);
+                additionalCameraData.volumeStack = requestVolumeStack;
+                volumeManager.stack = requestVolumeStack;
+            }
+
             using var inputCapture = new CameraInputCaptureSession(camera, width, height);
             try
             {
@@ -177,17 +191,7 @@ namespace Omni.Verification
                 // URPのSingleCameraRequestは通常Camera経路の
                 // UpdateVolumeFrameworkを呼ばない。APV worldOffsetを含む
                 // Camera専用stackを、要求中だけ明示的に準備する。
-                if (additionalCameraData != null)
-                {
-                    requestVolumeStack = volumeManager.CreateStack();
-                    Transform trigger = additionalCameraData.volumeTrigger != null
-                        ? additionalCameraData.volumeTrigger
-                        : camera.transform;
-                    volumeManager.Update(requestVolumeStack, trigger,
-                        additionalCameraData.volumeLayerMask);
-                    additionalCameraData.volumeStack = requestVolumeStack;
-                    volumeManager.stack = requestVolumeStack;
-                }
+                PrepareRequestVolumeStack();
                 camera.targetTexture = renderTexture;
                 if (standardRequest)
                 {
@@ -201,7 +205,20 @@ namespace Omni.Verification
                     var request = new UniversalRenderPipeline.SingleCameraRequest { destination = renderTexture };
                     if (!RenderPipeline.SupportsRenderRequest(camera, request))
                         throw new InvalidOperationException("The active render pipeline does not support SingleCameraRequest.");
-                    RenderPipeline.SubmitRenderRequest(camera, request);
+                    // Render Pipeline Asset が変わった後の最初の要求では、Unity が描画の直前に URP を作り直し、準備した stack を片づける。
+                    // そのままだと、既定の Volume Profile を反映しない初期値（SSAO は GTAO）で描かれるため、作り直しの直後に準備し直す。
+                    // SupportsRenderRequest で先に作っても、作り直しの予約は次の描画まで残るので防げない。
+                    RenderPipelineManager.activeRenderPipelineCreated += PrepareRequestVolumeStack;
+                    try
+                    {
+                        RenderPipeline.SubmitRenderRequest(camera, request);
+                    }
+                    finally
+                    {
+                        RenderPipelineManager.activeRenderPipelineCreated -= PrepareRequestVolumeStack;
+                    }
+                    if (requestVolumeStack != null && !requestVolumeStack.isValid)
+                        throw new InvalidOperationException("The Volume stack was discarded while capturing.");
                 }
                 inputCapture.CompleteReadback();
                 if (requireInputBuffers && !inputCapture.WasCaptured)
