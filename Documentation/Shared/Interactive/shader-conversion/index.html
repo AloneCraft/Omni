@@ -9,15 +9,15 @@
 </style>
 </head><body><main>
 <header><h1 id="heading"></h1><button id="language"></button></header>
-<div class="row"><label><span id="findLabel"></span><input type="search" id="search" autocomplete="off" aria-describedby="searchHelp"></label><label><span id="shaderLabel"></span><select id="shader"></select></label></div>
+<div class="row" data-dock><label><span id="findLabel"></span><input type="search" id="search" autocomplete="off" aria-describedby="searchHelp"></label><label><span id="shaderLabel"></span><select id="shader"></select></label></div>
 <p class="hint" id="searchHelp"></p>
-<small id="catalog-note"></small><div id="topics" class="topics" role="group"></div>
-<section id="lesson"><h2 id="title"></h2><p id="question"></p><div id="steps" class="steps"></div>
+<small id="catalog-note"></small><div id="topics" class="topics" data-dock role="group"></div>
+<section id="lesson"><h2 id="title"></h2><p id="question"></p><div id="steps" class="steps" data-dock></div>
 <div class="stage"><canvas id="diagram" role="img"></canvas></div>
-<label class="ctrl"><span id="rangeLabel"></span><output id="value"></output><input type="range" id="control" min="0" max="100" value="40"></label>
+<label class="ctrl" data-dock><span id="rangeLabel"></span><output id="value"></output><input type="range" id="control" min="0" max="100" value="40"></label>
 <p class="metric" id="measurement"></p><p id="explain"></p>
-<div class="choices" id="points"></div>
-<div class="choices" id="parts"></div>
+<div class="choices" id="points" data-dock></div>
+<div class="choices" id="parts" data-dock></div>
 <details id="lines"><summary id="linesTitle"></summary><p id="origin"></p><div class="pair"><div><small id="beforeLabel"></small><pre id="before"></pre></div><div><small id="afterLabel"></small><pre id="after"></pre></div></div></details>
 <div class="choices" id="challenge"></div><p aria-live="polite" id="feedback"></p></section>
 <details id="source"><summary id="sourceTitle"></summary><p id="sourcePath"></p><label><span id="passLabel"></span><select id="pass"></select></label><div class="pair"><pre id="old"></pre><pre id="new"></pre></div><small id="sourceHint"></small></details>
@@ -1650,4 +1650,5 @@ function resize(){draw();try{if(frameElement)frameElement.style.height=Math.ceil
 new ResizeObserver(resize).observe(document.querySelector('main'));
 update();
 </script>
+<script src="../figure-dock.js"></script>
 </body></html>

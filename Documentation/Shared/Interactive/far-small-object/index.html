@@ -55,9 +55,9 @@
 	<button class="lang" id="lang" type="button"></button>
 </div>
 
-<div class="presets" id="presets"></div>
+<div class="presets" id="presets" data-dock></div>
 
-<div class="controls">
+<div class="controls" data-dock>
 	<div>
 		<label for="d"><span data-t="distance"></span> <output id="dOut"></output></label>
 		<input id="d" type="range" min="0" max="28.5" step="0.05" value="6.8">
@@ -70,7 +70,7 @@
 	</div>
 </div>
 
-<div class="row">
+<div class="row" data-dock>
 	<button id="move" type="button"></button>
 	<span class="note" id="spacing" style="margin:0"></span>
 </div>
@@ -292,5 +292,6 @@ window.addEventListener('resize', fitFrame);
 render();
 fitFrame();
 </script>
+<script src="../figure-dock.js"></script>
 </body>
 </html>
