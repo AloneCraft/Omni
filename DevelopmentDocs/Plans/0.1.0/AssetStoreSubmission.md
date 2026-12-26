@@ -79,6 +79,17 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 - 上限を超えると、試験 `UrpProfileTests.BundledProfiles_StayBelowTheAssetStorePathLimit` が失敗します。
 - 短い保存先での変換と描画は、一式を作り直した後の受入で確かめます。
 
+### デモの声（青山龍星）
+
+[ViRVOX の規約](https://virvoxproject.wixsite.com/official/voicevoxの利用規約)を 2026-12-27 に確認しました。Core には声が入っていないので、Core の提出には影響しません。
+
+- 使う人が法人、個人事業主、または法人と契約している個人のときは、収益の有無に関係なく、事前に「ななはぴ」への申請が必要です。連絡先は規約のページにあります。
+- 権利表示は省略できません。今の表示は `VOICEVOX:青山龍星` です。
+- 声のファイルを素材として配るときは、受け取る人にも権利表示の義務を伝えます。デモの `Third-Party Notices` に書いてあります。
+- 声を使って新しい音声モデルを学習することなどは禁止です。
+
+**申請が要る立場なら、許可が出るまで、声の入ったデモ（CosmicScale）を配りません。**
+
 ## 本人が行うこと
 
 1. 発行者アカウントを作り、本人確認を済ませる（組織の場合は DUNS と公開サイトが必要）。UPM の登録では、名前空間を決める（上の「パッケージの名前」）。支払いと税の情報も登録する。発行者名が `AloneCraft` でないときは、`Packaging/packages.json` の `publisherName` と `OmniDistributionPackageBuilder.cs` の `PublisherName` を同じ名前に直す。
