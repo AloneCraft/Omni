@@ -2,7 +2,7 @@
 id: overview.radial-log-rendering
 status: draft
 description: This page explains the idea behind logarithmic rendering (Radial) without equations. The direction from your eye is kept, and only the distance is compressed when drawing. You can check this with a ruler diagram and a 3D diagram.
-translationOf: 6dc66c609c8e3107
+translationOf: a67e971f23bd3cc2
 ---
 # Radial logarithmic rendering, intuitively
 
@@ -32,17 +32,17 @@ Each point moves along the ray from the eye to that point. Even a point at the r
 
 ## Comparing with a ruler
 
-Place a person's height and the edge of the observable universe on two rulers. The grey ruler is an ordinary ruler where distance is proportional. The blue ruler is Omni's ruler.
+Place a person's height and the edge of the observable universe on two rulers. The orange ruler is an ordinary ruler where distance is proportional. The blue ruler is Omni's ruler.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-ruler/index.html" title="Lining up everyday objects and the universe on a ruler" loading="lazy" height="620"></iframe>
 
 If the diagram does not appear, [open the ruler diagram on its own](../../Shared/Interactive/radial-ruler/index.html).
 
-On an ordinary ruler, everything except the farthest object sits almost at the 0% position. On Omni's ruler, every object is spaced so that you can tell them apart. Use the handle above to change the range where the shape is kept.
+On an ordinary ruler, everything except the farthest object sits almost at the 0% position. On Omni's ruler, every object is spaced so that you can tell them apart. Click or drag a ruler to compare where the same distance falls on both. Use "Right end of the ruler" to switch the right end between Mt. Fuji, the Moon, the Sun and the universe.
 
 ## Checking in 3D
 
-On the left is the view from your eye, and on the right is the same world seen from outside. Even if you change View Scale (the setting that decides how much to compress), the left picture does not change. Only the shape of the world on the right changes.
+On the left is the view from your eye, and on the right is the same world seen from outside. Switching the compression on and off does not change the left picture. Only the shape of the world on the right changes.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/radial-world-explorer/index.html" title="Same from the eye, compressed when seen from outside" loading="lazy" height="820"></iframe>
 
@@ -50,9 +50,10 @@ If the diagram does not appear, [open the 3D diagram on its own](../../Shared/In
 
 Things you can try in the 3D diagram:
 
-- Drag the picture on the right to look at the compressed world from outside.
-- Turn off "Use the logarithmic mapping" to compare it with standard rendering.
-- Move View Scale and check that the way distant things are compressed changes.
+- Drag the picture on the left to look around.
+- Drag the picture on the right to change where you look at the compressed world from.
+- Choose "Unmapped (standard)" to compare it with standard rendering.
+- Compare the true distance with the drawn distance in the table below the pictures.
 
 ## Things to note
 

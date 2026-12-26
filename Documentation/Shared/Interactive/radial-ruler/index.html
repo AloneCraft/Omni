@@ -1,161 +1,65 @@
 <!doctype html>
 <!--
-  身近な物から天体までを、2 本の物差しに並べて比べる図(数式は出さない)。
-  単体で開いても、ドキュメントのページへ埋め込んでも動く(外部のファイルを読まない)。
-  下の物差しの位置は、Omni の対数の写像と同じ式で計算している(Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl)。
-  ここでの計算は倍精度。目盛りの位置を比べる説明用の図で、Omni の描画そのものではない。
-  距離の値は、身近な物は概数、天体は代表的な値(出典はドキュメントの本文ではなく、この図の目安の表だけ)。
+  下の物差しの位置は、実装(RadialWarp.hlsl)と同じ F = log2(1 + d) で計算する。値は倍精度、天体の距離は概数。
 -->
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radial ruler</title>
-<style>
-	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
-	* { box-sizing: border-box; }
-	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
-	h1 { font-size: 16px; margin: 0 0 2px; }
-	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
-	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-	button.lang { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap; }
-	.controls { background: var(--panel); border-radius: 8px; padding: 12px 14px; }
-	.controls label { display: block; font-weight: 600; }
-	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-	.controls small { display: block; color: var(--muted); font-weight: 400; }
-	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
-	.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
-	.legend i { display: inline-block; width: 22px; height: 8px; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
-	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-	th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-	td.num, th.num { text-align: right; white-space: nowrap; }
-	th { font-weight: 600; color: var(--muted); font-size: 12px; }
-	td.bars { width: 46%; }
-	.track { position: relative; height: 7px; background: #e9edf2; border-radius: 4px; margin: 3px 0; }
-	.fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; min-width: 2px; }
-	.fill.std { background: #8b95a1; }
-	.fill.omni { background: var(--accent); }
-	tr.near td:first-child::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warm); margin-left: 6px; }
-	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
-	@media (max-width: 640px) { td.bars { width: 36%; } }
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 </head>
 <body>
-<div class="top">
-	<div>
-		<h1 data-t="title"></h1>
-		<p class="sub" data-t="sub"></p>
-	</div>
-	<button class="lang" id="lang" type="button"></button>
-</div>
-
-<div class="controls" data-dock="line">
-	<label for="knee"><span data-t="kneeLabel"></span> <output id="kneeOut"></output></label>
-	<input id="knee" type="range" min="-2" max="3" step="0.05" value="0">
-	<small data-t="kneeHelp"></small>
-</div>
-
-<div class="legend">
-	<span><i style="background:#8b95a1"></i><span data-t="legendStd"></span></span>
-	<span><i style="background:#1b6c99"></i><span data-t="legendOmni"></span></span>
-	<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#c2410c;margin-right:6px"></span><span data-t="legendNear"></span></span>
-</div>
-
-<table id="marks">
-	<thead><tr><th data-t="hThing"></th><th class="num" data-t="hDist"></th><th data-t="hBars"></th></tr></thead>
-	<tbody></tbody>
-</table>
-<p class="note" data-t="note"></p>
-
+<main>
+<svg id="plot" tabindex="0" role="application"></svg>
+<div id="reads" class="k-pair"></div>
+<div id="dock" data-dock></div>
+</main>
 <script>
+(() => {
 'use strict';
-const TEXT = {
-	ja: {
-		title: '身近な物から宇宙までを、物差しに並べる',
-		sub: '目からの距離を、ふつうの物差しと Omni の物差しに並べます。いちばん遠い物の位置を 100% としたときの、各物体の位置です。',
-		kneeLabel: '形を保って描く範囲',
-		kneeHelp: 'この距離までは、物の形を保ったまま(どこも同じ倍率で)描きます。これより遠くは、離れるほど強く縮めます。範囲を広げると、近くの物の位置は 0% に近づきます。',
-		legendStd: 'ふつうの物差し(距離に比例)',
-		legendOmni: 'Omni の物差し(遠いほど縮める)',
-		legendNear: '形を保って描く範囲の中',
-		hThing: '物', hDist: '目からの距離', hBars: '物差しの上の位置',
-		note: '上の灰色の線は、ほとんどの行でほぼ 0% のままです。ふつうの物差しでは、いちばん遠い物以外が目に見えない位置に重なってしまうからです。下の青い線は Omni の描画距離の位置です。数値は概数で、説明用の図です。',
-		other: 'English',
-		unit: ' m',
-		things: ['指の幅', '人の背の高さ', '東京タワー(高さ)', '富士山(高さ)', '地球の半径', '地球から月まで', '地球から太陽まで', '太陽にいちばん近い恒星まで', '天の川銀河の大きさ', '観測可能な宇宙の半径'],
-	},
-	en: {
-		title: 'From everyday things to the universe, on a ruler',
-		sub: 'Distances from the eye, placed on an ordinary ruler and on Omni\'s ruler. Each position is a percentage of the farthest object\'s position.',
-		kneeLabel: 'Range where shapes are kept',
-		kneeHelp: 'Up to this distance, shapes are kept (everything is scaled by the same factor). Beyond it, things are shrunk more strongly the farther they are. A wider range pushes the nearby things toward 0%.',
-		legendStd: 'Ordinary ruler (proportional to distance)',
-		legendOmni: 'Omni\'s ruler (shrinks more with distance)',
-		legendNear: 'Inside the range where shapes are kept',
-		hThing: 'Thing', hDist: 'Distance from the eye', hBars: 'Position on the ruler',
-		note: 'The gray line stays near 0% in almost every row: on an ordinary ruler, everything except the farthest object lands on top of the eye. The blue line is the position of Omni\'s render distance. The numbers are approximate; this is an illustration.',
-		other: '日本語',
-		unit: ' m',
-		things: ['Width of a finger', 'Height of a person', 'Height of Tokyo Tower', 'Height of Mt. Fuji', 'Radius of the Earth', 'Earth to the Moon', 'Earth to the Sun', 'To the nearest star beyond the Sun', 'Size of the Milky Way', 'Radius of the observable universe'],
-	},
-};
-// 概数。指の幅 0.02 m、人 1.7 m、東京タワー 333 m、富士山 3776 m、地球の半径 6.371e6 m、月 3.844e8 m、太陽 1.496e11 m、プロキシマ 4.0e16 m、天の川 1e21 m、観測可能な宇宙 4.4e26 m。
-const DISTANCES = [0.02, 1.7, 333, 3776, 6.371e6, 3.844e8, 1.496e11, 4.0e16, 1e21, 4.4e26];
-
-let lang = 'en';
-try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
-if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
-lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-
-// 写像は、実装(RadialWarp.hlsl)と同じ F = log2(1 + d·M)。ここでは log2 の領域で、桁あふれしない形で計算する。
-const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
-const F = (d, M) => mapLog2(Math.log2(d) + Math.log2(M));
-
-function fmt(value) {
-	const a = Math.abs(value);
-	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(3)));
-	const [mantissa, exponent] = value.toExponential(1).split('e');
-	const sup = String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);
-	return `${mantissa}×10${sup}`;
-}
-
-const knee = document.getElementById('knee');
-function render() {
-	const t = TEXT[lang];
-	document.documentElement.lang = lang;
-	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
-	document.getElementById('lang').textContent = t.other;
-
-	const kneeMetres = 10 ** Number(knee.value);
-	const M = 1 / kneeMetres;
-	document.getElementById('kneeOut').textContent = fmt(kneeMetres) + t.unit;
-
-	const farthest = DISTANCES[DISTANCES.length - 1];
-	const maxF = F(farthest, M);
-	const body = document.querySelector('#marks tbody');
-	body.innerHTML = '';
-	DISTANCES.forEach((d, i) => {
-		const std = (d / farthest) * 100;
-		const omni = (F(d, M) / maxF) * 100;
-		const row = document.createElement('tr');
-		if (d <= kneeMetres) row.className = 'near';
-		row.innerHTML = `<td></td><td class="num">${fmt(d)}${t.unit}</td>` +
-			`<td class="bars"><div class="track"><div class="fill std" style="width:${std.toFixed(3)}%"></div></div>` +
-			`<div class="track"><div class="fill omni" style="width:${omni.toFixed(2)}%"></div></div></td>`;
-		row.firstChild.textContent = t.things[i];
-		body.appendChild(row);
-	});
-}
-
-function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
-}
-
-knee.addEventListener('input', render);
-document.getElementById('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
-window.addEventListener('resize', fitFrame);
-render();
-fitFrame();
+const K = OmniFigure, { t, len, node, percent, AU, LY } = K, $ = (id) => document.getElementById(id), svg = $('plot');
+svg.before(K.header(['身近な物から宇宙までを、1 本の物差しに並べる', 'From everyday things to the universe on one ruler'],
+	['下の物差しは、Omni が描くときの距離 log₂(1 + d) です。約 1 m までは形を保ち、遠いほど強く縮めます。\n絵を押すか左右になぞると、位置を読めます。天体の距離は概数です。', 'The lower ruler is the distance Omni draws with, log₂(1 + d). Shapes are kept up to about 1 m; farther things shrink more.\nPress or drag to read a position. Astronomical distances are approximate.']));
+const THINGS = [[1.7, 'person', ['人の背の高さ', 'Height of a person']], [333, 'tower', ['東京タワーの高さ', 'Height of Tokyo Tower']], [3776, 'mountain', ['富士山の高さ', 'Height of Mt. Fuji']], [6.371e6, 'globe', ['地球の半径', 'Radius of the Earth']], [3.844e8, 'moon', ['月まで', 'To the Moon']], [AU, 'sun', ['太陽まで', 'To the Sun']], [4.25 * LY, 'star', ['いちばん近い恒星', 'Nearest star']], [26000 * LY, 'galaxy', ['天の川の中心', 'Centre of the Milky Way']], [4.4e26, 'universe', ['観測可能な宇宙の半径', 'Radius of the observable universe']]];
+const F = (d) => Math.log2(1 + d), state = { d: 6.371e6, end: 4.4e26 };
+const line = K.read(['選んだ場所', 'Selected']), plain = K.read(['ふつうの物差し', 'Ordinary ruler']), omni = K.read(['Omni の物差し', 'Omni ruler']);
+$('reads').append(line, plain, omni);
+let L = 14, R = 0;
+const draw = K.stage(svg, 250, (w) => {
+	R = w - 20;
+	const add = (tag, a, text) => { const e = node(tag, a, text); svg.append(e); return e; };
+	const row = (y, color, title, place) => {
+		add('text', { x: L, y: y - 74, class: 'k-strong' }, t(title));
+		const items = THINGS.filter(([d]) => d <= state.end).map(([d, name, label]) => ({ d, name, label, at: L + place(d) * (R - L) }));
+		// 重なる絵は横へずらし、線で本当の位置へつなぐ。
+		let last = -99;
+		for (const i of items) { i.x = Math.max(i.at, last + 25, L + 9); last = i.x; }
+		let next = R + 26;
+		for (const i of [...items].reverse()) { i.x = Math.min(i.x, next - 25, R); next = i.x; }
+		for (const i of items) {
+			const on = i.d === state.d;
+			add('path', { d: `M${i.x} ${y - 36}L${i.at} ${y - 8}V${y}`, fill: 'none', stroke: on ? color : 'var(--k-line)', 'stroke-width': on ? 2 : 1 });
+			const g = add('g', { style: 'cursor:pointer' });
+			g.append(node('rect', { x: i.x - 13, y: y - 62, width: 26, height: 26, rx: 6, fill: on ? 'var(--k-soft)' : 'transparent' }), K.glyph(i.name, i.x, y - 49, on ? color : undefined));
+			K.attachTip(g, `${t(i.label)} ${len(i.d)}`);
+			g.addEventListener('pointerdown', (e) => { e.stopPropagation(); state.d = i.d; draw(); });
+		}
+		add('line', { x1: L, x2: R, y1: y, y2: y, stroke: color, 'stroke-width': 4, 'stroke-linecap': 'round' });
+		add('circle', { cx: L + Math.min(1, place(state.d)) * (R - L), cy: y, r: 7, fill: color, stroke: 'var(--k-bg)', 'stroke-width': 2 });
+		add('text', { x: L, y: y + 20 }, '0'); add('text', { x: R, y: y + 20, 'text-anchor': 'end' }, len(state.end));
+	};
+	svg.classList.add('k-chart');
+	row(88, 'var(--k-standard)', ['ふつうの物差し', 'Ordinary ruler'], (d) => d / state.end);
+	row(214, 'var(--k-omni)', ['Omni の物差し', 'Omni ruler'], (d) => F(d) / F(state.end));
+	const known = THINGS.find(([d]) => d === state.d);
+	line.say(`${known ? `${t(known[2])} ` : ''}${len(state.d)}`); plain.say(percent(state.d / state.end)); omni.say(percent(F(state.d) / F(state.end)));
+	svg.setAttribute('aria-label', `${line.textContent}. ${plain.textContent}. ${omni.textContent}`);
+});
+const pick = (u) => { state.d = Number((2 ** (Math.max(0.002, Math.min(1, u)) * F(state.end)) - 1).toPrecision(3)); draw(); };
+K.drag(svg, (x, y) => (y > 125 ? pick((x - L) / (R - L)) : (state.d = Number((Math.max(1e-6, Math.min(1, (x - L) / (R - L))) * state.end).toPrecision(3)), draw())), (x) => pick(F(state.d) / F(state.end) + x * 0.02));
+$('dock').append(K.make('div', 'k-row', K.make('span', '', t(['物差しの右端', 'Right end of the ruler'])), K.seg(['物差しの右端', 'Right end of the ruler'], [{ value: 3776, icon: 'mountain', label: ['富士山', 'Mt. Fuji'] }, { value: 3.844e8, icon: 'moon', label: ['月', 'Moon'] }, { value: AU, icon: 'sun', label: ['太陽', 'Sun'] }, { value: 4.4e26, icon: 'universe', label: ['宇宙', 'Universe'] }], state.end, (v) => { state.end = v; state.d = Math.min(state.d, v); draw(); })));
+})();
 </script>
 <script src="../figure-dock.js"></script>
 </body>

@@ -2,7 +2,7 @@
 id: technical.vertex-transform
 status: draft
 description: The properties of mapping at the vertices (silhouettes match standard rendering, depth inside a face is off), the error that appears on large triangles, and how it is handled (the face-plane method, logarithmic depth interpolation, near-patch extraction).
-translationOf: 45057d3ac4462669
+translationOf: 6c682f5a9852fdbe
 ---
 # Vertex transform and large triangles
 
@@ -131,7 +131,7 @@ One vertex is behind the eye, so with linear depth interpolation the floor is dr
 
 ## Try it
 
-The top row shows three spaces seen from outside: (1) the true floor and wall in logical space, (2) the flat triangle the GPU draws in the mapped space, where distances are compressed, and (3) the depth used for hidden-surface removal in the same space. In (2) the flat floor comes in front of the wall, but when (3) corrects the depth to the true surface, the order returns to the wall hiding the floor. The bottom row shows four views from the eye (the correct answer and the three methods) and marks the pixels that differ from the correct answer. You can change the length of the triangle, the number of divisions and the position of the eye to compare them.
+The top row shows three pictures seen from outside: (1) the true floor and wall, (2) the flat triangle the GPU draws, and (3) the depth used to decide what is in front. In (2) the flat floor comes in front of the wall. Set "Visibility depth" to "True surface (Omni)" and the depth in (3) follows the true surface, so the wall hides the floor again. The bottom row shows four views from the eye (the correct answer and the three methods) and marks the pixels that differ from the correct answer. You can change the length of the floor triangle, the number of divisions, the distance to the wall, and the eye height and pitch to compare them.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/long-triangle/index.html" title="Depth on a large triangle" loading="lazy" height="1160"></iframe>
 

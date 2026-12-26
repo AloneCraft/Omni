@@ -9,7 +9,7 @@ Unity の Particle System(`ParticleSystem`)を、対数レンダリングで描�
 
 ## Particle System の Pass を開く
 
-Particles/Unlit を選んだ例です。頂点を Far 面の奥へ移し、次に「この項目の入力と生成結果」で粒子用の include を確認します。
+Particles/Unlit を選んだ例です。頂点を Far 面の奥へ移し、次に「入力と生成結果」で粒子用の include を確認します。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=ParticlesUnlit" title="Particle System の Pass を開く" loading="lazy" height="1100"></iframe>
 

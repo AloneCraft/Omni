@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: cb18891d2c6c67b3
+translationOf: 55380fc074b65b3b
 ---
 # Make your own shaders work
 
@@ -42,7 +42,7 @@ Omni's conversion inserts the logarithmic mapping into the calls to the function
 
 ## Can you spot a missed vertex hook?
 
-Move the Unlit vertex beyond the far plane and toggle Standard and Omni. Try naive mapping to see the vertex that missed the hook. Once you see why a nearby object can hide the mistake, inspect the pass list and compare its calls and includes with your own pass. Select Lit to find out why lighting needs a different position.
+Move the Unlit vertex beyond the far plane and toggle Standard and Omni. Try Plain mapping to see the vertex that missed the hook. Once you see why a nearby object can hide the mistake, inspect the pass list and compare its calls and includes with your own pass. Select Lit to find out why lighting needs a different position.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Unlit" title="Can you spot a missed vertex hook?" loading="lazy" height="830"></iframe>
 

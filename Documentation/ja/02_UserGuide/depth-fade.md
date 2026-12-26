@@ -9,7 +9,7 @@ Shader Graph の **Scene Depth** ノードで、画面に描かれた物体ま�
 
 ## 接触部分の透明度を調べる
 
-自分の面と背後の面を同じ距離だけ動かします。透明度まで変わるなら、比較に使った二つの深度とフェード幅が同じ単位かを確認してください。
+床を左右に動かすと、粒子との間隔が変わります。「カメラから粒子まで」を変えると、間隔を保ったまま全体が遠ざかります。不透明度まで変わる右の絵は、比べた深度の差とフェード幅の単位がそろっていません。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=fade" title="接触部分の透明度を調べる" loading="lazy" height="585"></iframe>
 

@@ -2,7 +2,7 @@
 id: technical.coordinate-spaces
 status: draft
 description: Definitions of logical space (unmapped) and render space (mapped), camera-relative values, the mantissa-and-exponent representation, and which values change when the camera moves. The rule that huge absolute coordinates are never turned into float.
-translationOf: 93f8177b16a03341
+translationOf: a334d3abca0624dc
 ---
 # Coordinate spaces
 
@@ -100,7 +100,7 @@ The range in which a Unity `Transform` can represent a logical value correctly a
 
 ## When the camera moves
 
-![Left: logical space seen from above. The object P does not move, and when the camera moves from C to C′, the difference Δ = P − C becomes Δ′ = P − C′. Upper right: the mapped positions F(Δ) and F(Δ′). Lower right: for each value, whether it stays the same (=) or changes (≠): P =, C ≠, P − C ≠, m and e ≠, M =, F =, R =.](../../Shared/Diagrams/camera-move-transform.svg)
+![Left: logical space seen from above. The object P does not move, and when the camera moves from C to C′, the difference Δ = P − C becomes Δ′ = P − C′. Upper right: the mapped positions F(Δ) and F(Δ′). Lower right: for each value, whether it stays the same (=) or changes (≠): P =, C ≠, P − C ≠, m and e ≠, F =, R =.](../../Shared/Diagrams/camera-move-transform.svg)
 
 | Value | When the camera translates | When the camera rotates |
 | --- | --- | --- |

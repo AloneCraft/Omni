@@ -2,7 +2,7 @@
 id: guide.depth-fade
 status: draft
 description: How effects that use the Scene Depth node of Shader Graph (transparent water edges, highlighted intersections and so on) are handled under logarithmic rendering. The difference between an object's Graph and a full-screen Graph, how to use them, and the range that has not been checked.
-translationOf: c596662da107c7b8
+translationOf: e13f0b5b2fdd2a22
 ---
 # Depth fade (effects that read scene depth)
 
@@ -10,7 +10,7 @@ With the **Scene Depth** node of Shader Graph, you can read the distance to an o
 
 ## Inspect opacity at contact
 
-Move your surface and the background together. If opacity changes, check the units of both depths and of the fade width.
+Drag the floor left or right to change its gap from the particle. Change "Camera to particle" to move both away while keeping the gap. In the right picture the opacity changes too, because the depth difference and the fade width are in different units.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/rendering-examples/index.html?case=fade" title="Inspect opacity at contact" loading="lazy" height="585"></iframe>
 

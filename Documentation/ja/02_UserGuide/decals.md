@@ -9,7 +9,7 @@ URP の Decal Projector を、対数レンダリングで使う方法を説明�
 
 ## 受け面は Projector の箱の中にあるか
 
-床の点を 5〜9 m の箱に出し入れします。模様が出る境界と、深度から復元した位置を照合できます。「Unity の固定条件で見比べる」には実際の市松模様があります。
+床の点を 5〜9 m の箱に出し入れします。模様が出る境界と、深度から復元した位置を照合できます。「Unity で撮った画面」には実際の市松模様があります。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Decal" title="受け面は Projector の箱の中にあるか" loading="lazy" height="1100"></iframe>
 

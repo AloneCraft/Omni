@@ -2,7 +2,7 @@
 id: guide.decals
 status: draft
 description: How to use the URP Decal Projector with Logarithmic Rendering, the supported uses (verification Scenes Decal_*), the conditions for your own Decal Shader Graph, and how to check when nothing is drawn.
-translationOf: 8e295d05c871af32
+translationOf: 3499e28cc9af1bc0
 ---
 # Decals
 

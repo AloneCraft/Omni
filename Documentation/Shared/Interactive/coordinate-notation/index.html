@@ -1,111 +1,67 @@
 <!doctype html>
+<!--
+  視点 E が写像の中心 C と一致する、ふつうのカメラの例。p\' = û F(d)、F(d) = log2(1 + d)。
+-->
 <html lang="ja">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Omni</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 <style>
-*{box-sizing:border-box}
-body{margin:0;font:16px/1.4 system-ui,sans-serif;color:#203640;background:#f4f8f7}
-main{position:relative;padding:10px;max-width:980px;margin:auto}
-#definitions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-button{min-height:48px;padding:5px;border:1px solid #789196;border-radius:7px;background:#fff;color:#203640;font:inherit;cursor:pointer;display:grid;place-content:center}
-button:focus-visible{outline:3px solid #b95717;outline-offset:2px}
-button[aria-pressed="true"]{border-color:#8c4517;background:#fff0da}
-code{font-size:1.14em;font-weight:bold}
-#diagram{position:relative;margin-top:44px}
-#diagram svg{display:block;width:100%;height:auto}
-#leaders{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-#leaders path{fill:none;stroke:#346e78;stroke-width:1.5;stroke-dasharray:4 3}
-#leaders path.active{stroke:#bc5118;stroke-width:2.5;stroke-dasharray:none}
-#leaders circle{fill:none;stroke:#346e78;stroke-width:1.5}
-#leaders circle.active{stroke:#bc5118;stroke-width:2.5}
-p{margin:.6em 0 .1em}
-@media(max-width:430px){button{font-size:13px}#diagram{margin-top:36px}}
+.flow { display: flex; flex-wrap: wrap; gap: 8px 22px; } .flow button { position: relative; flex: 1 1 100px; min-width: 96px; padding: 8px 6px; border: 1px solid var(--k-line); border-radius: 8px; background: var(--k-panel); text-align: center; line-height: 1.4; }
+.flow button:not(:first-child)::before { content: '→'; position: absolute; left: -18px; top: calc(50% - 11px); color: var(--k-muted); } .flow small { display: block; color: var(--k-muted); font-size: 12px; } .flow b { font-size: 15px; }
+.flow button[aria-pressed=true] { box-shadow: 0 0 0 1.5px var(--k-omni); background: var(--k-bg); } #panels svg { cursor: grab; }
+@media (max-width: 500px) { .flow button::before { display: none; } }
 </style>
+</head>
+<body>
 <main>
- <div id="definitions">
-  <button type="button" aria-pressed="false" data-symbol="eye"><code>E</code><span></span></button>
-  <button type="button" aria-pressed="false" data-symbol="point"><code>P</code><span></span></button>
-  <button type="button" aria-pressed="false" data-symbol="mapped"><code>p′</code><span></span></button>
- </div>
- <div id="diagram"></div>
- <svg id="leaders" aria-hidden="true"></svg>
- <p id="caption"></p>
+<div id="panels" class="k-pair"></div>
+<div id="say" class="k-read"></div>
+<div id="flow" class="flow"></div>
 </main>
 <script>
+(() => {
 'use strict';
-const main=document.querySelector('main');
-const diagram=document.getElementById('diagram');
-const leaders=document.getElementById('leaders');
-const buttons=[...document.querySelectorAll('[data-symbol]')];
-let language=navigator.language;
-try { if(parent!==window)language=parent.document.documentElement.lang||language; } catch {}
-const ja=language.startsWith('ja');
-document.documentElement.lang=ja?'ja':'en';
-document.title=ja?'図で確認する座標の記号':'Match the notation to the diagram';
-const definitions=ja?['視点の位置','物体上の点の位置','写像後の相対位置']:['Eye position','Point on the object','Mapped relative position'];
-const targets={eye:['eye-logical','eye-render'],point:['object-point'],mapped:['mapped-point']};
-let active='';
-buttons.forEach((button,index)=>{
-  button.querySelector('span').textContent=definitions[index];
-  button.addEventListener('click',()=>{
-    active=active===button.dataset.symbol?'':button.dataset.symbol;
-    buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.symbol===active)));
-    drawLeaders();
-  });
-});
-document.getElementById('caption').textContent=ja
-  ? '①は論理空間、②は描画空間です。記号を押すと図の対応する点が強調されます。視点 E が写像の中心 C と一致する例なので、②では視点が原点にあります。'
-  : '① shows logical space and ② shows render space. Select a symbol to highlight its points. In this example the eye E is also the mapping centre C, so the eye is at the origin in ②.';
-function lineElement(tag,attributes,selected){
-  const item=document.createElementNS('http://www.w3.org/2000/svg',tag);
-  for(const [name,value] of Object.entries(attributes))item.setAttribute(name,value);
-  if(selected)item.classList.add('active');
-  leaders.append(item);
+const K = OmniFigure, { t, num, node, make } = K, $ = (id) => document.getElementById(id);
+$('panels').before(K.header(['位置の記号を、絵で確かめる', 'Position symbols in pictures'],
+	['点 P を動かせます。視点 E が写像の中心 C と同じ場所にある、ふつうのカメラの例です。\n観察カメラでは、E と C が別の場所になります。', 'Drag the point P. This is an ordinary camera whose eye E is also the mapping centre C.\nWith an observer camera, E and C are different places.']));
+const E = [1000, 0], state = { p: [3, 4], step: 0 }, F = (d) => Math.log2(1 + d), at = (v) => `(${v.map((x) => num(x)).join(', ')}, 0)`;
+const STEPS = [['P − E', ['CPU・192 bit', 'CPU, 192 bit'], ['E から P への差 p を、正確に求めます。', 'Take the exact difference p from E to P.']], ['p = m · 2ᵉ', ['CPU → GPU', 'CPU → GPU'], ['差を、float の 3 つの値と共通の指数にして渡します。', 'Send the difference as three floats and one exponent.']], ['p\' = û F(d)', ['GPU・写像', 'GPU, mapping'], ['向き û はそのままで、長さだけを d から F(d) へ縮めます。', 'Keep the direction û and shorten the length from d to F(d).']], ['SV_Position', ['GPU・投影', 'GPU, projection'], ['p\' を投影して、画面の位置を決めます。照明は、縮める前の p で計算します。', 'Project p\' to the screen. Lighting still uses the unmapped p.']]];
+const buttons = STEPS.map(([name, where], i) => { const b = make('button', '', make('b', '', name), make('small', '', t(where))); b.type = 'button'; b.addEventListener('click', () => { state.step = i; draw(); }); $('flow').append(b); return b; });
+const caption = make('span'); $('say').append(caption);
+const RANGE = 8;
+function side(name, dot, mapped) {
+	const box = K.panel(name, dot), svg = box.svg, length = K.read(mapped ? ['長さ F(d)', 'Length F(d)'] : ['長さ d', 'Length d']), place = K.read(mapped ? ['p\' の位置', 'Position p\''] : ['P の位置', 'Position P']);
+	svg.classList.add('k-chart'); svg.style.border = '1px solid var(--k-line)'; svg.setAttribute('tabindex', 0); svg.setAttribute('role', 'application');
+	box.append(length, place); $('panels').append(box);
+	let unit = 30; const ox = 34, oy = 206;
+	const paint = K.stage(svg, 240, (w) => {
+		unit = Math.min((w - ox - 26) / RANGE, (oy - 24) / 6);
+		const add = (tag, a, text) => { const e = node(tag, a, text); svg.append(e); return e; }, d = Math.hypot(...state.p), r = mapped ? F(d) / d : 1, X = ox + state.p[0] * r * unit, Y = oy - state.p[1] * r * unit;
+		for (let g = 0; ox + g * unit < w; g++) add('line', { class: 'k-grid', x1: ox + g * unit, x2: ox + g * unit, y1: 0, y2: 240 });
+		for (let g = 0; oy - g * unit > 0; g++) add('line', { class: 'k-grid', x1: 0, x2: w, y1: oy - g * unit, y2: oy - g * unit });
+		if (mapped) add('path', { d: `M${ox} ${oy}L${ox + state.p[0] * unit} ${oy - state.p[1] * unit}`, stroke: 'var(--k-muted)', 'stroke-dasharray': '3 4' });
+		const strong = mapped ? state.step >= 2 : state.step < 2;
+		add('path', { d: `M${ox} ${oy}L${X} ${Y}`, stroke: dot, 'stroke-width': strong ? 4 : 2 });
+		if (mapped) add('circle', { cx: ox + state.p[0] * unit, cy: oy - state.p[1] * unit, r: 5, fill: 'var(--k-bg)', stroke: 'var(--k-muted)' });
+		add('circle', { cx: ox, cy: oy, r: 5, fill: 'var(--k-ink)' }); add('circle', { cx: X, cy: Y, r: 7, fill: dot, stroke: 'var(--k-bg)', 'stroke-width': 2 });
+		svg.append(K.glyph('eye', ox - 18, oy + 14, 'var(--k-ink)'));
+		add('text', { class: 'k-strong', x: ox + 6, y: oy + 19 }, mapped ? 'E = (0, 0, 0)' : `E = ${at(E)}`);
+		add('text', { class: 'k-strong', x: X + 11, y: Y - 6 }, mapped ? 'p\'' : 'P');
+		if (d * unit * r > 70) add('text', { class: 'k-strong', x: (ox + X) / 2 - 8, y: (oy + Y) / 2 - 8, 'text-anchor': 'end' }, mapped ? '' : 'p');
+		length.say(mapped ? num(F(d)) : `${num(d)} m`); place.say(at(mapped ? state.p.map((v) => v * r) : [E[0] + state.p[0], state.p[1]]));
+		svg.setAttribute('aria-label', `${t(name)}. ${length.textContent}. ${place.textContent}`);
+	});
+	const set = (x, y) => { state.p = [Math.max(0.2, Math.min(RANGE, x)), Math.max(0, Math.min(6, y))].map((v) => Math.round(v * 10) / 10); draw(); };
+	K.drag(svg, (x, y) => { const v = [(x - ox) / unit, (oy - y) / unit]; if (mapped) { const f = Math.hypot(...v), k = f > 0 ? (2 ** f - 1) / f : 1; set(v[0] * k, v[1] * k); } else set(...v); }, (x, y) => set(state.p[0] + x * 0.2, state.p[1] + y * 0.2));
+	return paint;
 }
-function drawLeaders(){
-  leaders.replaceChildren();
-  const bounds=main.getBoundingClientRect();
-  leaders.setAttribute('viewBox','0 0 '+bounds.width+' '+bounds.height);
-  const diagramTop=diagram.getBoundingClientRect().top-bounds.top;
-  for(const button of buttons){
-    const key=button.dataset.symbol;
-    const source=button.getBoundingClientRect();
-    const startX=source.left+source.width/2-bounds.left;
-    const startY=source.bottom-bounds.top;
-    for(const [index,id] of targets[key].entries()){
-      const pin=diagram.querySelector('#'+id);
-      if(!pin)continue;
-      const point=pin.getBoundingClientRect();
-      const x=point.left+point.width/2-bounds.left;
-      const y=point.top+point.height/2-bounds.top;
-      const radius=point.width/2+4;
-      const bendY=diagramTop-5-index*15;
-      lineElement('path',{d:'M'+startX+','+startY+' V'+bendY+' L'+x+','+(y-radius)},key===active);
-      lineElement('circle',{cx:x,cy:y,r:radius},key===active);
-    }
-  }
-}
-new ResizeObserver(()=>{
-  drawLeaders();
-  try { if(frameElement)frameElement.style.height=Math.ceil(main.getBoundingClientRect().height+3)+'px'; } catch {}
-}).observe(main);
-(async()=>{
-  try{
-    const response=await fetch('../../Diagrams/coordinate-spaces.svg');
-    if(!response.ok)throw Error(response.status);
-    const graphic=new DOMParser().parseFromString(await response.text(),'image/svg+xml').documentElement;
-    if(graphic.localName!=='svg')throw Error('Invalid diagram');
-    graphic.removeAttribute('aria-labelledby');
-    graphic.setAttribute('aria-label',document.title);
-    diagram.append(document.importNode(graphic,true));
-    drawLeaders();
-  }catch{
-    const link=document.createElement('a');
-    link.href='../../Diagrams/coordinate-spaces.svg';
-    link.textContent=ja?'座標図を開く':'Open the coordinate diagram';
-    diagram.append(link);
-  }
+const sides = [side(['論理空間(縮める前)', 'Logical space (before mapping)'], 'var(--k-ink)', false), side(['描画空間(縮めた後)', 'Render space (after mapping)'], 'var(--k-omni)', true)];
+function draw() { for (const s of sides) s(); buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === state.step))); caption.textContent = t(STEPS[state.step][2]); }
+draw();
 })();
 </script>
+</body>
 </html>

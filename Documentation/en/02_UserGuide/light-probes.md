@@ -2,7 +2,7 @@
 id: guide.light-probes
 status: draft
 description: How to attach and check the components (OmniLightProbeSpace, OmniAdaptiveProbeVolumeSpace and others) that let Light Probes and APV baked near the origin be read correctly even where the display Root has been moved.
-translationOf: ba0b0d0998737bcf
+translationOf: 7065b57d1e458f0d
 ---
 # Light Probes, APV and lightmaps
 
@@ -14,7 +14,7 @@ Light Probes and APV are notes of brightness placed in space. A note is looked u
 
 ## Move a room and look up its lighting
 
-The upper room shows where the light was baked. The lower room shows what gets displayed. Move the slider to shift the lower room and its sphere together. An 8 m shift puts the sphere at 10 m, and the arrow still points to the probe at 2 m in the baked room. Choose “Only the display root turns” to see why a translation alone can no longer align the sample positions.
+The upper room shows where the light was baked. The lower room shows what gets displayed. Drag the lower room left or right to shift it and its sphere together. An 8 m shift puts the sphere at 10 m, and the arrow still points to 2 m in the baked room. Choose “Turn the display” to see why a translation alone can no longer align the sample positions.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/authoring-examples/index.html?case=probe" title="Move a room and look up its lighting" loading="lazy" height="570"></iframe>
 

@@ -2,7 +2,7 @@
 id: developer.shader-graph
 status: draft
 description: "The rules for converting a Shader Graph for Omni's logarithmic rendering: the Custom Function entry points, the nodes the converter replaces automatically, the nodes it cannot replace and the warnings, and the limits on depth."
-translationOf: f5fd163014c26b41
+translationOf: a37ba86872d50766
 ---
 # Working with Shader Graph
 
@@ -57,7 +57,7 @@ The logical view vector assumes a perspective camera (with an orthographic camer
 
 ## Trace the distance a node receives
 
-This example applies an effect only within eight metres at the centre pixel. Move the surface beyond that boundary and switch between naive mapping and Omni. Watch what happens to the mask when the units change. Select Fullscreen to inspect the screen-depth path, or Decal to test whether the sample lies inside the projector volume.
+This example applies an effect only within eight metres at the centre pixel. Move the surface beyond that boundary and switch between Plain mapping and Omni. Watch what happens to the mask when the units change. Select Fullscreen to inspect the screen-depth path, or Decal to test whether the sample lies inside the projector volume.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=SceneDepth" title="Trace the distance a node receives" loading="lazy" height="830"></iframe>
 

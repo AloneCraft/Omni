@@ -175,9 +175,9 @@ $$
 
 ## 操作して確かめる
 
-Camera の Near、論理 Near、視野、論理 Far を動かして、$M$、$n_{hw}$、中心の under-clip、Far の決まり方を確かめられます。
+Near、視野、画面の形、論理 Far を動かして、$n_{hw}$、中心の under-clip、Far の決まり方を確かめられます。図は $M = 1$(既定)の場合です。
 
-<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="View Scale と Near・Far を確かめる" loading="lazy" height="1100"></iframe>
+<iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="Near・Far を確かめる" loading="lazy" height="1100"></iframe>
 
 図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/view-scale-explorer/index.html)。
 

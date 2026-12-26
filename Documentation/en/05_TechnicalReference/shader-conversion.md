@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 56d18b79aa984c41
+translationOf: 2512444ad6269210
 ---
 # Shader analysis, conversion and injection
 
@@ -12,13 +12,13 @@ For the steps to operate it, read [Shader conversion](../02_UserGuide/shader-con
 
 ## Trace the conversion of your shader
 
-Start with **Lit → Lighting**. Pull the camera back while the lamp and sphere stay put. If the sphere dims under naive mapping, open **Lighting position** to see the generated code. Switch to Omni and check the distance at the same surface point. To inspect your material, search for its shader and select a pass under **Input and generated result for this entry**.
+Start with **Lit → Lighting**. Pull the camera back while the lamp and sphere stay put. If the sphere dims under Plain mapping, open **Lighting position** to see the generated code. Switch to Omni and check the distance at the same surface point. To inspect your material, search for its shader and select a pass under **Input and generated result**.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/shader-conversion/index.html?shader=Lit" title="Trace the conversion of your shader" loading="lazy" height="830"></iframe>
 
 [Open the shader index on its own](../../Shared/Interactive/shader-conversion/index.html?shader=Lit)
 
-Under **Compare fixed-condition Unity captures**, select **Use the captured point-light layout** to restore the sphere, eye and lamp to their relative positions in the capture. Inspect the sphere and floor, then move the camera in the diagram and watch the attenuation. Explore the [long triangle from the camera](../../Shared/Interactive/long-triangle/index.html) or [move the light itself](../../Shared/Interactive/lighting-space/index.html) for a different view.
+Select **Use the captured point-light layout** to restore the sphere, eye and lamp to their relative positions in the capture. Inspect the sphere and floor under **Captured in Unity**, then move the camera in the diagram and watch the attenuation. Explore the [long triangle from the camera](../../Shared/Interactive/long-triangle/index.html) or [move the light itself](../../Shared/Interactive/lighting-space/index.html) for a different view.
 ## Key points
 
 - Conversion happens when you switch to Logarithmic Rendering and before a Player Build that uses it. Nothing is generated ahead of time at import or at Editor startup.

@@ -2,7 +2,7 @@
 id: technical.differences-from-urp
 status: draft
 description: A single table of the differences between standard URP rendering and Omni's logarithmic rendering in projection, depth, culling, shadows, Motion Vectors, picking, lighting, shaders, post-processing and supported environments, linked to the detailed pages.
-translationOf: bb02cd19b9154a3e
+translationOf: 485dcb9a8e3f34ba
 ---
 # Technical differences from standard Unity rendering
 
