@@ -90,16 +90,48 @@ UPM での配信には、発行者の本人確認が必要です（[UPM publishi
 
 **申請が要る立場なら、許可が出るまで、声の入ったデモ（CosmicScale）を配りません。**
 
+### 配る物に影響しないと確かめたこと
+
+- **開発用の Renderer**: 開発プロジェクトの `PC_High` と `Mobile_High` には、試験用の Renderer が 2 個入っている。この 2 つの設定は、どの配布物にも入らない。デモは `Packaging/demo-project` の設定を使う。影響は、開発プロジェクトで対数の Player を作ると製品の検査で止まることだけ。デカールと照明の試験がこの 2 個を使うので、0.1.0 では残す。
+- **高さ 50 m の暗い粒**: `Earth.prefab` を地面の近くで見ると、岩・草・雪の境目に出る。原因は未確認。この Prefab を置いた場面は、開発用の `Assets/Developer/Prototypes/Earth/Earth.unity` だけで、配るデモの場面には無い。Core にも入らない。Prefab と素材はデモの配布物に入るので、自分で地面の近くに置いた人には見える。
+
 ## 本人が行うこと
 
-1. 発行者アカウントを作り、本人確認を済ませる（組織の場合は DUNS と公開サイトが必要）。UPM の登録では、名前空間を決める（上の「パッケージの名前」）。支払いと税の情報も登録する。発行者名が `AloneCraft` でないときは、`Packaging/packages.json` の `publisherName` と `OmniDistributionPackageBuilder.cs` の `PublisherName` を同じ名前に直す。
-2. Unity Hub から、署名に使う組織のメンバーとしてサインインした Editor で、このプロジェクトを開く。
-3. 署名つきの書き出しを実行する（`Tools/Invoke-OmniOpenEditorCommand.ps1` の `export-omni-asset-store-core-signed`、または Omni Developer の配布タブ）。組織 ID は `Packaging/packages.json` の `signingOrganizationId`。
-4. 受入と clean import の結果を確認する。Asset Store Publishing Tools の Validator（`Window > Tools > Asset Store > Validator`）も、種類に UPM を選んで実行する。
-5. 価格、対応版の表記、商品画像、動画を決める。
-6. Publisher Portal で下書きを作る。Core だけなら「単一パッケージ」を選ぶ。
-7. Editor の `Window > Tools > Asset Store > Uploader` の UPM のタブからアップロードする。
-8. Portal でパッケージ、製品の情報、画像と動画を入れて提出する。承認の後すぐ公開するか、自分で公開するかを選べる。審査は 5 営業日以上かかる。
+上から順に行います。場所は、このリポジトリのフォルダーから書いています。
+
+### A. いつでも始められること（日数がかかる）
+
+| 順 | すること | 使う物・決める物 |
+| --- | --- | --- |
+| 1 | [Publisher Portal](https://publisher.unity.com/) で発行者アカウントを作る。支払いと税の情報を入れる | 発行者名。`AloneCraft` でないときは、`Packaging/packages.json` の `publisherName` と `Assets/Developer/Editor/ShaderManufacturing/OmniDistributionPackageBuilder.cs` の `PublisherName` を直す必要があるので、先に知らせる |
+| 2 | 本人確認を済ませる。組織なら DUNS 番号と公開サイトも要る | 本人の書類 |
+| 3 | UPM での配信を申し込み、名前空間 `com.alonecraft` を登録する。`alonecraft.com` の持ち主であることを DNS の記録で示す | `alonecraft.com` の DNS の管理画面。審査は 5〜7 営業日。別の名前にするときは、パッケージの名前から作り直すので、先に知らせる |
+| 4 | ストアの規約と、同梱の `LICENSE.md` の内容を確かめる。どちらが優先するかを Unity に尋ねる | 上の表の「同梱の規約」 |
+| 5 | 価格を決める | ― |
+
+### B. 署名（一式の作り直しの後。受入の前）
+
+| 順 | すること | 使う物 |
+| --- | --- | --- |
+| 6 | Unity Hub に、署名に使う組織のメンバーとしてサインインする。Hub から 6000.7.1f1 で、このプロジェクトを開く | 組織 ID は `Packaging/packages.json` の `signingOrganizationId` |
+| 7 | `Packaging/Export-OmniSignedCore.ps1` を実行する。Editor の **Window → Omni Developer → 配布** の「Omni 本体のみを書き出す」でもよい | できる物は `TestResults/Distribution` の `.tgz` と、同じ版の `.package-manifest.json`。この `.tgz` の SHA-256 を受入で使う |
+
+署名の後に中身を変えたら、署名からやり直します。受入に合格した `.tgz` と同じ SHA-256 の物だけを提出します。
+
+### C. 提出（受入に合格した後）
+
+| 順 | すること | 使う物 |
+| --- | --- | --- |
+| 8 | Asset Store Publishing Tools を入れ、`Window > Tools > Asset Store > Validator` を、種類に UPM を選んで実行する。結果にエラーがあれば止める | 合格した `.tgz` |
+| 9 | 商品画像と動画を用意する | 寸法と枚数は Portal の画面で確かめる。実際の描画を使う。アイコンの元は `DevelopmentDocs/Branding/AloneCraftIcon.svg` |
+| 10 | 説明文を自分の言葉で見直す | 下の「掲載文の下書き」と「AI の開示の下書き」 |
+| 11 | Portal で下書きを作る。「単一パッケージ」を選ぶ | ― |
+| 12 | Editor の `Window > Tools > Asset Store > Uploader` の UPM のタブから送る | 合格した `.tgz` |
+| 13 | Portal で、パッケージ、説明、AI の開示、価格、画像、動画を入れる。規約を読んで同意し、提出する。承認の後すぐ公開するか、自分で公開するかを選ぶ | 審査は 5 営業日以上 |
+
+### D. デモを配るときだけ
+
+声の入ったデモ（CosmicScale）は、上の「デモの声」の申請が要るかを先に決めます。申請が要る立場なら、許可が出てから配ります。
 
 ## 掲載文の下書き（英語）
 
