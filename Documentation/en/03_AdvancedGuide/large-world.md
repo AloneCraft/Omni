@@ -2,7 +2,7 @@
 id: advanced.large-world
 status: draft
 description: How to build a large world in which the shape of objects and the precision of their positions do not degrade even far from the origin. It explains how to build the Logical Transform hierarchy, how to write positions, where to bake, and the setups to avoid, using values from a verification Scene.
-translationOf: 3268abdadc26d77e
+translationOf: 22947bb1d3f2474e
 ---
 # Build a large world
 
@@ -26,7 +26,7 @@ This example has the same structure as Omni's verification Scene `Precision_FarF
 
 Even if a room is 10,000 km from the origin, a desk one meter in front of the camera still has a depth of about one meter. Distance from the origin affects the precision of Unity coordinates. Depth from the camera affects the depth buffer's ability to separate overlapping surfaces.
 
-If outlines hold their shape but overlapping surfaces flicker, [explore two-plate errors](../../Shared/Interactive/largeworld-plate-gap/index.html). Enter the front distance and gap, then compare H2 D16, D24 and D32. Below the measured graph, select the two buttons for Renderer or BRG. One sample exceeds 25% mean error across draw orders and the other is at or below 25%. These samples bracket E25. Check both orders in your scene as you move the camera. [Depth buffer and depth precision](../05_TechnicalReference/depth.md) explains how a fixed position differs from the mean of 128 positions.
+If outlines hold their shape but overlapping surfaces flicker, open [Can depth tell two surfaces apart?](../../Shared/Interactive/largeworld-plate-gap/index.html) and set the distance to the front surface and the gap. A format always separates the surfaces when the dot is above its line. Also check your scene with the camera moving and with the draw order swapped. [Depth buffer and depth precision](../05_TechnicalReference/depth.md) explains how this works.
 
 ## Prerequisites
 

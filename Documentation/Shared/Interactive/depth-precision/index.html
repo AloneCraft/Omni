@@ -1,299 +1,114 @@
 <!doctype html>
-<!--
-  標準と従来の透視深度の局所的な刻みを H2 の等比配分と比べる。
-  単体で開いても、ページへ埋め込んでも動く(外部のファイルを読まない)。
-  式:
-    深度の値(0〜1)  逆 Z: raw = n (f − z) / (z (f − n))   標準の Z: raw = f (z − n) / (z (f − n))
-      z は視線の向きの奥行き、n と f はハードウェアの Near と Far。Unity の透視投影の深度を 0〜1 に直したもの
-      (RadialDepthEncoding.hlsl の OmniRadialProjectedRawDepth と同じ値)。
-    深度の刻み Δraw は保存の刻み（float32 なら隣との差、固定小数点は 1 / (2^bit − 1)）と、
-      深度の値を float で 1 回計算するときの丸め(式の大きい方の項 × 2⁻²⁴)の、大きい方。
-    奥行きの刻み Δz = Δraw ÷ |d raw / d z| = Δraw · z² (f − n) / (n f)
-    従来方式の直線深度(Direct3D 12 の Omni で D24 のとき。OmniCameraDepthSampling): raw = (f − z) / (f − n)、Δz = Δraw · (f − n)。
-    標準: Δd = Δz(z = d)。Omni: z = F(d)、Δd = Δz ÷ F′(d)、F′(d) = M / (ln 2 · (1 + d M))。
-    Omni の n と f は view-scale-explorer と同じ式(NearClipMath と RadialGlobalRenderSystem)で求める。
-  画面中央の視線だけを扱う。標準と従来の透視深度では float の丸め 1 回分を近似する。
-  H2 は理想的な配分を使う。いずれも GPU の各演算や座標変換による誤差の累積は再現しない。
--->
-<html lang="en">
+<html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Depth precision explorer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
 <style>
-	:root { color-scheme: light; --ink: #10151b; --muted: #55606d; --line: #d5dbe3; --accent: #1b6c99; --warm: #c2410c; --bg: #ffffff; --panel: #f4f6f9; }
-	* { box-sizing: border-box; }
-	body { margin: 0; padding: 14px 16px 18px; font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif; color: var(--ink); background: var(--bg); }
-	h1 { font-size: 16px; margin: 0 0 2px; }
-	h2 { font-size: 13px; margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
-	.sub { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
-	.top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-	button.lang { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; font: inherit; color: var(--muted); white-space: nowrap; }
-	.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; background: var(--panel); border-radius: 8px; padding: 12px 14px; }
-	.controls label { display: block; font-weight: 600; }
-	.controls output { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-	.controls small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
-	select { font: inherit; margin-top: 4px; width: 100%; }
-	input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--accent); }
-	svg { width: 100%; height: auto; display: block; margin-top: 12px; }
-	.table-wrap { overflow-x: auto; }
-	table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-	th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-	th { font-weight: 600; color: var(--muted); font-size: 12px; }
-	td.num, th.num { text-align: right; white-space: nowrap; }
-	.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
-	.note { color: var(--muted); font-size: 12px; margin-top: 10px; }
-	@media (max-width: 760px) { .controls { grid-template-columns: 1fr; } }
+#panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: 14px; }
+.panel { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.panel h2 { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.panel h2::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
+.panel svg { cursor: ew-resize; }
 </style>
 </head>
 <body>
-<div class="top">
-	<div>
-		<h1 data-t="title"></h1>
-		<p class="sub" data-t="sub"></p>
-	</div>
-	<button class="lang" id="lang" type="button"></button>
-</div>
-
-<div class="controls" data-dock>
-	<div>
-		<label for="nc"><span data-t="nc"></span> <output id="ncOut"></output></label>
-		<input id="nc" type="range" min="-3" max="1" step="any" value="-0.5228787">
-		<small data-t="ncHelp"></small>
-	</div>
-	<div>
-		<label for="cf"><span data-t="cf"></span> <output id="cfOut"></output></label>
-		<input id="cf" type="range" min="0" max="7" step="0.05" value="3">
-		<small data-t="cfHelp"></small>
-	</div>
-	<div>
-		<label for="fmt"><span data-t="format"></span></label>
-		<select id="fmt">
-			<option value="f32rev" data-t="fF32Rev"></option>
-			<option value="u24rev" data-t="fU24Rev"></option>
-			<option value="f32std" data-t="fF32Std"></option>
-			<option value="u24std" data-t="fU24Std"></option>
-			<option value="u16std" data-t="fU16Std"></option>
-		</select>
-		<small data-t="formatHelp"></small>
-	</div>
-	<div>
-		<label for="ln"><span data-t="ln"></span> <output id="lnOut"></output></label>
-		<input id="ln" type="range" min="-12" max="6" step="any" value="-0.5228787">
-		<small data-t="lnHelp"></small>
-	</div>
-	<div>
-		<label for="lf"><span data-t="lf"></span> <output id="lfOut"></output></label>
-		<input id="lf" type="range" min="0" max="28.6" step="0.05" value="28.6">
-	</div>
-	<div>
-		<label for="d"><span data-t="d"></span> <output id="dOut"></output></label>
-		<input id="d" type="range" min="-12" max="28.598" step="0.01" value="2">
-	</div>
-</div>
-
-<svg id="chart" viewBox="0 0 880 380" role="img" aria-label="depth precision"></svg>
-
-<h2 data-t="hTable"></h2>
-<div class="table-wrap"><table>
-	<thead><tr><th></th><th class="num" data-t="hNearFar"></th><th class="num" data-t="hZ"></th><th class="num" data-t="hRaw"></th><th class="num" data-t="hDd"></th><th class="num" data-t="hRel"></th></tr></thead>
-	<tbody id="rows"></tbody>
-</table></div>
-<h2 data-t="hH2"></h2>
-<div class="table-wrap"><table>
-	<thead><tr><th data-t="hMethod"></th><th class="num" data-t="hDd"></th><th class="num" data-t="hRel"></th><th class="num" data-t="hE25"></th></tr></thead>
-	<tbody id="h2Rows"></tbody>
-</table></div>
-<p class="note" id="rangeNotice" role="status"></p>
-<p class="note" data-t="h2Note"></p>
-<p class="note" data-t="note1"></p>
-<p class="note" data-t="note2"></p>
-
+<main>
+<div id="panels"></div>
+<div id="dock-distance" data-dock></div>
+<div id="dock-range" data-dock></div>
+</main>
 <script>
+(() => {
 'use strict';
-const TEXT = {
-	ja: {
-		title: '深度の精度を比べる',
-		sub: '標準の透視投影、従来 Omni の深度の目安と H2 D16・D24・D32 の理論値を比較します（画面中央の視線）。縦軸は相対的な 1 刻みです。',
-		nc: 'Camera の Near n_c', ncHelp: '標準の投影の Near。Omni では View Scale の分子。',
-		cf: 'Camera の Far f_c', cfHelp: '標準の投影の Far。Omni では、影の距離の上限にだけ使います。',
-		format: '深度バッファの形式', formatHelp: '標準と従来 Omni の形式です。H2 は D16・D24・D32 をいつも表示します。',
-		fF32Rev: 'D32 float、逆 Z(従来 Omni は透視)', fU24Rev: 'D24、逆 Z(従来 Omni は直線)', fF32Std: 'float32、標準の Z(どちらも透視深度)', fU24Std: '24 bit 整数、標準の Z(どちらも透視深度)', fU16Std: '16 bit 整数、標準の Z(どちらも透視深度)',
-		ln: '論理 Near N', lnHelp: 'M = n_c ÷ N。',
-		lf: '論理 Far L',
-		d: '調べる距離 d',
-		hTable: '調べる距離での値', hNearFar: 'ハードウェアの Near / Far', hZ: '奥行き z', hRaw: '深度の値', hDd: '1 刻み Δd', hRel: 'Δd ÷ d',
-		std: '標準の透視投影', omni: '従来 Omni の深度', clipped: '範囲外(描かれない)',
-		yAxis: 'Δd ÷ d',
-		note1: '刻みは、深度の値の保存の刻みと、深度の値を float で 1 回計算するときの丸めの大きい方から求めた目安です(説明用)。写像の計算の丸めと、画面の端の視線(z = F(d)·cos θ)は含みません。',
-		note2: '従来方式は、写像後の距離 F(d) を深度にします(D24 は等間隔の直線深度、D32 float は透視深度)。H2 では、同じ論理 Near・Far と形式なら相対値 Δd ÷ d が一定です。',
-		hH2: 'H2 の理論値', hMethod: '方式', hE25: '理論 E25 すき間',
-		h2Note: 'H2 は理想的な等比配分の計算値です。1 刻み = d × expm1(ln(L/N)/K)、理論 E25 ≈ 0.5 × 1 刻み（局所近似）。E25 は量子化位相が一様で逆転がなく、同値で後描きの面が勝つ場合の両描画順平均 25% の境界であり、実測値や常に識別できる間隔ではありません。端点では局所式を表示します。GPU・座標・交点の誤差は含みません。',
-		invalid: 'Near は Far より小さくしてください。無効な範囲の結果は表示しません。', outside: '調べる距離は論理 Near〜Far の範囲外です。',
-		other: 'English',
-	},
-	en: {
-		title: 'Depth precision compared',
-		sub: 'Compare estimates for standard perspective and legacy Omni depth with theoretical H2 D16, D24 and D32 (center ray). The vertical axis is the relative one-step size.',
-		nc: 'Camera near n_c', ncHelp: 'Near of the standard projection. In Omni, the numerator of the View Scale.',
-		cf: 'Camera far f_c', cfHelp: 'Far of the standard projection. Omni uses it only to cap the shadow distance.',
-		format: 'Depth-buffer format', formatHelp: 'Applies to standard and legacy Omni. H2 D16, D24 and D32 are always shown.',
-		fF32Rev: 'D32 float, reversed Z (legacy Omni: perspective)', fU24Rev: 'D24, reversed Z (legacy Omni: linear)', fF32Std: 'float32, standard Z (both perspective)', fU24Std: '24-bit integer, standard Z (both perspective)', fU16Std: '16-bit integer, standard Z (both perspective)',
-		ln: 'Logical near N', lnHelp: 'M = n_c ÷ N.',
-		lf: 'Logical far L',
-		d: 'Distance d to inspect',
-		hTable: 'Values at the inspected distance', hNearFar: 'Hardware near / far', hZ: 'View depth z', hRaw: 'Depth value', hDd: 'One step Δd', hRel: 'Δd ÷ d',
-		std: 'Standard perspective', omni: 'Legacy Omni depth', clipped: 'outside (not drawn)',
-		yAxis: 'Δd ÷ d',
-		note1: 'The step is an estimate from the larger of the depth storage step and the rounding of one float computation of the depth value (for explanation). Rounding in the mapping and off-center rays (z = F(d)·cos θ) are not included.',
-		note2: 'Legacy depth stores the mapped distance F(d), as evenly spaced linear depth in D24 and as perspective depth in D32 float. H2 keeps Δd ÷ d constant for a given format and logical Near and Far.',
-		hH2: 'H2 theoretical values', hMethod: 'Method', hE25: 'Theoretical E25 gap',
-		h2Note: 'The ideal H2 step is d × expm1(ln(L/N)/K). The theoretical E25 gap is about half a step for uniform phase, no inversions and the last draw winning ties. This local estimate also appears at the endpoints. It excludes GPU, coordinate and intersection errors and cannot guarantee separation.',
-		invalid: 'Near must be less than Far. Results for an invalid range are hidden.', outside: 'The inspected distance is outside the logical Near–Far range.',
-		other: '日本語',
-	},
-};
+const K = OmniFigure, { t, make, node, icon, key, len, FORMATS, AU, LY } = K, $ = (id) => document.getElementById(id);
+document.querySelector('main').prepend(K.header(['距離ごとに、どこまで細かく見分けられるか', 'How fine depth is at each distance'],
+	['画面中央の視線での計算値です。\n標準と従来の方式: 保存の刻みと、深度を単精度で 1 回計算するときの丸めの大きい方です。D32 は値によって刻みが 2 倍まで変わるので、粗い側を示します。\nH2: 論理 Near から Far までを等しい比率で区切った 1 刻みです。\n写像・座標・交点の計算の誤差は含みません。条件は Direct3D 12(逆 Z)、縦の視野 60°、16:9。',
+	 'Calculated for the centre ray.\nStandard and legacy: the larger of the storage step and the rounding of one float32 depth calculation. The D32 step varies by up to 2×, so the coarser end is shown.\nH2: one step when logical Near to Far is divided by equal ratios.\nMapping, coordinate and intersection errors are excluded. Direct3D 12 (reversed Z), 60° vertical field of view, 16:9.']));
 
-let lang = 'en';
-try { if (window.parent !== window) lang = window.parent.document.documentElement.lang || lang; } catch (e) { /* 別の出どころのページへ埋め込まれた場合 */ }
-if (lang === 'en' && window.parent === window && (navigator.language || '').toLowerCase().startsWith('ja')) lang = 'ja';
-lang = new URLSearchParams(location.search).get('lang') || lang;
-lang = lang.toLowerCase().startsWith('ja') ? 'ja' : 'en';
-
+// ---- 計算。標準と従来は目安、H2 は RadialDepthEncoding.hlsl の割り当て ----
 const mapLog2 = (x) => Math.max(x, 0) + Math.log1p(2 ** -Math.abs(x)) / Math.LN2;
 const F = (d, log2M) => (d <= 0 ? 0 : mapLog2(Math.log2(d) + log2M));
-const Finv = (f, log2M) => (f <= 0 ? 0 : 2 ** ((f > 50 ? f : Math.log2(Math.expm1(f * Math.LN2))) - log2M));
 const dF = (d, log2M) => { const M = 2 ** log2M; return M / (Math.LN2 * (1 + d * M)); };
-const ulp32 = (v) => (v < 2 ** -126 ? 2 ** -149 : 2 ** (Math.floor(Math.log2(v)) - 23));
-const FOV = 60, ASPECT = 16 / 9, SHADOW_DISTANCE = 50;
-
+const FOV = 60, ASPECT = 16 / 9, SHADOW_DISTANCE = 50, FAR = 2 ** 95;
 function hardware(nc, N, cf, L) {
-	const log2M = Math.log2(nc) - Math.log2(N);
-	const tv = Math.tan((FOV * Math.PI) / 360), th = tv * ASPECT;
-	const cos = 1 / Math.sqrt(1 + tv * tv + th * th);
-	const n = F(N / cos, log2M) * cos * (1 - 1e-6);
-	const shadow = Math.min(SHADOW_DISTANCE, cf);
+	const log2M = Math.log2(nc) - Math.log2(N), tv = Math.tan((FOV * Math.PI) / 360), th = tv * ASPECT, cos = 1 / Math.sqrt(1 + tv * tv + th * th);
+	const n = F(N / cos, log2M) * cos * (1 - 1e-6), shadow = Math.min(SHADOW_DISTANCE, cf);
 	let f = Math.max(Math.min(F(L, log2M) * 1.05, 1e6), shadow >= nc ? shadow : 0);
 	if (f / n > 2 ** 20) f = n * 2 ** 20;
 	return { log2M, n, f };
 }
-// 奥行き z の深度の値と、区別できる最小の奥行きの差
-function depthStep(z, n, f, format, linear) {
-	if (!(z >= n && z <= f)) return null;
-	const reversed = format.endsWith('rev'), store24 = 1 / (2 ** 24 - 1);
-	if (linear) return { raw: (f - z) / (f - n), dz: store24 * (f - n) };
-	const raw = reversed ? (n * (f - z)) / (z * (f - n)) : (f * (z - n)) / (z * (f - n));
-	// 保存の刻みと、深度の値を float で 1 回計算するときの丸め(大きい方の項 × 2⁻²⁴)の、大きい方。
-	const term = reversed ? (n * f) / (z * (f - n)) : f / (f - n);
-	const store = format === 'u16std' ? 1 / 65535 : format.startsWith('u24') ? store24 : ulp32(Math.max(raw, 2 ** -149));
-	const dRaw = Math.max(store, term * 2 ** -24);
-	const slope = (n * f) / (z * z * (f - n));
-	return { raw, dz: dRaw / slope };
+// 奥行き z で見分けられる最小の差。逆 Z。linear は等間隔の直線深度。
+function depthStep(z, n, f, bits, linear) {
+	if (!(z >= n && z <= f)) return NaN;
+	const store = 1 / (2 ** bits - 1);
+	if (linear) return store * (f - n);
+	const raw = (n * (f - z)) / (z * (f - n)), term = (n * f) / (z * (f - n));
+	// 単精度の刻みは値の大きさで 2 倍まで変わる。いちばん粗い側を使う。
+	const dRaw = Math.max(bits === 32 ? raw * 2 ** -23 : store, term * 2 ** -24);
+	return (dRaw * z * z * (f - n)) / (n * f);
 }
-function standard(d, nc, cf, format) { if (!(nc < cf)) return null; const s = depthStep(d, nc, cf, format); return s ? { z: d, raw: s.raw, dd: s.dz } : null; }
-function omni(d, hw, L, format) {
-	if (!(hw.n < hw.f) || d > L) return null;
-	const z = F(d, hw.log2M);
-	// 従来方式の選び方: Direct3D 12(逆 Z)の D24 だけが直線深度
-	const s = depthStep(z, hw.n, hw.f, format, format === 'u24rev');
-	return s ? { z, raw: s.raw, dd: s.dz / dF(d, hw.log2M) } : null;
+const state = { d: 1000, nc: 0.3, cf: 1000, N: 0.3, method: 'h2' };
+const standard = (d, i) => depthStep(d, state.nc, state.cf, FORMATS[i].bits, false);
+const h2 = (d, i) => (d < state.N || d > FAR ? NaN : d * Math.expm1(Math.log(FAR / state.N) / FORMATS[i].k));
+function legacy(d, i) {
+	if (d < state.N || d > FAR) return NaN;
+	const hw = hardware(state.nc, state.N, state.cf, FAR);
+	return depthStep(F(d, hw.log2M), hw.n, hw.f, FORMATS[i].bits, FORMATS[i].bits === 24) / dF(d, hw.log2M);
 }
 
-function fmt(value) {
-	if (!Number.isFinite(value)) return '—';
-	if (value === 0) return '0';
-	const a = Math.abs(value);
-	if (a >= 1e-3 && a < 1e5) return String(Number(value.toPrecision(4)));
-	const [mantissa, exponent] = value.toExponential(2).split('e');
-	return `${mantissa}×10${String(Number(exponent)).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)])}`;
-}
-const $ = (id) => document.getElementById(id);
-const COLORS = { std: '#c2410c', omni: '#1b6c99' };
-const H2 = [ { name: 'H2 D16', k: 65534, color: '#9b3a80' }, { name: 'H2 D24', k: 16777214, color: '#278044' }, { name: 'H2 D32', k: 1056964608, color: '#6b4dc2' } ];
-function h2(d, N, L, k) {
-	if (!(N < L) || d < N || d > L) return null;
-	const ratio = Math.log1p((L - N) / N) / k;
-	return { dd: d * Math.expm1(ratio), e25: 0.5 * d * Math.expm1(ratio) };
-}
-
-function render() {
-	const t = TEXT[lang];
-	document.documentElement.lang = lang;
-	for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
-	$('lang').textContent = t.other;
-	const nc = 10 ** Number($('nc').value), cf = 10 ** Number($('cf').value), N = 10 ** Number($('ln').value);
-	const lfv = Number($('lf').value), L = lfv >= 28.59 ? 2 ** 95 : 10 ** lfv;
-	const d = Math.min(2 ** 95, 10 ** Number($('d').value));
-	const format = $('fmt').value;
-	$('ncOut').textContent = fmt(nc); $('cfOut').textContent = fmt(cf); $('lnOut').textContent = `${fmt(N)} m`; $('lfOut').textContent = `${fmt(L)} m`; $('dOut').textContent = `${fmt(d)} m`;
-	const hw = hardware(nc, N, cf, L);
-
-	// グラフ: 横は d、縦は Δd ÷ d(どちらも log10)
-	const W = 880, H = 380, Lm = 64, R = 16, T = 14, B = 40;
-	const xMin = -12, xMax = 30, yMin = -10, yMax = 2;
-	const px = (lx) => Lm + ((lx - xMin) / (xMax - xMin)) * (W - Lm - R);
-	const py = (ly) => H - B - ((Math.max(yMin, Math.min(yMax, ly)) - yMin) / (yMax - yMin)) * (H - T - B);
-	const p = [];
-	for (let lx = xMin; lx <= xMax; lx += 3) {
-		p.push(`<line x1="${px(lx)}" y1="${py(yMin)}" x2="${px(lx)}" y2="${py(yMax)}" stroke="#eef1f5"/>`);
-		p.push(`<text x="${px(lx)}" y="${py(yMin) + 16}" text-anchor="middle" font-size="11" fill="#55606d">10^${lx}</text>`);
-	}
-	for (let ly = yMin; ly <= yMax; ly += 2) {
-		p.push(`<line x1="${px(xMin)}" y1="${py(ly)}" x2="${px(xMax)}" y2="${py(ly)}" stroke="#eef1f5"/>`);
-		p.push(`<text x="${px(xMin) - 6}" y="${py(ly) + 4}" text-anchor="end" font-size="11" fill="#55606d">10^${ly}</text>`);
-	}
-	const curve = (fn, color) => {
-		let seg = [];
-		const flush = () => { if (seg.length > 1) p.push(`<polyline points="${seg.join(' ')}" fill="none" stroke="${color}" stroke-width="2.2"/>`); seg = []; };
-		for (let lx = xMin; lx <= xMax + 1e-9; lx += 0.02) {
-			const r = fn(10 ** lx);
-			if (!r || !(r.dd > 0)) { flush(); continue; }
-			seg.push(`${px(lx).toFixed(1)},${py(Math.log10(r.dd / 10 ** lx)).toFixed(1)}`);
+// ---- 2 つのグラフ。同じ軸、同じ線 ----
+const X = { min: 0.1, max: 1e6 * LY, log: true }, Y = { min: 1e-8, max: 1, log: true };
+const TICKS = [[1, '1 m'], [1e3, '1 km'], [1e6, '1,000 km'], [AU, t(['1 天文単位', '1 au'])], [LY, t(['1 光年', '1 ly'])], [1e6 * LY, t(['100 万光年', '10⁶ ly'])]];
+const Y_TICKS = [[1, '1'], [1e-2, '1/100'], [1e-4, t(['1/1 万', '1/10⁴'])], [1e-6, t(['1/100 万', '1/10⁶'])], [1e-8, t(['1/1 億', '1/10⁸'])]];
+function panel(name, color, extra, fn, bound) {
+	const svg = node('svg', { tabindex: 0, role: 'application' }), rows = make('div'), h = make('h2', '', make('span', '', name), ...extra);
+	const box = make('section', 'panel', h, svg, rows);
+	h.style.setProperty('--dot', color);
+	$('panels').append(box);
+	let c = null;
+	K.drag(svg, (px) => setDistance(c.invert(px, 0)[0]), (x) => setDistance(state.d * 10 ** (x * 0.25)));
+	return { svg, draw() {
+		c = K.chart(svg, { height: 270, x: { ...X, ticks: TICKS, label: ['距離', 'Distance'] }, y: { ...Y, ticks: Y_TICKS, label: ['1 刻み ÷ 距離(下ほど細かい)', 'Step ÷ distance (lower is finer)'] } });
+		const limit = bound();
+		if (limit < X.max) {
+			c.add('rect', { x: c.x(limit), y: c.top, width: c.right - c.x(limit), height: c.bottom - c.top, fill: 'var(--k-soft)', opacity: 0.6 }, null, c.area);
+			if (c.right - c.x(limit) > 110) c.add('text', { x: (c.x(limit) + c.right) / 2, y: c.top + 22, 'text-anchor': 'middle' }, t(['Far より先は描けない', 'Nothing beyond Far']));
 		}
-		flush();
-	};
-	curve((x) => standard(x, nc, cf, format), COLORS.std);
-	curve((x) => N < L && x >= N ? omni(x, hw, L, format) : null, COLORS.omni);
-	for (const item of H2) curve((x) => h2(x, N, L, item.k), item.color);
-	const ld = Math.log10(d);
-	p.push(`<line x1="${px(ld)}" y1="${py(yMin)}" x2="${px(ld)}" y2="${py(yMax)}" stroke="#10151b" stroke-opacity="0.35"/>`);
-	const s = standard(d, nc, cf, format), o = N < L && d >= N ? omni(d, hw, L, format) : null;
-	if (s) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(s.dd / d))}" r="5.5" fill="${COLORS.std}" stroke="#fff" stroke-width="1.5"/>`);
-	for (const item of H2) { const r = h2(d, N, L, item.k); if (r) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(r.dd / d))}" r="5.5" fill="${item.color}" stroke="#fff" stroke-width="1.5"/>`); }
-	if (o) p.push(`<circle cx="${px(ld)}" cy="${py(Math.log10(o.dd / d))}" r="5.5" fill="${COLORS.omni}" stroke="#fff" stroke-width="1.5"/>`);
-	p.push(`<text x="${(px(xMin) + px(xMax)) / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#10151b">d [m]</text>`);
-	p.push(`<text x="14" y="${(py(yMin) + py(yMax)) / 2}" text-anchor="middle" font-size="12" fill="#10151b" transform="rotate(-90 14 ${(py(yMin) + py(yMax)) / 2})">${t.yAxis}</text>`);
-	p.push(`<rect x="${px(xMin)}" y="${py(yMax)}" width="${px(xMax) - px(xMin)}" height="${py(yMin) - py(yMax)}" fill="none" stroke="#55606d"/>`);
-	$('chart').innerHTML = p.join('');
-
-	const body = $('rows');
-	body.innerHTML = '';
-	for (const [color, name, nearFar, r] of [[COLORS.std, t.std, `${fmt(nc)} / ${fmt(cf)}`, s], [COLORS.omni, t.omni, `${fmt(hw.n)} / ${fmt(hw.f)}`, o]]) {
-		const tr = document.createElement('tr');
-		tr.innerHTML = `<td><span class="sw" style="background:${color}"></span></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td><td class="num"></td>`;
-		tr.children[0].appendChild(document.createTextNode(name));
-		tr.children[1].textContent = nearFar;
-		if (r) { tr.children[2].textContent = fmt(r.z); tr.children[3].textContent = fmt(r.raw); tr.children[4].textContent = `${fmt(r.dd)} m`; tr.children[5].textContent = fmt(r.dd / d); }
-		else { tr.children[2].textContent = t.clipped; }
-		body.appendChild(tr);
-	}
-	$('h2Rows').innerHTML = H2.map((item) => {
-		const r = h2(d, N, L, item.k);
-		return `<tr><td><span class="sw" style="background:${item.color}"></span>${item.name}</td><td class="num">${r ? fmt(r.dd) + ' m' : t.clipped}</td><td class="num">${r ? fmt(r.dd / d) : '—'}</td><td class="num">${r ? fmt(r.e25) + ' m' : '—'}</td></tr>`;
-	}).join('');
-	$('rangeNotice').textContent = !(N < L) || !(nc < cf) ? t.invalid : d < N || d > L ? t.outside : '';
-	fitFrame();
+		const at = c.x(state.d);
+		c.add('line', { x1: at, x2: at, y1: c.top, y2: c.bottom, stroke: 'var(--k-ink)', 'stroke-dasharray': '3 3' });
+		const values = FORMATS.map((format, i) => {
+			const line = [];
+			for (let u = -1; u <= Math.log10(Math.min(X.max, limit)); u += 0.03) { const d = 10 ** u; line.push([d, fn(d, i) / d]); }
+			c.line(line, format);
+			const s = fn(state.d, i);
+			if (s / state.d >= Y.min && s / state.d <= Y.max) c.dot(state.d, s / state.d, format.color, 5.5);
+			return s;
+		});
+		rows.replaceChildren(K.table([t(['形式', 'Format']), t([`${len(state.d)} 先での 1 刻み`, `One step at ${len(state.d)}`])], FORMATS.map((f, i) => [[key(f.color, f.dash), f.name], Number.isFinite(values[i]) ? len(values[i], 3, true) : t(['描けない', 'Not drawn'])])));
+		svg.setAttribute('aria-label', `${name}. ${len(state.d)}. ${FORMATS.map((f, i) => `${f.name} ${Number.isFinite(values[i]) ? len(values[i]) : '—'}`).join(', ')}`);
+	} };
 }
-
-function fitFrame() {
-	try { if (window.frameElement) window.frameElement.style.height = `${Math.ceil(document.body.getBoundingClientRect().height + (parseFloat(getComputedStyle(document.body).marginTop) || 0) + (parseFloat(getComputedStyle(document.body).marginBottom) || 0)) + 2}px`; } catch (e) { /* 埋め込み先の指定に任せる */ }
-}
-for (const id of ['nc', 'cf', 'ln', 'lf', 'd']) $(id).addEventListener('input', render);
-$('fmt').addEventListener('change', render);
-$('lang').addEventListener('click', () => { lang = lang === 'ja' ? 'en' : 'ja'; render(); fitFrame(); });
-window.addEventListener('resize', fitFrame);
-render();
-fitFrame();
+const method = K.seg(['Omni の方式', 'Omni method'], [{ value: 'h2', label: 'H2' }, { value: 'legacy', label: ['従来', 'Legacy'] }], state.method, (v) => { state.method = v; draw(); });
+const panels = [
+	panel(t(['標準の Unity', 'Standard Unity']), 'var(--k-standard)', [], standard, () => state.cf),
+	panel('Omni', 'var(--k-omni)', [method, K.info(['H2 は既定の方式です。どの距離でも、距離に対する細かさが同じです。\n従来の方式は、H2 の条件を満たさないカメラで使います。D24 は直線深度、D16 と D32 は透視深度です。', 'H2 is the default. Its step stays proportional to distance everywhere.\nCameras that do not meet the H2 conditions use the legacy method: linear depth for D24, perspective depth for D16 and D32.'])], (d, i) => (state.method === 'h2' ? h2 : legacy)(d, i), () => Infinity),
+];
+const draw = () => { for (const p of panels) p.draw(); };
+const distance = K.ruler(['調べる距離', 'Distance to inspect'], { min: X.min, max: X.max, value: state.d, change: (v) => { state.d = v; draw(); }, marks: [
+	{ at: 1.7, icon: 'person', label: ['人の背の高さ', 'Height of a person'] }, { at: 100, icon: 'building', label: ['ビル', 'Building'] }, { at: 4.2e5, icon: 'satellite', label: ['宇宙ステーション', 'Space station'] },
+	{ at: 3.844e8, icon: 'moon', label: ['月まで', 'To the Moon'] }, { at: AU, icon: 'sun', label: ['太陽まで', 'To the Sun'] }, { at: 4.25 * LY, icon: 'star', label: ['いちばん近い恒星', 'Nearest star'] }, { at: 26000 * LY, icon: 'galaxy', label: ['天の川の中心', 'Centre of the Milky Way'] }] });
+function setDistance(d) { distance.set(Number(Math.min(X.max, Math.max(X.min, d)).toPrecision(3))); state.d = distance.value; draw(); }
+$('dock-distance').append(distance);
+const choice = (label, values, get, set) => make('span', 'k-row', make('span', 'k-muted', t(label)), K.seg(label, values.map((v) => ({ value: v, label: len(v) })), get, (v) => { set(v); draw(); }));
+const drawn = K.fold(['描く範囲(Near・Far)', 'Drawn range (Near, Far)'], 'range',
+	choice(['標準の Near', 'Standard Near'], [0.03, 0.3, 3], state.nc, (v) => { state.nc = v; }),
+	choice(['標準の Far', 'Standard Far'], [1e3, 1e5, 1e7], state.cf, (v) => { state.cf = v; }),
+	choice(['論理 Near', 'Logical Near'], [0.03, 0.3, 3], state.N, (v) => { state.N = v; }));
+$('dock-range').append(drawn);
+for (const p of panels) K.onWidth(p.svg, p.draw);
+})();
 </script>
 <script src="../figure-dock.js"></script>
 </body>

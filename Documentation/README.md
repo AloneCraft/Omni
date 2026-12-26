@@ -176,7 +176,7 @@ node Documentation/Tools/docs.mjs check
 
 ### 操作できる図
 
-`Shared/Interactive/<名前>/index.html` に、1 つの HTML として置きます。外部のファイルは読みません(共通の部品 `../figure-dock.js` だけは読みます)。見本は `Shared/Interactive/radial-mapping-explorer/` です。
+`Shared/Interactive/<名前>/index.html` に、1 つの HTML として置きます。外部のファイルは読みません(共通の部品 `../figure-kit.js` と `../figure-dock.js` だけは読みます)。見本は `Shared/Interactive/largeworld-plate-gap/` です。
 
 ```html
 <iframe class="omni-interactive" src="../../Shared/Interactive/<名前>/index.html" title="題" loading="lazy" height="760"></iframe>
@@ -184,8 +184,14 @@ node Documentation/Tools/docs.mjs check
 図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/<名前>/index.html)。
 ```
 
-- 言語は、埋め込み先のページの言語に合わせます(見本の冒頭の処理を使う)。
-- 枠の高さは、図のほうが中身に合わせます(見本の `fitFrame`)。
+- 新しい図と作り直す図は、`<head>` の最初で `<script src="../figure-kit.js"></script>` を読み、色・軸・操作部品をそこから使います。言語、明暗、枠の高さも、この部品が埋め込み先のページに合わせます。
+- 見た目の決まりは、どの図でも同じです。
+  - 色は意味で決めます。青 = Omni、橙 = 標準。深度の形式は D16 = 緑・短い点線、D24 = 紫・実線、D32 = 濃いピンク・長い点線です。図の中に色の値を直接書かず、`--k-*` と `FORMATS` を使います。
+  - 軸は `chart` で描きます。薄いグリッドを付け、軸の名前は縦軸が左上、横軸が下の中央です。1 つの単位で足りる軸は、単位を軸の名前に 1 回だけ書きます。桁が大きく変わる長さの軸は、目盛りに単位を付けます。
+  - 長さは `len`、割合は `percent`、表は `table` で書きます。数値は右寄せです。文字は 12 px より小さくしません。
+  - 選ぶ操作は `seg`、桁が大きく変わる量は目印つきの `ruler`、点は絵の上で直接動かします(`drag`)。矢印キーでも動かせるようにします。
+  - 図の中の文は、読み取りに要る物だけにします。条件・注意・計算の前提は `info` の備考へ入れます。
+  - いつも同じ値の設定(View Scale 1 など)は、図に出しません。
 - つまみ・ボタン・選択は、絵の外に置く物をすべて `figure-dock.js` の板へ入れます。操作部の要素に `data-dock` を付け、本体の最後で `<script src="../figure-dock.js"></script>` を読みます。
   - 板は、操作している図の 1 枚だけが画面の下へ浮かびます。図の番号と、変わった所の囲みも、この部品が付けます。
   - 浮かぶ操作部と浮かばない操作部を混ぜません。読む人が、どこを動かすと何が変わるかを見失うためです。
