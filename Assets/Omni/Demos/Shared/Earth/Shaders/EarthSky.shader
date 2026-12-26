@@ -171,6 +171,8 @@ Shader "Hidden/Omni/Earth/Sky"
                     direction = EarthWorldToBody(normalize(physical));
                     distanceKm = length(physical) * 0.001;
                 }
+                // 深度から戻した距離。下で distanceKm は平均の高さの球との交点に置き換わるが、谷の霞は見えている地面で止める。
+                float surfaceKm = distanceKm;
 
                 float3 origin = _EarthAtmCamera.xyz;
                 float3 sun = normalize(_EarthAtmSun.xyz);
@@ -268,7 +270,8 @@ Shader "Hidden/Omni/Earth/Sky"
                 // 谷の霞と光の筋(R4。EarthHaze.hlsl)。地面までか、空なら 40 km まで。
                 if (inside)
                 {
-                    float hazeEnd = sky ? EARTH_HAZE_MAX_KM : distanceKm;
+                    // 平均より高い山では、置き換えた距離が山の中まで伸びる。その先を数えると、光の届かない濃い霞で山が黒い点々になった。
+                    float hazeEnd = sky ? EARTH_HAZE_MAX_KM : min(distanceKm, surfaceKm);
                     if (ground.x > 0) hazeEnd = min(hazeEnd, ground.x);
                     float3 hazeLight;
                     float hazeTransmittance;
