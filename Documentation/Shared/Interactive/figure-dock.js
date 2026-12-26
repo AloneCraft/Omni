@@ -4,6 +4,7 @@
 //   data-dock-with="id"  その id の要素が隠れている間は、操作部も隠す。
 // 決まり(製品の「図で分かる」ページの guide-kit.js と同じ):
 //   - 浮かぶ板は、いつも 1 枚だけ。いちばん大きく見えている図の板が浮かび、図の終わりで図に収まる。
+//   - 板は題の右の矢印で畳める。畳んだままでも、図の中は直接動かせる。
 //   - 図と板に同じ番号を出し、操作で変わった所を同じ色で囲む。
 // 図は枠(iframe)の中にあるので position: sticky が効かない。親のページでの枠の位置から、板を持ち上げる量を求める。
 (() => {
@@ -33,6 +34,10 @@
 	.fd-no, [data-fd-no]::before { display: inline-block; padding: 0 8px; border-radius: 4px; background: var(--fd-soft, light-dark(#e9eef4, #2c3a49)); font-size: 13px; font-weight: 700; letter-spacing: 0; line-height: 1.6; }
 	[data-fd-no]::before { content: attr(data-fd-no); margin-right: 8px; vertical-align: 0.1em; }
 	.fd-active .fd-no, .fd-active [data-fd-no]::before { background: var(--fd-accent); color: light-dark(#fff, #10151b); }
+	.fd-head button { flex: none; display: grid; place-items: center; width: 32px; height: 24px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+	.fd-head button::before { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+	.fd-folded .fd-head button::before { transform: translateY(2px) rotate(-135deg); }
+	.fd-folded { padding-bottom: 0; } .fd-folded .fd-head { margin-bottom: 0; } .fd-folded > :not(.fd-head) { display: none !important; }
 	.fd-wide { overflow-x: auto; }
 	.fd-help { margin: 6px 0 0; min-height: 1.5em; font-size: 12px; color: light-dark(#55606d, #bac9d9); }
 	.fd-changed { outline: 3px solid var(--fd-accent) !important; outline-offset: 2px; border-radius: 4px; }
@@ -51,9 +56,10 @@
 
 	const make = (tag, name, ...children) => { const e = document.createElement(tag); e.className = name; e.append(...children); return e; };
 	const isJa = () => /[ぁ-んァ-ヶ一-龠]/.test(heading?.textContent ?? '');
-	const no = make('span', 'fd-no'), title = make('span', ''), where = make('span', ''), help = make('p', 'fd-help');
+	const no = make('span', 'fd-no'), title = make('span', ''), where = make('span', ''), help = make('p', 'fd-help'), fold = make('button', '');
+	fold.type = 'button';
 	where.setAttribute('aria-live', 'polite');
-	const dock = make('div', 'fd', make('div', 'fd-head', no, title, where), ...marked);
+	const dock = make('div', 'fd', make('div', 'fd-head', no, title, where, fold), ...marked);
 	dock.setAttribute('role', 'group');
 	host.append(dock);
 
@@ -106,7 +112,12 @@
 		no.style.display = name ? '' : 'none';
 		if (name && heading) heading.dataset.fdNo = name;
 		dock.setAttribute('aria-label', isJa() ? '操作' : 'Controls');
+		const folded = dock.classList.contains('fd-folded');
+		fold.setAttribute('aria-expanded', String(!folded));
+		fold.setAttribute('aria-label', isJa() ? '操作の板' : 'Control panel');
+		fold.title = isJa() ? (folded ? '操作の板を開く' : '操作の板を畳む') : (folded ? 'Show controls' : 'Hide controls');
 	};
+	fold.addEventListener('click', () => { dock.classList.toggle('fd-folded'); label(); });
 	if (heading) new MutationObserver(label).observe(heading, { subtree: true, childList: true, characterData: true });
 	label();
 
