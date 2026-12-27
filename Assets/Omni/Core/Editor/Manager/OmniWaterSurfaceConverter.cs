@@ -70,7 +70,8 @@ namespace Omni.Editor.Manager
             string common = File.ReadAllText(Path.Combine(directory, "WaterCommon.hlsl")).Replace("\r\n", "\n");
             common = Regex.Replace(common, @"(?m)^(\s*#include\s+"")([^""/:]+\.hlsl)("")", "$1" + Sources + "$2$3");
             common = ReplaceOnce(common, "float2 AdjustedDepth(float2 uvs, float4 additionalData)",
-                "#include \"Packages/com.alonecraft.omni/Runtime/Sharders/RadialWaterSurface.hlsl\"\nfloat2 AdjustedDepth(float2 uvs, float4 additionalData)");
+                "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialWaterSurface.hlsl") +
+                "\"\nfloat2 AdjustedDepth(float2 uvs, float4 additionalData)");
             common = ReplaceOnce(common, "LinearEyeDepth(rawD, _ZBufferParams)", "OmniWaterEyeDepth(uvs, rawD)");
             common = ReplaceOnce(common, "if(d > _ProjectionParams.z)", "if(d > (OmniWaterPerspective() ? _OmniRadialCamera_AuthoredClipRange.y : _ProjectionParams.z))");
             common = ReplaceOnce(common, "input.positionCS = TransformWorldToHClip(input.positionWS);",
