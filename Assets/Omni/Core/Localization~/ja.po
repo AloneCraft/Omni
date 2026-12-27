@@ -225,9 +225,6 @@ msgstr "扱う最大距離"
 msgid "Minimum resolution"
 msgstr "最小分解能"
 
-msgid "{0} ({1})"
-msgstr "{0}（{1}）"
-
 msgid "Logical Fixed-Point Precision"
 msgstr "Logicalの固定小数の精度"
 
@@ -5544,42 +5541,6 @@ msgstr "環境や変換器が変わったときは、もう一度確認します
 msgid "Apply converter and switch"
 msgstr "変換器を適用して切り替え"
 
-msgid "Material rewritten"
-msgstr "Material を書き換え"
-
-msgid "Replaced with an Omni copy"
-msgstr "Omni の複製へ置き換え"
-
-msgid "Replaced with a diagnostic copy"
-msgstr "診断表示の複製へ置き換え"
-
-msgid "Still logarithmic"
-msgstr "今も対数のまま"
-
-msgid "Uses the Omni copy"
-msgstr "Omni の複製を使う"
-
-msgid "Asset not found"
-msgstr "資産が見つかりません"
-
-msgid "Uncommitted changes"
-msgstr "未コミットの差分あり"
-
-msgid "No changes"
-msgstr "差分なし"
-
-msgid "Not added to Git"
-msgstr "Git に未登録"
-
-msgid "Ignored by Git"
-msgstr "Git の対象外"
-
-msgid "Cannot check"
-msgstr "調べられない"
-
-msgid "Not checked"
-msgstr "未確認"
-
 msgid "Switch: {0}"
 msgstr "切り替え：{0}"
 
@@ -5600,45 +5561,6 @@ msgstr "開いているシーンは、すでに標準です。ほかの記録を
 
 msgid "Already standard rendering."
 msgstr "すでに標準レンダリングです。"
-
-msgid "No assets changed"
-msgstr "ありません"
-
-msgid "{0} in total: still logarithmic {1} · Omni copies {2} · other {3}"
-msgstr "{0} 件：対数のまま {1}・Omni の複製 {2}・そのほか {3}"
-
-msgid "List of assets changed by Omni"
-msgstr "Omni が変えたアセットの一覧"
-
-msgid "These are the assets Omni changed in the whole project. They are not the number of Git changes. Opening this list changes nothing."
-msgstr "プロジェクト全体で、Omni が変えたアセットです。Git の差分の件数ではありません。一覧を開いただけでは、何も書き換えません。"
-
-msgid "How to decide"
-msgstr "判断の目安"
-
-msgid "Commit: rows that are still logarithmic, when you keep logarithmic rendering."
-msgstr "コミットする：対数レンダリングを続けるとき、「今も対数のまま」の行。"
-
-msgid "To restore the original Materials, select Standard Rendering and apply it in the Manager."
-msgstr "元のマテリアルへ戻すには、Manager で「標準レンダリング」を選んで適用します。"
-
-msgid "Hold: when a row is \"Asset not found\" or Git \"Cannot check\". Close this list without changing anything."
-msgstr "保留する：「資産が見つかりません」や、Git が「調べられない」の行があるとき。何も書き換えずに閉じられます。"
-
-msgid "Check Git again"
-msgstr "Git を調べ直す"
-
-msgid "Restore project-wide to Standard Rendering…"
-msgstr "プロジェクト全体を標準レンダリングへ戻す…"
-
-msgid "The target is now Project-wide. After scanning, select Standard Rendering and press Apply."
-msgstr "対象をプロジェクト全体にしました。走査が終わったら「標準レンダリング」を選び、「適用」を押します。"
-
-msgid "Git: {0}"
-msgstr "Git：{0}"
-
-msgid "The original Material is not rewritten."
-msgstr "元の Material は書き換えません。"
 
 msgid "Preparing the Omni converter. Assets are not changed until it is ready."
 msgstr "Omni の変換器を準備しています。準備が終わるまで、資産は書き換えません。"
@@ -5853,15 +5775,6 @@ msgstr "今できること"
 msgid "Check again"
 msgstr "もう一度調べる"
 
-msgid "Assets changed by Omni"
-msgstr "Omni が変えたアセット"
-
-msgid "Assets that Omni changed when switching, counted for the whole project. Omni records each one so that it can restore the original. These are not the number of Git changes."
-msgstr "Omni が切り替えで変えたアセットの、プロジェクト全体の件数です。元に戻せるよう、Omni は 1 件ずつ記録しています。Git の差分の件数ではありません。"
-
-msgid "Show list"
-msgstr "一覧を見る"
-
 msgid "Open Batched rendering tab"
 msgstr "一括描画のタブを開く"
 
@@ -5912,18 +5825,6 @@ msgstr "使えます（変換器を再確認）"
 
 msgid "Available (confirm the converter first)"
 msgstr "使えます（初回に変換器を確認）"
-
-msgid "logarithmic {0}"
-msgstr "対数のまま {0}"
-
-msgid "copies {0}"
-msgstr "複製 {0}"
-
-msgid "other {0}"
-msgstr "そのほか {0}"
-
-msgid "{0} assets"
-msgstr "{0} 件"
 
 msgid "Logarithmic version exists"
 msgstr "対数版あり"

@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 19efd1381c2fa059
+translationOf: 8811fa58ebc56cd2
 ---
 # Omni Manager overview
 
@@ -44,7 +44,6 @@ The switch panel has the following rows, from top to bottom. The number of rows 
 | --- | --- |
 | Available now | Whether this project can switch to logarithmic rendering. "Check again" checks Unity and the packages again |
 | Open Scene cameras | The current rendering mode and counts of standard and logarithmic cameras |
-| Assets changed by Omni | Assets that Omni changed when switching. How many remain in the whole project. "Show list" opens the list |
 | Target | The range to switch. For open Scenes, the active Scene is shown first. The tooltip and confirmation screen list all target Scenes |
 | Target Materials | Counts of standard and logarithmic Materials in the selected scope. Hover to see the project-wide exclusions and reasons |
 | Switch to | Choose Standard Rendering or Logarithmic Rendering and press "Apply" to review the changes |
@@ -122,27 +121,13 @@ When you cannot switch, the "Available now" row shows the cause in short, with a
 | Possible Omni bug | More than one converter matches | Copy the status and report it |
 | Could not check compatibility | The check failed partway | Press "Check again". If it continues, report it |
 
-You can still choose "Standard Rendering" to restore converted assets, or open "Show list" to inspect the records. Use "Copy" on the notification to include the cause, Unity version, and resolved packages in a support report.
+You can still choose "Standard Rendering" to restore converted assets. Use "Copy" on the notification to include the cause, Unity version, and resolved packages in a support report.
 
-### Assets changed by Omni
+### Restoring the whole project to Standard Rendering
 
-This shows the number of Materials that still use a logarithmic Shader and of Materials replaced with an Omni copy. It is not the number of Git changes.
+When you stop using logarithmic rendering, choose "Project-wide (writable Assets)" under "Target scope", then apply "Standard Rendering". Restore this way, not with Git.
 
-"Show list" opens the list. Opening the list changes nothing. The bar at the top has the back arrow on the left, and "Check Git again" and "Restore project-wide to Standard Rendering…" on the right.
-
-| Column | Contents |
-| --- | --- |
-| Name | The asset that Omni changed. Click to highlight it in the Project window |
-| Current state | Still logarithmic, Uses the Omni copy, Asset not found |
-| Kind | Material rewritten, Replaced with an Omni copy, Replaced with a diagnostic copy. Rows replaced with a copy do not rewrite the original Material |
-| Original → logarithmic | The names of the original Shader and the logarithmic Shader |
-| Git | Uncommitted changes, No changes, Not added to Git, Ignored by Git, Cannot check. Without Git, it shows "Cannot check" |
-
-Use these to decide.
-
-- **Commit**: rows that are "Still logarithmic", when you keep logarithmic rendering.
-- **Restore**: when you stop using logarithmic rendering. Use "Restore project-wide to Standard Rendering…", not Git. The target becomes project-wide and the usual confirmation window opens.
-- **Hold**: when a row is "Asset not found" or Git shows "Cannot check". Close with the back arrow at the upper left without changing anything.
+Omni does not keep a per-Material record of switching. It decides which Materials were switched from the Shader each Material currently uses. In a project that uses Git, check the files changed by switching with the Git diff.
 
 ### Notifications
 

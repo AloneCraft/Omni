@@ -2,7 +2,7 @@
 id: quickstart.omni-manager
 status: draft
 description: How to open the Omni Manager from the Omni Overlay in the Scene View, and how to show the Overlay when it is hidden.
-translationOf: 12ed4b6b48a98aa3
+translationOf: 60f61a5ec40d6b6d
 ---
 # Open the Omni Manager
 
@@ -48,7 +48,6 @@ The rendering mode switch is at the top of the window.
 | Rendering switch | The heading of the switch area |
 | Available now | Whether this project can switch to logarithmic rendering. `Check again` checks it again |
 | Open Scene cameras | The current camera rendering mode and the number of standard and logarithmic cameras |
-| Assets changed by Omni | Assets that Omni changed when switching. How many remain in the whole project. This is not the number of Git changes. `Show list` opens the list |
 | Target scope | The range to switch. Choose `Open Scenes` or `Project-wide (writable Assets)` |
 | Target Materials | The number of standard and logarithmic Materials in the selected scope |
 | Switch to | Choose `Standard Rendering` or `Logarithmic Rendering` and press `Apply` to review the changes. If applying is unavailable, the reason appears below |

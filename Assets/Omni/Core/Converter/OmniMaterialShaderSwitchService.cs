@@ -341,9 +341,18 @@ namespace Omni.Converter{
             try{
                 int undoGroup=Undo.GetCurrentGroup();
                 int reconciled=0;
-                foreach(OmniMaterialCopies.Copy copy in stale){
-                    if(TryDropCopy(referenceScope,copy,details)){
+                var dropped=stale.FindAll(copy=>TryDropCopy(referenceScope,copy,details));
+                // 参照を戻し終えた写しをまとめて消します。先にラベルを作るのは、消した後は写しを読めないためです。
+                var labels=dropped.ConvertAll(CopyOriginalLabel);
+                var materials=dropped.ConvertAll(copy=>copy.Material);
+                HashSet<Material> deleted=DeleteUnusedCopies(referenceScope,materials);
+                for(int index=0;index<materials.Count;index++){
+                    // 消した写しは Unity 上で null 扱いになるので、参照そのもので比べます。
+                    if(deleted.Contains(materials[index])){
                         reconciled++;
+                        AddDetail(details,OmniL10n.Tr(
+                            "Removed an unusable Material copy; it is created again on the next switch: {0}",
+                            labels[index]));
                     }
                 }
                 if(reconciled>0){
@@ -407,7 +416,6 @@ namespace Omni.Converter{
         /// </summary>
         private static bool TryDropCopy(
             ReferenceScope referenceScope,OmniMaterialCopies.Copy copy,List<string> details){
-            string original=AssetDatabase.GetAssetPath(copy.Original)+" ("+copy.Original.name+")";
             try{
                 if(referenceScope==ReferenceScope.ProjectAssets){
                     EnsureReconcileIndex();
@@ -415,39 +423,58 @@ namespace Omni.Converter{
                 }
                 ReplaceMaterialReferences(referenceScope,copy.Material,copy.Original,true,
                     "Omni: Reconcile Material Copy");
+                return true;
             }catch(Exception exception){
                 AddDetail(details,OmniL10n.Tr(
                     "Could not restore references to a Material from its unusable copy ({0}): {1}",
-                    original,exception.Message));
+                    CopyOriginalLabel(copy),exception.Message));
                 return false;
             }
-            if(!TryDeleteCopy(referenceScope,copy.Material)){
-                return false;
-            }
-            AddDetail(details,OmniL10n.Tr(
-                "Removed an unusable Material copy; it is created again on the next switch: {0}",
-                original));
-            return true;
         }
 
-        private static bool TryDeleteCopy(ReferenceScope scope,Material copy){
+        private static string CopyOriginalLabel(OmniMaterialCopies.Copy copy)=>
+            AssetDatabase.GetAssetPath(copy.Original)+" ("+copy.Original.name+")";
+
+        /// <summary>
+        /// 参照を戻し終えた写しを消します。読み込み済みSceneの範囲では、未ロードSceneや未保存の復元前データが
+        /// まだ参照し得るので、使われている写しは残します。
+        /// Project全体の参照は、写しの数にかかわらず1回だけ読みます。
+        /// </summary>
+        /// <returns>消せた写しです。</returns>
+        private static HashSet<Material> DeleteUnusedCopies(ReferenceScope scope,IReadOnlyList<Material> copies){
+            var deleted=new HashSet<Material>();
+            if(copies.Count==0){
+                return deleted;
+            }
+            var unused=new List<Material>(copies);
             if(scope==ReferenceScope.LoadedScenes){
-                // 未ロードSceneや未保存の復元前データは、まだ写しを参照し得ます。使われている写しは残します。
-                if(CollectLoadedSceneMaterials().Contains(copy)){
-                    return false;
-                }
+                HashSet<Material> loaded=CollectLoadedSceneMaterials();
+                unused.RemoveAll(loaded.Contains);
                 try{
-                    using(var references=EnumerateProjectReferenceAssetsByScan(copy).GetEnumerator()){
-                        if(references.MoveNext()){
-                            return false;
-                        }
-                    }
+                    ProjectReferenceIndex index=BuildProjectReferenceIndex(unused);
+                    unused.RemoveAll(copy=>index.PathsFor(GetSerializedObjectReferenceToken(copy)).Count>0);
                 }catch(InvalidOperationException){
-                    // バイナリ参照や読取不能な資産があるときは、削除の安全を確認できません。
-                    return false;
+                    // どの写しが原因か分からないので、1件ずつ確かめます。確かめられない写しは残します。
+                    unused.RemoveAll(copy=>!IsUnreferencedInProject(copy));
                 }
             }
-            return AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(copy));
+            foreach(Material copy in unused){
+                if(AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(copy))){
+                    deleted.Add(copy);
+                }
+            }
+            return deleted;
+        }
+
+        private static bool IsUnreferencedInProject(Material copy){
+            try{
+                using(var references=EnumerateProjectReferenceAssetsByScan(copy).GetEnumerator()){
+                    return !references.MoveNext();
+                }
+            }catch(InvalidOperationException){
+                // バイナリ参照や読取不能な資産があるときは、削除の安全を確認できません。
+                return false;
+            }
         }
 
         /// <summary>
@@ -563,6 +590,7 @@ namespace Omni.Converter{
                     sceneReplacements,"Omni: Restore Project Material References");
             }
 
+            var deletions=new List<Material>();
             for(int index=0;index<copies.Count;index++){
                 OmniMaterialCopies.Copy copy=copies[index];
                 OmniSwitchActivity.Report(
@@ -573,9 +601,10 @@ namespace Omni.Converter{
                 // ロード済みScene範囲では、ほかのSceneがまだ写しを参照し得ます。診断表示の写しは、どこからも使われなければ
                 // 消します（残っているとビルドが止まります）。
                 if(referenceScope==ReferenceScope.ProjectAssets||copy.Kind==OmniMaterialCopies.Kind.Diagnostic){
-                    TryDeleteCopy(referenceScope,copy.Material);
+                    deletions.Add(copy.Material);
                 }
             }
+            DeleteUnusedCopies(referenceScope,deletions);
 
             FlushProjectSession();
             AssetDatabase.SaveAssets();
@@ -1721,6 +1750,7 @@ namespace Omni.Converter{
                 // 差し替える材質が無ければ、どの資産も参照していません。資産を読まずに空の索引を返します。
                 return index;
             }
+            ProjectReferenceScanCountForTests++;
             var tokensByGuid=new Dictionary<string,List<string>>(StringComparer.Ordinal);
             var sourcePathByToken=new Dictionary<string,string>(StringComparer.Ordinal);
             var sourcePaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1937,7 +1967,11 @@ namespace Omni.Converter{
             return EnumerateProjectReferenceAssetsByScan(source);
         }
 
+        /// <summary>Project全体の参照を読み直した回数です。試験で使います。</summary>
+        internal static int ProjectReferenceScanCountForTests{ get; private set; }
+
         private static IEnumerable<string> EnumerateProjectReferenceAssetsByScan(Material source){
+            ProjectReferenceScanCountForTests++;
             string sourcePath=AssetDatabase.GetAssetPath(source);
             string token=GetSerializedObjectReferenceToken(source);
             string[] paths=AssetDatabase.GetAllAssetPaths();

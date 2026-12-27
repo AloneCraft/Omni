@@ -332,12 +332,6 @@ namespace Omni.Editor.Manager
                 return;
             }
 
-            if (m_SwitchRecords != null)
-            {
-                DrawSwitchRecords();
-                return;
-            }
-
             DrawRadialSwitchBar();
             DrawTabBar();
             if (Event.current.type == EventType.Repaint)
@@ -356,7 +350,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>左ヘッダの行数です。通知で増減させないため、条件付きの行は持ちません。</summary>
-        private const int HeaderRows = 9;
+        private const int HeaderRows = 8;
         private const float HeaderRowHeight = 20f;
         private const float HeaderLabelWidth = 130f;
         private const float HeaderPadding = 28f;
@@ -404,7 +398,7 @@ namespace Omni.Editor.Manager
             if (m_Notices == null || Event.current.type == EventType.Layout)
             {
                 RebuildNotices(in state, materials);
-                RefreshRecordSummary();
+                RefreshStillLogarithmicCount();
             }
 
             float headerWidth = MeasureHeaderWidth();
@@ -509,23 +503,6 @@ namespace Omni.Editor.Manager
                     : OmniL10n.Tr("Scanning...");
             EditorGUILayout.LabelField(OmniL10n.Tr("Open Scene cameras"), cameraLabel,
                 GUILayout.Height(HeaderRowHeight));
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
-            {
-                EditorGUILayout.LabelField(OmniL10n.Tr("Assets changed by Omni"), GUILayout.Width(HeaderLabelWidth));
-                EditorGUILayout.LabelField(new GUIContent(DescribeRecordSummaryShort(m_RecordSummary),
-                    DescribeRecordSummary(m_RecordSummary) + "\n" + OmniL10n.Tr(
-                        "Assets that Omni changed when switching, counted for the whole project. Omni records each one so that it can restore the original. These are not the number of Git changes.")),
-                    EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(m_RecordSummary.Total == 0))
-                {
-                    if (GUILayout.Button(OmniL10n.Tr("Show list"), EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
-                    {
-                        OpenSwitchRecords();
-                        GUIUtility.ExitGUI();
-                    }
-                }
-            }
-
             using(new EditorGUILayout.HorizontalScope(GUILayout.Height(HeaderRowHeight)))
             {
                 EditorGUILayout.LabelField(

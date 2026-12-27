@@ -797,6 +797,54 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
         }
 
+        [Test]
+        public void LoadedSceneRestore_ScansProjectOnceForAllDiagnosticCopies()
+        {
+            Shader unsupported=Shader.Find("Legacy Shaders/Diffuse");
+            Assert.That(unsupported,Is.Not.Null);
+            var holders=new List<GameObject>();
+            var originals=new List<Material>();
+            var renderers=new List<Renderer>();
+            string keptPath=TestRoot+"/KeptDiagnosticHolder.asset";
+            try
+            {
+                for(int i=0;i<3;i++){
+                    Material original=CreateMaterial("ScanOnce"+i,unsupported);
+                    GameObject cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    holders.Add(cube);
+                    originals.Add(original);
+                    Renderer renderer=cube.GetComponent<Renderer>();
+                    renderer.sharedMaterial=original;
+                    renderers.Add(renderer);
+                }
+                Assert.That(OmniMaterialShaderSwitchService.Apply(
+                    OmniMaterialShaderSwitchService.Analyze(originals)).Succeeded,Is.True);
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Has.Count.EqualTo(3));
+
+                // 1件は別の資産からも参照する。その写しだけは残り、ほかは消える。
+                Material kept=renderers[0].sharedMaterial;
+                var holder=ScriptableObject.CreateInstance<OmniMaterialReferenceHolderForTests>();
+                holder.Material=kept;
+                AssetDatabase.CreateAsset(holder,keptPath);
+                AssetDatabase.SaveAssets();
+
+                int before=OmniMaterialShaderSwitchService.ProjectReferenceScanCountForTests;
+                OmniMaterialShaderSwitchService.Result restored=OmniMaterialShaderSwitchService.RevertLoadedScenes(false);
+                Assert.That(restored.Succeeded,Is.True,restored.Reason);
+                Assert.That(OmniMaterialShaderSwitchService.ProjectReferenceScanCountForTests-before,Is.EqualTo(1));
+                for(int i=0;i<3;i++){
+                    Assert.That(renderers[i].sharedMaterial,Is.SameAs(originals[i]));
+                }
+                Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.EquivalentTo(new[]{kept}));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(keptPath);
+                RevertTestMaterials();
+                foreach(GameObject cube in holders){ Object.DestroyImmediate(cube); }
+            }
+        }
+
         private sealed class DiagnosticScenePair:System.IDisposable
         {
             private readonly string firstPath;

@@ -195,18 +195,5 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(texts, Has.None.Null);
             Assert.That(texts, Is.Unique);
         }
-
-        [Test]
-        public void RecordSummaryShort_OmitsEmptyKindsButKeepsTheTotal()
-        {
-            string text = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(5, 2, 3, 0));
-            string empty = OmniManagerWindow.DescribeRecordSummaryShort(new OmniSwitchRecordAudit.Summary(0, 0, 0, 0));
-
-            Assert.That(text, Does.Contain("5"));
-            Assert.That(text, Does.Contain("2"));
-            Assert.That(text, Does.Contain("3"));
-            Assert.That(text, Does.Not.Contain("0"));
-            Assert.That(empty, Is.Not.Empty);
-        }
     }
 }
