@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: 7cafa8e02b105fcd
+translationOf: b34bbc553ad946fd
 ---
 # Scene BRG (batched rendering)
 
@@ -35,7 +35,7 @@ Imagine a house about 12 m in front of the camera. Move both one light year from
 
 For camera-relative rendering, Scene BRG subtracts the 192-bit Logical positions on the CPU, then sends the difference to the GPU as a mantissa and an exponent. It also sends the high and low parts of the camera position in object space for ray–plane intersections. Moving the house a light year away from the camera itself increases the relative distance and reduces the precision available for small details.
 
-Choose “1 light year” and select “Move the camera”. The dashed outline shows the house before rounding. The colored lines show it after rounding. The maximum error measures vertex displacement. To see how often the farther of two overlapping surfaces wins the depth test, open [the two-plate error rate and E25 diagram](../../Shared/Interactive/largeworld-plate-gap/index.html).
+Below the diagram, choose the “One light-year” mark in “Distance from the origin”. In “Round, then subtract”, the house collapses to a single point and only the dashed outline remains. In “Subtract, then round (Omni)”, the house keeps its shape. Drag a picture sideways to move the camera. The dashed outline is the true shape, the solid outline is the drawn shape, and “Largest vertex shift” is the vertex position error. To see how often the farther of two overlapping surfaces wins the depth test, open [the two-plate error rate and E25 diagram](../../Shared/Interactive/largeworld-plate-gap/index.html).
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/camera-relative/index.html" title="Drawing a nearby object far from the origin" loading="lazy" height="760"></iframe>
 
