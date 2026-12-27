@@ -19,5 +19,22 @@ namespace Omni.Editor.Manager.Tests
 
             return view;
         }
+
+        /// <summary>
+        /// バッチ実行には主画面が無いので最大化が効かず、既定の小さな窓では Omni の設定パネルが入力点を覆います。
+        /// 覆われない大きさへ広げ、元の位置を返します。画面のある Editor では何もしません。
+        /// </summary>
+        public static UnityEngine.Rect EnsureOperableSize(SceneView view)
+        {
+            UnityEngine.Rect previous = view.position;
+            if (UnityEngine.Application.isBatchMode)
+                view.position = new UnityEngine.Rect(0f, 0f, 1800f, 1100f);
+            return previous;
+        }
+
+        public static void RestoreSize(SceneView view, UnityEngine.Rect previous)
+        {
+            if (view != null && UnityEngine.Application.isBatchMode) view.position = previous;
+        }
     }
 }

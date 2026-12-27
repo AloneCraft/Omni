@@ -286,6 +286,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(view, Is.Not.Null);
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
 
+            Rect previousWindow = SceneViewTestHost.EnsureOperableSize(view);
             try
             {
                 view.maximized = true;
@@ -505,6 +506,7 @@ namespace Omni.Editor.Manager.Tests
 
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, !previousHidden);
                 view.maximized = previousMaximized;
+                SceneViewTestHost.RestoreSize(view, previousWindow);
                 view.Repaint();
             }
         }
@@ -1614,13 +1616,14 @@ namespace Omni.Editor.Manager.Tests
             bool previousComparison=previousState.ComparisonMode;var previousMode=previousState.SceneViewMode;
             bool previousOrthoLogGridEnabled = previousState.OrthoLogGridEnabled;
             bool hasPreviousEye=Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var previousEye);
+            Rect previousWindow=view.position;
             try
             {
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RecoverStaleSceneViewHidingForTesting();
                 RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
                 RadialSceneBatchRendererService.ProcessPendingChanges();
-                view.maximized=true;view.Focus();
+                view.maximized=true;previousWindow=SceneViewTestHost.EnsureOperableSize(view);view.Focus();
                 Tools.current=Tool.None;Selection.activeGameObject=null;
                 var state=OmniViewStateRegistry.GetOrCreate(view);
                 state.OverlayHidden=false;state.SceneViewMode=SceneViewWarpMode.Radial;
@@ -2186,6 +2189,7 @@ namespace Omni.Editor.Manager.Tests
                 if(hasPreviousEye)Omni.Logical.SceneViewViewportController.TryMoveCamera(view,previousEye,previousRotation,previousObserver);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,!previousHidden);
                 view.maximized=previousMaximized;view.Repaint();
+                SceneViewTestHost.RestoreSize(view,previousWindow);
                 Application.logMessageReceived -= captureError;
                 LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
             }

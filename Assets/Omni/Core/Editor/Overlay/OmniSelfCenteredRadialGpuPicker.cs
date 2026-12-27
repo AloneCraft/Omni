@@ -820,10 +820,8 @@ namespace Omni.Editor.Overlay
             // 交点方式(面と視線の交点)は、画素の位置を _ScaledScreenParams で画面の -1〜1 へ直す。ピッカーは自分の描画先へ描くので、その大きさにする
             // (次にカメラを描くとき、URP が元へ戻す)。
             SetPickerTargetSize(command, renderTarget.width, renderTarget.height);
-            Matrix4x4 pickerView = radial
-                ? Matrix4x4.identity
-                : camera.worldToCameraMatrix;
-            command.SetViewProjectionMatrices(pickerView, camera.projectionMatrix);
+            // Radial でも実際の View を渡します（理由は RenderAndRead と同じ）。
+            command.SetViewProjectionMatrices(camera.worldToCameraMatrix, camera.projectionMatrix);
 
             Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(
                 camera.projectionMatrix, true);
@@ -1475,11 +1473,10 @@ namespace Omni.Editor.Overlay
                 SetPickerTargetSize(s_Command, s_Target.width, s_Target.height);
                 Matrix4x4 projection = BuildPickProjection(
                     camera.pixelWidth, camera.pixelHeight, sampleCenter, width, height);
-                Matrix4x4 pickerView = projectionContract == ProjectionContract.Radial
-                    ? Matrix4x4.identity
-                    : camera.worldToCameraMatrix;
+                // Radial でも実際の View を渡します。shader は View の向き（行列式の符号）で平面反射の鏡映を見分けるので、
+                // 単位行列を渡すと鏡映と取り違え、Radial の位置で描かれずに必ず Miss になります。
                 s_Command.SetViewProjectionMatrices(
-                    pickerView, projection * camera.projectionMatrix);
+                    camera.worldToCameraMatrix, projection * camera.projectionMatrix);
 
                 int objectIndex = 0;
                 for (int entryIndex = 0; entryIndex < s_DrawEntries.Count; entryIndex++)
