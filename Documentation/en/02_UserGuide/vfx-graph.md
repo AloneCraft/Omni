@@ -2,7 +2,7 @@
 id: guide.vfx-graph
 status: draft
 description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the logarithmic copies, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: afe970d09d77ab64
+translationOf: e874771a4aa80930
 ---
 # VFX Graph
 
@@ -92,7 +92,7 @@ The following outputs are set up to be checked one by one in the verification Sc
 
 - Line, Line Strip and Point are one pixel wide. They look small from the default viewpoint.
 - The verification record says that in the original Module Scene of Unity 6.6, the particles of Cube (`Vfx_05`) could not be confirmed in either Standard or logarithmic. In `Vfx_05_UnlitCube`, which puts Standard and logarithmic side by side, both were confirmed in the record. This record was not rechecked when this page was written.
-- The Six-way and Sphere outputs have nothing to verify, because VFX Graph 17.6 / URP 17.6 has no output Context type for them.
+- The Six-way and Sphere outputs have nothing to verify, because VFX Graph 17.7 / URP 17.7 has no output Context type for them.
 - URP 2D VFX (Graphs for Sprites) are not converted to logarithmic.
 - The old Decal output (`VFXDecalOutput`) and outputs that use the Scene Depth Difference node of Shader Graph are not supported. No copy is made, and the reason appears in the Console.
 - Outputs for HDRP are left out of the copy. URP does not draw them.

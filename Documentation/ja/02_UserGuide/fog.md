@@ -28,11 +28,11 @@ description: "URP の Fog が対数描画でどの距離で計算されるか。
 | 変換した URP Lit(Forward)、Simple Lit、Unlit、Baked Lit | 画素ごとに、**物理(写像前)の位置**から計算する | 試験で確認。300 m 先の板を、正面と横 40 度、Linear と Exponential Squared で撮り、標準の URP と同じ色になりました |
 | Terrain のテクスチャの草・Billboard の草 | 画素ごとに、**物理の位置**から計算する | 試験で確認。草の Shader を 300 m 先の板に付け、正面と横 40 度、Linear・Exponential・Exponential Squared で、標準の URP Simple Lit と同じ色になりました。Terrain に植えた草の画面では未検証 |
 | 変換した URP Terrain Lit、SpeedTree 8、SpeedTree 7 | 画素ごとに、**物理の位置**から計算する | 実装で確認。画面では未検証 |
-| 変換した URP Particles Lit、Particles Simple Lit、Particles Unlit | 頂点の**物理の位置**を、画素へ補間して計算する | 実装で確認。画面では未検証 |
+| 変換した URP Particles Lit、Particles Simple Lit、Particles Unlit | 画素ごとに、**物理の位置**から計算する | 実装で確認。画面では未検証 |
 | Shader Graph の Fog ノード | 物理の world 位置と View 行列から計算する(URP 標準の関数) | 実装の記述から読み取ったもの。遠距離の実画面では未検証 |
 | 全画面の Graph(Fullscreen)が Scene Depth から計算する霧 | Scene の深度を物理の距離へ戻してから計算する | 実装で確認。下の「全画面の霧」を読んでください |
 
-物理の位置で計算する経路では、URP 17.6 の仕様で、霧は常に画素ごとに計算されます(URP の `InitializeInputDataFog` が、画素ごとの計算を常に有効にしています)。
+URP 17.7 の標準のシェーダーは、霧を画素ごとに、画素の深度から計算します(URP の `BlendDistanceFog`)。Omni が変換したシェーダーは、写像後の深度の代わりに、物理の位置から求めた奥行きを、同じ霧の式へ渡します(URP の `BlendDistanceFogFromEyeDepth` など)。
 
 次の図は、同じ大きさの柱を 4 本、いろいろな距離に立てて、霧の濃さを比べるものです。上のグラフは、柱までの実際の距離(横軸)と、霧の濃さ(縦軸)を表します。グラフの番号を左右に動かすと、柱の距離が変わります。下の 3 つの絵は、同じ 4 本の柱を、標準の URP、Omni が変換した対数の Shader、写像後の奥行きを使った場合の霧で描いたものです。標準と Omni は、霧の式へ「柱までの実際の距離」を渡すので、同じ薄れ方になります。写像後の奥行きは遠くでも小さいので、そのまま使うと遠い柱に霧がかかりません。この図は、同じ式で描いた絵で、実際の Shader は動かしていません。
 

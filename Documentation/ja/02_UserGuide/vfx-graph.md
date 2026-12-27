@@ -91,7 +91,7 @@ effect.SendEvent("Hit", attribute);
 
 - Line、Line Strip、Point は 1 画素の幅です。既定の視点では小さく見えます。
 - 検証の記録には、Unity 6.6 の元の Module Scene では Cube(`Vfx_05`)の粒子が標準・対数とも確認できなかったとあります。標準と対数を並べた `Vfx_05_UnlitCube` では両方を確認した記録です。この記録は、このページを書いたときには再確認していません。
-- Six-way と Sphere の出力は、VFX Graph 17.6 / URP 17.6 に出力の Context の型が無いため、検証の対象がありません。
+- Six-way と Sphere の出力は、VFX Graph 17.7 / URP 17.7 に出力の Context の型が無いため、検証の対象がありません。
 - URP の 2D 用の VFX(Sprite 用の Graph)は対数へ変換しません。
 - 古い形式の Decal の出力(`VFXDecalOutput`)と、Shader Graph の Scene Depth Difference ノードを使う出力には対応していません。写しを作らず、理由を Console に出します。
 - HDRP 用の出力は、写しから外します。URP では描かれない出力です。

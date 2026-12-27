@@ -19,7 +19,7 @@ Unity Editor と Python の各書き出し物の対象を照合する。利用�
 - `packages.json`: パッケージ名、収録範囲、依存、対応する Unity の最低版、禁止するパス、サイズの上限。**配布物の定義はここだけ**に置く。バージョンはここに書かない。
 - バージョンは **Git のタグだけ**から決まる（`v0.1.0` → `0.1.0`）。`package.json` の version、ファイル名、Release の版が全てこれに一致する。タグの形式が違えば失敗する。
 - 依存のバージョンは、リポジトリの `Packages/manifest.json` から取る。
-- 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.6.0f1` → `6000.6`／`0f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
+- 対応する Unity の最低版（`package.json` の `unity`／`unityRelease`）は、`packages.json` の `minimumUnity`（例: `6000.7.1f1` → `6000.7`／`1f1`）だけで決まり、開発環境の `ProjectSettings/ProjectVersion.txt` を上げても変わらない（無い・形式が違えば失敗する）。デモのプロジェクトの版と Unity での検査の版は、開発環境の `ProjectVersion.txt` に従う。
 - 本文の読み替え: デモの全ての本文と、本体の文書・保存された資産パスの `Assets/Omni/Demos` は取り込み先へ、`Assets/Omni/Core` は `Packages/com.alonecraft.omni` へ変える。本体の C#・シェーダーは置き場所に依存しない書き方（`OmniProductPaths`、相対 include）にしてあるので触らない。
 - デモの資産を使う検証 Scene を、Core では代わりの Scene に差し替える仕組み（`packages.json` の `standIns`）は、いまは差し替える Scene が無く空。
 - 開発ウィンドウは配布範囲外の `Assets/Developer/Editor` に置く。`Window → Omni Developer` は開発プロジェクトでの再表示用。個別の開発操作はウィンドウの各タブから呼び出す。導入試験では配布先の Editor に開発メニューが登録されていないことを確認する。

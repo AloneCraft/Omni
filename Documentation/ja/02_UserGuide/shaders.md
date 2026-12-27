@@ -88,7 +88,7 @@ Omni が対数版を用意する、標準の URP の手書きの Shader は 17 �
 | 基本 | `SimpleLit` | 軽い計算の質感(物理ベースではない) | Lit と同じ。交点方式の SubShader を持つ |
 | 基本 | `BakedLit` | 焼いた光(Lightmap・Light Probe)だけで照らす | 画面の位置と照明の位置を分ける。交点方式の SubShader を持つ |
 | 基本 | `Unlit` | 照明を使わない | 画面の位置と深度だけを書き換える。交点方式の SubShader を持つ |
-| 粒子 | `ParticlesLit`、`ParticlesSimpleLit`、`ParticlesUnlit` | Particle System の粒子 | URP 17.6 の粒子は、頂点の位置を、Omni が差し替える関数より前に作る。そのままでは深度と選択の Pass だけが縮まず、色が塗られず粒子がほとんど消えた。Omni は、差し替えた関数を使うようにそろえる |
+| 粒子 | `ParticlesLit`、`ParticlesSimpleLit`、`ParticlesUnlit` | Particle System の粒子 | URP 17.7 の粒子は、頂点の位置を、Omni が差し替える関数より前に作る。そのままでは深度と選択の Pass だけが縮まず、色が塗られず粒子がほとんど消えた。Omni は、差し替えた関数を使うようにそろえる |
 | 木 | `SpeedTree7`、`SpeedTree7Billboard`、`SpeedTree8` | SpeedTree の木と、遠くの板の木 | 木専用の受け渡しの値を、画面の位置と照明の位置に分ける。SRP Batcher に対応しないので、Scene BRG には載せない |
 | 地形 | `TerrainLit` | Terrain の地表(4 層まで) | 地表を Omni の patch で描く。patch は Terrain の外で描くので、層の模様と配分の値を TerrainData から自分で写す |
 | 地形 | `TerrainLitAdd` | 5 層目からの追加の層 | 同じ深度の規則へそろえる。ただし Omni の patch は 4 層までで、5 層以上の Terrain は Unity の Terrain のまま描く |

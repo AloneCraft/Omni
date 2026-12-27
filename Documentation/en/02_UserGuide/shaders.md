@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: f29b554e6450dedb
+translationOf: 2db26b5346a7c6fb
 ---
 # Managing shaders
 
@@ -89,7 +89,7 @@ The role and measures per family are as follows.
 | Basic | `SimpleLit` | A light-weight look (not physically based) | Same as Lit. Has an intersection-method SubShader |
 | Basic | `BakedLit` | Lit only by baked light (Lightmaps, Light Probes) | Separates the screen position from the lighting position. Has an intersection-method SubShader |
 | Basic | `Unlit` | No lighting | Rewrites only the screen position and depth. Has an intersection-method SubShader |
-| Particles | `ParticlesLit`, `ParticlesSimpleLit`, `ParticlesUnlit` | Particle System particles | URP 17.6 particles make the vertex position before the function Omni replaces. As it was, only the depth and selection passes were not compressed, color was not painted, and particles almost disappeared. Omni aligns them to use the replaced function |
+| Particles | `ParticlesLit`, `ParticlesSimpleLit`, `ParticlesUnlit` | Particle System particles | URP 17.7 particles make the vertex position before the function Omni replaces. As it was, only the depth and selection passes were not compressed, color was not painted, and particles almost disappeared. Omni aligns them to use the replaced function |
 | Trees | `SpeedTree7`, `SpeedTree7Billboard`, `SpeedTree8` | SpeedTree trees and far billboard trees | Splits the tree-specific passed values into the screen position and the lighting position. They do not support the SRP Batcher, so they are not put on Scene BRG |
 | Terrain | `TerrainLit` | Terrain surface (up to 4 layers) | The surface is drawn with Omni patches. Patches are drawn outside the Terrain, so the layer textures and splat values are copied from the TerrainData by Omni itself |
 | Terrain | `TerrainLitAdd` | Additional layers from the 5th | Aligned to the same depth rule. Omni patches support up to 4 layers; a Terrain with 5 or more layers is drawn as a Unity Terrain |
