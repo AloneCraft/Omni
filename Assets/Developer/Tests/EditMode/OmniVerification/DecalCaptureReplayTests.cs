@@ -425,7 +425,7 @@ namespace Omni.Verification.Tests
 
         private static Color32[] ReadPng(string fileName, out int width)
         {
-            string path = Path.Combine(Application.dataPath, "..", "Docs", "VerificationArtifacts", "DecalCaptureReplay", fileName);
+            string path = Path.Combine(Application.dataPath, "..", "DevelopmentDocs", "VerificationArtifacts", "DecalCaptureReplay", fileName);
             return ReadPngFile(path, out width);
         }
 

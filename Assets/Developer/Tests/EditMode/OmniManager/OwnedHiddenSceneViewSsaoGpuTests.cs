@@ -387,6 +387,20 @@ namespace Omni.Editor.Manager.Tests
                     "Rendererに接続されたSSAO shaderが不明");
                 TestContext.WriteLine("SceneView SSAO shader=" + slot.OriginalShader);
                 VolumeManager volumeManager = VolumeManager.instance;
+                if (!volumeManager.isInitialized)
+                {
+                    // Sceneのパイプライン差し替え後、URPは最初の通常描画でVolumeManagerを初期化する。
+                    RenderTexture warmup = RenderTexture.GetTemporary(64, 64, 24);
+                    try
+                    {
+                        RenderPipeline.SubmitRenderRequest(source,
+                            new RenderPipeline.StandardRequest { destination = warmup });
+                    }
+                    finally
+                    {
+                        RenderTexture.ReleaseTemporary(warmup);
+                    }
+                }
                 Assert.That(volumeManager.isInitialized, Is.True,
                     "URPのVolumeManagerが初期化されていない");
                 VolumeStack priorStack = volumeManager.stack;

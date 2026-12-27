@@ -74,7 +74,7 @@ namespace Omni.Verification.Tests
         public void CaseExpectationTableInTheDocMatchesTheCode()
         {
             string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(
-                UnityEngine.Application.dataPath, "..", "Docs", "RenderingRegression.md"));
+                UnityEngine.Application.dataPath, "..", "DevelopmentDocs", "RenderingRegression.md"));
             if (!System.IO.File.Exists(path))
             {
                 Assert.Ignore("DevelopmentDocs/RenderingRegression.md is not in this project (distribution package).");

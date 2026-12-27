@@ -121,9 +121,9 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     inputData.viewDirectionWS = viewDirWS;
 
 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);
+    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent());
 #elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS);
+    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent());
 #else
     inputData.shadowCoord = float4(0, 0, 0, 0);
 #endif
@@ -238,7 +238,7 @@ Varyings LitPassVertex(Attributes input)
 #endif
 
 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
-    output.shadowCoord = OmniGetShadowCoordTrue(vertexInput);
+    output.shadowCoord = OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent());
 #endif
 
     output.positionCS = vertexInput.positionCS;

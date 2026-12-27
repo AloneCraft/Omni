@@ -63,6 +63,7 @@ namespace Omni.Editor.Manager.Tests
         private int m_PreviousAntiAliasing;
         private bool m_WasEnabled, m_AsyncShaders, m_SaveGuarded;
         private IDisposable m_Scope;
+        private IDisposable m_ComparisonSuspension;
 
         [SetUp]
         public void RememberSettings()
@@ -92,6 +93,8 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 m_Scope = null;
+                m_ComparisonSuspension?.Dispose();
+                m_ComparisonSuspension = null;
                 RadialGlobalRenderSystem.WarpEnabled = m_WasEnabled;
                 ShaderUtil.allowAsyncCompilation = m_AsyncShaders;
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -154,8 +157,16 @@ namespace Omni.Editor.Manager.Tests
                 }
                 RadialGlobalRenderSystem.WarpEnabled = true;
                 if (driver) driver.enabled = true;
-                m_Scope = OmniComparisonAssets.IsComparisonScene(scene) || RadialComparisonScope.HasComparisonColumns(scene)
-                    ? RadialComparisonScope.Apply(scene) : RadialLoadedScenesScope.Enter(scene);
+                if (OmniComparisonAssets.IsComparisonScene(scene) || RadialComparisonScope.HasComparisonColumns(scene))
+                {
+                    m_Scope = RadialComparisonScope.Apply(scene);
+                }
+                else
+                {
+                    // 列の無い場面にも、全体の切り替えから守られる比較用の Material がある。切り替える題材なので、保護を止める。
+                    m_ComparisonSuspension = OmniComparisonAssets.SuspendForTests();
+                    m_Scope = RadialLoadedScenesScope.Enter(scene);
+                }
                 // 標準の Material の列は深度の番号の付け方が違い、対数の列と前後を比べられない。対数を撮る間は隠す。
                 foreach (var column in scene.GetRootGameObjects().SelectMany(o => o.GetComponentsInChildren<RadialComparisonColumn>()))
                 {
