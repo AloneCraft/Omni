@@ -611,6 +611,9 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator HoverFrame_NoCandidatesWithInternalRejection_IsUnavailableNotMiss()
         {
+            // 「候補が 0 件」を確かめるので、前の試験が開いたままの場面の物を候補に入れません。
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
             using var fixture = new HoverFixture();
             yield return fixture.Prepare();
             MeshFilter filter = fixture.Cube.GetComponent<MeshFilter>();
@@ -755,8 +758,24 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator SceneHover_DefersWhileNavigationIsActive_ThenRefreshesOnce()
         {
+            // 物を作った知らせ(hierarchyChanged)は遅れて届き、hover はそれを受けて正しく判定し直します。
+            // 視点操作の分だけを数えるため、知らせが届いてから始めます。
+            bool hierarchyNotified = false;
+            void OnHierarchyChanged() => hierarchyNotified = true;
+            EditorApplication.hierarchyChanged += OnHierarchyChanged;
             using var fixture = new HoverFixture();
-            yield return fixture.Prepare();
+            try
+            {
+                yield return fixture.Prepare();
+                double deadline = EditorApplication.timeSinceStartup + 5d;
+                while (!hierarchyNotified && EditorApplication.timeSinceStartup < deadline) yield return null;
+            }
+            finally
+            {
+                EditorApplication.hierarchyChanged -= OnHierarchyChanged;
+            }
+
+            Assert.That(hierarchyNotified, Is.True, "作った物の hierarchyChanged が届きません。");
             bool previousNavigatorVisible =
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(fixture.View);
             bool previousNavigation = OmniSceneHover.SetNavigationActiveForTesting(true);

@@ -135,8 +135,10 @@ namespace Omni.Logical
                 m_Renderer.receiveShadows = false;
                 m_Renderer.lightmapIndex = 5;
                 m_Renderer.lightmapScaleOffset = new Vector4(0.25f, 0.5f, 0.125f, 0.375f);
+#if !UNITY_6000_7_OR_NEWER
                 m_Renderer.realtimeLightmapIndex = 7;
                 m_Renderer.realtimeLightmapScaleOffset = new Vector4(0.75f, 0.25f, 0.5f, 0.125f);
+#endif
                 m_Renderer.lightProbeUsage = LightProbeUsage.CustomProvided;
                 m_Renderer.reflectionProbeUsage = ReflectionProbeUsage.Simple;
                 m_Renderer.renderingLayerMask = 0x12u;
@@ -156,10 +158,12 @@ namespace Omni.Logical
                 Assert.That(proxy.receiveShadows, Is.EqualTo(m_Renderer.receiveShadows));
                 Assert.That(proxy.lightmapIndex, Is.EqualTo(m_Renderer.lightmapIndex));
                 Assert.That(proxy.lightmapScaleOffset, Is.EqualTo(m_Renderer.lightmapScaleOffset));
+#if !UNITY_6000_7_OR_NEWER // 実時間ライトマップ(Enlighten)は 6.7 で非推奨なので、製品も写さない
                 Assert.That(proxy.realtimeLightmapIndex, Is.EqualTo(m_Renderer.realtimeLightmapIndex));
                 Assert.That(
                     proxy.realtimeLightmapScaleOffset,
                     Is.EqualTo(m_Renderer.realtimeLightmapScaleOffset));
+#endif
                 Assert.That(proxy.lightProbeUsage, Is.EqualTo(m_Renderer.lightProbeUsage));
                 Assert.That(proxy.reflectionProbeUsage, Is.EqualTo(m_Renderer.reflectionProbeUsage));
                 Assert.That(proxy.renderingLayerMask, Is.EqualTo(m_Renderer.renderingLayerMask));
