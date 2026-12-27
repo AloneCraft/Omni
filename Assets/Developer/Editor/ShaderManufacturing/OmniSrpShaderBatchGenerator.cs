@@ -370,7 +370,7 @@ namespace Omni.Editor.Manager
                     continue;
                 if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
                     continue;
-                if (IsTestAsset(path))
+                if (IsTestAsset(path) || IsConvertedVerificationCopy(path))
                     continue;
 
                 string generated = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
@@ -576,6 +576,22 @@ namespace Omni.Editor.Manager
         {
             return path.Contains("/Tests/", StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// 検証の材質が使う、変換済みの Lit の写しです。Tools の Make-DepthHistoryVerificationShaders.py と
+        /// Make-FacePlaneNearestVertexShader.py が作ります。もう一度変換すると、対数の変換が二重になります。
+        /// 同じ置き場のほかのシェーダーは変換の対象に残すので、フォルダーではなくファイルで指定します。
+        /// </summary>
+        internal static readonly string[] ConvertedVerificationCopies =
+        {
+            "Assets/Developer/Verification/Core/Shaders/DepthHistoryBrg/Interpolated/Lit.shader",
+            "Assets/Developer/Verification/Core/Shaders/DepthHistoryBrg/Raster/Lit.shader",
+            "Assets/Developer/Verification/Core/Shaders/FacePlaneNearestVertex/Lit.shader",
+        };
+
+        private static bool IsConvertedVerificationCopy(string path) =>
+            Array.Exists(ConvertedVerificationCopies,
+                copy => string.Equals(copy, path, StringComparison.OrdinalIgnoreCase));
 
     }
 }

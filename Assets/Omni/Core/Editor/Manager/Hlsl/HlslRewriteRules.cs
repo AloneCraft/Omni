@@ -542,23 +542,24 @@ namespace Omni.Editor.Manager.Hlsl
             (Urp177ScreenFog, Urp177PhysicalFog, 1),
         };
 
-        private enum RewriteState { NotApplied, Partial, Complete }
+        internal enum RewriteState { NotApplied, Partial, Complete }
 
         /// <summary>
         /// 置き換えの表の全項目を数え、変換済み・未変換・途中を見分けます。
         /// 変換の説明でコメントに残した元の行は、数えません。
         /// </summary>
-        private static RewriteState GetUrp177LitState(string src)
+        internal static RewriteState GetRewriteState(
+            string src, (string Before, string After, int ExpectedCount)[] edits)
         {
             string code = CodeWithoutCommentsAndSpaces(src);
             bool any = false;
             bool all = code.Contains("#include\"" + ShadowSpaceIncludePath + "\"", StringComparison.Ordinal);
-            foreach (var edit in Urp177LitEdits)
+            foreach (var edit in edits)
             {
                 string after = CodeWithoutCommentsAndSpaces(edit.After);
                 int expected = 0;
                 // ほかの項目の置き換え後にも同じ文字が含まれるので、表全体から期待する数を求めます。
-                foreach (var other in Urp177LitEdits)
+                foreach (var other in edits)
                     expected += CountOf(CodeWithoutCommentsAndSpaces(other.After), after) * other.ExpectedCount;
                 int found = CountOf(code, after);
                 any |= found > 0;
@@ -580,7 +581,7 @@ namespace Omni.Editor.Manager.Hlsl
 
         private static RuleResult ApplyUrp177LitLightingSpaceRules(string src)
         {
-            switch (GetUrp177LitState(src))
+            switch (GetRewriteState(src, Urp177LitEdits))
             {
                 case RewriteState.Complete:
                     return new RuleResult { Text = src, MatchCount = 0 };

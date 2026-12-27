@@ -137,24 +137,33 @@ namespace Omni.Editor.Manager.Tests
             HlslDocument doc = HlslIslandParser.Parse(src, 0, src.Length);
             Assert.IsFalse(doc.Malformed, "LitForwardPass.hlsl の解析が Malformed になりました。");
 
-            // 頂点側: output.shadowCoord = GetShadowCoord(vertexInput);
+            // URP 17.7 は「補間子が使えるか」を条件つきの式で選ぶ。呼び出しは式の一部なので、
+            // 代入として見つかり、右辺の範囲に呼び出しを含むことを確かめる。
             FunctionDecl litPassVertex = FindFunction(doc, src, "LitPassVertex");
             Assert.IsNotNull(litPassVertex, "LitPassVertex が見つかりませんでした。");
-            AssignStmt vertexAssign = FindAssignmentToLastPart(litPassVertex.Statements, src, "shadowCoord");
-            Assert.IsNotNull(vertexAssign,
-                "LitPassVertex 内に shadowCoord への代入が見つかりませんでした（対象の1つが" +
-                "不透明ランへ落ちてしまっている可能性があります）。");
-            Assert.IsTrue(HlslIslandParser.TryParseCallExpr(src, vertexAssign.RhsSpan, out CallExpr vertexCall),
-                "頂点側 shadowCoord の右辺が呼び出し式として解釈できませんでした。");
-            Assert.IsTrue(AccessPathEndsWith(src, vertexCall.Callee, "GetShadowCoord"),
-                "頂点側 shadowCoord の右辺呼び出しが GetShadowCoord ではありません。");
+            AssertShadowCoordAssignments(src, litPassVertex, "GetShadowCoord", 1);
 
-            // フラグメント側（カスケード時）: inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);
+            // 画素側は、補間子を使う構成と使わない構成の 2 つの #if 分岐にある。
             FunctionDecl initializeInputData = FindFunction(doc, src, "InitializeInputData");
             Assert.IsNotNull(initializeInputData, "InitializeInputData が見つかりませんでした。");
-            AssignStmt fragAssign = FindAssignmentToLastPart(initializeInputData.Statements, src, "shadowCoord");
-            Assert.IsNotNull(fragAssign,
-                "InitializeInputData 内に shadowCoord への代入が見つかりませんでした。");
+            AssertShadowCoordAssignments(src, initializeInputData, "TransformWorldToShadowCoord", 2);
+        }
+
+        private static void AssertShadowCoordAssignments(
+            string src, FunctionDecl function, string calleeName, int expectedCount)
+        {
+            List<HlslNode> assignments = function.Statements.FindAll(node =>
+                node is AssignStmt assign && AccessPathEndsWith(src, assign.Lhs, "shadowCoord"));
+            Assert.AreEqual(expectedCount, assignments.Count,
+                "shadowCoord への代入の数が違います（代入が不透明ランへ落ちた可能性があります）。");
+            foreach (HlslNode node in assignments)
+            {
+                ShaderLab.TextSpan rhs = ((AssignStmt)node).RhsSpan;
+                StringAssert.Contains(calleeName + "(", rhs.Of(src));
+                // 右辺の一部だけを「呼び出し 1 つ」と読むと、条件つきの式の残りを壊して書き換えてしまう。
+                Assert.IsFalse(HlslIslandParser.TryParseCallExpr(src, rhs, out _),
+                    "条件つきの式を、呼び出し 1 つの式と読み違えています: " + rhs.Of(src));
+            }
         }
 
         // ── 補助 ────────────────────────────────────────────────────
@@ -175,18 +184,9 @@ namespace Omni.Editor.Manager.Tests
             return null;
         }
 
-        /// <summary>アクセス連鎖の最後の部分だけを見て代入文を探します。
+        /// <summary>アクセス連鎖の最後の部分だけを見ます。
         /// <c>input.shadowCoord</c> と <c>input.interpolated.shadowCoord</c> の両方を
         /// 同じ規則で拾えることが、複数シェーダーfamilyへ一般化する上での要です。</summary>
-        private static AssignStmt FindAssignmentToLastPart(List<HlslNode> statements, string src, string name)
-        {
-            foreach (HlslNode stmt in statements)
-                if (stmt is AssignStmt a && a.Lhs.Parts.Count > 0 &&
-                    SpanEquals(src, a.Lhs.Parts[a.Lhs.Parts.Count - 1], name))
-                    return a;
-            return null;
-        }
-
         private static bool AccessPathEndsWith(string src, AccessPath path, string name) =>
             path.Parts.Count > 0 && SpanEquals(src, path.Parts[path.Parts.Count - 1], name);
 

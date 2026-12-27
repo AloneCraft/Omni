@@ -139,19 +139,13 @@ namespace Omni.Editor.Manager.Tests
                 HlslSidecarMaterializer.MaterializeRadialLighting(LitForwardPassPath, fs);
 
             Assert.IsFalse(result.Failed, result.FailureReason);
-            StringAssert.Contains("omniPositionWSTrue", result.Text);
-            StringAssert.Contains("omniLogicalViewDirectionWS", result.Text);
             StringAssert.Contains(
                 "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
                 result.Text);
             StringAssert.Contains(
-                "OmniRadialReconstructLogicalViewDirection(",
+                "half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS);",
                 result.Text,
                 "曲面の鏡面反射に使う視線はフラグメントの物理位置から再構築します。");
-            StringAssert.DoesNotContain(
-                "half3 viewDirWS = input.omniLogicalViewDirectionWS;",
-                result.Text,
-                "頂点で正規化したhalf3視線を曲面へ補間してはいけません。");
             StringAssert.Contains(
                 "float4 omniDepthPositionOS : TEXCOORD13;", result.Text,
                 "物理位置の参照だけで深度Varying注入済みと誤判定してはいけません。");
@@ -161,11 +155,17 @@ namespace Omni.Editor.Manager.Tests
                 "OmniRadialResolveFragmentDepth(input.omniDepthPositionOS", result.Text);
             StringAssert.Contains(
                 "inputData.positionWS = omniFragmentPositionWSTrue;", result.Text);
-            StringAssert.Contains(
-                "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
-                result.Text);
+            Assert.AreEqual(2, CountOccurrences(result.Text,
+                    "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())"),
+                "画素側の影の座標は、補間子を使う構成と使わない構成の両方で物理位置から求めます。");
+            StringAssert.DoesNotContain("TransformWorldToShadowCoord(", result.Text);
             StringAssert.Contains(
                 "OmniGetLogicalViewDirection(input.positionOS.xyz);", result.Text);
+            Assert.AreEqual(2, CountOccurrences(result.Text,
+                "SampleProbeSHVertex(omniPositionWSTrue, output.normalWS.xyz, viewDirWS"));
+            StringAssert.Contains(HlslRewriteRules.Urp177PhysicalFog, result.Text,
+                "霧の濃さは、写像後の奥行きではなく物理の奥行きから求めます。");
+            StringAssert.DoesNotContain(HlslRewriteRules.Urp177ScreenFog, result.Text);
             StringAssert.DoesNotContain(
                 "OmniGetLogicalViewDirection(vertexInput.positionWS);", result.Text);
             StringAssert.DoesNotContain(
@@ -291,15 +291,16 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 霧の奥行きを、頂点の写像後の位置（positionVS.z）ではなく、画素ごとに復元した物理の位置から求めること。
+        /// 霧の奥行きを、写像後の画面の位置（SV_Position）ではなく、画素ごとに復元した物理の位置から求めること。
         /// 写像後の奥行きは遠いほど縮むので、そのままだと遠くの霧が標準より薄くなります（RadialFogParityTests が画像で確かめる）。
         /// </summary>
         [TestCase("BakedLitForwardPass.hlsl",
-            "inputData.fogCoord = TransformWorldToView(omniFragmentPositionWSTrue).z;",
-            "inputData.fogCoord = input.uv0AndFogCoord.z;")]
+            "BlendDistanceFogFromEyeDepth(finalColor.rgb, -TransformWorldToView(inputData.positionWS).z)",
+            "BlendDistanceFog(finalColor.rgb, input.positionCS)")]
         [TestCase("UnlitForwardPass.hlsl",
-            "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z;",
-            "float viewZ = -input.fogCoord;")]
+            "BlendDistanceFogColorFromEyeDepth(finalColor.rgb, " +
+                "-TransformWorldToView(OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)).z,",
+            "BlendDistanceFogExposed(finalColor.rgb, input.positionCS")]
         public void StandardForwardFamily_ComputesFogFromPhysicalViewDepth(
             string fileName,
             string physicalFog,
@@ -583,19 +584,28 @@ namespace Omni.Editor.Manager.Tests
                     new UnityShaderFileSystem());
 
             Assert.IsFalse(result.Failed, result.FailureReason);
+            // URP 17.7 では、共通ファイル SSAOCommon.hlsl も物理空間の版を埋め込む。両方が復元の関数を読み込む。
             Assert.AreEqual(
-                1,
+                2,
                 CountOccurrences(result.Text, HlslSsaoFamilyRewrite.RuntimeInclude));
+            StringAssert.DoesNotContain(HlslSsaoFamilyRewrite.CommonInclude, result.Text,
+                "物理空間へ直していない共通ファイルを読み込んでいます。");
 
+            // 近傍、中心、標本の奥行き。
             Assert.AreEqual(
-                4,
+                3,
                 CountOccurrences(
                     result.Text,
                     "OmniRadialScreenPhysicalLinearEyeDepth("));
             StringAssert.Contains(
                 "OmniRadialScreenToMappedCameraRelative(vpos_s1)", result.Text);
             StringAssert.Contains("rcp(omniMappedZDist)", result.Text);
+
+            // GTAO: 共通の位置の復元を、正投影と透視投影の両方で物理の位置へ直し、中心の奥行きもその位置から取る。
+            Assert.AreEqual(2, CountOccurrences(
+                result.Text, "return OmniGtaoPhysicalPosition(float3("));
             StringAssert.Contains("OmniRadialScreenPositionVS(", result.Text);
+            StringAssert.Contains("float centerEyeDepth = positionVS.z;", result.Text);
             StringAssert.DoesNotContain("ScenePickingPass", result.Text);
         }
 
@@ -605,18 +615,40 @@ namespace Omni.Editor.Manager.Tests
             string source = new UnityShaderFileSystem().ReadAllText(
                 HlslSsaoFamilyRewrite.SourcePath);
             Assert.IsNotNull(source);
-            source = source.Replace(
-                "float3 positionVS = GetPositionVS(positionSS, centerRawDepth, config.depthToViewParams);",
+            string changed = source.Replace(
+                "float3 positionVS = GetPositionVSFromEyeDepth(positionSS, centerEyeDepth, config.depthToViewParams);",
                 "float3 positionVS = ChangedByFutureUrp();");
+            Assert.AreNotEqual(source, changed, "前提: URPのGTAOの位置の復元が変わりました。");
 
             HlslRewriteRules.RuleResult result =
                 HlslSsaoFamilyRewrite.Apply(
                     HlslSsaoFamilyRewrite.SourcePath,
-                    source);
+                    changed);
 
             Assert.IsTrue(result.Failed);
-            StringAssert.Contains("GTAO view position", result.FailureReason);
+            StringAssert.Contains("GTAO", result.FailureReason);
         }
+
+        [Test]
+        public void RadialSsaoCommonRewrite_UnknownUrpShapeFailsClosed()
+        {
+            string source = new UnityShaderFileSystem().ReadAllText(
+                HlslSsaoFamilyRewrite.CommonSourcePath);
+            Assert.IsNotNull(source);
+            HlslRewriteRules.RuleResult complete = HlslSsaoFamilyRewrite.ApplyModernCommon(source);
+            Assert.IsFalse(complete.Failed, complete.FailureReason);
+
+            string changed = source.Replace(
+                "return float3((positionSS * depthToViewParams.xy - depthToViewParams.zw) * eyeDepth, eyeDepth);",
+                "return ChangedByFutureUrp();");
+            Assert.AreNotEqual(source, changed, "前提: URPのGTAOの共通の位置の復元が変わりました。");
+
+            HlslRewriteRules.RuleResult result = HlslSsaoFamilyRewrite.ApplyModernCommon(changed);
+
+            Assert.IsTrue(result.Failed);
+            StringAssert.Contains("GTAO", result.FailureReason);
+        }
+
         [Test]
         public void UnifiedDepthRewrite_IsIdempotentAndRejectsLegacyPartialTransport()
         {

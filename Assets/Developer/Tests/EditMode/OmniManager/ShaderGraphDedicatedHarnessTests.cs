@@ -423,6 +423,14 @@ namespace Omni.Editor.Manager.Tests
                 material.FindPass("DecalGBufferProjector") >= 0;
         }
 
+        /// <summary>
+        /// Unityが取り込まない場所か（名前が「~」で終わる、または「.」で始まるフォルダーやファイル）。
+        /// 配布用の変換済みの写し（VersionedUrp~）などは資産ではないので、Shaderとして読めません。
+        /// </summary>
+        private static bool IsIgnoredByUnity(string assetPath) =>
+            Array.Exists(assetPath.Split('/'), part =>
+                part.EndsWith("~", StringComparison.Ordinal) || part.StartsWith(".", StringComparison.Ordinal));
+
         private static List<GraphCase> CollectGraphs(HarnessKind? requested = null)
         {
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -434,7 +442,7 @@ namespace Omni.Editor.Manager.Tests
                     Path.DirectorySeparatorChar, '/');
                 string path = "Assets" + normalized.Substring(
                     Application.dataPath.Length);
-                if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(path))
+                if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(path) || IsIgnoredByUnity(path))
                 {
                     continue;
                 }

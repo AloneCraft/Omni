@@ -869,6 +869,30 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
+        /// <summary>
+        /// 検証用の変換済みの写しは、変換の対象に集めないこと。もう一度変換しようとした場合は、
+        /// 対数の変換を二重に入れず、エラーとして断ること。
+        /// </summary>
+        [Test]
+        public void ConvertedVerificationCopies_AreNotTargets_AndRefuseSecondInjection()
+        {
+            List<string> targets = CollectTargetsQuietly(out _);
+            foreach (string path in OmniSrpShaderBatchGenerator.ConvertedVerificationCopies)
+            {
+                string source = ReadSource(path);
+                Assert.That(source, Is.Not.Null, path + ": 一覧にあるシェーダーが見つかりません");
+                int convertedPasses = Count(source, "/RadialVertexInject.hlsl\"");
+                Assert.That(convertedPasses, Is.GreaterThan(0), path + ": 変換済みの写しではありません");
+                CollectionAssert.DoesNotContain(targets, path);
+
+                OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, path);
+                int refused = result.Diagnostics.Count(diagnostic =>
+                    diagnostic.Outcome == OmniShaderPatcher.InjectionOutcome.ConflictingHookRedefinition);
+                Assert.That(refused, Is.EqualTo(convertedPasses),
+                    path + ": 変換済みのPassの一部で、二重の変換を断っていません\n" + string.Join("\n", result.Diagnostics));
+            }
+        }
+
         [Test]
         public void HandWrittenCompleteRadialShader_DoesNotReceiveSecondVertexInjection()
         {
@@ -1192,9 +1216,22 @@ namespace Omni.Editor.Manager.Tests
             OmniShaderPatcher.PatchResult result = OmniShaderGenerator.PatchText(source, "Assets/Tests/CustomShadow.shader");
 
             Assert.Greater(result.InjectedCount, 0, "前提: Forward passへ頂点フックが注入されること");
-            Assert.AreEqual(1, Count(result.Text, hooks), "ShadowCaster passにだけ物理位置フックを入れます");
-            int casterPass = result.Text.IndexOf("Name \"ShadowCaster\"", StringComparison.Ordinal);
-            Assert.Greater(result.Text.IndexOf(hooks, StringComparison.Ordinal), casterPass, "フックはShadowCaster passの中");
+            // 可視パスが 1 つなので、交点方式の SubShader が先頭に足され、ShadowCaster も複製される。
+            // 描画時にどちらの SubShader が選ばれても、影は同じ物理位置で描く必要がある。
+            IEnumerable<string> variants = GetDepthVariants(result.Text, out List<SubShaderNode> nodes);
+            foreach (string subShader in variants)
+                Assert.AreEqual(1, Count(subShader, hooks), "SubShaderごとに、フックは1つだけ必要です");
+            foreach (SubShaderNode subShader in nodes)
+            {
+                CollectionAssert.IsSupersetOf(
+                    subShader.Passes.Select(pass => pass.LightMode), new[] { "UniversalForward", "ShadowCaster" });
+                foreach (PassNode pass in subShader.Passes)
+                {
+                    string passText = new TextSpan(pass.OpenBrace, pass.CloseBrace + 1).Of(result.Text);
+                    Assert.AreEqual(pass.LightMode == "ShadowCaster" ? 1 : 0, Count(passText, hooks),
+                        "フックはShadowCaster passの中にだけ入れます: " + pass.Label);
+                }
+            }
         }
 
         /// <summary>
@@ -1653,9 +1690,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>Lit の交点方式とフォールバックを描画時の選択順で取得します。</summary>
-        private static IEnumerable<string> GetLitDepthVariants(string text)
+        private static IEnumerable<string> GetLitDepthVariants(string text) => GetDepthVariants(text, out _);
+
+        private static IEnumerable<string> GetDepthVariants(string text, out List<SubShaderNode> subShaders)
         {
-            List<SubShaderNode> subShaders = ParseSubShaders(text);
+            subShaders = ParseSubShaders(text);
             Assert.That(subShaders, Has.Count.EqualTo(2));
             Assert.That(IsFacePlane(subShaders[0]), Is.True, "交点方式は先頭に必要です");
             Assert.That(IsFacePlane(subShaders[1]), Is.False, "従来方式へのフォールバックが必要です");

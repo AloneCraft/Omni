@@ -229,9 +229,16 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(
                 "identity: side == MeshSide.Standard", text,
                 "Standard Wireframeが物理位置P-Eの恒等表示になっていません。");
-            StringAssert.Contains(
-                "identity: true", text,
-                "Standard Shadingが物理位置P-Eの恒等表示になっていません。");
+            // 変形前の表示は、目を中心に距離だけを縮める。目から出る向きは変わらないので、画面上の形と位置は同じ。
+            // 恒等にすると、描画の間の遠い側より遠い変形前が切り取られる。
+            string standardProxyFrame = TestSourceText.Slice(text,
+                "private static bool TryCreateStandardProxyPacketFrame(",
+                "private static bool ProxyMaterialsEqual(");
+            StringAssert.Contains("RadialWarpSource.SelfCentered(", standardProxyFrame,
+                "Standard Shadingが、Scene Viewの目を中心にしていません。");
+            StringAssert.Contains("identity: false", standardProxyFrame,
+                "Standard Shadingが恒等表示へ戻っています（遠い変形前が切り取られます）。");
+            StringAssert.DoesNotContain("identity: true", standardProxyFrame);
             StringAssert.Contains(
                 "TryCreateCameraScopedRadialTransform", text,
                 "StandardプロキシがLogical姿勢をcamera-relative packetへ変換していません。");
@@ -562,52 +569,43 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 対数レンダリングの「歩くと地面の影が動く」不具合を修正する
-        /// <c>HlslRewriteRules</c>（<c>Assets/Omni/Core/Editor/Manager/Hlsl/HlslRewriteRules.cs</c>）は、
-        /// <c>LitForwardPass.hlsl</c> の特定の文字列パターン（呼び出し箇所・struct メンバ宣言・
-        /// 分岐の入れ子構造）を手がかりに、生成したサイドカーへ実座標書き換えを適用します。
+        /// 標準の Lit と SimpleLit の変換が目印にする元の行が、導入済みの URP に、期待した数だけあること。
+        /// 影の座標の代入（頂点側 1 か所、画素側 2 か所）も、この表に入っています。
         /// <para>
-        /// マクロ乗っ取り方式と同じ理由で、上流（URP）がこれらの形を変えても<b>コンパイルは
-        /// 通ってしまい、書き換えが静かに0件ヒットになるだけ</b>です——影は再びワープ後座標の
-        /// ままになり、歩くと滑る不具合が復活しますが、テストが無ければ誰も気付けません。
-        /// </para>
-        /// <para>
-        /// 失敗したら <c>LitForwardPass.hlsl</c> の新しい形を確認し、
-        /// <c>HlslRewriteRules.ApplyShadowVertRule</c> / <c>ApplyShadowFragRule</c> と
+        /// 失敗したら URP の新しい形を確認し、<see cref="HlslRewriteRules.Urp177LitEdits"/> か
+        /// <see cref="HlslForwardFamilyRewrite.Urp177SimpleLitEdits"/> と
         /// <c>Assets/Omni/Core/Runtime/Sharders/RadialShadowSpace.hlsl</c> を合わせて更新してください。
         /// </para>
         /// </summary>
-        [Test]
-        public void LitForwardPass_ShadowCoordSites_StillHaveTheExpectedShape()
+        [TestCase("LitForwardPass.hlsl", TestName = "LitForwardPass_ShadowCoordSites_StillHaveTheExpectedShape")]
+        [TestCase("SimpleLitForwardPass.hlsl", TestName = "SimpleLitForwardPass_ShadowCoordSites_StillHaveTheExpectedShape")]
+        public void ForwardPass_ConversionAnchors_StillHaveTheExpectedShape(string fileName)
         {
-            string text = Read(Urp + "Shaders/LitForwardPass.hlsl");
-            string note = VersionNote();
+            string text = Read(Urp + "Shaders/" + fileName);
 
-            // R-SHADOW-VERT が改名する呼び出し箇所。
-            StringAssert.Contains("output.shadowCoord = GetShadowCoord(vertexInput);", text,
-                "頂点側の shadowCoord 代入文の形が変わりました。R-SHADOW-VERT がヒットしなくなります。\n" +
-                note);
+            // 17.7 の形として扱うかどうかを決める 2 つの目印。無くなると、古い URP 用の処理へ進む。
+            StringAssert.Contains("#if USE_VERTEX_SHADOW_COORD_INTERPOLATOR", text, VersionNote());
+            StringAssert.Contains("ShadowCoordInterpolatorAvailable()", text, VersionNote());
 
-            // R-SHADOW-FRAG が引数だけ差し替える呼び出し箇所。
-            StringAssert.Contains(
-                "inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);", text,
-                "フラグメント側（カスケード時）の shadowCoord 代入文の形が変わりました。" +
-                "R-SHADOW-FRAG がヒットしなくなります。\n" + note);
-
-            // 既存 shadowCoord メンバの宣言。R-SHADOW-FRAG はこの TEXCOORD 番号を新メンバと
-            // 共有することで補間子の増加をゼロにしている。
-            StringAssert.Contains("float4 shadowCoord              : TEXCOORD6;", text,
-                "Varyings.shadowCoord の宣言（型・名前・TEXCOORD番号）が変わりました。" +
-                "R-SHADOW-FRAG のTEXCOORD共有の前提が崩れています。\n" + note);
-            StringAssert.Contains("REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR", text,
-                "shadowCoord メンバのガードマクロ名が変わりました。\n" + note);
-
-            // struct/関数の入れ子（#if ... #endif）を辿ってフラグメント側サイトを見つける
-            // ロジックの前提。
-            StringAssert.Contains("#elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)", text,
-                "頂点側と排他な #elif 分岐が無くなりました。フラグメント側サイトを" +
-                "同一チェーンの分岐として見つけられなくなります。\n" + note);
+            var changed = new System.Collections.Generic.List<string>();
+            foreach ((string before, string _, int expected) in UrpEditsOf(fileName))
+            {
+                int found = TestSourceText.CountOccurrences(text, before);
+                if (found != expected) changed.Add($"期待 {expected} / 実際 {found}: {before}");
+            }
+            Assert.That(changed, Is.Empty,
+                "変換の目印にする行が変わりました。\n" + string.Join("\n", changed) + "\n" + VersionNote());
         }
+
+        private static (string Before, string After, int ExpectedCount)[] UrpEditsOf(string fileName) =>
+            fileName == "LitForwardPass.hlsl"
+                ? HlslRewriteRules.Urp177LitEdits
+                : HlslForwardFamilyRewrite.Urp177SimpleLitEdits;
+
+        private static HlslRewriteRules.RuleResult ApplyLighting(string fileName, string source) =>
+            fileName == "LitForwardPass.hlsl"
+                ? HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source)
+                : HlslForwardFamilyRewrite.Apply(Urp + "Shaders/" + fileName, source);
 
         /// <summary>
         /// <c>RadialShadowSpace.hlsl</c> の位置アサーション（<c>#error</c>）が検査する、
@@ -630,10 +628,7 @@ namespace Omni.Editor.Manager.Tests
                 HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
 
             Assert.IsFalse(result.Failed, result.FailureReason);
-            StringAssert.Contains("float3 omniPositionWSTrue", result.Text);
-            StringAssert.Contains(": TEXCOORD11;", result.Text);
-            StringAssert.Contains("half3 omniLogicalViewDirectionWS", result.Text);
-            StringAssert.Contains(": TEXCOORD12;", result.Text);
+            // 画素側: 位置、視線、影、霧を、画素ごとに復元した物理の位置から求める。
             StringAssert.Contains(
                 "OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)",
                 result.Text,
@@ -642,25 +637,36 @@ namespace Omni.Editor.Manager.Tests
                 "inputData.positionWS = omniFragmentPositionWSTrue;",
                 result.Text);
             StringAssert.Contains(
-                "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS)",
-                result.Text,
-                "影座標は画素ごとに復元した物理world位置から計算する必要があります。");
-            StringAssert.DoesNotContain(
-                "inputData.positionWS = input.omniPositionWSTrue;",
-                result.Text);
-            StringAssert.Contains(
-                "OmniRadialReconstructLogicalViewDirection(\n        input.omniDepthPositionOS)",
+                "half3 viewDirWS = (half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS);",
                 result.Text,
                 "視線方向も画素の同次物理位置から復元する必要があります。");
-            StringAssert.DoesNotContain(
-                "half3 viewDirWS = input.omniLogicalViewDirectionWS;", result.Text);
+            Assert.AreEqual(2, TestSourceText.CountOccurrences(result.Text,
+                    "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())"),
+                "影座標は、補間子を使う構成と使わない構成の両方で、画素ごとの物理world位置から計算する必要があります。");
+            StringAssert.Contains(HlslRewriteRules.Urp177PhysicalFog, result.Text,
+                "霧の奥行きは、写像後の画面の位置ではなく物理の位置から求める必要があります。");
+
+            // 頂点側: 照明へ渡す値を、物理の位置、法線、視線から求める。
+            StringAssert.Contains("float3 omniPositionWSTrue = _OmniRadialTrueWS;", result.Text);
+            StringAssert.Contains("output.positionWS = omniPositionWSTrue;", result.Text);
             StringAssert.Contains(
-                "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
+                "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(",
                 result.Text);
-            StringAssert.DoesNotContain("inputData.positionWS = input.positionWS;", result.Text);
-            StringAssert.DoesNotContain(
-                "VertexLighting(vertexInput.positionWS, normalInput.normalWS)", result.Text);
-            StringAssert.DoesNotContain("OUTPUT_SH4(vertexInput.positionWS,", result.Text);
+            StringAssert.Contains("VertexLighting(omniPositionWSTrue, normalInput.normalWS)", result.Text);
+            Assert.AreEqual(2, TestSourceText.CountOccurrences(result.Text,
+                "SampleProbeSHVertex(omniPositionWSTrue, output.normalWS.xyz, viewDirWS"));
+            StringAssert.Contains("OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", result.Text);
+
+            // ラスタ用の写像後の位置が、照明の計算に 1 つも残っていないこと。
+            // SV_POSITION だけは、写像後の位置のまま使う。
+            foreach (string mapped in new[]
+                     {
+                         "vertexInput.positionWS", "input.positionWS", "TransformWorldToShadowCoord(",
+                         "GetWorldSpaceNormalizeViewDir(", "GetWorldSpaceViewDir(",
+                         HlslRewriteRules.Urp177ScreenFog,
+                     })
+                StringAssert.DoesNotContain(mapped, result.Text);
+            StringAssert.Contains("output.positionCS = vertexInput.positionCS;", result.Text);
 
             HlslRewriteRules.RuleResult second =
                 HlslRewriteRules.ApplyAllRadialLightingSpaceRules(result.Text);
@@ -718,23 +724,24 @@ namespace Omni.Editor.Manager.Tests
                 "GetVertexPositionInputsで論理視線を保存したら、保存済みの印を立ててください。");
         }
 
-        [Test]
-        public void RadialLightingRewrite_RejectsPartiallyTransformedSidecar()
+        [TestCase("LitForwardPass.hlsl")]
+        [TestCase("SimpleLitForwardPass.hlsl")]
+        public void RadialLightingRewrite_RejectsPartiallyTransformedSidecar(string fileName)
         {
-            string source = Read(Urp + "Shaders/LitForwardPass.hlsl");
+            string source = Read(Urp + "Shaders/" + fileName);
             HlslRewriteRules.RuleResult result =
-                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
+                ApplyLighting(fileName, source);
             Assert.IsFalse(result.Failed, result.FailureReason);
 
             // 置き換えを 1 か所ずつ元へ戻し、どれが欠けても失敗になることを確かめます。
             var missed = new System.Collections.Generic.List<string>();
-            foreach ((string before, string after, int _) in HlslRewriteRules.Urp177LitEdits)
+            foreach ((string before, string after, int _) in UrpEditsOf(fileName))
             {
                 int at = result.Text.IndexOf(after, System.StringComparison.Ordinal);
                 Assert.That(at, Is.GreaterThanOrEqualTo(0), "前提: 変換した結果に置き換えがありません: " + after);
                 string partial = result.Text.Substring(0, at) + before + result.Text.Substring(at + after.Length);
                 Assert.That(partial, Is.Not.EqualTo(result.Text), "前提: 何も欠けさせていません。");
-                if (!HlslRewriteRules.ApplyAllRadialLightingSpaceRules(partial).Failed) missed.Add(after);
+                if (!ApplyLighting(fileName, partial).Failed) missed.Add(after);
             }
             Assert.That(missed, Is.Empty,
                 "物理ライティング契約の一部が欠落したsidecarを完了済みとして扱っています:\n" + string.Join("\n", missed));
@@ -742,22 +749,24 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>全部そろった物は、元の行をコメントで残した形でも変換済みと判定し、内容を変えないこと。</summary>
         [Test]
-        public void RadialLightingRewrite_AcceptsCompleteSidecar([Values(false, true)] bool annotate)
+        public void RadialLightingRewrite_AcceptsCompleteSidecar(
+            [Values("LitForwardPass.hlsl", "SimpleLitForwardPass.hlsl")] string fileName,
+            [Values(false, true)] bool annotate)
         {
-            string source = Read(Urp + "Shaders/LitForwardPass.hlsl");
-            HlslRewriteRules.RuleResult result = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
+            string source = Read(Urp + "Shaders/" + fileName);
+            HlslRewriteRules.RuleResult result = ApplyLighting(fileName, source);
             Assert.IsFalse(result.Failed, result.FailureReason);
             Assert.That(result.MatchCount, Is.GreaterThan(0), "まだ変換していない物を、変換済みと判定しています。");
             string complete = result.Text;
             if (annotate)
             {
                 var annotations = new ShaderConversionAnnotations(source);
-                complete = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(annotations.Source).Text;
+                complete = ApplyLighting(fileName, annotations.Source).Text;
                 annotations.Track(complete, "0.1.0", "Keep forward lighting and shadow coordinates in physical space.");
                 complete = annotations.Render();
                 StringAssert.Contains("Removed in Omni", complete);
             }
-            HlslRewriteRules.RuleResult retry = HlslRewriteRules.ApplyAllRadialLightingSpaceRules(complete);
+            HlslRewriteRules.RuleResult retry = ApplyLighting(fileName, complete);
             Assert.IsFalse(retry.Failed, retry.FailureReason);
             Assert.That(retry.MatchCount, Is.Zero);
             Assert.That(retry.Text, Is.EqualTo(complete));

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.Radial;
@@ -42,8 +43,9 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(original.Parsed, Is.True);
             Assert.That(original.NestedIncludeSidecars.Count, Is.EqualTo(1), "The fixture must produce a sidecar.");
-            Assert.That(result.Text, Is.EqualTo(original.Text));
-            CollectionAssert.AreEqual(original.NestedIncludeSidecars, result.NestedIncludeSidecars);
+            AssertSameApartFromNotes(original, result);
+            Assert.That(result.NestedIncludeSidecars[0].Value, Does.Contain("Added in Omni"),
+                "入れ子の写しにも、変更の説明が必要です。");
             Assert.That(result.NestedIncludeSidecars[0].Value, Does.Contain(grade));
             Assert.That(result.NestedIncludeSidecars[0].Value, Does.Contain(own));
         }
@@ -63,7 +65,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(original, Is.Not.Null);
             Assert.That(result, Is.Not.Null);
-            Assert.That(result.Text, Is.EqualTo(original.Text));
+            AssertSameApartFromNotes(original, result);
             Assert.That(result.Parsed, Is.EqualTo(original.Parsed));
             Assert.That(result.InjectedCount, Is.EqualTo(original.InjectedCount));
             Assert.That(result.LightingContractFailed, Is.EqualTo(original.LightingContractFailed));
@@ -88,8 +90,35 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(actual.ToString(), Is.EqualTo(expected.ToString()), "Diagnostic text must survive the version boundary.");
             }
             CollectionAssert.AreEqual(original.UnreachableReferences, result.UnreachableReferences);
-            CollectionAssert.AreEqual(original.NestedIncludeSidecars, result.NestedIncludeSidecars);
             Assert.That(result.Parsed, Is.EqualTo(realUrp));
+        }
+
+        /// <summary>
+        /// 版別の変換は、配布物に残すため、変えた行に説明のコメントを付けます。
+        /// 説明を除けば、本文も入れ子の写しも、直接の変換と同じになること。
+        /// </summary>
+        private static void AssertSameApartFromNotes(
+            OmniShaderPatcher.PatchResult original, ShaderConversionResult result)
+        {
+            Assert.That(original.Text, Does.Not.Contain("Added in Omni"), "前提: 直接の変換は説明を付けません。");
+            Assert.That(result.Text, Does.Contain("Added in Omni"), "変えた行の説明が付いていません。");
+            Assert.That(WithoutNotes(result.Text), Is.EqualTo(original.Text));
+            Assert.That(result.NestedIncludeSidecars.Count, Is.EqualTo(original.NestedIncludeSidecars.Count));
+            for (int i = 0; i < original.NestedIncludeSidecars.Count; i++)
+            {
+                Assert.That(result.NestedIncludeSidecars[i].Key, Is.EqualTo(original.NestedIncludeSidecars[i].Key));
+                Assert.That(WithoutNotes(result.NestedIncludeSidecars[i].Value),
+                    Is.EqualTo(original.NestedIncludeSidecars[i].Value));
+            }
+        }
+
+        /// <summary>説明だけの行を消し、行末の説明を切り取ります。</summary>
+        private static string WithoutNotes(string text)
+        {
+            if (text == null) return null;
+            text = Regex.Replace(text,
+                @"^[ \t]*//[^\r\n]*\b(?:Added|Removed) in Omni [^\r\n]*(?:\r\n|\n|\z)", string.Empty, RegexOptions.Multiline);
+            return Regex.Replace(text, @" // Added in Omni [^\r\n]*", string.Empty);
         }
     }
 }
