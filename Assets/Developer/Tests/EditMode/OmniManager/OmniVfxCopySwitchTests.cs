@@ -453,6 +453,45 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Find("Plain").visualEffectAsset, Is.EqualTo(Copy(m_Source)));
         }
 
+        /// <summary>
+        /// Unity は URP の設定の差し替えを、次に資産を取り込むときに VFX へ伝えます。切替の途中で伝わると写しの検査の印が外れます。
+        /// </summary>
+        [Test]
+        public void URPの設定を替えた直後でも対数へ切り替えられる()
+        {
+            const string otherPipeline =
+                "Assets/Developer/Verification/Core/Generated/BasicExamples/RealtimeLightingExamplesURP_Depth_24_Stencil_8.asset";
+            RenderPipelineAsset before = QualitySettings.renderPipeline;
+            RenderPipelineAsset other = AssetDatabase.LoadAssetAtPath<RenderPipelineAsset>(otherPipeline);
+            Assert.That(other, Is.Not.Null.And.Not.EqualTo(GraphicsSettings.currentRenderPipeline));
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(material, Folder + "/Lit.mat");
+            Create("Plain", m_Source);
+            GameObject.CreatePrimitive(PrimitiveType.Cube).GetComponent<Renderer>().sharedMaterial = material;
+            new GameObject("Camera", typeof(Camera));
+            Save();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Assert.That(RadialVfxBackend.GenerateForLoadedScenes(out string error), Is.True, error);
+            Hash128 hash = AssetDatabase.GetAssetDependencyHash(OmniVfxCopyLedger.GetCopyPath(m_Source));
+            try
+            {
+                QualitySettings.renderPipeline = other;
+
+                RadialRenderingSwitch.RadialRenderingSwitchResult result =
+                    RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
+
+                Assert.That(AssetDatabase.GetAssetDependencyHash(OmniVfxCopyLedger.GetCopyPath(m_Source)), Is.Not.EqualTo(hash),
+                    "切替の途中で URP の設定が VFX へ伝わっていないので、この試験の条件になっていません");
+                Assert.That(result.Succeeded, Is.True, result.Reason);
+                Assert.That(Find("Plain").visualEffectAsset, Is.EqualTo(Copy(m_Source)));
+            }
+            finally
+            {
+                QualitySettings.renderPipeline = before;
+                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
+            }
+        }
+
         [Test]
         public void 処理後のSceneは欄の参照まで写しになり対応表が入る()
         {

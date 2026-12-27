@@ -906,6 +906,7 @@ namespace Omni.Editor.Manager
             foreach (string diagnostic in vegetation.Diagnostics)
                 Debug.LogWarning("[RadialSwitch] " + diagnostic);
 
+            RadialVfxBackend.ReinspectLoadedScenes();
             State completedState = Scan();
             // 件数はMaterialの単位で数えます。1つのMaterialを複数のRendererが使うとスロットの方が多くなるので、
             // スロットの数は混ぜずに別に示します。

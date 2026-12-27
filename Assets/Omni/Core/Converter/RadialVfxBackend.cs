@@ -194,6 +194,16 @@ namespace Omni.Converter
             return failures.Count == 0;
         }
 
+        /// <summary>
+        /// 切替の途中で URP の設定の差し替えが資産へ伝わると、Unity が写しを取り込み直し、検査の印だけが外れます。
+        /// 中身の合っている写しを検査し直します。中身の古い写しと、検査に落ちた写しは、そのまま残ります。
+        /// </summary>
+        internal static void ReinspectLoadedScenes()
+        {
+            ValidateForBuild(CollectLoadedSceneSources(out _), out _);
+            InvalidateStatuses();
+        }
+
         internal static void ClearFault() => s_BuildFailures.Clear();
 
         /// <summary>資産が変わったときに呼びます。次に調べるときに、写しの状態を読み直します。</summary>
