@@ -11,6 +11,8 @@ using Position3 = Omni.Logical.Position3;
 using RenderPose = Omni.Logical.RenderPose;
 using Vector3 = UnityEngine.Vector3;
 
+[assembly: Omni.OmniRuntimeShaderLookup("Hidden/Universal Render Pipeline/CopyDepth", "外部の描画を重ねた後に、深度を写し直す")]
+
 namespace Omni
 {
     /// <summary>外部描画が色と深度を提出するカメラ描画段階です。</summary>

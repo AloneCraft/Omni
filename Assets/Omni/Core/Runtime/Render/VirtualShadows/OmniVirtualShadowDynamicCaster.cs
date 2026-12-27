@@ -49,6 +49,7 @@ namespace Omni{
 
         /// <summary>
         /// 有効な Renderer を合わせた範囲(Logical のワールド座標、m)。1 つも無ければ false。
+        /// Renderer.localBounds は、描画の間 Radial がカリング用に広げることがあるので、Mesh の範囲を読む共通部品を使う。
         /// Renderer.bounds は使わない: Logical の物は Unity の Transform が巨大な値のままのことがあり(BRG が描く)、float では数十 m の誤差になる。
         /// Logical を使わない物は、RenderPose が Unity の Transform から同じ値を返す。
         /// 影を落とす設定(shadowCastingMode)は見ない(BRG が描く Renderer は、元の Renderer の設定が実際の描画と違うことがある)。
@@ -68,7 +69,7 @@ namespace Omni{
 #endif
                 }
                 if(!Omni.Logical.RenderPose.TryResolve(renderer.transform,out Omni.Logical.RenderPose pose)||
-                    !pose.TryGetWorldAabb(renderer.localBounds,out Omni.Logical.Aabb box)||
+                    !Omni.Bake.RadialBakeBounds.TryResolve(renderer,in pose,out Omni.Logical.Aabb box)||
                     !box.Center.Value.X.TryToDouble(out double cx)||!box.Center.Value.Y.TryToDouble(out double cy)||!box.Center.Value.Z.TryToDouble(out double cz)||
                     !box.Extents.X.TryToDouble(out double ex)||!box.Extents.Y.TryToDouble(out double ey)||!box.Extents.Z.TryToDouble(out double ez)){continue;}
                 if(!any){minX=cx-ex;maxX=cx+ex;minY=cy-ey;maxY=cy+ey;minZ=cz-ez;maxZ=cz+ez;any=true;continue;}

@@ -4,6 +4,8 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Rendering.Universal.Internal;
 
+[assembly: Omni.OmniRuntimeShaderLookup("Hidden/Universal Render Pipeline/CopyDepth", "Earth2 の地表を描いた後に、深度を写し直す")]
+
 namespace Omni.Earth2{
     /// <summary>
     /// 地表の描く段(奥行きと法線の段、または色の段)。中身は <see cref="Earth2TerrainDraw"/> を呼ぶだけ。

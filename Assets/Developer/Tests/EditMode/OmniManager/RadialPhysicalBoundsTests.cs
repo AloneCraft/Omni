@@ -68,7 +68,13 @@ namespace Omni.Editor.Manager.Tests
                 "RadialRendererBoundsRegistry.cs", "RenderProxyRegistry.cs", "RadialGlobalRenderSystem.cs",
                 "OmniDebugOverlay.cs", "RadialPhysicalBounds.cs", "OmniCullingDebug.cs",
                 // Bakeは MeshRenderer では元Meshのboundsを読み、localBounds は Mesh の無い Renderer の代替にだけ使う。
-                "RadialBaker.cs",
+                "RadialBaker.cs", "RadialBakeBounds.cs",
+                // 自分で作った比較用の描画役の範囲を、Unity に落とされないように広げる(物理の判定には使わない)。
+                "LinearReferenceMeshRenderer.cs",
+                // 複製した直後の Billboard の元の範囲を控える(Mesh が無く、Radial が範囲を書き換える前)。
+                "RadialTerrainVegetationBackend.cs",
+                // Unity が持つ範囲が有限かを一覧にする、デモ作成用の点検。
+                "CosmicHierarchyAutomation.cs",
             };
             var pattern = new Regex(@"(?<![Mm]esh)(?<![A-Za-z])(?:[A-Za-z_]*[Rr]enderer\w*|renderers\[\w+\]|receiver|rend)\.(?:bounds|localBounds)\b");
             var offenders = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)

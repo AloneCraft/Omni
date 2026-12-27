@@ -79,7 +79,7 @@ namespace Omni.Editor.Manager.Issues
                     target.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(NeutralMaterial)
                         ?? throw new InvalidOperationException("URP の既定 Lit Material がありません。");
                     if (!L.RenderPose.TryResolve(renderer.transform, out var pose) ||
-                        !pose.TryGetWorldAabb(renderer.localBounds, out var box) ||
+                        !Omni.Bake.RadialBakeBounds.TryResolve(renderer, in pose, out var box) ||
                         !L.Position3.TryDifference(box.Center, eyePose.Position, out var relative) ||
                         !relative.TryToFloat3(out var center) || !box.Extents.TryToFloat3(out var extents))
                         throw new InvalidOperationException("Logical の対象範囲をカメラ相対の Cube として表現できません。");
