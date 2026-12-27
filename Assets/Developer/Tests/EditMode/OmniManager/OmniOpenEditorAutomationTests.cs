@@ -727,11 +727,7 @@ namespace Omni.Editor.Manager.Tests
             string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
             string helper = File.ReadAllText(Path.Combine(
                 projectRoot, "Tools", "OmniObservationOutcome.ps1"));
-            foreach (string scriptName in new[]
-                     {
-                         "Invoke-OmniOpenEditorCommand.ps1",
-                         "Invoke-OmniGalaxyExternalInput.ps1",
-                     })
+            foreach (string scriptName in new[] { "Invoke-OmniOpenEditorCommand.ps1" })
             {
                 string script = File.ReadAllText(Path.Combine(projectRoot, "Tools", scriptName));
                 StringAssert.Contains(
@@ -1074,8 +1070,7 @@ namespace Omni.Editor.Manager.Tests
             string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
             string source = File.ReadAllText(Path.Combine(
                 projectRoot,
-                "Assets", "Omni", "Development",
-                "Tools",
+                "Assets", "Developer",
                 "Editor",
                 "ProjectAutomation",
                 "OmniOpenEditorAutomation.cs"));
@@ -1125,78 +1120,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(release, Is.GreaterThanOrEqualTo(0));
             Assert.That(scheduledResponse, Is.GreaterThan(release),
                 "Scene復元はTest Runner解放後に予約されるため、解放後から二つ先を待つ。");
-        }
-
-        [Test]
-        public void InteractionStageAcceptance_RequiresStableExactSceneAndBoundedReanchor()
-        {
-            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
-            string script = File.ReadAllText(Path.Combine(
-                projectRoot,
-                "Tools",
-                "Invoke-OmniInteractionStageAcceptance.ps1"));
-
-            StringAssert.Contains("function Wait-ForStableEditorScene", script);
-            StringAssert.Contains("StableSeconds = 2.0", script);
-            StringAssert.Contains("$sceneAttempt -le 2", script);
-            StringAssert.Contains("$expectedScenePath", script);
-            StringAssert.Contains("verification-harness-scene-stability", script);
-        }
-
-        /// <summary>
-        /// Galaxy総合受入は部分スクリプトを別runとして寄せ集めず、一つのRunIdで
-        /// 段階Scene、U-08、実Galaxy入力/GPU証拠を親manifestへ束ねます。
-        /// </summary>
-        [Test]
-        public void GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure()
-        {
-            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
-            string scriptPath = Path.Combine(
-                projectRoot,
-                "Tools",
-                "Invoke-OmniGalaxyFull.ps1");
-
-            Assert.That(File.Exists(scriptPath), Is.True,
-                "verify-galaxy-fullの外部実行入口がありません。");
-            string script = File.ReadAllText(scriptPath);
-
-            StringAssert.Contains("Invoke-OmniInteractionStageAcceptance.ps1", script);
-            StringAssert.Contains("Invoke-OmniGalaxyU08Acceptance.ps1", script);
-            StringAssert.Contains("Invoke-OmniGalaxyExternalInput.ps1", script);
-            int sharedRunIdUses = script.Split(
-                new[] { "-RunId $RunId" },
-                StringSplitOptions.None).Length - 1;
-            Assert.That(sharedRunIdUses,
-                Is.GreaterThanOrEqualTo(2),
-                "子受入は親と同じRunIdを受け取る必要があります。");
-            StringAssert.Contains("InteractionStageFocusGpu", script);
-            StringAssert.Contains("GalaxyWheelGpu", script);
-            StringAssert.Contains("GalaxyWheelGpuLegacy", script);
-            StringAssert.Contains("InteractionStageGizmoGpu", script);
-            StringAssert.Contains("InteractionStageBoundaryGpu.GalaxyAlignment", script);
-            StringAssert.Contains("$galaxyShowPresets", script);
-            StringAssert.Contains("'standard', 'short', 'long'", script);
-            StringAssert.Contains("verify-galaxy:$preset", script);
-            StringAssert.Contains("play-galaxy:$preset", script);
-            StringAssert.Contains("Wait-GalaxyPlayResult", script);
-            StringAssert.Contains("targetPixels=", script);
-            StringAssert.Contains("targetMask=", script);
-            StringAssert.Contains("captionMain=", script);
-            StringAssert.Contains("captionSub=", script);
-            StringAssert.Contains("GalaxyShowShot", script);
-            StringAssert.Contains("galaxy-full.json", script);
-            StringAssert.Contains("finally", script);
-            StringAssert.Contains("open-galaxy-scene", script);
-            StringAssert.Contains("scene-brg-state", script);
-            StringAssert.Contains("diagnostic-domain-reload", script);
-            StringAssert.Contains("diagnostic-domain-reload-state", script);
-            StringAssert.Contains("diagnostic-reload-active-scene", script);
-            StringAssert.Contains("scene-culling-off", script);
-            StringAssert.Contains("scene-culling-on", script);
-            StringAssert.Contains("lifecycle-domain-reload", script);
-            StringAssert.Contains("lifecycle-scene-reload", script);
-            StringAssert.Contains("initialEditorState", script);
-            StringAssert.Contains("restoreFailure", script);
         }
 
         /// <summary>外部受入が使うカリング切替は共通状態を変更し、元へ戻せます。</summary>

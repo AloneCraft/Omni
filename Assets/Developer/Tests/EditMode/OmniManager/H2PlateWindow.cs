@@ -12,7 +12,6 @@ namespace Omni.Editor.Manager.Tests
 {
     public sealed class H2PlateWindow : EditorWindow
     {
-        [MenuItem("Omni/Verification/LargeWorld Depth Resolution")]
         public static void Open() => GetWindow<H2PlateWindow>("LargeWorld E25").Show();
 
         public static void VerifyOverview()
@@ -132,17 +131,8 @@ namespace Omni.Editor.Manager.Tests
         void OnGUI() => comparison.Draw(position.width);
         void OnInspectorUpdate() => Repaint();
 
-        const string GameMenu = "Omni/Verification/LargeWorld Depth Resolution in Game View";
         static IMGUIContainer gameOverlay;
 
-        [MenuItem(GameMenu, true)]
-        static bool CanToggleGameOverlay()
-        {
-            Menu.SetChecked(GameMenu, gameOverlay?.panel != null);
-            return !Application.isBatchMode;
-        }
-
-        [MenuItem(GameMenu)]
         public static void ToggleGameOverlay()
         {
             if (Application.isBatchMode) return;

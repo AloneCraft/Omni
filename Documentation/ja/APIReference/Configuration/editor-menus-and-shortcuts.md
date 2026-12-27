@@ -148,8 +148,6 @@ Project ウィンドウの Create(Assets > Create)の `Omni` の下に、次の�
 - `OmniRadialShaderSubstitutes` は、Omni が変換できない Shader の代わりに使う、URP の Shader を登録する表です。
 - 下の 2 つは、人が確かめた結果を記録する表です。Omni Manager が、必要なときに `Assets/Settings/Omni` へ自動で作ります。手で作る必要はありません([プロジェクトに作られるファイル](project-files.md))。
 
-検証用の Create の項目もあります(`Omni/Comparison Test Axis`、`Omni/Verification/Effect Profile`、`Geometry Profile`、`Shader Profile`、`VFX Profile`)。検証 Scene の道具で、通常の作品では使いません。
-
 Moon のデモには、`Omni/Moon/Streaming Settings` も入っています(デモのプロジェクトにだけあります)。
 
 ## 実験的機能のメニュー

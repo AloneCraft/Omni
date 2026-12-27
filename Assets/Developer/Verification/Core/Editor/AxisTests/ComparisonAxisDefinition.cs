@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Omni.Verification.Editor.AxisTests
 {
     /// <summary>組み合わせ画面と生成器が共通で読むテスト軸のアセット。</summary>
-    [CreateAssetMenu(menuName = "Omni/Comparison Test Axis")]
+    [CreateAssetMenu(menuName = "Omni Development/Comparison Test Axis")]
     internal sealed class ComparisonAxisDefinition : ScriptableObject
     {
         [SerializeField] private string m_Id;

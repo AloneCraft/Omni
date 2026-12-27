@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Omni.Verification
 {
-    [CreateAssetMenu(menuName = "Omni/Verification/Geometry Profile")]
+    [CreateAssetMenu(menuName = "Omni Development/Verification/Geometry Profile")]
     public sealed class RenderingRegressionGeometryProfile : RenderingRegressionProfile
     {
         public Mesh mesh;

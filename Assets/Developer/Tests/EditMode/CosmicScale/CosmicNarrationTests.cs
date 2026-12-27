@@ -23,10 +23,15 @@ namespace Omni.CosmicScale.Tests{
         private static string Path_(string relative)=>Path.GetFullPath(Path.Combine(Application.dataPath,"..",relative));
         private static ScriptFile Script()=>JsonUtility.FromJson<ScriptFile>(File.ReadAllText(Path_(CosmicScaleSceneBuilder.VoiceScriptPath)));
         private static ManifestFile Manifest()=>JsonUtility.FromJson<ManifestFile>(File.ReadAllText(Path_(CosmicScaleSceneBuilder.VoiceFolder+"/CosmicScaleVoiceManifest.json")));
-        private static string Sha256(string path){
+        private static string Sha256(string path)=>Sha256(File.ReadAllBytes(path));
+        private static string Sha256(byte[] bytes){
             using var sha=System.Security.Cryptography.SHA256.Create();
-            return string.Concat(sha.ComputeHash(File.ReadAllBytes(path)).Select(b=>b.ToString("x2")));
+            return string.Concat(sha.ComputeHash(bytes).Select(b=>b.ToString("x2")));
         }
+        // 台本の改行は git の設定で LF にも CRLF にもなる。記録は LF の台本で取ってあるので、改行だけをそろえて比べる。
+        private static readonly System.Text.Encoding s_Bytes=System.Text.Encoding.GetEncoding(28591);
+        private static string ScriptSha256()=>Sha256(s_Bytes.GetBytes(
+            s_Bytes.GetString(File.ReadAllBytes(Path_(CosmicScaleSceneBuilder.VoiceScriptPath))).Replace("\r\n","\n")));
 
         [Test]
         public void EveryCueStageIsOnTheLadderAndIdsAreUnique(){
@@ -46,7 +51,7 @@ namespace Omni.CosmicScale.Tests{
         [Test]
         public void VoicesAreGeneratedFromTheCurrentScriptAndFitBeforeTheNextCue(){
             ScriptFile script=Script();ManifestFile manifest=Manifest();
-            Assert.That(manifest.scriptSha256,Is.EqualTo(Sha256(Path_(CosmicScaleSceneBuilder.VoiceScriptPath))),
+            Assert.That(manifest.scriptSha256,Is.EqualTo(ScriptSha256()),
                 "台本が声の生成のあとに変わっている（Tools/Generate-CosmicScaleVoice.py で作り直す）");
             Assert.That(manifest.credit,Is.EqualTo(CosmicScaleNarration.Credit),"声のクレジット（画面・動画の説明）");
             var byId=manifest.lines.ToDictionary(l=>l.id);

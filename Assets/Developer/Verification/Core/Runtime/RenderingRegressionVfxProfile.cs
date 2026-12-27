@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Omni.Verification
 {
-    [CreateAssetMenu(menuName = "Omni/Verification/VFX Profile")]
+    [CreateAssetMenu(menuName = "Omni Development/Verification/VFX Profile")]
     public sealed class RenderingRegressionVfxProfile : RenderingRegressionProfile
     {
         public Object visualEffectAsset;

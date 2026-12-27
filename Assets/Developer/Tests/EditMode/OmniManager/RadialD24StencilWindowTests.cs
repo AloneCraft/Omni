@@ -35,7 +35,7 @@ namespace Omni.Editor.Manager.Tests
                 CaptureFormat(GraphicsFormat.D32_SFloat_S8_UInt);
         }
 
-        [MenuItem("Omni/Verification/Capture D24S8 Stencil Window")]
+        // Window > Omni Developer の道具の一覧からも呼びます。
         private static void CaptureWindow() => CaptureFormat(RequiredFormat);
 
         private static void CaptureFormat(GraphicsFormat format)

@@ -2,7 +2,7 @@
 id: api.editor-ui
 status: draft
 description: A list of the Add Component items, Create menu items, shortcuts, and Scene View Overlays that Omni adds to the Unity Editor. The content matches the attributes in the source.
-translationOf: a16ecf7a4c2229cf
+translationOf: 53fe6d67be9601f9
 ---
 # Menus and shortcuts
 
@@ -148,8 +148,6 @@ Under `Omni` in the Create menu of the Project window (Assets > Create), the fol
 
 - `OmniRadialShaderSubstitutes` is a table that registers URP Shaders to use in place of Shaders that Omni cannot convert.
 - The bottom two are tables that record results that a person has checked. The Omni Manager creates them in `Assets/Settings/Omni` automatically when needed. You do not need to create them by hand ([Files Omni creates in your project](project-files.md)).
-
-There are also verification items in Create (`Omni/Comparison Test Axis`, `Omni/Verification/Effect Profile`, `Geometry Profile`, `Shader Profile`, and `VFX Profile`). These are tools for verification Scenes and are not used in ordinary works.
 
 The Moon demo also includes `Omni/Moon/Streaming Settings` (it is only in the demo project).
 

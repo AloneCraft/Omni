@@ -1475,6 +1475,11 @@ namespace Omni.Verification.Tests
                 Call("SetEnabled", true, UnityEditorInternal.ProfilerDriver.connectedProfiler);
                 frame = ScopedDraw(stage);
                 bool matched = UnityEngine.FrameDebugger.enabled && IsSingleBrgCamera(original);
+                // 候補が 0 件のとき、何も記録されていないのか、種類や名前が変わったのかを区別できるように残します。
+                var captured = (Array)Call("GetFrameEvents");
+                log.Add($"Captured: enabled={UnityEngine.FrameDebugger.enabled} count={Property("count")} events={captured.Length} " +
+                    $"batchMode={Application.isBatchMode} types=" + string.Join(",", captured.Cast<object>()
+                        .GroupBy(entry => Field(entry, "m_Type").ToString()).Select(group => group.Key + ":" + group.Count())));
                 bool selected = false;
                 foreach (string role in new[] { "DrawDepthNormalPrepass", "DrawOpaqueObjects" })
                 {

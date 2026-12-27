@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Omni.Verification
 {
-    [CreateAssetMenu(menuName = "Omni/Verification/Shader Profile")]
+    [CreateAssetMenu(menuName = "Omni Development/Verification/Shader Profile")]
     public sealed class RenderingRegressionShaderProfile : RenderingRegressionProfile
     {
         public Shader shader;

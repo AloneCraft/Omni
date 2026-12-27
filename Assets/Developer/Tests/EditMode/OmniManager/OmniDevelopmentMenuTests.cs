@@ -61,14 +61,15 @@ namespace Omni.Editor.Manager.Tests
                 Open("Verification");
                 Assert.That(HasButton("起動する Unity Editor（Unity.exe）を選ぶ…"), Is.True);
                 Assert.That(HasButton("テストする Omni 本体（.tgz）を選ぶ…"), Is.True);
-                Assert.That(HasButton("サンプル集のフォルダーを選ぶ…"), Is.True);
+                Assert.That(HasButton("読み込みプロジェクトのフォルダーを選ぶ…"), Is.True);
                 Open("Distribution");
                 Assert.That(HasButton("Omni 本体のみを書き出す"), Is.True);
                 Assert.That(HasButton("Quick Start：初期状態に戻す"), Is.False);
                 Open("Tools");
                 Assert.That(HasButton("Quick Start：初期状態に戻す"), Is.True);
             }
-            finally { window.Close(); }
+            // 表示していない窓なので、Close ではなく破棄します(Close は親の窓が無いと例外になります)。
+            finally { UnityEngine.Object.DestroyImmediate(window); }
         }
 
         [TestCase("Standalone")]

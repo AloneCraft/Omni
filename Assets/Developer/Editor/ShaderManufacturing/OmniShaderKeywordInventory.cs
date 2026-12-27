@@ -131,6 +131,7 @@ namespace Omni.Development.ShaderManufacturing
         {
             internal string Key;
             internal string PassName;
+            internal int SubshaderIndex;
             internal ShaderType Stage;
             internal SortedSet<string> Keywords = new SortedSet<string>(StringComparer.Ordinal);
         }
@@ -309,6 +310,7 @@ namespace Omni.Development.ShaderManufacturing
                         {
                             Key = subshaderIndex + "/" + name + "/" + stage,
                             PassName = name,
+                            SubshaderIndex = subshaderIndex,
                             Stage = stage,
                         };
                         foreach (LocalKeyword keyword in ShaderUtil.GetPassKeywords(shader, in id, stage))
@@ -324,31 +326,49 @@ namespace Omni.Development.ShaderManufacturing
             return result;
         }
 
-        /// <summary>目録の組（原本 → Radial fork）を比べます。原本に無い Pass（Omni が足した Pass）は ForkOnlyPasses に出します。</summary>
+        /// <summary>
+        /// 目録の組（原本 → Radial fork）を比べます。原本に無い Pass（Omni が足した Pass）は ForkOnlyPasses に出します。
+        /// fork は、原本の SubShader ごとに交点方式の SubShader を前へ足します。交点方式と、その次の奥行き対数補間の両方を、
+        /// 同じ原本の SubShader と比べます。
+        /// </summary>
         internal static PairComparison Compare(Shader source, Shader fork)
         {
             var comparison = new PairComparison { Source = source, Fork = fork };
             Dictionary<string, PassStage> sourceStages = Collect(source).ToDictionary(entry => entry.Key, StringComparer.Ordinal);
-            Dictionary<string, PassStage> forkStages = Collect(fork).ToDictionary(entry => entry.Key, StringComparer.Ordinal);
-            foreach (KeyValuePair<string, PassStage> pair in sourceStages)
+            // キーの先頭（SubShader 番号）は fork のもの。原本のどの SubShader に当たるかは、交点方式を数えずに決める。
+            int sourceSubshader = 0;
+            foreach (IGrouping<int, PassStage> group in Collect(fork).GroupBy(entry => entry.SubshaderIndex).OrderBy(group => group.Key))
             {
-                if (!forkStages.TryGetValue(pair.Key, out PassStage forkStage))
+                string sourcePrefix = sourceSubshader + "/";
+                Dictionary<string, PassStage> forkStages = group.ToDictionary(
+                    entry => sourcePrefix + entry.PassName + "/" + entry.Stage, StringComparer.Ordinal);
+                foreach (KeyValuePair<string, PassStage> pair in sourceStages.Where(pair => pair.Value.SubshaderIndex == sourceSubshader))
                 {
-                    comparison.SourceOnlyPasses.Add(pair.Key);
-                    continue;
+                    string forkKey = group.Key + "/" + pair.Value.PassName + "/" + pair.Value.Stage;
+                    if (!forkStages.TryGetValue(pair.Key, out PassStage forkStage))
+                    {
+                        comparison.SourceOnlyPasses.Add(forkKey);
+                        continue;
+                    }
+
+                    comparison.ComparedPassStages++;
+                    var difference = new Difference { Key = forkKey };
+                    difference.OnlyFork.AddRange(forkStage.Keywords.Except(pair.Value.Keywords));
+                    difference.OnlySource.AddRange(pair.Value.Keywords.Except(forkStage.Keywords));
+                    if (difference.OnlyFork.Count > 0 || difference.OnlySource.Count > 0)
+                    {
+                        comparison.Differences.Add(difference);
+                    }
                 }
 
-                comparison.ComparedPassStages++;
-                var difference = new Difference { Key = pair.Key };
-                difference.OnlyFork.AddRange(forkStage.Keywords.Except(pair.Value.Keywords));
-                difference.OnlySource.AddRange(pair.Value.Keywords.Except(forkStage.Keywords));
-                if (difference.OnlyFork.Count > 0 || difference.OnlySource.Count > 0)
-                {
-                    comparison.Differences.Add(difference);
-                }
+                comparison.ForkOnlyPasses.AddRange(forkStages.Where(pair => !sourceStages.ContainsKey(pair.Key))
+                    .Select(pair => pair.Value.Key));
+                if (!Omni.Editor.Build.OmniFacePlaneShaderStripper.IsFacePlaneSubShader(fork, group.Key)) sourceSubshader++;
             }
 
-            comparison.ForkOnlyPasses.AddRange(forkStages.Keys.Where(key => !sourceStages.ContainsKey(key)));
+            // 対応する SubShader が fork に無い原本の SubShader。
+            comparison.SourceOnlyPasses.AddRange(sourceStages.Where(pair => pair.Value.SubshaderIndex >= sourceSubshader)
+                .Select(pair => pair.Key));
             return comparison;
         }
 

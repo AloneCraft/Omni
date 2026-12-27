@@ -485,7 +485,7 @@ namespace Omni.Verification.Tests
             finally
             {
                 if (openedHere && room.IsValid() && room.isLoaded) EditorSceneManager.CloseScene(room, true);
-                EditorSceneManager.RestoreSceneManagerSetup(previous);
+                RestoreScenes(previous);
             }
         }
 
@@ -577,12 +577,19 @@ namespace Omni.Verification.Tests
                     Scene scene = SceneManager.GetSceneByPath(path);
                     if (scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
                 }
-                if (previous.Length != 0) EditorSceneManager.RestoreSceneManagerSetup(previous);
+                RestoreScenes(previous);
                 foreach (string path in new[] { alternate, extra, manual })
                 {
                     if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null) AssetDatabase.DeleteAsset(path);
                 }
             }
+        }
+
+        // 名前の無い Scene だけが開いていたとき、控えは空です。空の控えは復元に渡せないので、名前の無い Scene を作り直します。
+        private static void RestoreScenes(SceneSetup[] previous)
+        {
+            if (previous.Length != 0) EditorSceneManager.RestoreSceneManagerSetup(previous);
+            else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
 
         private static IEnumerator WaitForBinding(string path)

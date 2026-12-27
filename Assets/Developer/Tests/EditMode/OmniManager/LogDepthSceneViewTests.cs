@@ -175,6 +175,7 @@ namespace Omni.Editor.Manager.Tests
                 bool completed = false;
                 bool succeeded = false;
                 string report = null;
+                RequireExternalInputHost();
                 OmniExternalInputBridge.RequestAltRightDragAcrossBoundary(
                     view,
                     start,
@@ -668,6 +669,7 @@ namespace Omni.Editor.Manager.Tests
                 bool completed = false;
                 bool succeeded = false;
                 string report = null;
+                RequireExternalInputHost();
                 OmniExternalInputBridge.RequestMiddleDrag(
                     view, start, start + requestedGuiDelta,
                     (ok, evidence) =>
@@ -995,9 +997,12 @@ namespace Omni.Editor.Manager.Tests
                 Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
                     view, out Omni.Logical.Position3 previousEye);
             Directory.CreateDirectory("Temp/OmniLogDepthVerification");
+            RadialLoadedScenesScope radial = null;
 
             try
             {
+                // Sceneは標準状態（RadialCameraは無効）で保存されています。
+                radial = RadialLoadedScenesScope.Enter();
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RecoverStaleSceneViewHidingForTesting();
                 view.maximized = true;
@@ -1214,6 +1219,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
+                radial?.Dispose();
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RestoreOwnedSceneViewHidingForTesting();
                 RadialSceneBatchRendererService.SetMode(previousBackend);
@@ -1277,9 +1283,12 @@ namespace Omni.Editor.Manager.Tests
             string hiddenPath = Path.Combine(directory, "comparison-legacy-both-none.png");
             string restoredPath = Path.Combine(directory, "comparison-legacy-restored.png");
             Directory.CreateDirectory(directory);
+            RadialLoadedScenesScope radial = null;
 
             try
             {
+                // Sceneは標準状態（RadialCameraは無効）で保存されています。
+                radial = RadialLoadedScenesScope.Enter();
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RecoverStaleSceneViewHidingForTesting();
                 view.maximized = true;
@@ -1377,6 +1386,7 @@ namespace Omni.Editor.Manager.Tests
             }
             finally
             {
+                radial?.Dispose();
                 Omni.Logical.LinearReferenceMeshRenderer
                     .RestoreOwnedSceneViewHidingForTesting();
                 RadialSceneBatchRendererService.SetMode(previousBackend);
@@ -1418,6 +1428,7 @@ namespace Omni.Editor.Manager.Tests
                 revisionBefore = OmniInvariantMonitor.SelectionClickAppliedRevision;
                 completed = false;
                 succeeded = false;
+                RequireExternalInputHost();
                 OmniExternalInputBridge.Request(
                     view, point, OmniExternalInputKind.MouseClick, 0, 0,
                     (ok, evidence) =>
@@ -1464,6 +1475,16 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(revisionBefore + 1),
                 stage + " must apply one selection result per physical click.");
             Assert.That(GUIUtility.hotControl, Is.Zero, stage);
+        }
+
+        /// <summary>
+        /// OSの実入力を送る直前に呼びます。バッチ実行には主画面が無く、入力を送れません。合格にも失敗にもせず、判定不能にします。
+        /// 入力より前の確認は、そのまま働きます。
+        /// </summary>
+        private static void RequireExternalInputHost()
+        {
+            if (Application.isBatchMode)
+                Assert.Inconclusive("OSの実入力が必要です。バッチ実行にはUnityの主画面が無いので、この先は確かめていません。画面のあるEditorで実行してください。");
         }
 
         private static Camera RequireRadialSettingsSource()
@@ -1575,12 +1596,8 @@ namespace Omni.Editor.Manager.Tests
                 panOnly
                     ? "Assets/Developer/Verification/Integration/Fixtures/Geometry/CameraCombinationVerification/CameraCombinationVerification.unity"
                     : "Assets/Developer/Verification/Integration/Fixtures/Geometry/LogDepthVerification/LogDepthVerification.unity");
-            // CameraCombinationVerificationは標準状態で保存されているので、Radialで操作するために切り替えます。
-            RadialLoadedScenesScope radial = null;
-            if (panOnly)
-            {
-                radial = RadialLoadedScenesScope.Enter();
-            }
+            // どちらのSceneも標準状態（RadialCameraは無効）で保存されているので、Radialで操作するために切り替えます。
+            RadialLoadedScenesScope radial = RadialLoadedScenesScope.Enter();
             var view=SceneViewTestHost.AcquireLastActive();
             Assert.That(view,Is.Not.Null);
             for (int sceneOpenFrame = 0; sceneOpenFrame < 3; sceneOpenFrame++)
@@ -1683,6 +1700,7 @@ namespace Omni.Editor.Manager.Tests
                     for (int attempt = 0; attempt < 3 && actual == null; attempt++)
                     {
                         bool clicked=false;bool clickOk=false;string clickReport=null;
+                        RequireExternalInputHost();
                         OmniExternalInputBridge.Request(view,point,OmniExternalInputKind.MouseClick,0,0,
                             (ok,report)=>{clicked=true;clickOk=ok;clickReport=report;});
                         double clickDeadline=EditorApplication.timeSinceStartup+15;
@@ -2092,6 +2110,7 @@ namespace Omni.Editor.Manager.Tests
                     for (int inputAttempt = 0; inputAttempt < 3 && !dragOk; inputAttempt++)
                     {
                         dragged=false;
+                        RequireExternalInputHost();
                         OmniExternalInputBridge.RequestRightDrag(view,point,
                             OutsideViewportOnScreenEnd(point,100.0f),
                             (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
@@ -2209,6 +2228,7 @@ namespace Omni.Editor.Manager.Tests
                     for (int inputAttempt = 0; inputAttempt < 3 && !succeeded; inputAttempt++)
                     {
                         completed = false;
+                        RequireExternalInputHost();
                         OmniExternalInputBridge.RequestRightDragWithHeldKey(
                             view,
                             start,
@@ -2645,6 +2665,7 @@ namespace Omni.Editor.Manager.Tests
                 panLossBefore = OmniExternalInputBridge.ForegroundLossCount;
                 bool hoverCompleted = false;
                 bool hoverSucceeded = false;
+                RequireExternalInputHost();
                 OmniExternalInputBridge.Request(
                     view,
                     startMouse,
@@ -2679,6 +2700,7 @@ namespace Omni.Editor.Manager.Tests
                 bool completed = false;
                 bool succeeded = false;
                 trackPointerBeforePan = OmniSceneHover.TrackPointerCount;
+                RequireExternalInputHost();
                 OmniExternalInputBridge.RequestMiddleDrag(
                     view,
                     startMouse,

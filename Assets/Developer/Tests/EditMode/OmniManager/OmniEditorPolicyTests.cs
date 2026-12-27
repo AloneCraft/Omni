@@ -47,17 +47,16 @@ namespace Omni.Editor.Manager.Tests
         public void ProductCode_DoesNotRegisterDebugMenus()
         {
             var forbiddenMenus = new List<string>();
-            HashSet<string> projectEditorAssemblyNames =
-                GetProjectEditorAssemblyNames();
+            HashSet<string> productAssemblyNames = GetProductAssemblyNames();
 
             Assert.That(
-                projectEditorAssemblyNames,
-                Is.Not.Empty,
-                "Assets配下のEditorアセンブリを列挙できませんでした。");
+                productAssemblyNames,
+                Does.Contain("Omni.Manager"),
+                "Assets/Omni配下のアセンブリを列挙できませんでした。");
 
             foreach (Assembly assembly in UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies())
             {
-                if (!projectEditorAssemblyNames.Contains(assembly.GetName().Name))
+                if (!productAssemblyNames.Contains(assembly.GetName().Name))
                 {
                     continue;
                 }
@@ -99,7 +98,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // 文字列の検索では資産のパス("Assets/Developer/...")とメニューを区別できないので、登録された属性を読む。
             string projectRoot = GetProjectRoot();
-            string developmentRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "Omni", "Development"))
+            string developmentRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "Developer"))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var developmentAssemblies = new HashSet<string>(StringComparer.Ordinal);
             foreach (var type in new[] { UnityEditor.Compilation.AssembliesType.Editor, UnityEditor.Compilation.AssembliesType.PlayerWithoutTestAssemblies })
@@ -167,7 +166,7 @@ namespace Omni.Editor.Manager.Tests
         {
             string root = GetProjectRoot();
             string automationPath = Path.Combine(
-                root, "Assets", "Omni", "Development", "Tools", "Editor", "ProjectAutomation",
+                root, "Assets", "Developer", "Editor", "ProjectAutomation",
                 "OmniOpenEditorAutomation.cs");
             string source = File.ReadAllText(automationPath);
 
@@ -188,6 +187,9 @@ namespace Omni.Editor.Manager.Tests
         // 層の参照の決まりの、今ある例外（直すかは利用者が決める。直したら消す）。
         private static readonly HashSet<string> s_KnownLayerExceptions = new HashSet<string>(StringComparer.Ordinal)
         {
+            // 試験段階の見本どうしの参照(VoidDebris が VoidMegastructure の部品を使う)。共通の部品へ移すかは未定。
+            "Omni.PcgWfc.Dots -> Omni.PcgWfc.VirtualObject",
+            "Omni.PcgWfc.Dots.Editor -> Omni.PcgWfc.VirtualObject",
             // 2026-11-19 に月の共通の部品を Demos/Shared/Moon（Omni.Demos.Moon）へ移し、EarthToMoon → Moon の例外は無くなった。
         };
 
@@ -208,7 +210,8 @@ namespace Omni.Editor.Manager.Tests
                 string relative = file.Substring(omniRoot.Length + 1).Replace('\\', '/');
                 string[] segments = relative.Split('/');
                 var definition = JsonUtility.FromJson<AssemblyDefinitionText>(File.ReadAllText(file));
-                string part = segments[0] == "Core" || segments[0] == "Development" ? segments[0] : segments[0] + "/" + segments[1];
+                string part = segments[0] == "Core" ? segments[0]
+                    : segments[0] == "Experimental" ? string.Join("/", segments.Take(3)) : segments[0] + "/" + segments[1];
                 if (relative.StartsWith(BridgePart + "/", StringComparison.Ordinal)) part = BridgePart;
                 parts[definition.name] = part;
                 references[definition.name] = definition.references ?? Array.Empty<string>();
@@ -222,7 +225,6 @@ namespace Omni.Editor.Manager.Tests
             var violations = new List<string>();
             foreach (KeyValuePair<string, string> pair in parts)
             {
-                if (pair.Value == "Development") continue;
                 foreach (string raw in references[pair.Key])
                 {
                     string target = guids.TryGetValue(raw, out string named) ? named : raw;
@@ -241,16 +243,15 @@ namespace Omni.Editor.Manager.Tests
 
         private static bool IsAllowedLayerReference(string from, string to)
         {
-            if (to == "Development") return false;
             if (from == "Core") return false;
             if (to == "Core") return true;
             if (from == BridgePart) return to == "Experimental/Core/VirtualGeometry" || to == "Experimental/Core/VirtualObject";
             if (from.StartsWith("Extensions/", StringComparison.Ordinal)) return false;
-            if (from.StartsWith("Experimental/", StringComparison.Ordinal)) return to.StartsWith("Extensions/", StringComparison.Ordinal);
-            if (from.StartsWith("Demos/", StringComparison.Ordinal))
+            if (from.StartsWith("Experimental/Core/", StringComparison.Ordinal)) return to.StartsWith("Extensions/", StringComparison.Ordinal);
+            if (from.StartsWith("Demos/", StringComparison.Ordinal) || from.StartsWith("Experimental/Demos/", StringComparison.Ordinal))
             {
                 return to.StartsWith("Extensions/", StringComparison.Ordinal) ||
-                       to.StartsWith("Experimental/", StringComparison.Ordinal) ||
+                       to.StartsWith("Experimental/Core/", StringComparison.Ordinal) ||
                        to == "Demos/Shared";
             }
             return false;
@@ -270,10 +271,11 @@ namespace Omni.Editor.Manager.Tests
             return root;
         }
 
-        private static HashSet<string> GetProjectEditorAssemblyNames()
+        /// <summary>配る側(Assets/Omni)のコードを含むアセンブリです。配らない Assets/Developer の道具と試験は対象にしません。</summary>
+        private static HashSet<string> GetProductAssemblyNames()
         {
             string projectRoot = GetProjectRoot();
-            string assetsRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets"))
+            string assetsRoot = Path.GetFullPath(Path.Combine(projectRoot, "Assets", "Omni"))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
 

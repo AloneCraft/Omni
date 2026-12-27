@@ -94,9 +94,9 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void DescribeSsaoBuildFailure_GuidesTheActionThatFixesEachProblem()
         {
-            string install = OmniL10n.Tr("Install Omni Shader");
+            const string manager = "Omni Manager";
             {
-                // 接続済みで Renderer feature の cache だけが古いとき、Manager の導入は効かない。ビルドの前の準備を案内する。
+                // 接続済みで Renderer feature の cache だけが古いとき、Manager の操作は効かない。ビルドの前の準備を案内する。
                 string stale = OmniForwardRenderingPathValidator.DescribeSsaoBuildFailure(
                     "Main Camera", "Assets/Scenes/A.unity", "PC_High_Renderer",
                     OmniSsaoResourceAdapter.InstallProblem.StaleFeatureCache,
@@ -104,15 +104,15 @@ namespace Omni.Editor.Manager.Tests
                 StringAssert.Contains("OmniRadialBuildPreparation.Prepare", stale);
                 StringAssert.Contains("BuildPipeline.BuildPlayer", stale);
                 StringAssert.Contains("Assets/Settings/PC/PC_High_Renderer.asset", stale);
-                StringAssert.DoesNotContain(install, stale);
+                StringAssert.DoesNotContain(manager, stale);
             }
             {
-                // 接続していないときは、Manager の導入（または対数への切替）で接続する。
+                // 接続していないときは、Manager で対数レンダリングを適用して接続する。
                 string notConnected = OmniForwardRenderingPathValidator.DescribeSsaoBuildFailure(
                     "Main Camera", "Assets/Scenes/A.unity", "PC_High_Renderer",
                     OmniSsaoResourceAdapter.InstallProblem.NotConnected,
                     "Omni SSAO resource is not connected.");
-                StringAssert.Contains(install, notConnected);
+                StringAssert.Contains(manager, notConnected);
                 StringAssert.DoesNotContain("OmniRadialBuildPreparation.Prepare", notConnected);
             }
         }
@@ -153,14 +153,38 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        [TestCase(BuildTarget.StandaloneWindows64)]
-        [TestCase(BuildTarget.WebGL)]
-        public void BuildTargetRenderers_ContainNoDeferredOrDevelopmentRenderer(BuildTarget target)
+        // 0.1.0 では、この 2 つの検証用 Renderer を開発プロジェクトの URP 資産に残すと決めています。どの配布物にも入りません。
+        // 経緯: DevelopmentDocs/Plans/0.1.0/AssetStoreSubmission.md
+        private static readonly string[] s_KeptDevelopmentRenderers =
         {
-            Assert.IsTrue(
-                OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers(
-                    target, out string reason),
-                reason);
+            "Assets/Developer/Verification/Core/Generated/Rendering/RenderingRegression_ForwardPlusRenderer.asset",
+            "Assets/Developer/Verification/Core/Generated/Rendering/RenderingRegression_ForwardRenderer.asset",
+        };
+
+        /// <summary>
+        /// Deferred の Renderer は 1 つも無く、開発用の Renderer は残すと決めた 2 つだけです。製品の検査は、その 2 つを理由に
+        /// 開発プロジェクトの対数の Player を止めます。残す物が増えても減っても失敗します。
+        /// </summary>
+        [TestCase(BuildTarget.StandaloneWindows64, "Standalone")]
+        [TestCase(BuildTarget.WebGL, "WebGL")]
+        public void BuildTargetRenderers_ContainNoDeferredAndOnlyTheKeptDevelopmentRenderers(
+            BuildTarget target, string buildTargetGroupName)
+        {
+            List<OmniForwardRenderingPathValidator.BuildRendererInfo> renderers =
+                OmniForwardRenderingPathValidator.CollectBuildRenderers(buildTargetGroupName);
+            Assert.That(OmniForwardRenderingPathValidator.DescribeUnsupportedRenderers(renderers, buildTargetGroupName),
+                Is.Empty);
+            string[] development = renderers
+                .Where(renderer => OmniForwardRenderingPathValidator.DescribeDevelopmentRenderers(
+                    new[] { (renderer.Label, renderer.RendererPath) }).Length > 0)
+                .Select(renderer => renderer.RendererPath)
+                .Distinct()
+                .ToArray();
+            Assert.That(development, Is.EquivalentTo(s_KeptDevelopmentRenderers));
+
+            bool valid = OmniForwardRenderingPathValidator.TryValidateBuildTargetRenderers(target, out string reason);
+            Assert.That(valid, Is.False);
+            foreach (string path in s_KeptDevelopmentRenderers) StringAssert.Contains(path, reason);
         }
 
         [Test]

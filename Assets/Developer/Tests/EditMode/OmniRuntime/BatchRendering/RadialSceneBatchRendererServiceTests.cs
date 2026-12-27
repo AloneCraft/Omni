@@ -1968,13 +1968,22 @@ namespace Omni.BatchRendering.Tests
         [TestCase(true)]
         public void ProcessPendingChanges_EmptyBuildManifest_ReportsOnlyAnUnverifiedScene(bool loadUnverifiedScene)
         {
-            Scene unverified = loadUnverifiedScene
-                ? EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive)
-                : default;
-            RadialSceneBatchRendererService.ResetManifestStateForTests();
-            RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
+            string folder = null;
+            Scene unverified = default;
             try
             {
+                if (loadUnverifiedScene)
+                {
+                    // 名前の無い Scene が開いていると、次の Scene を足せません。先に一時フォルダーへ保存します。
+                    string folderPath = AssetDatabase.GenerateUniqueAssetPath("Assets/__OmniEmptyBuildManifestTest");
+                    Assert.That(AssetDatabase.CreateFolder("Assets", folderPath.Substring("Assets/".Length)), Is.Not.Empty);
+                    folder = folderPath;
+                    Assert.That(EditorSceneManager.SaveScene(m_TestScene, folder + "/Verified.unity"), Is.True);
+                    unverified = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                }
+
+                RadialSceneBatchRendererService.ResetManifestStateForTests();
+                RadialSceneBatchRendererService.SetPlayerRuntimeSimulationForTests(true);
                 var owner = new GameObject("Verified empty scene manifest");
                 m_Objects.Add(owner);
                 SceneManager.MoveGameObjectToScene(owner, m_TestScene);
@@ -2001,6 +2010,11 @@ namespace Omni.BatchRendering.Tests
                 if (unverified.IsValid())
                 {
                     EditorSceneManager.CloseScene(unverified, true);
+                }
+                if (folder != null)
+                {
+                    m_TestScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    AssetDatabase.DeleteAsset(folder);
                 }
             }
         }
@@ -4574,7 +4588,12 @@ namespace Omni.BatchRendering.Tests
         // 10万個の全件移動と親移動だけで計128回。実測約2.3秒/回で通常の180秒を超える。
         [Test, Explicit("10万物体の計測専用"), Timeout(900000)]
         public void MeasureLargeStaticChildren()
-            => CheckStaticChildren(true);
+        {
+            // クラス名で選ぶと Explicit でも実行に入ります。計測の引数が無い実行は、合格にも失敗にもしません。
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-brgDirtyCount") < 0)
+                Assert.Inconclusive("計測専用です。Unity の起動引数に -brgDirtyCount 100000 が必要です。");
+            CheckStaticChildren(true);
+        }
 
         private void CheckStaticChildren(bool large)
         {

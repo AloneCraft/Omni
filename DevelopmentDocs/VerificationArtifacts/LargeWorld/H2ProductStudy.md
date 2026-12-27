@@ -67,7 +67,7 @@ d16T04、sixR02、sixB02 の各専用ログで C#・Shader のエラーと警告
 
 ### 開発用の測定記録
 
-TestResults/LargeWorldProduct の各試行に scan.csv、frames.jsonl、device.txt と上下限の画像を残す。Unity の Omni → Verification → LargeWorld Depth Resolution で E25、E05、E01 の板間隔と、平均誤表示率25%到達距離を切り替える。Game View を開いて Omni → Verification → LargeWorld Depth Resolution in Game View を選ぶと、最新の完了記録をエディター上に重ねる。保存済み結果の表示は測定用カメラの出力には含めない。標準列は板間隔を単精度で表せない場合があり、座標の限界を深度バッファの限界と区別する。
+TestResults/LargeWorldProduct の各試行に scan.csv、frames.jsonl、device.txt と上下限の画像を残す。Window → Omni Developer の道具の一覧にある「LargeWorld：深度の分解能を表示」で E25、E05、E01 の板間隔と、平均誤表示率25%到達距離を切り替える。Game View を開いて同じ一覧の「LargeWorld：Game View の結果表示を切り替える」を押すと、最新の完了記録をエディター上に重ねる。保存済み結果の表示は測定用カメラの出力には含めない。標準列は板間隔を単精度で表せない場合があり、座標の限界を深度バッファの限界と区別する。
 
 ### 6方式と128地点の位相測定
 
