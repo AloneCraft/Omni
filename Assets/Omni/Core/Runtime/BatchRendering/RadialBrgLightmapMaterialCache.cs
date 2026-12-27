@@ -20,6 +20,10 @@ namespace Omni.BatchRendering
         private readonly List<CacheKey> unused = new();
         private readonly Func<Texture2D, int, string, Texture2DArray> copyTexture;
         private bool disposed;
+#if UNITY_EDITOR
+        /// <summary>Lightmap用の複製へ値を写した後に呼びます。キーワードの組み合わせの準備に使います。</summary>
+        internal Action<Material> ValuesCopied;
+#endif
 
         public RadialBrgLightmapMaterialCache() : this(CopySingleTexture)
         {
@@ -158,6 +162,9 @@ namespace Omni.BatchRendering
                     continue;
                 pair.Value.CopyMatchingPropertiesFromMaterial(sidecar);
                 ApplyLightmap(pair.Value, set);
+#if UNITY_EDITOR
+                ValuesCopied?.Invoke(pair.Value);
+#endif
             }
         }
 

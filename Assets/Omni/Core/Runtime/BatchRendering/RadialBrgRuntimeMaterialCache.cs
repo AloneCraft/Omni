@@ -22,6 +22,10 @@ namespace Omni.BatchRendering{
         /// </summary>
         private static readonly Dictionary<Material, Shader> replacedShaders = new();
         private bool disposed;
+#if UNITY_EDITOR
+        /// <summary>BRG用の複製へ値を写した後に呼びます。キーワードの組み合わせの準備に使います。</summary>
+        internal Action<Material> ValuesCopied;
+#endif
         /// <summary>Sceneが使う元Materialと、その値を写すBRG用の複製です。</summary>
         private sealed class SharedMaterial{
             public (Material Source, Shader SourceShader, Shader SidecarShader) Key;
@@ -64,6 +68,9 @@ namespace Omni.BatchRendering{
                 if(source.renderQueue!=entry.RenderQueue){rebind.Add(source);continue;}
                 if(source.ComputeCRC()==entry.Crc){continue;}
                 CopySharedValues(entry);
+#if UNITY_EDITOR
+                this.ValuesCopied?.Invoke(entry.Copy);
+#endif
                 entry.Watch=SharedWatchCount;
                 lightmaps?.SyncSidecar(entry.Copy);
             }
@@ -116,6 +123,9 @@ namespace Omni.BatchRendering{
                 string passName=source.GetPassName(pass);
                 material.SetShaderPassEnabled(passName,source.GetShaderPassEnabled(passName));
             }
+#if UNITY_EDITOR
+            this.ValuesCopied?.Invoke(material);
+#endif
             return true;
         }
         /// <summary>
@@ -144,7 +154,12 @@ namespace Omni.BatchRendering{
             foreach(var pair in this.materials){
                 Material source = pair.Key.Source;
                 if (source != null && source.shader == pair.Key.SourceShader && pair.Value != null)
+                {
                     pair.Value.CopyMatchingPropertiesFromMaterial(source);
+#if UNITY_EDITOR
+                    this.ValuesCopied?.Invoke(pair.Value);
+#endif
+                }
             }
         }
         /// <summary>BRG登録解除後に呼び、動的Rendererの削除で使われなくなった複製を解放します。</summary>

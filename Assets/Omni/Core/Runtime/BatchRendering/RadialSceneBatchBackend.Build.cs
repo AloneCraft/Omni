@@ -4,6 +4,7 @@ using Omni;
 using Omni.Core;
 using Omni.Localization;
 using Unity.Collections;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Jobs;
 using UnityEngine.Rendering;
@@ -189,7 +190,7 @@ namespace Omni.BatchRendering
                             }
                             else
                             {
-                                this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
+                                this.m_RuntimeMaterialCache ??= CreateRuntimeMaterialCache();
                                 resolved = this.m_RuntimeMaterialCache.TryResolve(source, manifest, out sidecar);
                                 runtimeMaterials.Add(source, resolved ? sidecar : null);
                             }
@@ -226,13 +227,13 @@ namespace Omni.BatchRendering
                         if (followsSource)
                         {
                             // 実行中は、元Materialの値の変更を複製へ写します。資産のBRG用Materialは書き換えません。
-                            this.m_RuntimeMaterialCache ??= new RadialBrgRuntimeMaterialCache();
+                            this.m_RuntimeMaterialCache ??= CreateRuntimeMaterialCache();
                             sidecar = this.m_RuntimeMaterialCache.ResolveShared(source != null ? source : authoring, sidecar);
                         }
 
                         if (renderer.lightmapIndex >= 0 && renderer.lightmapIndex < 65534)
                         {
-                            m_LightmapMaterialCache ??= new RadialBrgLightmapMaterialCache();
+                            m_LightmapMaterialCache ??= CreateLightmapMaterialCache();
                             if (!m_LightmapMaterialCache.TryResolve(
                                     sidecar,
                                     renderer.lightmapIndex,
@@ -779,10 +780,7 @@ namespace Omni.BatchRendering
         // カメラ描画や材質ごとに繰り返さず、登録時に共通の DOTS variant を準備する。
         private void PrepareBrgShader(Shader shader)
         {
-            if (SystemInfo.graphicsDeviceType is not (GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan) ||
-                m_PreparedBrgShaders.Contains(shader) ||
-                !shader.name.StartsWith("Omni/Generated/BRG/", StringComparison.Ordinal) ||
-                !shader.keywordSpace.FindKeyword("DOTS_INSTANCING_ON").isValid)
+            if (!NeedsBrgPreparation(shader) || m_PreparedBrgShaders.Contains(shader))
                 return;
 
             if (!TryGetWarmUpPassType(shader, out PassType passType))
@@ -796,23 +794,7 @@ namespace Omni.BatchRendering
             {
                 variants.Add(new ShaderVariantCollection.ShaderVariant(
                     shader, passType, "DOTS_INSTANCING_ON"));
-                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
-                {
-                    var previous = RenderTexture.active;
-                    var target = RenderTexture.GetTemporary(1, 1, 24, RenderTextureFormat.ARGB32);
-                    try
-                    {
-                        RenderTexture.active = target;
-                        variants.WarmUp();
-                    }
-                    finally
-                    {
-                        RenderTexture.active = previous;
-                        RenderTexture.ReleaseTemporary(target);
-                    }
-                }
-                else
-                    variants.WarmUp();
+                WarmUpBrgVariants(variants);
                 m_PreparedBrgShaders.Add(shader);
             }
             finally
@@ -820,7 +802,178 @@ namespace Omni.BatchRendering
                 UnityEngine.Object.DestroyImmediate(variants);
             }
         }
+
+        private static bool NeedsBrgPreparation(Shader shader) =>
+            SystemInfo.graphicsDeviceType is GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan &&
+            shader.name.StartsWith("Omni/Generated/BRG/", StringComparison.Ordinal) &&
+            shader.keywordSpace.FindKeyword("DOTS_INSTANCING_ON").isValid;
+
+        private static void WarmUpBrgVariants(ShaderVariantCollection variants)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+            {
+                var previous = RenderTexture.active;
+                var target = RenderTexture.GetTemporary(1, 1, 24, RenderTextureFormat.ARGB32);
+                try
+                {
+                    RenderTexture.active = target;
+                    variants.WarmUp();
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    RenderTexture.ReleaseTemporary(target);
+                }
+            }
+            else
+                variants.WarmUp();
+        }
+
+        /// <summary>準備したBRG用Materialの、その時の値とキーワードの印です。</summary>
+        private readonly Dictionary<Material, (int Crc, ulong Keywords)> m_PreparedBrgMaterials = new();
+        private readonly Dictionary<Shader, LocalKeyword[]> m_BrgShaderKeywords = new();
+        private readonly HashSet<string> m_PreparedBrgVariants = new(StringComparer.Ordinal);
+        private static readonly ProfilerMarker s_PrepareBrgMaterialMarker = new("Omni.BRG.PrepareMaterial");
+
+        /// <summary>
+        /// Materialが実際に使うキーワードの組み合わせを、描く前に準備します。EditorのD3D12では、組み合わせを
+        /// 初めて使う1枚で、法線・発光・遮蔽・Lightmapなどの効果が欠けます。共通のvariantの準備では防げません。
+        /// </summary>
+        private void PrepareBrgMaterial(Material material)
+        {
+            PrepareBrgShader(material.shader);
+            if (!NeedsBrgPreparation(material.shader))
+                return;
+
+            using var profile = s_PrepareBrgMaterialMarker.Auto();
+            m_PreparedBrgMaterials[material] = (material.ComputeCRC(), ReadBrgKeywords(material));
+            var variants = new ShaderVariantCollection();
+            try
+            {
+                AddBrgVariants(material, Shader.enabledGlobalKeywords, m_PreparedBrgVariants, variants);
+                if (variants.variantCount > 0)
+                    WarmUpBrgVariants(variants);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(variants);
+            }
+        }
+
+        /// <summary>
+        /// 登録ずみのMaterialへ値を写した後に呼びます。毎フレーム色だけが変わるMaterialでは準備を繰り返さず、
+        /// キーワードが変わった時だけ準備します。
+        /// </summary>
+        private void PrepareChangedBrgMaterial(Material material)
+        {
+            if (!m_PreparedBrgMaterials.TryGetValue(material, out (int Crc, ulong Keywords) prepared))
+                return;
+
+            int crc = material.ComputeCRC();
+            if (crc == prepared.Crc)
+                return;
+
+            ulong keywords = ReadBrgKeywords(material);
+            if (keywords == prepared.Keywords)
+                m_PreparedBrgMaterials[material] = (crc, keywords);
+            else
+                PrepareBrgMaterial(material);
+        }
+
+        /// <summary>有効なキーワードの印を、配列を確保せずに作ります。</summary>
+        private ulong ReadBrgKeywords(Material material)
+        {
+            Shader shader = material.shader;
+            if (!m_BrgShaderKeywords.TryGetValue(shader, out LocalKeyword[] keywords))
+            {
+                keywords = shader.keywordSpace.keywords;
+                m_BrgShaderKeywords.Add(shader, keywords);
+            }
+
+            ulong hash = 14695981039346656037UL;
+            for (int index = 0; index < keywords.Length; index++)
+            {
+                if (material.IsKeywordEnabled(keywords[index]))
+                    hash = unchecked((hash ^ (uint)index) * 1099511628211UL);
+            }
+
+            return hash;
+        }
+
+        /// <summary>
+        /// 描画のPassごとに、Materialと全体のキーワードのうち、そのPassが受け取る組み合わせを加えます。
+        /// <paramref name="prepared"/>にある組み合わせは加えません。
+        /// </summary>
+        internal static void AddBrgVariants(
+            Material material,
+            GlobalKeyword[] globalKeywords,
+            HashSet<string> prepared,
+            ShaderVariantCollection variants)
+        {
+            Shader shader = material.shader;
+            ShaderData data = ShaderUtil.GetShaderData(shader);
+            int subshader = data.ActiveSubshaderIndex;
+            if (subshader < 0)
+                return;
+
+            var enabled = new HashSet<string>(material.shaderKeywords, StringComparer.Ordinal);
+            foreach (GlobalKeyword keyword in globalKeywords)
+                enabled.Add(keyword.name);
+
+            var keys = new List<string>();
+            int passCount = Math.Min(shader.passCount, data.ActiveSubshader.PassCount);
+            for (int pass = 0; pass < passCount; pass++)
+            {
+                ShaderTagId lightMode = shader.FindPassTagValue(pass, s_LightModeTagId);
+                if (s_BuiltInLightModes.Contains(lightMode))
+                    continue;
+
+                PassType passType =
+                    lightMode == ShaderTagId.none || lightMode == s_AlwaysTagId ? PassType.Normal :
+                    lightMode == s_DefaultUnlitTagId ? PassType.ScriptableRenderPipelineDefaultUnlit :
+                    PassType.ScriptableRenderPipeline;
+                keys.Clear();
+                foreach (LocalKeyword keyword in ShaderUtil.GetPassKeywords(
+                    shader, new PassIdentifier((uint)subshader, (uint)pass)))
+                {
+                    if ((enabled.Contains(keyword.name) || keyword.name == "DOTS_INSTANCING_ON") &&
+                        !keys.Contains(keyword.name))
+                        keys.Add(keyword.name);
+                }
+
+                keys.Sort(StringComparer.Ordinal);
+                if (!prepared.Add($"{shader.GetEntityId()}/{passType}/{string.Join(" ", keys)}"))
+                    continue;
+
+                try
+                {
+                    variants.Add(new ShaderVariantCollection.ShaderVariant(shader, passType, keys.ToArray()));
+                }
+                catch (ArgumentException)
+                {
+                    // シェーダーに無い組み合わせです。Unityは描画の時に近いvariantを選ぶので、準備する物はありません。
+                }
+            }
+        }
 #endif
+
+        private RadialBrgRuntimeMaterialCache CreateRuntimeMaterialCache()
+        {
+            var cache = new RadialBrgRuntimeMaterialCache();
+#if UNITY_EDITOR
+            cache.ValuesCopied = PrepareChangedBrgMaterial;
+#endif
+            return cache;
+        }
+
+        private RadialBrgLightmapMaterialCache CreateLightmapMaterialCache()
+        {
+            var cache = new RadialBrgLightmapMaterialCache();
+#if UNITY_EDITOR
+            cache.ValuesCopied = PrepareChangedBrgMaterial;
+#endif
+            return cache;
+        }
 
         /// <summary>
         /// 稼働中Patchでも再利用できるよう、Mesh/Material登録だけを独立させます。
@@ -845,7 +998,7 @@ namespace Omni.BatchRendering
                 if (!m_MaterialIds.ContainsKey(reference.Material))
                 {
 #if UNITY_EDITOR
-                    PrepareBrgShader(reference.Material.shader);
+                    PrepareBrgMaterial(reference.Material);
 #endif
                     BatchMaterialID materialId =
                         m_Group.RegisterMaterial(reference.Material);

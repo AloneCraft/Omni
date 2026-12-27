@@ -1170,6 +1170,9 @@ namespace Omni.BatchRendering
                 Material material = unusedMaterials[index];
                 m_Group.UnregisterMaterial(m_MaterialIds[material]);
                 m_MaterialIds.Remove(material);
+#if UNITY_EDITOR
+                m_PreparedBrgMaterials.Remove(material);
+#endif
             }
             this.m_LightmapMaterialCache?.Prune(usedMaterials);
             // Lightmap用の複製は、元になったBRG用Materialの値の変更も受け取ります。
