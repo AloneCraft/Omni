@@ -513,9 +513,6 @@ msgstr "放射を適用 ({0})"
 msgid "Replaces materials with the already-generated Radial materials."
 msgstr "生成済みの Radial マテリアルへ差し替えます。"
 
-msgid "{0} slots could not resolve their source material.\nBackfill Source Ids (when the manifest has an entry but the reverse lookup is empty),\nor Restore Orphaned Sources (when the source material was deleted) may\nresolve this. Which applies is shown in each slot's reason."
-msgstr "元マテリアルを解決できないスロットが {0} 件あります。\nBackfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\nまたは Restore Orphaned Sources（元マテリアルが削除された場合）で\n解決できることがあります。どちらが該当するかは各スロットの理由に出ます。"
-
 msgid "Restored original materials:"
 msgstr "元のマテリアルへ復元:"
 
@@ -776,12 +773,6 @@ msgstr "Repair Dangling Materials でプレハブのデフォルト値に戻せ�
 
 msgid "Please reassign the material."
 msgstr "マテリアルを再設定してください。"
-
-msgid "Generated material not in the manifest: {0}"
-msgstr "マニフェストに無い生成マテリアル: {0}"
-
-msgid "Restore Orphaned Sources can restore {0}."
-msgstr "Restore Orphaned Sources で {0} を復元できます。"
 
 msgid "(Re-)bake it in the \"Precompute (Bake)\" tab of Omni Manager, opened from the Scene View Omni Overlay."
 msgstr "Scene View の Omni Overlay から Omni Manager を開き、「事前計算（ベイク）」タブで（再）ベイクしてください。"
@@ -1066,14 +1057,8 @@ msgstr "Playモード中はRadial対象のマテリアルがランタイムク�
 msgid "Some slots could not resolve their source material."
 msgstr "元マテリアルを解決できないスロットがあります。"
 
-msgid "Backfill Source Ids (entries with an empty reverse lookup) or"
-msgstr "Backfill Source Ids（逆引きが空のエントリ）または"
-
-msgid "Restore Orphaned Sources (generated assets whose source was deleted)"
-msgstr "Restore Orphaned Sources（元が削除された生成物）で"
-
-msgid "may resolve this. The reason below tells you which one applies."
-msgstr "解決できる場合があります。下の理由でどちらが該当するか分かります。"
+msgid "Restore the original assets, or assign other Materials to the slots listed below."
+msgstr "元の資産を戻すか、次のスロットに別のマテリアルを割り当ててください。"
 
 msgid "… {0} more"
 msgstr "… 他 {0} 件"
@@ -1418,8 +1403,8 @@ msgstr "{0}[{1}]（プレハブ側は {2}）"
 msgid "  Slot[{0}]: expected '{1}' (path: {2}), but it was detected as None when re-read immediately after writing."
 msgstr "  スロット[{0}]: 期待値 '{1}' (path: {2}) だったが、書き込み直後の読み直しで None として検出されました。"
 
-msgid "[RadialSelfHeal] {0}: On Renderer '{1}', detected material slots that should have been written now showing as None immediately after writing, and self-healed by writing back the intended values.\n{2}[Investigation needed] It has been confirmed that ApplyToScene()/Revert()'s own logic has no branch that writes null — on resolution failure it only keeps the existing value. In the past, a call to PrefabUtility.RevertPropertyOverride was diagnosed as the cause of the same symptom (sibling instances of a multi-level nested prefab being caught in the crossfire) and was removed, but the same symptom has recurred through a different path. Please investigate whether this Renderer is a multi-level nested PrefabInstance (whether it has sibling instances sharing the same source prefab), or whether Unity's own prefab override recording mechanism could be the cause. Once the root cause is identified and fixed, and it is confirmed that this warning stops appearing for a sufficient period, this self-verification/self-healing code (RadialMaterialApplier.cs / RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call sites) may be deleted."
-msgstr "[RadialSelfHeal] {0}: Renderer '{1}' で、書き込んだはずのマテリアルスロットが直後に None化しているのを検出し、意図した値へ書き戻して自己修復しました。\n{2}【調査依頼】ApplyToScene()/Revert()自身のロジックは解決失敗時に既存の値を保持するだけでnullを書き込む分岐が無いことを確認済みです。過去にPrefabUtility.RevertPropertyOverride呼び出しが同じ症状（多段ネストしたプレハブの兄弟インスタンス巻き添え）の原因と診断されて削除されましたが、同じ症状が別経路で再発しています。このRendererが多段ネストしたPrefabInstance（同じソースプレハブを共有する兄弟インスタンスの有無）に該当しないか、Unity側のプレハブオーバーライド記録機構が原因である可能性を調査してください。根本原因が特定・修正され、十分な期間この警告が出なくなったことを確認できたら、この自己検証・自己修復コード（RadialMaterialApplier.cs / RadialSceneMaterialState.VerifyAndHealMaterialSlots とその呼び出し）は削除して構いません。"
+msgid "[RadialSelfHeal] {0}: On Renderer '{1}', detected material slots that should have been written now showing as None immediately after writing, and self-healed by writing back the intended values.\n{2}[Investigation needed] It has been confirmed that Revert()'s own logic has no branch that writes null — on resolution failure it only keeps the existing value. In the past, a call to PrefabUtility.RevertPropertyOverride was diagnosed as the cause of the same symptom (sibling instances of a multi-level nested prefab being caught in the crossfire) and was removed, but the same symptom has recurred through a different path. Please investigate whether this Renderer is a multi-level nested PrefabInstance (whether it has sibling instances sharing the same source prefab), or whether Unity's own prefab override recording mechanism could be the cause. Once the root cause is identified and fixed, and it is confirmed that this warning stops appearing for a sufficient period, this self-verification/self-healing code (RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call site) may be deleted."
+msgstr "[RadialSelfHeal] {0}: Renderer '{1}' で、書き込んだはずのマテリアルスロットが直後に None化しているのを検出し、意図した値へ書き戻して自己修復しました。\n{2}【調査依頼】Revert()自身のロジックは解決失敗時に既存の値を保持するだけでnullを書き込む分岐が無いことを確認済みです。過去にPrefabUtility.RevertPropertyOverride呼び出しが同じ症状（多段ネストしたプレハブの兄弟インスタンス巻き添え）の原因と診断されて削除されましたが、同じ症状が別経路で再発しています。このRendererが多段ネストしたPrefabInstance（同じソースプレハブを共有する兄弟インスタンスの有無）に該当しないか、Unity側のプレハブオーバーライド記録機構が原因である可能性を調査してください。根本原因が特定・修正され、十分な期間この警告が出なくなったことを確認できたら、この自己検証・自己修復コード（RadialSceneMaterialState.VerifyAndHealMaterialSlots とその呼び出し）は削除して構いません。"
 
 msgid "Aborted: {0}"
 msgstr "中止しました: {0}"
@@ -1472,9 +1457,6 @@ msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Sc
 msgid "Renderer: {0}\nTerrain: {1}\n\nConfirmed RadialCamera is present on MainCamera."
 msgstr "Renderer: {0}件\nTerrain: {1}件\n\nRadialCamera を MainCamera に確認しました。"
 
-msgid "Restore Original Materials"
-msgstr "元のマテリアルへ復元"
-
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -1484,89 +1466,20 @@ msgstr "マテリアルが null です。"
 msgid "This is not an asset material ({0}). It may be holding a runtime instance currently being rendered."
 msgstr "アセットではないマテリアルです（{0}）。描画中のランタイムインスタンスを掴んでいる可能性があります。"
 
-msgid "Cannot resolve the original material: {0}\n        There is no manifest entry, and the original asset was not found (the original material may have been deleted/renamed).\n        Restore Orphaned Sources may be able to restore it (Backfill Source Ids only targets generated items that already have an entry, so it won't help)."
-msgstr "元マテリアルを解決できません: {0}\n        マニフェストにエントリがなく、元アセットも見つかりません（元マテリアルが削除/リネームされた可能性）。\n        Restore Orphaned Sources で復元できる場合があります（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。"
-
-msgid "Cannot resolve the original material: {0}\n        Running Backfill Source Ids may resolve this."
-msgstr "元マテリアルを解決できません: {0}\n        Backfill Source Ids を実行すると解決できる場合があります。"
-
-msgid "This is not a generated-item path."
-msgstr "生成物のパスではありません。"
-
-msgid "The original asset cannot be recreated because this is not under Generated/Project/ (Packages/ is not writable, and User/ contains shader-generated items)."
-msgstr "Generated/Project/ 配下ではないため、元アセットを作り直せません（Packages/ は書き込み不可、User/ はシェーダー生成物）。"
-
-msgid "This is a sub-material embedded in a container (.fbx, etc.), so recreating it as a standalone .mat will not restore the original reference."
-msgstr "コンテナ（.fbx 等）へ埋め込まれたサブマテリアルなので、独立した .mat として作り直しても元の参照は戻りません。"
-
-msgid "[OmniManifest] Reverse-lookup backfill: added {0} / already recorded {1} / unresolved {2}"
-msgstr "[OmniManifest] 逆引きバックフィル: 追加 {0}件 / 記録済み {1}件 / 未解決 {2}件"
-
-msgid "Unresolved (regenerating the material individually will usually fill this in through the normal path):"
-msgstr "未解決（該当マテリアルを個別に「生成」し直せば通常の経路で埋まります）:"
-
-msgid "[OmniManifest] There are no generated materials missing from the manifest (orphans)."
-msgstr "[OmniManifest] マニフェストに無い生成マテリアル（孤児）はありません。"
-
-msgid "There are {0} generated materials missing from the manifest."
-msgstr "マニフェストに無い生成マテリアルが {0} 件あります。"
-
-msgid "The original materials will be newly created for the following {0}:"
-msgstr "以下の {0} 件について、元マテリアルを新規作成します:"
-
-msgid "  - {0}"
-msgstr "  ・{0}"
-
-msgid "There is nothing that can be restored."
-msgstr "復元できるものはありません。"
-
-msgid "{0} not restorable (see Console for details)"
-msgstr "復元対象外 {0} 件（詳細はコンソール）"
+msgid "Cannot resolve the original material: {0}\n        The original asset was not found. It may have been deleted, moved, or renamed."
+msgstr "元のマテリアルが見つかりません: {0}\n        元の資産がありません。削除、移動、または名前の変更をした可能性があります。"
 
 msgid "Restore"
 msgstr "復元する"
 
-msgid "[OmniManifest] Cancelled restoring original materials."
-msgstr "[OmniManifest] 元マテリアルの復元をキャンセルしました。"
-
-msgid "[OmniManifest] Restore original materials: succeeded {0} / failed {1}"
-msgstr "[OmniManifest] 元マテリアルの復元: 成功 {0}件 / 失敗 {1}件"
-
-msgid "The original asset exists ({0}). Regenerating the corresponding material will record it."
-msgstr "元アセットは存在します（{0}）。該当マテリアルを生成し直せば記録されます。"
-
-msgid "The generated material could not be loaded."
-msgstr "生成マテリアルを読み込めません。"
-
-msgid "The original material was created, but recording the reverse lookup to the generated item failed."
-msgstr "元マテリアルは作成しましたが、生成物への逆引き記録に失敗しました。"
-
-msgid "The generated material's shader was not found."
-msgstr "生成マテリアルのシェーダーが見つかりません。"
-
-msgid "Could not get the generated shader's path."
-msgstr "生成シェーダーのパスを取得できません。"
-
-msgid "Cannot resolve the original shader for the generated shader ({0}). Run Backfill Source Ids first."
-msgstr "生成シェーダー（{0}）の元シェーダーを解決できません。先に Backfill Source Ids を実行してください。"
-
-msgid "[OmniManifest] Orphans not eligible for restore: {0}"
-msgstr "[OmniManifest] 復元対象外の孤児 {0}件:"
-
 msgid "[RadialConverter] Failed to duplicate the material: {0} -> {1}\n{2}"
 msgstr "[RadialConverter] マテリアルの複製に失敗: {0} → {1}\n{2}"
-
-msgid "[RadialConverter] Radial shader not yet generated: {0} -> copied as the original shader"
-msgstr "[RadialConverter] 放射シェーダー未生成: {0} → 元シェーダーのままコピー"
 
 msgid "[RadialConverter] ShaderGraph conversion failed: {0}\n{1}"
 msgstr "[RadialConverter] ShaderGraph 変換失敗: {0}\n{1}"
 
 msgid "⏭️ Skipped (under Assets/Omni/)"
 msgstr "⏭️ スキップ（Assets/Omni/ 配下）"
-
-msgid "[OmniGuidManifest] Failed to load the manifest. Treating it as empty: {0}"
-msgstr "[OmniGuidManifest] マニフェスト読込に失敗しました。空として扱います: {0}"
 
 msgid "{0}: Open {1} before running this."
 msgstr "{0}: {1} を開いてから実行してください。"
@@ -3884,15 +3797,6 @@ msgstr "BRGのMaterial一覧に未保存の変更があります。"
 msgid "The source asset of GUID {0} no longer exists."
 msgstr "GUID {0} の元アセットがもう存在しません。"
 
-msgid "The recorded source asset (GUID {0}) no longer exists."
-msgstr "記録された元アセット（GUID {0}）がもう存在しません。"
-
-msgid "The recorded source asset could not be loaded: {0}"
-msgstr "記録された元アセットを読み込めませんでした: {0}"
-
-msgid "The recorded source material no longer exists inside {0}."
-msgstr "記録された元Materialが {0} の中にもう存在しません。"
-
 msgid "No source asset exists at the path the generated asset mirrors."
 msgstr "生成物のパスに対応する元アセットが存在しません。"
 
@@ -3932,8 +3836,8 @@ msgstr "  元を判定できないため残しました: {0}（{1}）"
 msgid "  Could not move to trash: {0}"
 msgstr "  ごみ箱へ移動できませんでした: {0}"
 
-msgid "Referenced orphans may be recoverable with Restore Orphaned Sources. You can also replace the references to keep the project usable."
-msgstr "参照中の生成物は「元のマテリアルへ復元」（Restore Orphaned Sources）で元を作り直せる場合があります。参照先を差し替えることもできます。"
+msgid "Restore the original assets, or replace the references with other Materials, to keep the project usable."
+msgstr "元の資産を戻すか、参照を別のマテリアルに替えると、Project を続けて使えます。"
 
 
 msgid "The original Shader of {0} no longer exists in the Project, so the Material cannot be restored. Assign a Shader to the Material in the Inspector, then switch again."
@@ -4143,9 +4047,6 @@ msgstr "通知 ({0})"
 msgid "No notifications"
 msgstr "通知はありません"
 
-msgid "[OmniGuidManifest] Failed to remove temporary manifest: {0}"
-msgstr "[OmniGuidManifest] 一時manifestを削除できませんでした: {0}"
-
 msgid "[Omni] Radial Observer prefab was not found at '{0}'."
 msgstr "[Omni] Radial Observerのprefabが '{0}' に見つかりません。"
 
@@ -4166,15 +4067,6 @@ msgstr "[Omni] {0} を導入しました。スクリプトの再コンパイル�
 
 msgid "[Omni] Failed to install {0}: {1}"
 msgstr "[Omni] {0} の導入に失敗しました: {1}"
-
-msgid "GUID manifestの保存は保留中です。再試行できます。"
-msgstr "GUID manifestの保存は保留中です。再試行できます。"
-
-msgid "manifest保存を再試行"
-msgstr "manifest保存を再試行"
-
-msgid "GUID manifestの保存は保留中です。再試行できます。理由: {0}"
-msgstr "GUID manifestの保存は保留中です。再試行できます。理由: {0}"
 
 msgid "Omni: Enable Radial Cameras"
 msgstr "Omni: Radial Cameraを有効化"
@@ -5130,11 +5022,8 @@ msgstr "診断表示にしていたMaterialが変換できるようになった�
 msgid "Confirm Radial switch in the development repository"
 msgstr "開発リポジトリでの対数切替の確認"
 
-msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, because it keeps the GUIDs of the generated assets. To restore the assets and update the ledger, select Standard Rendering and apply it in the Manager.\n\nContinue?"
-msgstr "切り替えると追跡中の元データ（.mat / .unity）が書き換わり、Git の差分になります。\n\n変換後の状態でコミットする場合は、生成物の GUID を保つ ProjectSettings/Omni/Generated.manifest.json も同じコミットに含めてください。資産を元に戻して台帳も更新するには、Manager で「標準レンダリング」を選んで適用します。\n\n続けますか？"
-
-msgid "Radial switch is applied to {0} tracked asset(s) (git changes). Commit them together with ProjectSettings/Omni/Generated.manifest.json, or switch back with \"Standard Rendering\"."
-msgstr "対数の切替が追跡中の資産 {0} 件に適用されています（gitの差分になります）。ProjectSettings/Omni/Generated.manifest.json と一緒にコミットするか、「標準レンダリング」で戻してください。"
+msgid "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\nYou may commit them in the converted state. To restore the assets, select Standard Rendering and apply it in the Manager.\n\nContinue?"
+msgstr "切り替えると追跡中の元データ（.mat / .unity）が書き換わり、Git の差分になります。\n\n変換後の状態でコミットしてもかまいません。資産を元に戻すには、Manager で「標準レンダリング」を選んで適用します。\n\n続けますか？"
 
 msgid "Omni has not been verified for the installed Unity / package versions."
 msgstr "Omni は、導入されている Unity／パッケージの版を検証していません。"
@@ -5727,8 +5616,8 @@ msgstr "プロジェクト全体で、Omni が変えたアセットです。Git 
 msgid "How to decide"
 msgstr "判断の目安"
 
-msgid "Commit: rows that are still logarithmic, when you keep logarithmic rendering. Include ProjectSettings/Omni/Generated.manifest.json in the same commit."
-msgstr "コミットする：対数レンダリングを続けるとき、「今も対数のまま」の行。ProjectSettings/Omni/Generated.manifest.json も同じコミットに入れます。"
+msgid "Commit: rows that are still logarithmic, when you keep logarithmic rendering."
+msgstr "コミットする：対数レンダリングを続けるとき、「今も対数のまま」の行。"
 
 msgid "To restore the original Materials, select Standard Rendering and apply it in the Manager."
 msgstr "元のマテリアルへ戻すには、Manager で「標準レンダリング」を選んで適用します。"

@@ -2,7 +2,7 @@
 id: guide.omni-manager-bake
 status: draft
 description: "The Precompute (Bake) tab of the Omni Manager: what baking precomputes, when to use it, how to bake the active Scene and all loaded Scenes, how to read the state, and when it must be updated."
-translationOf: f243c3ba8b5e8a3c
+translationOf: bc9df679111af61c
 ---
 # Precompute (Bake) tab
 
@@ -61,7 +61,7 @@ This tab has no numeric settings. It has two buttons.
 | Bake Active Scene | Bakes the active Scene | None | None |
 | Bake All Loaded Scenes | Bakes all the loaded Scenes. Scenes that are not loaded are excluded | None | None |
 
-The result of baking is saved in `Assets/Radial/Bake/<Scene name>.RadialBake.asset`. An empty GameObject with `RadialBakeBinding` is added to the Scene.
+The result of baking is saved in `Assets/Radial/Bake/<Scene GUID>.RadialBake.asset`. The name and the GUID of the file are decided by the GUID of the Scene, so they stay the same when you delete the file and bake again. Two Scenes with the same name get separate files. A file from before, named after the Scene, stays in use as it is. An empty GameObject with `RadialBakeBinding` is added to the Scene.
 
 ## What happens when you change a setting
 

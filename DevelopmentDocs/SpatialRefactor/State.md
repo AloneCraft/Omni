@@ -248,7 +248,7 @@ flowchart TD
 
 上表の相対ソースは `Assets/Omni/` 配下です。法線・Plane・Ray・Boundsの非線形汎用変換は追加していません。既存Logical AABB処理とRadial射影下の保守cullingを、単純なアフィンBounds変換として統合しません。
 
-**生成物のFact:** `Editor/Manager/OmniShaderGenerator.cs`、`HlslSidecarMaterializer`、`HlslRadialDepthRewrite`、`Converter/OmniShaderGraphInjector.cs` / MaterialConverterと、生成済み `Assets/Omni/Core/Radial/Universal Render Pipeline/` および `Assets/Radial/User/` は役割が異なります。GUID manifestの正本は `ProjectSettings/Omni/Generated.manifest.json`。BRG材質/Shaderはsidecar/manifest/元material参照から追跡します。
+**生成物のFact:** `Editor/Manager/OmniShaderGenerator.cs`、`HlslSidecarMaterializer`、`HlslRadialDepthRewrite`、`Converter/OmniShaderGraphInjector.cs` / MaterialConverterと、生成済み `Assets/Omni/Core/Radial/Universal Render Pipeline/` および `Assets/Radial/User/` は役割が異なります。生成物のGUIDは元の資産かSceneのGUIDから計算し、記録しません。BRG材質/Shaderはsidecar/manifest/元material参照から追跡します。
 
 `HlslRadialDepthRewrite.cs:109-156` にはstatic/dynamic Lightmap UVのphysical clip-Wに基づく補間補正が存在します。現在のOctaveStep作業と直接重なるため、位置変換抽出の一部として変更しません。ShadowCaster/Metaは描画Camera基準のRadial warpを一律に入れる対象ではなく、physical空間の別pass契約です。MotionVectorsはcurrent/previous packetの履歴契約を持ちます。生成済みShaderだけの手修正、全Shader再生成は今回行っていません。
 

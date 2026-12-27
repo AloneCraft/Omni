@@ -11,7 +11,6 @@ Cannot measure the logical camera movement
 Cannot represent the physical pivot tolerance logically
 Cannot reproduce the observer-mode forward map
 Cannot resolve the logical camera movement bound
-Cannot resolve the original material: {0}\n        The manifest may need to be rebuilt by editor automation.
 Choose the scene RadialCamera that supplies compression settings. No camera means standard Scene View rendering.
 Could not apply the physical lighting space contract to {0}: {1}
 Could not find the LitPassVertex position-input anchor ({0}).
@@ -99,7 +98,6 @@ Unknown benchmark scene: {0}. Specify a supported interaction stage, Galaxy, Sca
 [Omni] Material conversion aborted before writing assets because unsupported Shader inputs were found:
 [Omni] {0} world-space Renderer(s) require dedicated Radial vertex conversion and use the normal float fallback. Current fallback targets: {1}. Use Omni diagnostics to inspect individual targets.
 [Omni][Scene BRG] {0}
-[RadialConverter] Generated Material migration failed: {0}
 [RadialSwitch] Material generation failed ({0}). Scene state was not changed.
 [RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back.
 [RadialSwitch] Unity switch failed. Camera, Material, and Terrain changes were rolled back.

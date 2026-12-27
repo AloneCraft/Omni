@@ -134,7 +134,7 @@ namespace Omni.Converter
                 throw new InvalidOperationException(OmniL10n.Tr(
                     "The GUID of the logarithmic copy {0} is already used by another asset: {1}", outputPath, live));
 
-            OmniGuidManifest.EnsureAssetFolder(outputPath);
+            OmniGeneratedAssets.EnsureFolder(outputPath);
             string error = AssetDatabase.MoveAsset(live, outputPath);
             if (!string.IsNullOrEmpty(error)) throw new IOException("Could not move the old copy: " + error);
         }

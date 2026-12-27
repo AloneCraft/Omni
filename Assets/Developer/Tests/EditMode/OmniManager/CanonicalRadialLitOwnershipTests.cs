@@ -21,21 +21,12 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Developer/Tests/EditMode/OmniManager/CanonicalRadialLitDuplicate.Temp.shader";
         private const string SourceMaterialPath =
             "Assets/Developer/Tests/EditMode/OmniManager/CanonicalRadialLitSource.Temp.mat";
-        private const string ManifestPath =
-            "Temp/OmniTests/GuidManifest/CanonicalRadialLitOwnership.json";
 
         [TearDown]
         public void TearDown()
         {
             AssetDatabase.DeleteAsset(DuplicateShaderPath);
             AssetDatabase.DeleteAsset(SourceMaterialPath);
-            OmniGuidManifest.RemoveEntriesForSourcePathPrefix(SourceMaterialPath);
-            OmniGuidManifest.SetManifestPathForTests(null);
-            string manifestAbsolute = Path.GetFullPath(ManifestPath);
-            if (File.Exists(manifestAbsolute))
-            {
-                File.Delete(manifestAbsolute);
-            }
         }
 
         [Test]
@@ -119,7 +110,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(sourceShader, Is.Not.Null);
             var source = new Material(sourceShader) { name = "Canonical Lit Source Temp" };
             AssetDatabase.CreateAsset(source, SourceMaterialPath);
-            OmniGuidManifest.SetManifestPathForTests(ManifestPath);
 
             Assert.That(
                 OmniShaderCatalogResolver.TryResolve(

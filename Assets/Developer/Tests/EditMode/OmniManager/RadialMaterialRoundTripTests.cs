@@ -237,7 +237,6 @@ namespace Omni.Editor.Manager.Tests
                 generatedReason);
             Assert.That(Identity(ensuredGenerated), Is.EqualTo(Identity(generated)),
                 "生成Decal ShaderGraphは専用注入マーカーでRadial対応と判定される必要があります。");
-            RadialMaterialConverter.SaveGuidManifest();
 
             var gameObject = new GameObject("OmniTest_DecalProjector");
             SceneManager.MoveGameObjectToScene(gameObject, m_Scene);

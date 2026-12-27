@@ -2273,7 +2273,6 @@ namespace Omni.Editor.BatchRendering
                 changed |= sourceChanged;
             }
 
-            RadialMaterialConverter.SaveGuidManifest();
             return true;
         }
 

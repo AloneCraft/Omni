@@ -256,13 +256,13 @@ namespace Omni.Converter
                     throw new InvalidOperationException(DescribeBlocked(unit, OmniVfxCopyState.Edited));
                 }
 
-                OmniGuidManifest.EnsureAssetFolder(unit.CopyPath);
+                OmniGeneratedAssets.EnsureFolder(unit.CopyPath);
                 string moveError = AssetDatabase.MoveAsset(live, unit.CopyPath);
                 if (!string.IsNullOrEmpty(moveError)) throw new IOException("Could not move the old copy: " + moveError);
             }
 
             string file = OmniVfxCopyLedger.IoPath(unit.CopyPath);
-            OmniGuidManifest.EnsureAssetFolder(unit.CopyPath);
+            OmniGeneratedAssets.EnsureFolder(unit.CopyPath);
             string sourceMeta = File.ReadAllText(UnityAssetPathResolver.GetFullPath(unit.SourcePath) + ".meta");
             // 中身を先に書きます。印を書く前に止まっても、中身が合っているので作り直せます（OmniVfxCopyLedger.Judge）。
             string copyMeta = File.Exists(file + ".meta") ? File.ReadAllText(file + ".meta") : null;

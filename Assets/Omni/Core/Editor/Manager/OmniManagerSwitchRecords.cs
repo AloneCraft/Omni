@@ -171,7 +171,7 @@ namespace Omni.Editor.Manager
                 {
                     EditorGUILayout.LabelField(OmniL10n.Tr("How to decide"), EditorStyles.boldLabel);
                     DrawReviewLine(OmniL10n.Tr(
-                        "Commit: rows that are still logarithmic, when you keep logarithmic rendering. Include ProjectSettings/Omni/Generated.manifest.json in the same commit."));
+                        "Commit: rows that are still logarithmic, when you keep logarithmic rendering."));
                     DrawReviewLine(OmniL10n.Tr(
                         "To restore the original Materials, select Standard Rendering and apply it in the Manager."));
                     DrawReviewLine(OmniL10n.Tr(

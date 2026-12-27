@@ -8,21 +8,8 @@ using UnityEngine;
 namespace Omni.Converter
 {
     /// <summary>
-    /// 生成マテリアル → 元マテリアルの逆引きです。「いつでも元に戻せる」の土台。
-    /// <para>
-    /// 解決は 3 段で、<b>先勝ち・フォールスルー禁止</b>です。どれも駄目なら null を返し、
-    /// 呼び出し側が理由を報告できるようにします（黙って別のものを返しません）。
-    /// </para>
-    /// <list type="number">
-    /// <item><b>マニフェストの GUID + localId</b> …… 正規経路。リネーム・移動に耐えます</item>
-    /// <item><b>マニフェストの GUID + 名前</b> …… DCC 側で作り直して localId が動いた場合</item>
-    /// <item><b>パス規則からの逆算</b> …… 逆引き未記録（v1 マニフェスト）のエントリの救済のみ</item>
-    /// </list>
-    /// <para>
-    /// 3 は<b>推測</b>であり、これだけに頼っていたのが従来の弱点でした。
-    /// バックフィル（<c>Backfill Source Ids</c>）を一度流せば
-    /// ほとんどのエントリが 1 で解決するようになります。
-    /// </para>
+    /// 生成物の置き場所から、元の資産を探します。生成物は元と同じ相対パスに置くので、置き場所から元のパスが決まります。
+    /// 見つからなければ null と理由を返し、黙って別のものを返しません。
     /// </summary>
     public static class RadialSourceResolver
     {
@@ -54,10 +41,8 @@ namespace Omni.Converter
         /// </summary>
         /// <remarks>
         /// 「Omni版のマテリアルファイルが存在する」ことと「実際にワープする」ことは別問題です。
-        /// <see cref="RadialMaterialConverter.ConvertMaterial"/> はシェーダー解決に失敗しても
-        /// 元シェーダーを指したまま成功扱いでマテリアルを返すため（当時ログのみ）、生成物として
-        /// 存在するのに未ワープのままのマテリアルが実在します（2026-09、CameraCombinationVerification
-        /// の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。同梱カタログの
+        /// 生成物として存在するのに、元シェーダーを指したまま（未ワープ）のマテリアルが実在しました
+        /// （2026-09、CameraCombinationVerification の`*Metallic`系7本で確認）。自動生成Shaderは生成物パスで判定します。同梱カタログの
         /// Shader（ShaderGraphを含む）は製造工程で検証済みなので、カタログの実参照で判定します。
         /// Omni自身が所有する手書きShaderは、<c>OmniRadial=True</c>タグ、Radial Transform property、
         /// 対応Shaderの3点が揃う場合だけ同じ契約を満たすものとして認めます。
@@ -116,88 +101,14 @@ namespace Omni.Converter
                 return null;
             }
 
-            // 1 / 2: マニフェストの逆引き
-            UnityEngine.Object viaManifest = OmniGuidManifest.ResolveSource(generatedPath);
-            if (viaManifest is Material m1) return m1;
-
-            // 3: パス規則からの逆算（逆引き未記録のエントリの救済）
             Material viaPath = ResolveByPathRule(generatedPath, generated.name);
             if (viaPath != null) return viaPath;
 
-            // 理由を出し分けます。マニフェストに<b>エントリ自体が無い</b>孤児は、
-            // Backfill を何度流しても直りません。Backfill は
-            // OmniGuidManifest.EnumeratePaths()（＝既存エントリ）だけを回るため、
-            // 孤児は一度も訪問されないからです。案内先を間違えると、実際に効かない操作を
-            // 繰り返させることになります（100件の未解決で実際に踏んだ経緯）。
-            if (!OmniGuidManifest.HasEntry(generatedPath))
-            {
-                reason = OmniL10n.Tr(
-                    "Cannot resolve the original material: {0}\n" +
-                    "        There is no manifest entry, and the original asset was not found " +
-                    "(the original material may have been deleted/renamed).\n" +
-                    "        Restore Orphaned Sources may be able to restore it " +
-                    "(Backfill Source Ids only targets generated items that already have an entry, so it won't help).",
-                    generatedPath);
-                return null;
-            }
-
             reason = OmniL10n.Tr(
                 "Cannot resolve the original material: {0}\n" +
-                "        The manifest may need to be rebuilt by editor automation.", generatedPath);
+                "        The original asset was not found. It may have been deleted, moved, or renamed.",
+                generatedPath);
             return null;
-        }
-
-        /// <summary>
-        /// 生成物パスから、<b>復元先として書き込んでよい</b>元アセットのパスを求めます。
-        /// </summary>
-        /// <param name="generatedPath">生成マテリアルのパス。</param>
-        /// <param name="sourcePath">復元先パス。失敗時は null。</param>
-        /// <param name="reason">復元対象にできない理由。成功時は null。</param>
-        /// <returns>復元先を決められた場合は true。</returns>
-        /// <remarks>
-        /// <see cref="ResolveByPathRule"/> は「既にある元アセットを探す」ためのものなので、
-        /// 元が消えている場合は null しか返せません。こちらは「どこへ作り直せばよいか」を返します。
-        /// <para>
-        /// 復元できるのは <c>Generated/Project/</c> 配下の<b>独立した .mat</b> だけです。
-        /// <c>Packages/</c> は書き込めず、<c>*_Materials/</c> は .fbx などのコンテナへ埋め込まれた
-        /// サブアセットなので、外から新規作成しても元の参照は復元されません。
-        /// </para>
-        /// </remarks>
-        public static bool TryGetRestorableSourcePath(
-            string generatedPath, out string sourcePath, out string reason)
-        {
-            sourcePath = null;
-            reason = null;
-
-            if (string.IsNullOrEmpty(generatedPath) || !IsGeneratedPath(generatedPath))
-            {
-                reason = OmniL10n.Tr("This is not a generated-item path.");
-                return false;
-            }
-
-            const string projectPrefix = GeneratedRoot + "Project/";
-            if (!generatedPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                reason = OmniL10n.Tr(
-                    "The original asset cannot be recreated because this is not under Generated/Project/ " +
-                    "(Packages/ is not writable, and User/ contains shader-generated items).");
-                return false;
-            }
-
-            string relative = generatedPath.Substring(projectPrefix.Length).Replace('\\', '/');
-            string directory = Path.GetDirectoryName(relative)?.Replace('\\', '/');
-            string directoryName = directory != null ? Path.GetFileName(directory) : null;
-            if (!string.IsNullOrEmpty(directoryName) &&
-                directoryName.EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                reason = OmniL10n.Tr(
-                    "This is a sub-material embedded in a container (.fbx, etc.), so recreating it as a " +
-                    "standalone .mat will not restore the original reference.");
-                return false;
-            }
-
-            sourcePath = "Assets/" + relative;
-            return true;
         }
 
         /// <summary>
@@ -205,10 +116,6 @@ namespace Omni.Converter
         /// 存在確認のためだけに行います）。<see cref="ResolveByPathRule"/> と違い、コンテナ埋め込み
         /// （<c>*_Materials</c>）は扱いません — シェーダー / ShaderGraph はコンテナへ埋め込まれないためです。
         /// </summary>
-        /// <remarks>
-        /// マニフェストは <c>.shader</c> / <c>.shadergraph</c> のエントリを持たない
-        /// （2026-09時点で実測0件）ため、シェーダーの逆引きは現状これが唯一の経路です。
-        /// </remarks>
         public static string ResolveGeneratedAssetSourcePath(string generatedPath)
         {
             if (string.IsNullOrEmpty(generatedPath) || !IsGeneratedPath(generatedPath))
@@ -460,71 +367,6 @@ namespace Omni.Converter
             }
 
             return null;
-        }
-
-        // ── バックフィル ────────────────────────────────────────────
-
-        /// <summary>
-        /// マニフェストの逆引き情報（v2 で追加）が空のエントリを、パス規則から埋めます。
-        /// 埋まらないものは<b>空のまま残し、削除も再生成強制もしません</b>。
-        /// </summary>
-        public readonly struct BackfillResult
-        {
-            internal BackfillResult(int filled, int alreadyRecorded, int unresolved)
-            {
-                Filled = filled;
-                AlreadyRecorded = alreadyRecorded;
-                Unresolved = unresolved;
-            }
-
-            public int Filled { get; }
-            public int AlreadyRecorded { get; }
-            public int Unresolved { get; }
-        }
-
-        public static BackfillResult BackfillSourceIds()
-        {
-            int filled = 0, alreadyHad = 0, failed = 0;
-            var unresolved = new List<string>();
-
-            foreach (string generatedPath in OmniGuidManifest.EnumeratePaths())
-            {
-                if (!generatedPath.EndsWith(".mat", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                if (OmniGuidManifest.HasSourceInfo(generatedPath)) { alreadyHad++; continue; }
-
-                var generated = AssetDatabase.LoadAssetAtPath<Material>(generatedPath);
-                string name = generated != null
-                    ? generated.name
-                    : Path.GetFileNameWithoutExtension(generatedPath);
-
-                Material source = ResolveByPathRule(generatedPath, name);
-                if (source != null && OmniGuidManifest.SetSourceInfo(generatedPath, source))
-                    filled++;
-                else
-                {
-                    failed++;
-                    unresolved.Add(generatedPath);
-                }
-            }
-
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine(OmniL10n.Tr(
-                "[OmniManifest] Reverse-lookup backfill: added {0} / already recorded {1} / unresolved {2}",
-                filled, alreadyHad, failed));
-            if (unresolved.Count > 0)
-            {
-                sb.AppendLine(OmniL10n.Tr(
-                    "Unresolved (regenerating the material individually will usually fill this in through the normal path):"));
-                for (int i = 0; i < unresolved.Count && i < 40; i++) sb.AppendLine("  " + unresolved[i]);
-                if (unresolved.Count > 40) sb.AppendLine(OmniL10n.Tr("  ... and {0} more", unresolved.Count - 40));
-            }
-
-            if (failed > 0) Debug.LogWarning(sb.ToString());
-            else Debug.Log(sb.ToString());
-
-            return new BackfillResult(filled, alreadyHad, failed);
         }
     }
 }

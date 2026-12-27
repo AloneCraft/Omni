@@ -50,9 +50,6 @@ namespace Omni.Editor.Manager
         private string m_SwitchResultMessage;
 
         [NonSerialized]
-        private string m_ManifestPersistenceWarning;
-
-        [NonSerialized]
         private string m_SwitchFailureReason;
 
         [NonSerialized]
@@ -211,12 +208,6 @@ namespace Omni.Editor.Manager
             OmniAiConversionCoordinator.Shared.Changed -= OnAiConversionChanged;
             OmniAiConversionCoordinator.Shared.Changed += OnAiConversionChanged;
             RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
-            if (OmniGuidManifest.HasPendingChanges)
-            {
-                m_ManifestPersistenceWarning = OmniL10n.Tr(
-                    "GUID manifestの保存は保留中です。再試行できます。");
-            }
-
             RetryResolvedDiagnostics();
         }
 
@@ -272,7 +263,6 @@ namespace Omni.Editor.Manager
                     ClearSwitchFailure();
                     RadialRenderingSwitch.RadialRenderingSwitchResult result =
                         RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
-                    UpdateManifestPersistenceWarning(result);
                     if (!result.Succeeded)
                     {
                         m_SwitchFailureReason = result.Reason;
@@ -855,14 +845,6 @@ namespace Omni.Editor.Manager
             CollectSceneBrgForwardNotice(m_Notices);
             CollectRenderingProfileNotice(m_Notices);
             CollectAiConversionNotice(m_Notices);
-            if (!string.IsNullOrEmpty(m_ManifestPersistenceWarning))
-            {
-                m_Notices.Add(new OmniManagerNotice(
-                    OmniNoticeSeverity.Warning,
-                    m_ManifestPersistenceWarning,
-                    actionLabel: OmniL10n.Tr("manifest保存を再試行"),
-                    action: RetryManifestPersistence));
-            }
             CollectOrphanSweepNotice(m_Notices);
             CollectSwitchMaintenanceNotices(m_Notices);
             if (includeRendererSettings) CollectRendererResourceNotices(m_Notices);
@@ -1270,8 +1252,7 @@ namespace Omni.Editor.Manager
         /// <para>
         /// 以前はこれがコンソールの <c>Debug.LogWarning</c> にしか出ておらず、
         /// 「なぜ 標準レンダリングが選べないのか」がコンソールを見ない限り分からない
-        /// 詰みの原因になりました（sourceGuid 追跡導入前に生成されたマテリアルが
-        /// 永久に解決できなかった実例）。同じ理由で今後また詰まっても、
+        /// 詰みの原因になりました。同じ理由で今後また詰まっても、
         /// ここを見れば原因がすぐ分かるようにしておきます。
         /// </para>
         /// </summary>
@@ -1285,11 +1266,7 @@ namespace Omni.Editor.Manager
             var detail = new System.Text.StringBuilder();
             detail.AppendLine(OmniL10n.Tr("Some slots could not resolve their source material."));
             detail.AppendLine(OmniL10n.Tr(
-                "Backfill Source Ids (entries with an empty reverse lookup) or"));
-            detail.AppendLine(OmniL10n.Tr(
-                "Restore Orphaned Sources (generated assets whose source was deleted)"));
-            detail.AppendLine(OmniL10n.Tr(
-                "may resolve this. The reason below tells you which one applies."));
+                "Restore the original assets, or assign other Materials to the slots listed below."));
             detail.AppendLine();
             for (int i = 0; i < shown; i++) detail.AppendLine(unresolved[i]);
             if (unresolved.Count > shown)
@@ -1415,7 +1392,6 @@ namespace Omni.Editor.Manager
                             : SwitchToRadialIfReliable(scope,out refusal);
                     if (result.HasValue)
                     {
-                        UpdateManifestPersistenceWarning(result.Value);
                         if (result.Value.Succeeded)
                             m_SwitchResultMessage = OmniL10n.Tr("Applied: {0}", ModeLabel(mode));
                         if(!result.Value.Succeeded)
@@ -1692,38 +1668,11 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        private void UpdateManifestPersistenceWarning(
-            RadialRenderingSwitch.RadialRenderingSwitchResult result)
-        {
-            m_ManifestPersistenceWarning = result.ManifestPersistenceDeferred
-                ? OmniL10n.Tr(
-                    "GUID manifestの保存は保留中です。再試行できます。理由: {0}",
-                    result.ManifestPersistenceReason)
-                : null;
-        }
-
-        private void RetryManifestPersistence()
-        {
-            OmniGuidManifest.SaveResult result =
-                RadialRenderingSwitch.RetryPendingManifestSave();
-            m_ManifestPersistenceWarning = result.Succeeded
-                ? null
-                : OmniL10n.Tr(
-                    "GUID manifestの保存は保留中です。再試行できます。理由: {0}",
-                    result.Reason);
-            Repaint();
-        }
-
         private void RefreshAllTabs()
         {
             for (int i = 0; i < m_Tabs.Length; i++)
                 m_Tabs[i].Refresh();
             RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
-            if (OmniGuidManifest.HasPendingChanges)
-            {
-                m_ManifestPersistenceWarning = OmniL10n.Tr(
-                    "GUID manifestの保存は保留中です。再試行できます。");
-            }
         }
 
         private void RefreshRadialSwitchState(bool reuseMaterialsSnapshot)

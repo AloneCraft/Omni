@@ -32,8 +32,6 @@ namespace Omni.Converter
     /// 対数用の VFX の写し（<c>.vfx</c>）と、その写しが使う Shader Graph の写しの、置き場所・GUID・印を決めます。
     /// <para>
     /// GUID は元の資産の GUID から計算します。<c>Assets/Radial</c> を消して作り直しても、別の PC で作っても同じです。
-    /// <see cref="OmniGuidManifest"/> には書きません。あの台帳は「同じ元の生成物は 1 つ」を前提に、元が同じ生成物を移動させるので、
-    /// 同じ Shader Graph の Mesh 用の変換物と取り違えるためです。
     /// </para>
     /// <para>
     /// 印は写しの <c>.meta</c> の userData に書きます。元の GUID、作った時の環境（<see cref="Environment"/>）、書いた中身の hash です。

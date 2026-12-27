@@ -12,7 +12,6 @@ Omni の本体は、パッケージ(`Packages/com.alonecraft.omni`)の中にあ�
 | 場所 | 内容 | バージョン管理 |
 | --- | --- | --- |
 | `Assets/Radial/` | 変換した Shader、管理 Material、ベイク、Scene BRG の sidecar などの生成物 | 入れる |
-| `ProjectSettings/Omni/Generated.manifest.json` | 生成物の GUID と、元の Asset との対応 | 入れる |
 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(標準か対数か) | 入れる |
 | `ProjectSettings/OmniEditorSettings.asset` | Omni の Editor の設定(表示言語、Scene View の既定値など) | 共有するなら入れる |
 | `Assets/Settings/Omni/*.asset` | 自作 Shader と Shader Graph の「確認済み」の記録 | 入れる |
@@ -34,7 +33,7 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 | `VfxGraphs/` | 対数への切り替え | VFX の写しが使う Shader Graph の写し。画面の奥行きを読むものだけ作る |
 | `ManagedBuiltInMaterials/` | 切り替え(適用) | 管理 Material。書き換えられない Material(Unity 組み込み、パッケージの中、モデルや Shader Graph の中、3D の文字、Material Variant)の写し。名前は `<元の GUID>_<元のファイルの中の番号>.mat` |
 | `DiagnosticMaterials/` | 切り替え(適用) | 変換できない Material の代わりに使う診断用の Material。名前の付け方は、管理 Material と同じ |
-| `Bake/<Scene 名>.RadialBake.asset` | ベイク | Scene ごとのベイクのデータ |
+| `Bake/<Scene の GUID>.RadialBake.asset` | ベイク | Scene ごとのベイクのデータ。GUID も Scene の GUID から計算する。Scene の名前が付いた前からのファイルは、そのまま使う |
 | `Resources/RadialBakeRegistry.asset` | ベイク | Scene とベイクのデータの対応。実行時に `Resources` から読む |
 | `BRG/Materials/`、`BRG/Shaders/` | Scene BRG の準備 | 元の Material ごとの sidecar(Material と Shader)。名前は `<GUID>_BRG.mat`、`<GUID>_BRG.shader` |
 | `BRG/Hlsl/` | Scene BRG の準備 | Terrain 系の Shader の入力を、BRG 用に変換した HLSL |
@@ -44,7 +43,6 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 - 元のファイルがなくなったと確かめられ、どこからも参照されていない生成物は、Editor が落ち着いたときに、OS のごみ箱へ移します。バージョン管理では、削除として見えます。消すのは、変換した Shader、sidecar、管理 Material、診断用の Material に限ります。ベイクの記録は消しません。
 - 「標準レンダリング」へ戻すと、参照を元の Material へ戻します。診断用の Material は消します。管理 Material は、「プロジェクト全体」の範囲では、その範囲の対象になる Material の複製だけを消します。「ロード済み Scene」の範囲では、ほかの Scene が参照しているかもしれないので、残します。
 - モデル(FBX など)、Package、組み込みの Material の複製は、「プロジェクト全体」の範囲の対象ではありません。それを使う Scene を開き、「ロード済み Scene」の範囲で戻します。
-- 古い版が使った `Assets/Radial/Generated.manifest.json` は、初めての移行のときだけ読みます。Omni は、このファイルを書き換えも消しもしません。
 
 ### バージョン管理
 
@@ -52,25 +50,12 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 
 - Scene や Prefab は、管理 Material と診断用の Material を、GUID で参照します。Scene は、ベイクのデータも GUID で参照します。これらが無いと、参照が切れます。
 - 管理 Material と診断用の Material の GUID は、元の Material の GUID から計算します。ファイルが無いときは、切り替えと、対数を使うビルドの前に、同じ GUID で作り直すので、参照は戻ります。ただし、組み込みやパッケージの Material の写しに自分で加えた編集は、ファイルが無いと失われます。
-- 変換した Shader と sidecar は、作り直せます。GUID は元の Asset の GUID から計算するので、作り直しても同じです。ベイクの記録の GUID は、`Generated.manifest.json` に頼ります。Scene と同じ時点の生成物を、そろえて持つほうが安全です。
+- 変換した Shader、sidecar、ベイクのデータは、作り直せます。GUID は元の Asset や Scene の GUID から計算するので、作り直しても同じです。ただし、Scene の名前が付いた前からのベイクのデータだけは、消して作り直すと GUID が変わります。もう一度ベイクすると、Scene の参照も新しくなります。
 - `Diagnostics/` の診断結果は、入れなくてもかまいません。
 
 ### 消したとき
 
-`Assets/Radial` を消すと、生成物を参照していた Material、Scene、Prefab の参照が切れます。変換した Shader は、対数への切り替えで、同じ GUID のまま作り直します。管理 Material と診断用の Material は、Scene や Prefab に残った参照から元の Material を見つけ、切り替えのときと、対数を使うビルドの前に、同じ GUID で作り直します。`Assets/Radial` を消した後でも、「標準レンダリング」で、Shader も参照も元へ戻せます。ベイクの記録は、`ProjectSettings/Omni/Generated.manifest.json` が残っていれば、作り直したときに、同じ GUID を復元します。
-
-## ProjectSettings/Omni/Generated.manifest.json
-
-`Assets/Radial` の Material とベイクの記録のパスと GUID、元の Asset との対応を記録するファイルです。変換した Shader と HLSL の GUID は、元の Asset の GUID から計算するので、ここには記録しません。Unity の Asset ではないので、Unity の取り込みの対象になりません。
-
-| 項目 | 内容 |
-| --- | --- |
-| 書くもの | 生成物を作る処理(Material の生成、ベイク、Scene BRG の準備など) |
-| 中身 | JSON。`version` と、生成物ごとの `path`、`guid`、元の Asset の `sourceGuid`、`sourceLocalId`、`sourceName` |
-| 使い方 | 生成物を作り直すとき、記録した GUID を使い、同じ GUID で作り直す |
-| バージョン管理 | 入れる |
-
-保存に失敗すると、Omni Manager の上部に、保存を保留している旨と、やり直しのボタン(「manifest保存を再試行」)が出ます。新しい生成物の記録を保存できないときは、その変換は成功になりません。
+`Assets/Radial` を消すと、生成物を参照していた Material、Scene、Prefab の参照が切れます。変換した Shader は、対数への切り替えで、同じ GUID のまま作り直します。管理 Material と診断用の Material は、Scene や Prefab に残った参照から元の Material を見つけ、切り替えのときと、対数を使うビルドの前に、同じ GUID で作り直します。`Assets/Radial` を消した後でも、「標準レンダリング」で、Shader も参照も元へ戻せます。ベイクのデータは、もう一度ベイクすると作り直します。
 
 ## ProjectSettings/Omni/RenderingMode.json
 
@@ -157,11 +142,11 @@ Omni Manager の上部で「標準レンダリング」へ戻し、対象の Mat
 
 | 内容 | ファイル | 関数や定数 |
 | --- | --- | --- |
-| 生成物のパス | `Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs` | `UserDataRoot`、`UserShaderRoot`、`PackagesRoot`、`UserHlslRoot`、`GuidManifestPath`、`LegacyGuidManifestPath`、`ManagedBuiltInMaterialRoot`、`ManagedDiagnosticMaterialRoot` |
-| GUID の記録 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `ManifestData`、`Entry`(`path`、`guid`、`sourceGuid`、`sourceLocalId`、`sourceName`) |
+| 生成物のパス | `Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs` | `UserDataRoot`、`UserShaderRoot`、`PackagesRoot`、`UserHlslRoot`、`BakeRoot`、`ManagedBuiltInMaterialRoot`、`ManagedDiagnosticMaterialRoot` |
+| 変換した Shader の GUID の計算 | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
 | 描画方式の記録 | `Assets/Omni/Core/Editor/Manager/OmniRenderingModeSettings.cs` | `DefaultPath`、`SetMode` |
 | Editor の設定 | `Assets/Omni/Core/Editor/State/OmniEditorSettings.cs` | `FilePath` 属性 |
-| ベイク | `Assets/Omni/Core/Editor/Manager/RadialBaker.cs`、`Assets/Omni/Core/Runtime/Bake/RadialBakeRegistry.cs` | `AssetPath`、`ResourcesPath` |
+| ベイク | `Assets/Omni/Core/Editor/Manager/RadialBaker.cs`、`Assets/Omni/Core/Runtime/Bake/RadialBakeRegistry.cs` | `ComputeBakeGuid`、`AssetPath`、`ResourcesPath` |
 | BRG の sidecar | `Assets/Omni/Core/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs` | `GeneratedRoot`、`MaterialsRoot`、`ShadersRoot`、`ManifestPath` |
 | 元を失った生成物の掃除 | `Assets/Omni/Core/Editor/Manager/RadialOrphanGeneratedAssetSweeper.cs` | クラスの説明(許可リスト方式) |
 | 標準へ戻すときの扱い | `Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs` | `ReferenceScope.ProjectAssets` の分岐 |

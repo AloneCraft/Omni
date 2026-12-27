@@ -139,7 +139,7 @@ Material切替、独自Shader、Graph、VFXの詳しい運用は[ShaderとMateri
 
 Omniが独自Shader／Graphを変換すると、プロジェクト固有の成果物を`Assets/Radial/User`へ、変換が必要な独自includeを`Assets/Radial/Hlsl`へ保存します。Bake、BRG、読取専用Materialの写しなどの管理資産は用途別に`Assets/Radial`配下へ保存します。これらは購入したパッケージ本体と分離されているため、パッケージを更新しても利用者の生成物を上書きしません。Materialの切り替えには記録を作りません。写しの名前とGUIDは元のMaterialの番号から計算するので、`Assets/Radial`を消しても、写しを同じGUIDで作り直して標準へ戻せます。
 
-`ProjectSettings/Omni/Generated.manifest.json`は生成したMaterialとベイクの記録のGUIDと、元Assetの逆引きを記録する、Unity Assetではないプロジェクト設定データです（変換したShaderのGUIDは、元のAssetのGUIDから計算するので記録しません）。Sceneが生成Materialなどを参照しているプロジェクトでは、このマニフェストをバージョン管理とバックアップへ含めてください。生成フォルダを消した場合も、マニフェストが残っていれば再生成時に同じGUIDを復元できます。旧`Assets/Radial/Generated.manifest.json`は初回移行の読取元として残りますが、Omniは以後この旧ファイルを書き換えたり自動削除したりしません。
+生成物のGUIDは、元のAssetやSceneのGUIDから計算します。どの生成物にどのGUIDを付けたかを書いた記録は作りません。生成フォルダを消しても、作り直せば同じGUIDになるので、SceneやMaterialの参照は切れません（Sceneの名前が付いた前からのベイクのデータだけは、消さずにそのまま使います）。
 
 ## ライセンスと出典
 

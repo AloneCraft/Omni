@@ -131,12 +131,13 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 | 変換したシェーダーと Graph(Assets 由来) | `Assets/Radial/User/...` | しない |
 | 変換したシェーダーと Graph(Packages 由来) | `Assets/Radial/Packages/<パッケージ名>/...` | しない |
 | Scene BRG 用の Material とシェーダー | `Assets/Radial/BRG/...` | しない |
-| Material とベイクの記録の GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` | する |
+| Omni の Material の複製 | `Assets/Radial/ManagedBuiltInMaterials/...`、`Assets/Radial/DiagnosticMaterials/...` | しない |
+| ベイクのデータ | `Assets/Radial/Bake/...` | しない |
 
 - 変換したシェーダーと Graph、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。元のパスは使わないので、元のファイルを移動しても変わりません。書き出す前に、その GUID で `.meta` を書きます。すでにある写しの GUID は変えません。
 - 対数のまま保存した Material が使うシェーダーが無いときは、対数への切替と、ビルドの前の準備で、同じ計算から元のシェーダーを探して作り直します。
-- 台帳は、生成した Material とベイクの記録の GUID を、パスごとに記録します。生成の前に `.meta` を書いて GUID を固定するので、作り直しても Scene の参照が切れません。
-- 対数へ切り替えて書き換わった `.mat` と `.unity` をコミットするときは、台帳も同じコミットに入れます。台帳に無い Material を参照すると、別の環境では参照を解決できません。
+- Material の複製とベイクのデータの GUID も、元の Material と Scene の GUID から計算します。どの生成物にどの GUID を付けたかを書いた記録は、ありません。作り直しても、Scene の参照は切れません。
+- 対数へ切り替えて書き換わった `.mat` と `.unity` は、そのままコミットできます。別の環境でも、同じ計算で同じ GUID の生成物を作るので、参照を解決できます。
 - 生成物は、切替の準備のたびに今の規約で作り直します。中身が同じなら書き込みません。
 - 対数を使う Player Build の前の準備は、生成物がそろっていても、Editor のドメインにつき 1 回作り直しを頼み、系統ごとの判定をビルドログに出します。変換不能があればビルドを止めます。ビルドスクリプトからは [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md) の `Prepare` を呼びます。
 - 標準へ戻すときは、対数用シェーダーの GUID から元のシェーダーを計算で見つけ、Material のシェーダーの欄だけを戻します。Material ごとの記録は作らないので、Git で元へ戻しても食い違いません。Omni の複製に置き換えた Material も、記録を作りません。複製のファイル名にある元の GUID から、元の Material を見つけます。
@@ -180,7 +181,8 @@ Shading Rate サンプルの草は、バッファから組み立てたワール�
 | Pass ごとの変換の結果 | `Assets/Omni/Core/Editor/VersionedConversion/ShaderConversionContract.cs` | `ShaderPassOutcome` |
 | シェーダーの写しの GUID の計算 | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
 | 足りないシェーダーの作り直し | `Assets/Omni/Core/Converter/OmniMissingShaderCopies.cs` | `Restore` |
-| Material とベイクの記録の GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `PinGuidIfKnown` |
+| Material の複製の GUID の計算 | `Assets/Omni/Core/Converter/OmniMaterialCopies.cs` | `ComputeGuid` |
+| ベイクのデータの GUID の計算 | `Assets/Omni/Core/Editor/Manager/RadialBaker.cs` | `ComputeBakeGuid` |
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute` |
 | 保証の考え方 | `DevelopmentDocs/Plans/0.1.0/ShaderConversionGuarantee.md` | 「決定」「設計」 |
 | 画面の言葉 | `Assets/Omni/Core/Localization~/ja.po` | 「開発者向け：Omni の変換器を手動で選ぶ」「選択したプロファイルを有効化」など |

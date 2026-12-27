@@ -43,7 +43,6 @@ namespace Omni.Converter
         // 写しの GUID の先頭です。写しのファイルが無くても、参照の文字だけで写しだと分かるように決めてあります。
         private const string Mark = "0a1dc0b";
         private const int GuidLength = 32;
-        private const long MaterialFileId = 2100000;
         private static readonly byte[] s_MarkBytes = Encoding.ASCII.GetBytes("guid: " + Mark);
         private static readonly Kind[] s_Kinds = { Kind.Radial, Kind.Diagnostic };
         // 元の番号から Material を引く表です。番号の意味は変わらないので、Material が生きている間は使い回せます。
@@ -159,18 +158,22 @@ namespace Omni.Converter
                 if (!TryGetId(content.Original, out _, out _))
                     throw new InvalidOperationException("Material has no stable GUID/local ID: " + content.Original.name);
                 if (Find(content.Kind, content.Original) == null) additions.Add(results.Count);
-                OmniGuidManifest.EnsureAssetFolder(Folder(content.Kind) + "/copy.mat");
+                OmniGeneratedAssets.EnsureFolder(Folder(content.Kind) + "/copy.mat");
                 results.Add(null);
             }
 
-            // CreateAsset は計算した GUID を使わず、1 件ごとに Project 全体を調べ直します。空の Material を計算した GUID で置き、
-            // まとめて 1 回で取り込んでから、中身を入れます。
+            // 1 件ずつ取り込むと、そのたびに Project 全体を調べ直します。空の Material をまとめて 1 回で取り込んでから、中身を入れます。
             if (additions.Count > 0)
             {
                 AssetDatabase.StartAssetEditing();
                 try
                 {
-                    foreach (int index in additions) WriteEmpty(contents[index]);
+                    foreach (int index in additions)
+                    {
+                        TryGetId(contents[index].Original, out string guid, out long id);
+                        OmniGeneratedAssets.CreateMaterial(Folder(contents[index].Kind) + "/" + Key(guid, id) + ".mat",
+                            ComputeGuid(contents[index].Kind, guid, id));
+                    }
                 }
                 finally
                 {
@@ -197,18 +200,6 @@ namespace Omni.Converter
                 AssetDatabase.StopAssetEditing();
             }
             return results;
-        }
-
-        private static void WriteEmpty(Copy content)
-        {
-            TryGetId(content.Original, out string guid, out long id);
-            string name = Key(guid, id), path = Folder(content.Kind) + "/" + name + ".mat", file = Path.GetFullPath(path);
-            File.WriteAllText(file + ".meta", "fileFormatVersion: 2\nguid: " + ComputeGuid(content.Kind, guid, id) +
-                "\nNativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: " + MaterialFileId + "\n  userData: \n" +
-                "  assetBundleName: \n  assetBundleVariant: \n");
-            File.WriteAllText(file, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!21 &" + MaterialFileId +
-                "\nMaterial:\n  serializedVersion: 8\n  m_Name: " + name + "\n");
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
         }
 
         private static void Overwrite(Material existing, Material content, bool recordUndo)
@@ -285,7 +276,7 @@ namespace Omni.Converter
             if (!path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase)) return true;
             string guid = AssetDatabase.AssetPathToGUID(path);
             foreach (Kind kind in s_Kinds)
-                if (copyGuids.Contains(ComputeGuid(kind, guid, MaterialFileId))) return true;
+                if (copyGuids.Contains(ComputeGuid(kind, guid, OmniGeneratedAssets.MaterialFileId))) return true;
             return false;
         }
 

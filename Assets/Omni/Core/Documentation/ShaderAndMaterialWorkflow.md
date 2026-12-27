@@ -38,7 +38,7 @@ Player Buildでは、対数が要るビルド（Omni Managerが対数を記録�
 
 対数を使わないPlayer Build（ビルドするSceneのどれにも有効なRadialCameraが無い）には、Omniは関与しません。対数版の準備、Scene BRGの準備とRender Objectsの検査、BRG用Materialの生成などを行わず、ビルドログに`[Omni][Build]`の1行を出すだけです。そのPlayerはScene BRGを使わず、UnityのMeshRendererで描きます。標準へ戻す切替はRadialCameraを消さずに無効にするので、無効なRadialCameraだけのSceneは対数を使わないものとして扱います。Sceneを読めないなど判定できないときは、対数を使うものとして従来どおり準備と検査をします。
 
-対数版を作る標準URPのShaderは、手書きShaderの17系統（Terrain Litの閉包4本を含む）と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphの生成物のShader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず（立方体のクリップ位置の深度だけをfar面へ固定し、Scene Viewの客観など視点が写像の中心から離れている間は、立方体を画面全体の四角形として描きます）、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、変換の一覧にも入れません（一覧は「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。変換の一覧にない標準URP Shaderは似たShaderへ推測置換せず、対象Material、Shader、使用Scene、オブジェクト、スロットと理由を復元台帳へ記録して専用診断表示にします。
+対数版を作る標準URPのShaderは、手書きShaderの17系統（Terrain Litの閉包4本を含む）と、URP既定のDecal Shader Graph（`Decal.shadergraph`。URP既定の`Decal.mat`が使う）です。Decal Graphの生成物のShader名は`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal`です（URP原本の`Shader Graphs/Decal`と別名）。Decal Projector用のPassでは頂点を写像せず（立方体のクリップ位置の深度だけをfar面へ固定し、Scene Viewの客観など視点が写像の中心から離れている間は、立方体を画面全体の四角形として描きます）、scene depthから復元した位置だけをRadialで逆変換します。Mesh用のPass（DBufferMesh等）は他のGraphと同じく頂点を写像します。URP標準の2D Shader（Sprite／Mesh2DのLit・Unlit、Sprite Mask）とRenderer2D内部のLight／Shadow用Shaderは、Radialへ変換しません。Radial版を持たず、変換の一覧にも入れません（一覧は「標準→Radial」の対なので、Radial側が空の登録は未登録扱いになり、診断表示とPlayer Buildの中止を招くためです）。`RadialCameraMotionVectors.shader`も製品資産として収録検査されます。変換の一覧にない標準URP Shaderは似たShaderへ推測置換せず、写しのMaterialで専用診断表示にし、理由をその写しのタグ（`OmniUnsupportedReason`）に書きます。
 
 URP標準の2D Shaderを使う材質は、変換も診断表示もせず標準のまま残します（Omni Managerでは「変換不要・対象外」）。名前ではなくパッケージ内の正確なパス（`OmniRadialExemptShaders`）で判定します。RadialCameraが有効な間、`Omni.Logical.Transform`の下にある2D材質のRendererは安全側でそのカメラだけ非表示になり、下に無ければ通常のUnity Rendererとして実距離で描かれます（対数のワープは掛かりません）。RadialCameraのカメラがRenderer2Dを使うPlayer BuildはFail Closedです。
 
@@ -118,7 +118,7 @@ Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritab
 
 適用後の検証までを一つの変更単位として扱い、予期しない例外では今回変更したCamera、Material、診断参照を同じUndoグループで復元します。DiagnosticEligibleだけはユーザーへ使用箇所を可視化するため自動ロールバックせず、「標準レンダリング」で明示的に復元します。Domain Reload、Editor再起動、Scene再オープン後も写しから診断状態を再検出します。安全に生成済みとなった未使用Shaderは再利用可能な資産として残る場合がありますが、Scene切替の成功とは区別します。
 
-ベイクの記録などのGUIDの正本は`ProjectSettings/Omni/Generated.manifest.json`です（Shader、HLSL、Materialの写しのGUIDは計算で決まるので、記録しません）。既存生成物の逆引き補完やBake由来情報は補助メタデータなので、一時的なIO失敗ではSceneの標準復元を止めず、Managerに保存保留と手動再試行を表示します。一方、新しいMaterialの生成で再起動後の復元可能性を作る保存は必須であり、保存できなければ変換を成功扱いにしません。manifestは同一ディレクトリの一時ファイルを完成させてから置換し、Unity Asset Pipelineへimportしません。
+生成物（Shader、HLSL、Materialの写し、ベイクのデータ）のGUIDは、元のAssetやSceneのGUIDから計算で決めます。GUIDの記録は作らないので、記録の保存の失敗や、記録と実物の食い違いは起きません。
 
 ## 独自Shader、Shader Graph、VFX
 
@@ -189,4 +189,4 @@ Scene BRGの現時点の制限（症状から引く説明は[よくある疑問�
 
 元のShaderやMaterialを削除・移動したときは、Editorがアイドルになってから `Assets/Radial` の関連する生成物を調べます。元が消え、参照もないと確認できた生成Shader、生成Material、BRG用MaterialなどをOSのごみ箱へ移し、対応する記録を整理します。SceneやPrefabの未保存の参照も調べます。元の有無を確定できない生成物や参照が残る生成物は保持し、ConsoleとManager上部に件数と理由を表示します。
 
-Omni更新前に`Assets/Radial`と`ProjectSettings/Omni/Generated.manifest.json`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。旧`Assets/Radial/Generated.manifest.json`は移行確認が済むまで読取専用の互換データとして保持してください。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。
+Omni更新前に`Assets/Radial`をバージョン管理またはバックアップしてください。削除前はManager上部で標準レンダリングへ戻し、対象Materialが標準Shaderへ復元されたことを確認します。製品の`Radial/Universal Render Pipeline`と`Radial/Hlsl`を利用者環境で再製造する必要はありません。

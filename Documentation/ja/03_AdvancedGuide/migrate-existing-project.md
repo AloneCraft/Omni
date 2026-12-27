@@ -32,10 +32,9 @@ description: "既存の URP プロジェクトへ Omni を入れて、対数レ�
 1. プロジェクトを、バージョン管理へ入れるか、複製します。
 2. Omni は、次の場所に生成物を作ります。バージョン管理の対象にします。
    - `Assets/Radial`: 対数版の Shader など、お使いの URP から生成した物
-   - `ProjectSettings/Omni/Generated.manifest.json`: 生成物の GUID と、元の Asset の対応
    - `ProjectSettings/Omni/RenderingMode.json`: 選んだ描画方式の記録
 
-Omni を更新する前にも、`Assets/Radial` と `Generated.manifest.json` を、バージョン管理かバックアップに入れます。
+Omni を更新する前にも、`Assets/Radial` を、バージョン管理かバックアップに入れます。
 
 ### 2. Renderer と環境を確かめる
 

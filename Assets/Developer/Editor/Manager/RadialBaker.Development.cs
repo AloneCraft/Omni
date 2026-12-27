@@ -138,8 +138,7 @@ namespace Omni.Editor.Manager
 
             try
             {
-                Omni.Rendering.Radial.BakeData existingData =
-                    AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(GetBakeAssetPath(scene));
+                Omni.Rendering.Radial.BakeData existingData = FindBakeAsset(scene, GetSceneGuid(scene));
                 if (existingData == null)
                 {
                     return "[RadialBaker] rebake-garden-radial skipped: Bake asset missing.";
@@ -460,7 +459,7 @@ namespace Omni.Editor.Manager
         private static bool TryGetCompatibleExistingBinding(Scene scene, out string reason)
         {
             reason = string.Empty;
-            Omni.Rendering.Radial.BakeData data = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(GetBakeAssetPath(scene));
+            Omni.Rendering.Radial.BakeData data = FindBakeAsset(scene, GetSceneGuid(scene));
             if (data == null)
             {
                 reason = "Bake asset missing";
@@ -489,8 +488,7 @@ namespace Omni.Editor.Manager
         private static bool TryMigrateExistingBakeAssetSchemaOnly(Scene scene, out string reason)
         {
             reason = string.Empty;
-            string path = GetBakeAssetPath(scene);
-            Omni.Rendering.Radial.BakeData data = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(path);
+            Omni.Rendering.Radial.BakeData data = FindBakeAsset(scene, GetSceneGuid(scene));
             if (data == null ||
                 !data.TryGetSpatialIndex(out _) ||
                 !RadialBakeSpatialQuery.HasValidSpatialIndex(FindExistingBinding(scene)))
@@ -500,7 +498,7 @@ namespace Omni.Editor.Manager
             }
 
             EditorUtility.SetDirty(data);
-            AssetDatabase.ForceReserializeAssets(new[] { path });
+            AssetDatabase.ForceReserializeAssets(new[] { AssetDatabase.GetAssetPath(data) });
             reason = "existing v2 asset reserialized without changing the scene";
             return true;
         }

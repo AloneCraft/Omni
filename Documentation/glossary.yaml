@@ -243,11 +243,3 @@ terms:
     definition:
       ja: "写像後の世界を、外から見下ろすカメラ(RadialObserverRig)。Omni Manager の「観察カメラを置く」で置く。"
       en: "A camera that looks at the mapped world from outside (RadialObserverRig). Place it with Place Observer Camera in the Omni Manager."
-
-  - id: ledger
-    category: omni
-    ja: "台帳"
-    en: "ledger"
-    definition:
-      ja: "ベイクの記録などの GUID を、パスごとに記録したファイル(ProjectSettings/Omni/Generated.manifest.json)。"
-      en: "The file that records the GUIDs of bake records and similar items for each path (ProjectSettings/Omni/Generated.manifest.json)."

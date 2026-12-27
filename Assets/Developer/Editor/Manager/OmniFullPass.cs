@@ -66,7 +66,6 @@ namespace Omni.Editor.Manager
                     failedMaterials++;
             }
 
-            RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 

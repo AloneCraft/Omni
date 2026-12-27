@@ -193,18 +193,10 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// <paramref name="template"/> の複製を一時のsourceとして資産化し、Omni版を生成して契約を確かめます。
-        /// 生成物と一時sourceは終わりに消し、GUID台帳もテスト専用の場所へ分けます。
+        /// 生成物と一時sourceは終わりに消します。
         /// </summary>
         private static void AssertGeneratedRadialMaterialExposesContract(Material template, string label)
         {
-            string manifestPath = "Temp/OmniTests/GuidManifest/TmpUrpGeneration.json";
-            string manifestFullPath = Path.GetFullPath(manifestPath);
-            if (File.Exists(manifestFullPath))
-            {
-                File.Delete(manifestFullPath);
-            }
-
-            OmniGuidManifest.SetManifestPathForTests(manifestPath);
             string generatedPath = null;
             try
             {
@@ -237,20 +229,7 @@ namespace Omni.Editor.Manager.Tests
                     AssetDatabase.DeleteAsset(generatedPath);
                 }
 
-                try
-                {
-                    AssetDatabase.DeleteAsset(GenerationTempMaterialPath);
-                    OmniGuidManifest.RemoveEntriesForSourcePathPrefix(GenerationTempMaterialPath);
-                    OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
-                }
-                finally
-                {
-                    OmniGuidManifest.SetManifestPathForTests(null);
-                    if (File.Exists(manifestFullPath))
-                    {
-                        File.Delete(manifestFullPath);
-                    }
-                }
+                AssetDatabase.DeleteAsset(GenerationTempMaterialPath);
             }
         }
 

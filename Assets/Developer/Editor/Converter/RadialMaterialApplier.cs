@@ -13,7 +13,7 @@ namespace Omni.Converter
     /// <summary>
     /// シーン内の永続Materialを事前解析し、参照を維持したままShaderをOmni版へ切り替える、
     /// または対数用ShaderのGUIDから元のShaderを見つけて戻すEditorツールです。旧生成Materialを参照するSceneの復元も
-    /// 互換経路として維持します。
+    /// 互換経路として維持します。配布物には入りません（このフォルダーの asmref で、開発リポジトリだけに入ります）。
     /// </summary>
     public static class RadialMaterialApplier
     {
@@ -75,22 +75,7 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// キャッシュを使わず、シーン内の Omni マテリアルを元に戻します。
-        /// Unity 再コンパイルでキャッシュが消えた後の復元用です。
-        /// </summary>
-        /// <summary>
-        /// シーンのマテリアルを元へ戻します。
-        /// <para>
-        /// 実装は <see cref="RadialSceneMaterialState.Revert"/> に移りました。旧実装は
-        /// 生成物のパス文字列から元を<b>推測</b>するだけで、当時の <c>Generated/User/</c>（現在の <c>Assets/Radial/User/</c>）配下・
-        /// <c>unity_builtin_extra</c>・<c>.fbx</c> 以外のコンテナの埋め込みマテリアルを
-        /// 構造的に戻せず、しかも失敗しても無言で飛ばしていました
-        /// （「復元完了」と表示されて半分残る）。
-        /// </para>
-        /// <para>
-        /// 現在はマニフェストの GUID + localId による逆引きが正規経路で、
-        /// 非アクティブオブジェクトも含め、解決できなかったスロットは必ず報告されます。
-        /// </para>
+        /// シーンのマテリアルを元へ戻します。非アクティブなオブジェクトも含め、解決できなかったスロットは必ず報告します。
         /// </summary>
         public static (int renderers, int terrains) ForceRevert()
         {

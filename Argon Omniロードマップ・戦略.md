@@ -15,7 +15,7 @@
 | **2. 0.1 では何をやろうとしているのか？** | **Unity `6000.6` 系（URP `17.6.0`）の単一環境**に集中し、**Windows (`Direct3D 12`) と Web (`WebGPU`)** を正式ターゲットとして、署名済み UPM Core パッケージ（`com.alonecraft.omni`）を初回リリースする。Logical（Timeline 段7含む）、Radial（Smooth Log $S=1$、交点方式＋CPU近傍切り出し）、Omni Manager（標準/SG/VFX変換＋Grass間接描画統合）、Virtual Geometry (VG)、Virtual Shadow Maps (VSM) をすべて **0.1 正式機能**として仕上げ、Quick Start（UPM Samples）と3大デモ（`EarthToMoon`, `SolarSystem`, `CosmicScale` の `.unitypackage`）および 29 サンプルのクリーン受入（R1〜R12）を完遂する。 |
 | **3. ロードマップは？** | **v0.1.0（基盤確立と初回公開）** → **v0.2.0（版別変換器の凍結分離による Unity 6.7/7.0 対応、DOTS / Entities Graphics 統合、2D/UI/Terrain Tree 拡張、VG/VO/Streaming アーキテクチャ再編）** → **v0.3.0〜v1.0.0（Asteria 惑星降下デモ・Moon 単体デモの公開、macOS Metal / コンソール等のマルチプラットフォーム拡大、Asset Store 正式展開）** の3段階で進める。 |
 | **4. 何を妥協するべきか？** | **「もっともらしい嘘の描画」を一切許さない（Fail Closed 原則）**。0.1 では、(1) 写像曲線の選択自由度（Smooth Log $S=1$ のみに固定）、(2) 木星・土星級の巨大単一球への極端な近接時の角張り、(3) WebGPU / Metal における長大三角形の近傍ラスタ崩れ（`barycentrics` 非対応環境での対数補間フォールバック）、(4) Deferred / 2D Renderer / DOTS / モバイル / WebGL 2、(5) 独自の品質プロファイル keyword（Shader Variant 爆発防止）、(6) 複数 Unity バージョンの同時サポートを明確に割り切る。 |
-| **5. 後方互換性の戦略は？** | **「数値データの維持」「元アセット非破壊と完全往復復元」「変換器の版別凍結」「最小公開 API」**の4層で守る。`Scalar` の 2-limb → 3-limb 拡張時も旧シリアライズ互換を維持し、`ProjectSettings/Omni/Generated.manifest.json` により生成物の再生成でも GUID を不変に保つ。標準レンダリングへの切り替え時は差分ゼロで元に戻す。Unity / URP の更新に対しては SHA-256 指紋台帳で検証し、0.2 以降は `Radial/<Unity完全版>/` ごとに旧版変換器をコピー凍結して既存動作を絶対に壊さない。 |
+| **5. 後方互換性の戦略は？** | **「数値データの維持」「元アセット非破壊と完全往復復元」「変換器の版別凍結」「最小公開 API」**の4層で守る。`Scalar` の 2-limb → 3-limb 拡張時も旧シリアライズ互換を維持し、生成物の GUID を元の資産の GUID から計算し、再生成でも不変に保つ。標準レンダリングへの切り替え時は差分ゼロで元に戻す。Unity / URP の更新に対しては SHA-256 指紋台帳で検証し、0.2 以降は `Radial/<Unity完全版>/` ごとに旧版変換器をコピー凍結して既存動作を絶対に壊さない。 |
 | **6. 類似ソフト・アセットに対する優位性は？** | **Floating Origin 系アセット**と異なりシーン書き換えゼロで超遠景と足元を1フレーム・1カメラで同時描画・Scene View 直接編集できる。**単純な対数深度シェーダー**と異なり 192-bit 固定小数点座標・UV 歪み補正・長大三角形の交点深度・物理照明分離・SSAO/Shadow/Decal/MotionVector・自動 Shader 変換器を持つ。**UE5 (LWC + Nanite + VSM)** の 64-bit double（有効53 bit）や線形カメラ視錐台の限界を超え、Unity 6 URP 上かつブラウザ（WebGPU）で宇宙〜ミクロの連続空間を実現する。 |
 
 ---
@@ -328,7 +328,7 @@ flowchart TD
     subgraph C2["第2層：利用者アセット非破壊 & 完全往復復元"]
         C2A["元 Shader / SG / VFX は一切無改変"]
         C2B["Assets/Radial/ への分離生成 (.gitignore 可)"]
-        C2C["ProjectSettings/Omni/Generated.manifest.json<br/>による再生成時の GUID 完全維持"]
+        C2C["元の資産の GUID からの計算<br/>による再生成時の GUID 維持"]
         C2D["標準レンダリングへの差分ゼロ復元<br/>(Shader / RenderQueue / Keywords / Property)"]
     end
 
@@ -359,12 +359,12 @@ Omni の最大の安全保証は、**「Omni を適用しても元のプロジ�
 1. **元アセットの非破壊原則**:
    - 利用者が作成した Shader、Shader Graph、VFX Graph、Material の元ファイル（Shader ソース）は一切書き換えない。
    - 変換された Radial 用 Shader / Shader Graph / VFX はすべて `Assets/Radial/` 配下へ派生物として出力される。`Assets/Radial/` フォルダ自体は `.gitignore` に登録してリポジトリから除外でき、必要なときにいつでも再生成できる。
-2. **GUID 台帳 (`Generated.manifest.json`) による参照不変性**:
-   - 生成された Radial 資産の論理キーと GUID の対応は `ProjectSettings/Omni/Generated.manifest.json` に永続化される（旧 `Assets/Radial/Generated.manifest.json` からの自動マイグレーションも維持）。
-   - これにより、`Assets/Radial/` を完全に削除してから再生成しても、**同じ論理キーの Shader / VFX には必ず同一の GUID が割り当てられ**、Material や Scene からの参照切れが絶対に起きない。
+2. **計算した GUID による参照不変性**:
+   - 対数用の Shader、VFX、Material の写し、焼き込みデータの GUID は、元の資産の GUID と種類だけから計算する。GUID を覚える記録のファイルは持たない。
+   - これにより、`Assets/Radial/` を完全に削除してから再生成しても、**同じ元の資産からは必ず同一の GUID が作られ**、Material や Scene からの参照が切れない。元の資産を移動しても、名前を変えても同じである。
 3. **標準レンダリングへの差分ゼロ復元**:
-   - Omni Manager で「Radial レンダリング」を適用する際、`Assets/Radial/Mappings` 配下の台帳および `EditorJsonUtility` スナップショットに、変更前の Material の `shader`、`renderQueue`、`shaderKeywords`、全プロパティ値、および Scene の `RadialCamera` / `RadialBakeBinding` 付加状態を記録する。
-   - 「標準レンダリング」へ戻した際は、これらの記録から **Material・VFX・Scene を適用前とビット単位（YAML 差分ゼロ）で同一の状態に復元**する。この往復復元は受入テスト（R3 / R9）で常時自動検証される。
+   - 対数へ切り替えるときは、Material の Shader の欄だけを対数用へ替える。標準へ戻すときは、対数用 Shader の GUID から元の Shader を逆算して欄を戻す。変更前の値を控えるファイルは持たない。
+   - 対数の間に編集していない Material は、切り替える前と 1 バイトも違わない。直接書き換えられない Material は写しを作り、参照だけを差し替えて戻す。設計は [切り替えの記録を無くす設計](DevelopmentDocs/Plans/0.1.0/RecordFreeSwitching.md)。
 
 ### 5.4 第3層：Unity / URP バージョンアップに対する互換性戦略（指紋検証と版別凍結）
 

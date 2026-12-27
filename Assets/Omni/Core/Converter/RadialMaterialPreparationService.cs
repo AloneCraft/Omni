@@ -8,10 +8,10 @@ using UnityEngine;
 namespace Omni.Converter
 {
     /// <summary>
-    /// 元MaterialからRadial ShaderとRadial Materialを確保する共通Editorサービスです。
+    /// 元MaterialからRadial Shaderを確保する共通Editorサービスです。
     /// Manager UIとScene BRGの双方が同じ生成順序を利用し、検証だけの呼び出しとは分離します。
     /// </summary>
-    public static class RadialMaterialPreparationService
+    public static partial class RadialMaterialPreparationService
     {
         private static Func<string, string> s_ShaderGenerator;
         private static Func<string, bool> s_ShaderPatchExclusion;
@@ -119,128 +119,8 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 元Materialに対応するRadial Materialを、Shader生成後に確保します。
-        /// </summary>
-        /// <param name="source">SceneまたはManagerが保持する永続元Materialです。</param>
-        /// <param name="regenerateShader">既存Shaderも現在のパッチャで更新する場合はtrueです。</param>
-        /// <param name="generated">確保済みRadial Materialです。元からRadialの場合はsource自身です。</param>
-        /// <param name="changed">生成物の作成、移行、または再生成を行った場合はtrueです。</param>
-        /// <param name="reason">失敗時の一次原因です。</param>
-        /// <returns>Radial契約を満たすMaterialを確保できた場合はtrueです。</returns>
-        public static bool TryEnsure(
-            Material source,
-            bool regenerateShader,
-            out Material generated,
-            out bool changed,
-            out string reason)
-        {
-            generated = null;
-            changed = false;
-            reason = string.Empty;
-            if (source == null || source.shader == null)
-            {
-                reason = "Source Material or Shader is missing.";
-                return false;
-            }
-
-            bool sourceIsRadialDecal = IsGeneratedRadialDecal(source.shader, out reason);
-            if (!string.IsNullOrEmpty(reason))
-            {
-                return false;
-            }
-
-            if (OmniShaderCatalogResolver.TryResolveSource(
-                    source.shader,out _,out _))
-            {
-                generated = source;
-                return true;
-            }
-
-            if (OmniShaderCatalogResolver.TryResolveConflictingOmniName(
-                    source.shader,out _,out Shader expectedOmniShader))
-            {
-                reason = "Material references a non-canonical Shader with a shipped Omni name: " +
-                    AssetDatabase.GetAssetPath(source.shader) + " (expected " +
-                    AssetDatabase.GetAssetPath(expectedOmniShader) + ").";
-                return false;
-            }
-
-            if (RadialMaterialContract.DeclaresRadialTransform(source) ||
-                sourceIsRadialDecal)
-            {
-                generated = source;
-                return true;
-            }
-
-            string sourcePath = AssetDatabase.GetAssetPath(source);
-            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
-            if (!EditorUtility.IsPersistent(source) ||
-                string.IsNullOrEmpty(sourcePath) ||
-                string.IsNullOrEmpty(shaderPath))
-            {
-                reason = $"Radial generation requires persistent source assets: {source.name}";
-                return false;
-            }
-
-            string destination =
-                RadialMaterialConverter.GetOmniMaterialOutputPath(source);
-            if (string.IsNullOrEmpty(destination))
-            {
-                reason = $"Radial Material output path is unavailable: {sourcePath}";
-                return false;
-            }
-
-            Material existingDestination =
-                AssetDatabase.LoadAssetAtPath<Material>(destination);
-            bool destinationExisted = existingDestination != null;
-            if (!OmniGuidManifest.TryPrepareGeneratedPathForSource(
-                    destination,
-                    source,
-                    out bool migrated,
-                    out reason))
-            {
-                return false;
-            }
-            changed |= migrated;
-
-            if (!TryResolveRadialShaderInternal(
-                    source.shader,true,regenerateShader,out Shader radialShader,
-                    out bool shaderChanged,out _,out reason))
-            {
-                return false;
-            }
-            changed|=shaderChanged;
-
-            bool destinationShaderChanged =
-                existingDestination != null && existingDestination.shader != radialShader;
-            generated = RadialMaterialConverter.ConvertMaterial(source, radialShader);
-            bool generatedIsRadialDecal = IsGeneratedRadialDecal(
-                generated != null ? generated.shader : null, out reason);
-            if (generated == null || generated.shader == null ||
-                generated.shader != radialShader ||
-                !generated.shader.isSupported ||
-                !string.IsNullOrEmpty(reason) ||
-                (!RadialMaterialContract.DeclaresRadialTransform(generated) &&
-                 !generatedIsRadialDecal))
-            {
-                if (string.IsNullOrEmpty(reason))
-                    reason = $"Generated Radial Material is invalid: {destination}";
-                generated = null;
-                return false;
-            }
-
-            changed |= !destinationExisted || destinationShaderChanged;
-            return true;
-        }
-
-        /// <summary>
-        /// 元Materialを描くRadial Shaderだけを確保します。Radial Materialの写し（<c>Assets/Radial/Project</c> など）は作りません。
-        /// <para>
-        /// Scene BRGのsidecarは元Materialの値を写し、ShaderだけをRadial ShaderのBRG版にするので、写しを使いません。
-        /// 以前のScene BRGは<see cref="TryEnsure"/>で写しを作り、そのShaderを読んでいました。対数への切替は元Materialの
-        /// Shaderを直接差し替えるので写しを作らず、標準へ戻した直後の自動準備だけが全Materialの写しを1件ずつ作って
-        /// 取り込んでいました（URP 3DサンプルのTerminalでRefresh 71回、34.6秒）。
-        /// </para>
+        /// 元Materialを描くRadial Shaderを確保します。Radial Materialの写しは作りません。Scene BRGのsidecarは元Materialの値を写し、
+        /// ShaderだけをRadial ShaderのBRG版にするので、写しは要りません（写しを1件ずつ作って取り込むと、準備が大きく遅くなります）。
         /// </summary>
         /// <param name="source">SceneまたはManagerが保持する永続元Materialです。</param>
         /// <param name="radialShader">元MaterialのRadial Shaderです。元からRadialならそのShaderです。</param>
@@ -268,7 +148,6 @@ namespace Omni.Converter
                 return false;
             }
 
-            // 判定の順序と条件は TryEnsure と同じです（写しを作るかどうかだけが違います）。
             bool sourceIsRadialDecal = IsGeneratedRadialDecal(source.shader, out reason);
             if (!string.IsNullOrEmpty(reason))
             {

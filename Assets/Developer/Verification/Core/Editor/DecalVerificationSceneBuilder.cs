@@ -41,13 +41,12 @@ namespace Omni.Verification.Editor
         {
             var paths = new List<string> { ScenePath };
             AddDevelopmentScenePaths(paths);
-            return BuildScenes(paths, paths, CreateSceneMaterials, RadialMaterialConverter.SaveGuidManifest);
+            return BuildScenes(paths, paths, CreateSceneMaterials);
         }
 
         private static string BuildScenes(
             IReadOnlyList<string> paths, IReadOnlyList<string> sceneKinds,
-            Func<(List<Material> Decals, Material Receiver, Material Marker)> getMaterials,
-            Action saveMaterialManifest = null)
+            Func<(List<Material> Decals, Material Receiver, Material Marker)> getMaterials)
         {
             ValidateEditorState(paths);
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
@@ -68,7 +67,6 @@ namespace Omni.Verification.Editor
                 var (decals, receiver, marker) = getMaterials();
                 if (decals.Count != paths.Count)
                     throw new InvalidOperationException("Each Decal scene needs exactly one projector material.");
-                saveMaterialManifest?.Invoke();
                 for (int index = 0; index < paths.Count; index++)
                 {
                     EnsureFolder(Path.GetDirectoryName(paths[index])?.Replace('\\', '/'));

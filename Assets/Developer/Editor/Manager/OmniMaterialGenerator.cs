@@ -8,24 +8,11 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// Omni マテリアルの生成を管理します。<see cref="RadialMaterialConverter"/> のラッパーです。
+    /// 元の Material から、対数用の Material の写しを作る開発用の入口です。製品の切り替えは写しを作らず、
+    /// 元の Material のシェーダーを直接替えます。配布物には入りません（このフォルダーの asmref で、開発リポジトリだけに入ります）。
     /// </summary>
-    [InitializeOnLoad]
     public static class OmniMaterialGenerator
     {
-        static OmniMaterialGenerator()
-        {
-            RadialMaterialPreparationService.RegisterShaderGenerator(
-                OmniShaderGenerator.Generate);
-            RadialMaterialPreparationService.RegisterShaderPatchExclusion(
-                OmniMaterialScanner.IsShaderPatchExcluded);
-            RadialMaterialPreparationService.RegisterShaderStaleness(
-                path => OmniShaderGenerator.IsGeneratedShaderStale(path, out _));
-            Omni.Editor.Build.OmniSsaoResourceAdapter.RegisterGenerator(OmniShaderGenerator.GenerateSsao);
-            Omni.Editor.Build.OmniScreenSpaceShadowsAdapter.RegisterGenerator(
-                OmniShaderGenerator.GenerateScreenSpaceShadows);
-        }
-
         /// <summary>
         /// 指定された元マテリアルから Omni 版を生成します。
         /// </summary>
@@ -99,33 +86,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 既に Omni 版が存在するかどうかを返します。
-        /// </summary>
-        public static bool Exists(Material source)
-        {
-            if (source == null) return false;
-            string srcPath = AssetDatabase.GetAssetPath(source);
-            if (string.IsNullOrEmpty(srcPath)) return false;
-
-            // source が既に生成済みパス（Assets/Radial/**）を指している場合、
-            // source 自身が Omni 版です。ここで GetOmniOutputPath をさらに掛けると
-            // パスが二重化し、常に存在しないアセットを探すことになります
-            // （OmniSceneScanner.CollectSummary で実際に踏んだのと同じバグ）。
-            if (RadialSourceResolver.IsGeneratedPath(srcPath))
-            {
-                return true;
-            }
-
-            // サブアセット（埋め込みマテリアル等）にも対応した Material 版オーバーロードを
-            // 使う（パス版はコンテナの出力先を返すため、埋め込みマテリアルでは常に
-            // 見つからない）。
-            string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(source);
-            return !string.IsNullOrEmpty(omniPath) &&
-                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null;
-        }
-
-        /// <summary>
-        /// 既存の Omni 版を削除して再生成します。
+        /// 既にある写しの GUID を変えずに、中身を作り直します。
         /// </summary>
         public static Material Regenerate(Material source)
         {
@@ -158,7 +119,6 @@ namespace Omni.Editor.Manager
                 return null;
             }
 
-            RadialMaterialConverter.SaveGuidManifest();
             // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
             RadialGlobalRenderSystem.MarkDirty();
             return generated;

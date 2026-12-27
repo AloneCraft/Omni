@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Omni;
 using Omni.Bake;
+using Omni.Converter;
 using Omni.Core;
 using Omni.Localization;
 using UnityEditor;
@@ -787,11 +788,33 @@ namespace Omni.Editor.Manager
 
         // ── アセット入出力 ────────────────────────────────
 
-        private static string GetBakeAssetPath(Scene scene)
+        private const string BakeSuffix = ".RadialBake.asset";
+
+        /// <summary>
+        /// 焼き込みのデータの GUID を、Scene の GUID だけから計算します（純関数）。データを消して作り直しても、
+        /// 別の PC で作っても、Scene の焼き込みへの参照が切れません。
+        /// </summary>
+        internal static string ComputeBakeGuid(string sceneGuid) =>
+            OmniVfxCopyLedger.Hash("omni-scene-bake|" + sceneGuid.ToLowerInvariant());
+
+        /// <summary>Scene の焼き込みのデータを返します。無ければ null です。</summary>
+        private static Omni.Rendering.Radial.BakeData FindBakeAsset(Scene scene, string sceneGuid)
         {
-            string sceneName = string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name;
-            return $"Assets/Radial/Bake/{sceneName}.RadialBake.asset";
+            if (!string.IsNullOrEmpty(sceneGuid))
+            {
+                Omni.Rendering.Radial.BakeData own = AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(
+                    AssetDatabase.GUIDToAssetPath(ComputeBakeGuid(sceneGuid)));
+                if (own != null) return own;
+            }
+
+            // GUID を計算で決める前に作ったデータと、保存していない Scene のデータは、Scene の名前で置いてあります。
+            Omni.Rendering.Radial.BakeData named =
+                AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(GetNamedBakePath(scene));
+            return named != null && (named.SceneGuid == sceneGuid || string.IsNullOrEmpty(named.SceneGuid)) ? named : null;
         }
+
+        private static string GetNamedBakePath(Scene scene) => OmniGeneratedAssetPaths.BakeRoot + "/" +
+            (string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name) + BakeSuffix;
 
         private static string GetSceneGuid(Scene scene) =>
             AssetDatabase.AssetPathToGUID(scene.path, AssetPathToGUIDOptions.OnlyExistingAssets);
@@ -805,44 +828,28 @@ namespace Omni.Editor.Manager
 
         private static Omni.Rendering.Radial.BakeData LoadOrCreateBakeAsset(Scene scene, string sceneGuid)
         {
-            string path = GetBakeAssetPath(scene);
-            UnityEngine.Object existing = AssetDatabase.LoadMainAssetAtPath(path);
-            if (existing is Omni.Rendering.Radial.BakeData existingData &&
-                (existingData.SceneGuid == sceneGuid || string.IsNullOrEmpty(existingData.SceneGuid)))
+            Omni.Rendering.Radial.BakeData existing = FindBakeAsset(scene, sceneGuid);
+            if (existing != null) return existing;
+
+            bool saved = !string.IsNullOrEmpty(sceneGuid);
+            string path = saved
+                ? OmniGeneratedAssetPaths.BakeRoot + "/" + sceneGuid + BakeSuffix
+                : GetNamedBakePath(scene);
+            OmniGeneratedAssets.EnsureFolder(path);
+            // 別のものが同じ場所にあっても、上書きしません。
+            if (File.Exists(Path.GetFullPath(path))) path = AssetDatabase.GenerateUniqueAssetPath(path);
+
+            if (!saved)
             {
-                return existingData;
+                // 保存していない Scene には GUID が無いので、データの GUID も計算できません。
+                Omni.Rendering.Radial.BakeData unsaved = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
+                AssetDatabase.CreateAsset(unsaved, path);
+                return unsaved;
             }
 
-            // 別フォルダーの同名Sceneや不一致のRegistryがあっても、他の既存資産を上書きしません。
-            if (existing != null)
-            {
-                path = AssetDatabase.GenerateUniqueAssetPath(path);
-            }
-
-            string dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir) && !AssetDatabase.IsValidFolder(dir))
-            {
-                Directory.CreateDirectory(Path.GetFullPath(dir));
-                AssetDatabase.Refresh();
-            }
-
-            // Assets/Radial/ は削除→再生成しうるキャッシュ。GUIDマニフェストへ登録し、
-            // 次回生成時も同じGUIDになるようにする（マテリアル/シェーダー生成物と同じ方式）。
-            Omni.Converter.OmniGuidManifest.PinGuidIfKnown(path);
-
-            Omni.Rendering.Radial.BakeData created = ScriptableObject.CreateInstance<Omni.Rendering.Radial.BakeData>();
-            AssetDatabase.CreateAsset(created, path);
-            Omni.Converter.OmniGuidManifest.RecordGuid(path, created);
-            Omni.Converter.OmniGuidManifest.SaveResult saveResult =
-                Omni.Converter.OmniGuidManifest.SaveIfDirty(
-                    Omni.Converter.OmniGuidManifest.SaveIntent.BestEffortMetadata);
-            if (saveResult.IsDeferred)
-            {
-                Debug.LogWarning(
-                    "[OmniGuidManifest] Bake GUID metadata persistence is deferred: " +
-                    saveResult.Reason);
-            }
-            return created;
+            OmniGeneratedAssets.CreateScriptableObject<Omni.Rendering.Radial.BakeData>(path, ComputeBakeGuid(sceneGuid));
+            return AssetDatabase.LoadAssetAtPath<Omni.Rendering.Radial.BakeData>(path) ??
+                throw new IOException("Could not create the bake data: " + path);
         }
 
         private static void EnsureBinding(Scene scene, Omni.Rendering.Radial.BakeData data, List<Renderer> renderers)

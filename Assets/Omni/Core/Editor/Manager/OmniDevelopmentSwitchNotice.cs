@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager
     /// 保存を止めると、Domain Reload（コンパイルのたび）でMaterialがディスクから読み直されて対数が解けるため、保存は止められません。
     /// </para>
     /// <para>
-    /// 書き換わった資産はコミットしてよい（GUID台帳も同じコミットに含める。DevelopmentDocs/RadialGenerator.md）ので、実行前に確認し、
+    /// 書き換わった資産はコミットしてよい（DevelopmentDocs/RadialGenerator.md）ので、実行前に確認し、
     /// 適用後の状態は、切替欄の「Omni が変えたアセット」とその一覧で確かめます。戻すときは「標準レンダリング」を使います。
     /// 対数の間に編集していないMaterialは、切り替える前と1バイトも変わらない状態へ戻ります。
     /// 配布パッケージには含めません（<c>OMNI_DEVELOPMENT</c> のときだけコンパイルします）。
@@ -45,8 +45,7 @@ namespace Omni.Editor.Manager
         internal static string ConfirmationMessage() =>
             OmniL10n.Tr(
                     "The switch rewrites tracked source assets (.mat / .unity), so they show up as git changes.\n\n"
-                    + "You may commit them in the converted state; include ProjectSettings/Omni/Generated.manifest.json in the same commit, "
-                    + "because it keeps the GUIDs of the generated assets. To restore the assets and update the ledger, select Standard Rendering and apply it in the Manager.\n\n"
+                    + "You may commit them in the converted state. To restore the assets, select Standard Rendering and apply it in the Manager.\n\n"
                     + "Continue?");
     }
 }

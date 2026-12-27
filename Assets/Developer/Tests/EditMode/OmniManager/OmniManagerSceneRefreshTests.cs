@@ -45,8 +45,6 @@ namespace Omni.Editor.Manager.Tests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            OmniGuidManifest.SetPersistenceFailureForTests(null);
-            OmniGuidManifest.SetManifestPathsForTests(null,null);
             if(m_Window!=null)
             {
                 Object.DestroyImmediate(m_Window);
@@ -192,58 +190,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(standard.Succeeded,Is.True,standard.Reason);
             Assert.That(standard.FinalState.IsFullyUnity,Is.True);
             Assert.That(standard.FinalState.Materials.DiagnosticSlots,Is.Zero);
-        }
-
-        [Test]
-        public void TerrainBasemapModule_ManifestIoFailureStillRestoresStandardState()
-        {
-            const string canonicalPath =
-                "Temp/OmniTests/GuidManifestSwitch/ProjectSettings/Omni/Generated.manifest.json";
-            const string legacyPath =
-                "Temp/OmniTests/GuidManifestSwitch/Assets/Radial/Generated.manifest.json";
-            string canonicalFullPath=Path.GetFullPath(canonicalPath);
-            if(File.Exists(canonicalFullPath))
-            {
-                File.Delete(canonicalFullPath);
-            }
-
-            // 切替は元Materialをその場で差し替えるため、切替自体はGUID manifestを書き換えません。
-            // 保存できない保留中の変更がある状態を、この試験用のlegacy manifestの移行で用意します
-            // （以前はプロジェクトの Assets/Radial/Generated.manifest.json が偶然あることに頼っていました。
-            // そのフォルダは追跡されず、無ければ保留中の変更が生じず試験が成立しません）。
-            string legacyFullPath=Path.GetFullPath(legacyPath);
-            Directory.CreateDirectory(Path.GetDirectoryName(legacyFullPath));
-            File.WriteAllText(legacyFullPath,
-                "{\n  \"version\": 2,\n  \"entries\": [\n    {\n" +
-                "      \"path\": \"Assets/Radial/User/Test/Generated.shader\",\n" +
-                "      \"guid\": \"0123456789abcdef0123456789abcdef\",\n" +
-                "      \"sourceGuid\": \"fedcba9876543210fedcba9876543210\",\n" +
-                "      \"sourceLocalId\": 123456,\n" +
-                "      \"sourceName\": \"Source Asset\"\n    }\n  ]\n}");
-
-            using var suspension=OmniComparisonAssets.SuspendForTests();
-            OmniGuidManifest.SetManifestPathsForTests(canonicalPath,legacyPath);
-            OmniGuidManifest.SetPersistenceFailureForTests(_=>
-                new IOException("Win32 IO returned 1224."));
-            Assert.That(OmniGuidManifest.HasPendingChanges,Is.True,
-                "legacy manifestの移行で保留中の変更が生じていること");
-            EditorSceneManager.OpenScene(TerrainBasemapScene,OpenSceneMode.Single);
-
-            RadialRenderingSwitch.RadialRenderingSwitchResult radial=
-                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
-            Assert.That(radial.Succeeded,Is.True,radial.Reason);
-            Assert.That(radial.FinalState.IsFullyRadial,Is.True);
-            Assert.That(radial.ManifestPersistenceDeferred,Is.True);
-
-            RadialRenderingSwitch.RadialRenderingSwitchResult standard=
-                RadialRenderingSwitch.TrySwitch(RadialRenderingSwitch.RenderingMode.Standard);
-
-            Assert.That(standard.Succeeded,Is.True,standard.Reason);
-            Assert.That(standard.FinalState.IsFullyUnity,Is.True);
-            Assert.That(standard.FinalState.Materials.DiagnosticSlots,Is.Zero);
-            Assert.That(standard.ManifestPersistenceDeferred,Is.True);
-            Assert.That(standard.ManifestPersistenceReason,Does.Contain("1224"));
-            Assert.That(File.Exists(canonicalFullPath),Is.False);
         }
 
         // 「変換できない Material」の見本は、組み込みの Legacy Shader のまま保つ必要があります。

@@ -134,7 +134,6 @@ namespace Omni.Editor.Manager
                 else failed.Add(graphTargets[i]);
             }
 
-            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.Refresh();
             return (generated, skipped, failed);
         }
@@ -256,7 +255,6 @@ namespace Omni.Editor.Manager
                 AssetDatabase.StopAssetEditing();
             }
 
-            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.Refresh();
             return (generated, skipped, failed);
         }

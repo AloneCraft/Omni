@@ -123,9 +123,8 @@ Create メニューから作る資産です。型の詳しい項目は、生成�
 | 自作のシェーダー・Shader Graph の写し | `Assets/Radial/User/` |
 | Packages 由来の Shader Graph の写し | `Assets/Radial/Packages/<パッケージ名>/` |
 | 複製した URP の Pass ファイル | `Assets/Radial/Hlsl/` |
-| GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` |
 
-変換した Shader と HLSL の写しの GUID は、元の Asset の GUID から計算し、書き出す前に `.meta` へ書きます。台帳は、生成した Material とベイクの記録の GUID を、パスごとに記録します。生成物を手で編集すると、出力の指紋が合わなくなり、上書きが止まります。
+変換した Shader と HLSL の写しの GUID は、元の Asset の GUID から計算し、書き出す前に `.meta` へ書きます。生成物を手で編集すると、出力の指紋が合わなくなり、上書きが止まります。
 
 ## 根拠にしたソース
 

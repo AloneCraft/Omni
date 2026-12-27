@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: 313fa352714e5515
+translationOf: e73736d8ed2e1fd2
 ---
 # Migration guide
 
@@ -15,7 +15,7 @@ Before you upgrade, we recommend that you switch back to Standard Rendering and 
 | Prerequisite | Content |
 | --- | --- |
 | Generated files are separate from the package itself | The logarithmic versions that Omni creates from the URP Shaders in your project are saved in `Assets/Radial`. This location is separate from the purchased package, so updating the package does not overwrite them. |
-| The manifest keeps the GUIDs of generated Materials | `ProjectSettings/Omni/Generated.manifest.json` records the correspondence between the GUIDs of generated Materials and bake records and the original Assets. The GUIDs of converted Shaders are computed from the GUID of the original Asset, so they are not recorded. In a project where a Scene refers to generated Materials and similar, include this file in version control and backups. Even if you delete the generated folder, the same GUIDs are restored at regeneration as long as the manifest remains. The old `Assets/Radial/Generated.manifest.json` remains as the source for the first migration read, but Omni does not rewrite or delete it. |
+| The GUIDs of generated files are computed | The GUIDs of converted Shaders, Material copies, and bake data are computed from the GUID of the original Asset or Scene. They stay the same when you delete `Assets/Radial` and create the files again. Bake data from before that is named after the Scene is used as it is, with its GUID unchanged |
 | Old generated files are shown as "Needs Regeneration" | In the Shaders tab of the Omni Manager, the state of each generated Shader is shown as one of `Exists`, `Omni-Ready`, `Not Generated` or `Needs Regeneration`. `Needs Regeneration` means the generated file no longer matches the output of the current generator. |
 
 ## When you upgrade Unity and URP
@@ -26,7 +26,7 @@ Omni's conversion rewrites the source text of URP Shaders. If the version of URP
 
 1. Check in the [Compatibility matrix](../Compatibility/index.md) that the version you are upgrading to is within the supported range. The supported range for 0.1.0 is the Unity 6000.7 series, URP 17.7.x, Shader Graph 17.7.x and VFX Graph 17.7.x. The lowest Unity version that the package manifest specifies is 6000.7.1f1, which is also the version used for development and verification.
 2. **Unity 7.0 is not supported.** In the developers' check (Unity 7000.0.0a8 and URP 17.7.0, 2026-10-13), 39 of the 66 URP Package Samples Materials (36 Lit, 2 Particles Unlit and 1 fixed-function 3DText) showed the diagnostic display, and SSAO was not applied either.
-3. Before you upgrade, commit your work to version control. Include `Assets/Radial` and `ProjectSettings/Omni/Generated.manifest.json`.
+3. Before you upgrade, commit your work to version control. Include `Assets/Radial`.
 
 ### Steps
 

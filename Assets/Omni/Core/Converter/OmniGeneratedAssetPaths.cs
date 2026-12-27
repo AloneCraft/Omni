@@ -32,11 +32,8 @@ namespace Omni.Converter
         /// <summary>Unity AssetではないOmniのプロジェクト設定データのルートです。</summary>
         public const string ProjectSettingsRoot = "ProjectSettings/Omni";
 
-        /// <summary>再生成時もGUIDを維持するためのプロジェクト固有マニフェストです。</summary>
-        public const string GuidManifestPath = ProjectSettingsRoot + "/Generated.manifest.json";
-
-        /// <summary>初回移行時だけ読み取る旧GUIDマニフェストです。書込み・削除は行いません。</summary>
-        public const string LegacyGuidManifestPath = UserDataRoot + "/Generated.manifest.json";
+        /// <summary>Scene の焼き込みのデータの保存先です。</summary>
+        public const string BakeRoot = UserDataRoot + "/Bake";
 
         /// <summary>その場で書き換えられないMaterialの、対数用の写しの保存先です。</summary>
         public const string ManagedBuiltInMaterialRoot = UserDataRoot + "/ManagedBuiltInMaterials";

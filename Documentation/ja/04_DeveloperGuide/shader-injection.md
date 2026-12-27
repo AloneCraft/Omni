@@ -39,11 +39,10 @@ Omni は、対数描画へ切り替えるときに、シェーダーと Shader G
 | 自作のシェーダー・Shader Graph の写し | `Assets/Radial/User/`(元の `Assets/` か `Packages/` を外した相対パス) |
 | Packages 由来の Shader Graph の写し | `Assets/Radial/Packages/<パッケージ名>/` |
 | 複製した URP の Pass ファイル | `Assets/Radial/Hlsl/`(元の論理パスを保つ) |
-| GUID の台帳 | `ProjectSettings/Omni/Generated.manifest.json` |
 
 変換した Shader と、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。書き出す前に、その GUID で `.meta` を書くので、対数の状態で保存した Material をコミットしても、別のクローンで参照が切れません。足りない Shader は、対数へ切り替えるときと、ビルドの前に、作り直します。
 
-台帳は、生成した Material とベイクの記録の GUID を、パスごとに記録します。**生成した Material を参照する Scene があるときは、`Generated.manifest.json` をバージョン管理へ含めてください。**
+生成物の GUID は、すべて計算で決まります。どの生成物にどの GUID を付けたかを書いた記録は、ありません。
 
 `Assets/Radial/` の中身そのものは、再生成できるので、バージョン管理に含めないのが標準です。
 
@@ -117,7 +116,7 @@ Omni の公開の識別子は、次の形に統一されています。自作の
 | 代わりのシェーダーの登録 | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`、`Select`、`TryMatchProperties` |
 | 確認済みの記録 | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs` | `Confirm`、`Evaluate`、`ApproveSilentHit`、`DefaultAssetPath` |
 | 視線の警告の記録 | `Assets/Omni/Core/Converter/OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
-| GUID の台帳 | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `ProjectSettings/Omni/Generated.manifest.json` |
+| 生成物の GUID の計算 | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
 | 拒否文と診断 | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | 「変換を拒否する文」「Pass単位の診断」 |
 
 ## 関連

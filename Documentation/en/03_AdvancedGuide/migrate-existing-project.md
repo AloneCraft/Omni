@@ -2,7 +2,7 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: d6817fd87f64480a
+translationOf: be4ef33247f75d21
 ---
 # Migrate an existing project to Omni
 
@@ -33,10 +33,9 @@ Record the source shader name, switch rendering mode, then inspect the same mate
 1. Put the project under version control, or copy it.
 2. Omni creates generated files in the following places. Put them under version control.
    - `Assets/Radial`: things generated from your URP, such as the logarithmic versions of Shaders
-   - `ProjectSettings/Omni/Generated.manifest.json`: the correspondence between the GUIDs of generated files and the original Assets
    - `ProjectSettings/Omni/RenderingMode.json`: a record of the chosen rendering mode
 
-Before you update Omni as well, put `Assets/Radial` and `Generated.manifest.json` under version control or into a backup.
+Before you update Omni as well, put `Assets/Radial` under version control or into a backup.
 
 ### 2. Check the Renderer and the environment
 

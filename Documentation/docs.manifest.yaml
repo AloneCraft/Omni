@@ -1386,7 +1386,7 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/README.md
           - Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs
-          - Assets/Omni/Core/Converter/OmniGuidManifest.cs
+          - Assets/Omni/Core/Converter/OmniGeneratedAssets.cs
           - "website:src/content/docs/ja/omni/reference/files/project-files.md"
         brief: "Assets/Radial の各フォルダ、ProjectSettings/Omni の各ファイルの役割、バージョン管理に入れるかどうか、消したときにどうなるかを表にする。"
       - id: api.editor-ui

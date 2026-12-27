@@ -191,12 +191,11 @@ namespace Omni.Editor.Manager.Issues
                 var path = AssetDatabase.GetAssetPath(shader);
                 if (!mapped && !string.IsNullOrEmpty(path))
                 {
-                    source = OmniGuidManifest.ResolveSource(path) as Shader;
-                    if (source != null) converted = shader;
-                    else if (OmniGuidManifest.TryGetGeneratedPathForSource(shader, out string generated))
+                    if (OmniGeneratedShaderGuid.TryFindSource(shader, out source)) converted = shader;
+                    else
                     {
-                        source = shader;
-                        converted = AssetDatabase.LoadAssetAtPath<Shader>(generated);
+                        converted = AssetDatabase.LoadAssetAtPath<Shader>(RadialMaterialConverter.GetOmniOutputPath(path));
+                        if (converted != null) source = shader;
                     }
                 }
                 OmniConversionVerdict verdict = null;

@@ -102,7 +102,7 @@ public static class MyBuild
 
 - 対象のプラットフォームは[プラットフォームの互換性](platforms.md)、URP の設定は[レンダリングパイプラインの設定](rendering-pipeline.md)です。
 - 対数版のシェーダーの作り方は[シェーダー変換](shader-conversion.md)にあります。
-- 生成物(`Assets/Radial`)と、生成物の台帳(`ProjectSettings/Omni/Generated.manifest.json`)は、バージョン管理とバックアップへ含めてください。ベイクの記録は、台帳が残っていれば、再生成のとき同じ GUID を復元できます。対数用の Shader と、Omni の Material の複製の GUID は、台帳が無くても変わりません。
+- 生成物(`Assets/Radial`)は、バージョン管理とバックアップへ含めてください。生成物が無くなっても、対数用の Shader と Omni の Material の複製は対数への切り替えで、ベイクのデータは新しくベイクしたときに、いつも同じ GUID で作られます。
 
 ## 注意
 

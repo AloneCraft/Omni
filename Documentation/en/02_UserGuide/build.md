@@ -2,7 +2,7 @@
 id: guide.build
 status: draft
 description: The preparation done automatically before a Player build that uses Logarithmic Rendering, the preparation needed when you call BuildPipeline.BuildPlayer directly, the conditions under which a build stops, and how to read the messages.
-translationOf: 46849a39f2980485
+translationOf: cd4401d7ad275a88
 ---
 # Building a player
 
@@ -103,7 +103,7 @@ There are no Omni-specific settings for builds in the Inspector. Use the followi
 
 - For target platforms, see [Platform compatibility](platforms.md); for URP settings, [Render pipeline settings](rendering-pipeline.md).
 - How the logarithmic shaders are made is in [Shader conversion](shader-conversion.md).
-- Include the generated files (`Assets/Radial`) and the ledger of generated files (`ProjectSettings/Omni/Generated.manifest.json`) in version control and backups. For bake records, if the ledger remains, the same GUIDs can be restored when regenerating. The GUIDs of logarithmic Shaders and of Omni copies of Materials do not change even without the ledger.
+- Include the generated files (`Assets/Radial`) in version control and backups. If they are lost, they are created again, always with the same GUIDs: logarithmic Shaders and Omni copies of Materials when you switch to logarithmic rendering, and bake data when you bake again.
 
 ## Notes
 

@@ -14,7 +14,7 @@ description: "既存の Timeline 資産を引き継ぐ手順と Unity・URP を�
 | 前提 | 内容 |
 | --- | --- |
 | 生成物は、パッケージ本体と分かれている | Omni が、プロジェクトの URP の Shader から作った対数版は、`Assets/Radial` に保存されます。購入したパッケージ本体とは別の場所なので、パッケージを更新しても、上書きされません |
-| 生成した Material の GUID を、マニフェストが保つ | `ProjectSettings/Omni/Generated.manifest.json` が、生成した Material とベイクの記録の GUID と、元の Asset の対応を記録します。変換した Shader の GUID は、元の Asset の GUID から計算するので、記録しません。Scene が、生成した Material などを参照しているプロジェクトでは、このファイルを、バージョン管理とバックアップに含めてください。生成フォルダを消しても、マニフェストが残っていれば、再生成のときに同じ GUID を復元します。古い `Assets/Radial/Generated.manifest.json` は、最初の移行の読み取り元として残りますが、Omni は、書き換えたり消したりしません |
+| 生成物の GUID は、計算で決まる | 変換した Shader、Material の複製、ベイクのデータの GUID は、元の Asset や Scene の GUID から計算します。`Assets/Radial` を消して作り直しても、同じ GUID になります。Scene の名前が付いた前からのベイクのデータは、GUID を変えずにそのまま使います |
 | 古い生成物は、「要再生成」と表示される | Omni Manager のシェーダータブで、Shader の生成物の状態が、`対数版あり`、`対応済`、`未生成`、`要再生成` のどれかで表示されます。`要再生成` は、生成物が、現在の生成器の出力と食い違う状態です |
 
 ## Unity と URP の版を上げるとき
@@ -25,7 +25,7 @@ Omni の変換は、URP の Shader のソースを文字列として書き換え
 
 1. [対応表](../Compatibility/index.md) で、上げる先の版が、対応範囲に入っているかを確かめます。0.1.0 の対応範囲は、Unity 6000.7 系、URP 17.7.x、Shader Graph 17.7.x、VFX Graph 17.7.x です。パッケージが指定する最低の Unity は 6000.7.1f1 で、開発と検証に使っている版も 6000.7.1f1 です。
 2. **Unity 7.0 は、未対応です。** 開発側の確認(Unity 7000.0.0a8 と URP 17.7.0、2026-10-13)では、URP Package Samples の Material 66 件のうち 39 件(Lit 36、Particles Unlit 2、固定機能の 3DText 1)が診断表示になり、SSAO も入りませんでした。
-3. 版を上げる前に、作業を、バージョン管理へコミットします。`Assets/Radial` と、`ProjectSettings/Omni/Generated.manifest.json` を含めます。
+3. 版を上げる前に、作業を、バージョン管理へコミットします。`Assets/Radial` を含めます。
 
 ### 手順
 

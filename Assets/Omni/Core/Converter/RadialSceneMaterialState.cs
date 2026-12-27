@@ -568,8 +568,7 @@ namespace Omni.Converter
 
             // マテリアルを差し替えたら必ず収集をやり直させます。sharedMaterials への代入は
             // hierarchyChanged を起こさないため、これが無いと RadialGlobalRenderSystem の
-            // 「Radial / 非Radial」分類が古いまま固着します（詳細は RadialMaterialApplier
-            // .ApplyToScene のコメント参照）。
+            // 「Radial / 非Radial」分類が古いまま固着します。
             Omni.RadialGlobalRenderSystem.MarkDirty();
             return result;
         }
@@ -623,9 +622,8 @@ namespace Omni.Converter
         /// <b>暫定の安全網です。根本原因が特定・修正され、十分な期間この警告が出なくなったことが
         /// 確認できたら、この関数ごと削除して構いません。</b>
         /// <para>
-        /// <see cref="RadialMaterialApplier.ApplyToScene"/>・<see cref="Revert"/>
-        /// それぞれの書き込みループ直後に、実際に書き込んだ (Renderer, 意図した値) の一覧を渡して
-        /// 呼び出します。両者とも自身のロジックは解決失敗時に既存の値を保持するだけでnullを
+        /// <see cref="Revert"/> の書き込みループ直後に、実際に書き込んだ (Renderer, 意図した値) の一覧を渡して
+        /// 呼び出します。自身のロジックは解決失敗時に既存の値を保持するだけでnullを
         /// 書き込む分岐は無いことを確認済みですが、多段ネストしたプレハブ（RoomScreens_Prefab
         /// のように同じソースプレハブを複数の兄弟インスタンスが共有する構造）では、Unity側の
         /// プレハブオーバーライド記録機構そのものの副作用と見られる原因不明の巻き添えで、
@@ -638,7 +636,7 @@ namespace Omni.Converter
         /// <see cref="Debug.LogError"/> します（保存されるまで誰も気付かない、という事態を防ぐため）。
         /// </para>
         /// </summary>
-        /// <param name="context">呼び出し元の識別（例: "ApplyToScene (Unity→Radial)"）。ログに含めます。</param>
+        /// <param name="context">呼び出し元の識別（例: "Revert (Radial→Unity)"）。ログに含めます。</param>
         /// <param name="written">今回書き込んだ (Renderer, 意図した sharedMaterials) の一覧。</param>
         public static void VerifyAndHealMaterialSlots(
             string context, IReadOnlyList<(Renderer renderer, Material[] intended)> written)
@@ -673,7 +671,7 @@ namespace Omni.Converter
                         "[RadialSelfHeal] {0}: On Renderer '{1}', detected material slots that should have " +
                         "been written now showing as None immediately after writing, and self-healed by " +
                         "writing back the intended values.\n{2}" +
-                        "[Investigation needed] It has been confirmed that ApplyToScene()/Revert()'s own " +
+                        "[Investigation needed] It has been confirmed that Revert()'s own " +
                         "logic has no branch that writes null — on resolution failure it only keeps the " +
                         "existing value. In the past, a call to PrefabUtility.RevertPropertyOverride was " +
                         "diagnosed as the cause of the same symptom (sibling instances of a multi-level " +
@@ -683,8 +681,8 @@ namespace Omni.Converter
                         "same source prefab), or whether Unity's own prefab override recording mechanism " +
                         "could be the cause. Once the root cause is identified and fixed, and it is " +
                         "confirmed that this warning stops appearing for a sufficient period, this " +
-                        "self-verification/self-healing code (RadialMaterialApplier.cs / " +
-                        "RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call sites) may be " +
+                        "self-verification/self-healing code " +
+                        "(RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call site) may be " +
                         "deleted.",
                         context, renderer.name, mismatches),
                     renderer);

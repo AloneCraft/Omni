@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 8dce1b18fd5e9711
+translationOf: 19efd1381c2fa059
 ---
 # Omni Manager overview
 
@@ -140,7 +140,7 @@ This shows the number of Materials that still use a logarithmic Shader and of Ma
 
 Use these to decide.
 
-- **Commit**: rows that are "Still logarithmic", when you keep logarithmic rendering. Include `ProjectSettings/Omni/Generated.manifest.json` in the same commit.
+- **Commit**: rows that are "Still logarithmic", when you keep logarithmic rendering.
 - **Restore**: when you stop using logarithmic rendering. Use "Restore project-wide to Standard Rendering…", not Git. The target becomes project-wide and the usual confirmation window opens.
 - **Hold**: when a row is "Asset not found" or Git shows "Cannot check". Close with the back arrow at the upper left without changing anything.
 

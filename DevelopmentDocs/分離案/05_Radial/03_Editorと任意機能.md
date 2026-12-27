@@ -27,6 +27,6 @@ verification_status: 未実施
 ## 変換と復元を通す順番
 
 1. 対象 Unity、解決済み URP、品質別 Renderer、Graphics API、機能、元の所有者を事前検査。[現行の対応制限](../../../DevelopmentDocs/OmniUniversalInvariants.md)を保持する。未対応の Renderer、Shader Model、他人の生成物には変更を加えない。
-2. 生成元、include、変換器、`ProjectSettings/Omni/Generated.manifest.json`、アセットの GUID と fileID を記録して変換。パッケージは読み取り専用を前提とし、出力を利用側の所定位置へ置く。
+2. 生成元、include、変換器、アセットの GUID と fileID を記録して変換。パッケージは読み取り専用を前提とし、出力を利用側の所定位置へ置く。
 3. 再実行、復元、再変換で GUID、Scene 参照、RenderQueue、Keywords、Pass、プロパティ、元 Shader、Renderer Feature を照合する。途中失敗時は自分が変更した分だけ復元。別の所有者の差分は停止・報告。
 4. 拡張未導入の検査と、拡張ありの変換を別々に試す。VFX などの変換済み資産が残る状態での拡張削除は、先に復元対象を表示する。Editor での復元と Player の描画切替を区別する。

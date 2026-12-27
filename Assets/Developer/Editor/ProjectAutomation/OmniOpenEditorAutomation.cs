@@ -7391,18 +7391,12 @@ public static class OmniOpenEditorAutomation
             plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.KeptReferenced) +
             " unverifiable=" +
             plan.Count(Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Decision.Unverifiable) +
-            " manifestEntries=" + plan.ManifestEntriesToRemove.Count +
             " skip=" + (plan.SkipReason ?? "none"),
         };
         foreach (Omni.Editor.Manager.RadialOrphanGeneratedAssetSweeper.Item item in plan.Items)
         {
             lines.Add(item.Decision + " " + item.Kind + " " + item.Path + " | " + item.Reason +
                       (item.Referrers.Count > 0 ? " <- " + string.Join(", ", item.Referrers) : string.Empty));
-        }
-
-        foreach (string path in plan.ManifestEntriesToRemove)
-        {
-            lines.Add("ManifestEntry " + path);
         }
 
         return string.Join(Environment.NewLine, lines);

@@ -105,7 +105,6 @@ namespace Omni.Verification.Editor
                 radial.GetTexture("_MaskMap") != source.GetTexture("_MaskMap") ||
                 radial.GetColor("_Color") != Color.white || radial.FindPass("DBufferProjector") < 0)
                 throw new InvalidOperationException("Terminal checker texture/color/Projector pass contract was not preserved.");
-            RadialMaterialConverter.SaveGuidManifest();
             // Radial版の写し（TerminalCheckerRadialMaterialPath）は検証用に用意するだけで、Sceneは元のMaterialを保存します。
             return source;
         }

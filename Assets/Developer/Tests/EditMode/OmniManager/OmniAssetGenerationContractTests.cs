@@ -8,8 +8,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// EarthToMoon の Timeline と、移動された元 Material に追従する生成物の
-    /// AssetDatabase 契約を検証します。
+    /// EarthToMoon の Timeline と、開発用の Material の写しの AssetDatabase 契約を検証します。
     /// </summary>
     [TestFixture]
     public sealed class OmniAssetGenerationContractTests
@@ -20,12 +19,7 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Demos/EarthToMoon/Timeline/LunarGate.playable";
         private const string TimelineDefinitionPath =
             "Assets/Omni/Demos/EarthToMoon/Configuration/LunarGate.asset";
-        private const string MovedMaterialPath =
-            "Assets/Developer/Verification/Integration/Fixtures/Geometry/Logical/OriginalTransform/Y軸回転Cube.mat";
-        private const string LegacyGeneratedMaterialPath =
-            "Assets/Radial/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat";
-        private const string PreviousGeneratedMaterialPath =
-            "Assets/Radial/Project/Omni/Development/Scenes/Logical/OriginalTransform/Y軸回転Cube.mat";
+        private const string CopyFixtureRoot = "Assets/OmniMaterialCopyFixture";
         private const string BakedLitVerificationMaterialPath =
             "Assets/Developer/Verification/Core/Fixtures/Shaders/Materials/01_BakedLit_Source.mat";
         private const string BakedLitPreparationTempPath =
@@ -104,59 +98,63 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 元 Material を移動しても、生成済み Material は source identity で追跡され、
-        /// 現行の正規パスへ同じ GUID のまま移行されることを保証します。
+        /// 開発用の Material の写しの GUID は、元の Material だけから決まります。元を移動しても、写しを消して作り直しても同じです。
         /// </summary>
-        [Test]
-        public void MovedSourceMaterial_UsesCanonicalGeneratedPathAndPreservesGuid()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MaterialCopy_KeepsItsGuidWhenTheSourceMovesAndWhenItIsRecreated(bool embedded)
         {
-            Material source = AssetDatabase.LoadAssetAtPath<Material>(MovedMaterialPath);
-            Assert.That(source, Is.Not.Null, MovedMaterialPath);
-            string previousGuid = AssetDatabase.LoadAssetAtPath<Material>(PreviousGeneratedMaterialPath) != null
-                ? AssetDatabase.AssetPathToGUID(PreviousGeneratedMaterialPath) : string.Empty;
+            RadialTestShaders.Load("Shaders/Lit.shader");
+            string sourcePath = CopyFixtureRoot + (embedded ? "/Source.asset" : "/Source.mat");
+            string movedPath = CopyFixtureRoot + (embedded ? "/Moved/Renamed.asset" : "/Moved/Renamed.mat");
+            AssetDatabase.CreateFolder("Assets", Path.GetFileName(CopyFixtureRoot));
+            AssetDatabase.CreateFolder(CopyFixtureRoot, "Moved");
+            try
+            {
+                var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Source" };
+                material.SetColor("_BaseColor", Color.red);
+                if (embedded)
+                {
+                    AssetDatabase.CreateAsset(new Mesh(), sourcePath);
+                    AssetDatabase.AddObjectToAsset(material, sourcePath);
+                    AssetDatabase.SaveAssets();
+                }
+                else
+                {
+                    AssetDatabase.CreateAsset(material, sourcePath);
+                }
 
-            Assert.That(
-                RadialMaterialPreparationService.TryEnsure(
-                    source,
-                    regenerateShader: false,
-                    out _,
-                    out _,
-                    out string reason),
-                Is.True,
-                reason);
-            RadialMaterialConverter.SaveGuidManifest();
-            AssetDatabase.SaveAssets();
+                string firstPath = EnsureCopy(material, out string guid);
+                Assert.That(AssetDatabase.MoveAsset(sourcePath, movedPath), Is.Empty);
+                material = Array.Find(AssetDatabase.LoadAllAssetsAtPath(movedPath), asset => asset is Material) as Material;
+                string secondPath = EnsureCopy(material, out string movedGuid);
+                Assert.That(secondPath, Is.Not.EqualTo(firstPath));
+                Assert.That(movedGuid, Is.EqualTo(guid));
+                Assert.That(File.Exists(firstPath), Is.False, "前の場所に、同じ元の写しが残りました。");
 
-            string generatedPath =
-                RadialMaterialConverter.GetOmniMaterialOutputPath(source);
-            Material generated = AssetDatabase.LoadAssetAtPath<Material>(generatedPath);
+                Assert.That(AssetDatabase.DeleteAsset(secondPath), Is.True);
+                Assert.That(EnsureCopy(material, out string recreatedGuid), Is.EqualTo(secondPath));
+                Assert.That(recreatedGuid, Is.EqualTo(guid));
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset("Assets/Radial/Project/" + Path.GetFileName(CopyFixtureRoot));
+                AssetDatabase.DeleteAsset(CopyFixtureRoot);
+            }
 
-            Assert.That(generated, Is.Not.Null, generatedPath);
-            // GUID の値は環境ごとの割当てなので固定値とは比べません。再生成しても同じ GUID を保つことを検査します。
-            string guidAfterFirst = AssetDatabase.AssetPathToGUID(generatedPath);
-            Assert.That(guidAfterFirst, Is.Not.Null.And.Not.Empty);
-            if (!string.IsNullOrEmpty(previousGuid))
-                Assert.That(guidAfterFirst, Is.EqualTo(previousGuid));
-            Assert.That(
-                RadialMaterialPreparationService.TryEnsure(
-                    source,
-                    regenerateShader: false,
-                    out _,
-                    out _,
-                    out string secondReason),
-                Is.True,
-                secondReason);
-            RadialMaterialConverter.SaveGuidManifest();
-            AssetDatabase.SaveAssets();
-            Assert.That(
-                AssetDatabase.AssetPathToGUID(generatedPath),
-                Is.EqualTo(guidAfterFirst));
-            Assert.That(
-                AssetDatabase.LoadAssetAtPath<Material>(LegacyGeneratedMaterialPath),
-                Is.Null,
-                "同じsource identityの旧生成物を残してはいけません。");
-            Assert.That(AssetDatabase.LoadAssetAtPath<Material>(PreviousGeneratedMaterialPath), Is.Null,
-                "Fixtures への移動前の生成物を残してはいけません。");
+            static string EnsureCopy(Material source, out string guid)
+            {
+                Assert.That(
+                    RadialMaterialPreparationService.TryEnsure(source, regenerateShader: false, out Material copy, out _, out string reason),
+                    Is.True, reason);
+                string path = AssetDatabase.GetAssetPath(copy);
+                Assert.That(path, Is.EqualTo(RadialMaterialConverter.GetOmniMaterialOutputPath(source)));
+                Assert.That(copy.GetColor("_BaseColor"), Is.EqualTo(Color.red));
+                Assert.That(copy.name, Is.EqualTo(Path.GetFileNameWithoutExtension(path)));
+                guid = AssetDatabase.AssetPathToGUID(path);
+                Assert.That(File.ReadAllText(path + ".meta"), Does.Contain(guid));
+                return path;
+            }
         }
 
         /// <summary>
@@ -172,14 +170,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(verificationSource, Is.Not.Null, BakedLitVerificationMaterialPath);
             Assert.That(verificationSource.shader, Is.Not.Null, BakedLitVerificationMaterialPath);
 
-            string manifestPath =
-                "Temp/OmniTests/GuidManifest/StandardUrpMaterialPreparation.json";
-            string manifestFullPath = Path.GetFullPath(manifestPath);
-            if (File.Exists(manifestFullPath))
-            {
-                File.Delete(manifestFullPath);
-            }
-            OmniGuidManifest.SetManifestPathForTests(manifestPath);
             string generatedPath = null;
             try
             {
@@ -221,22 +211,7 @@ namespace Omni.Editor.Manager.Tests
                     AssetDatabase.DeleteAsset(generatedPath);
                 }
 
-                try
-                {
-                    AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
-                    OmniGuidManifest.RemoveEntriesForSourcePathPrefix(
-                        BakedLitPreparationTempPath);
-                    OmniGuidManifest.SaveIfDirty(
-                        OmniGuidManifest.SaveIntent.BestEffortMetadata);
-                }
-                finally
-                {
-                    OmniGuidManifest.SetManifestPathForTests(null);
-                    if (File.Exists(manifestFullPath))
-                    {
-                        File.Delete(manifestFullPath);
-                    }
-                }
+                AssetDatabase.DeleteAsset(BakedLitPreparationTempPath);
             }
         }
 

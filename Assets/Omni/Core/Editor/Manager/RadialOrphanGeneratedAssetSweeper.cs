@@ -29,8 +29,7 @@ namespace Omni.Editor.Manager
     /// </para>
     /// <para>
     /// <b>参照中は残す。</b>候補以外のアセット、ロード済みScene（未保存状態を含む）、Prefab Stage
-    /// から参照される候補は削除せず、参照元と一緒に報告します。参照中の孤児は
-    /// <see cref="RadialOrphanSourceRestorer"/> で元を作り直せる場合があります。
+    /// から参照される候補は削除せず、参照元と一緒に報告します。
     /// 候補どうしの参照は数えないため、孤児Materialだけが使う孤児Shaderはまとめて削除されます。
     /// </para>
     /// </remarks>
@@ -100,9 +99,6 @@ namespace Omni.Editor.Manager
         public sealed class Plan
         {
             public readonly List<Item> Items = new List<Item>();
-
-            /// <summary>生成物も元も消えたGUID manifestのエントリです。</summary>
-            public readonly List<string> ManifestEntriesToRemove = new List<string>();
 
             /// <summary>実行しない理由。null なら実行できます。</summary>
             public string SkipReason;
@@ -259,7 +255,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static Result RunAfterRadialSwitch()
         {
-            return RunSweep(() => CollectPlan(null, true), "Explicit", 0);
+            return RunSweep(() => CollectPlan(null), "Explicit", 0);
         }
 
         private static Result RunSweep(Func<Plan> collect, string changes, int sourceChangeCount)
@@ -301,7 +297,7 @@ namespace Omni.Editor.Manager
         /// <summary>プロジェクト全体の判定結果を返します。アセットは変更しません。</summary>
         public static Plan CollectPlan()
         {
-            Plan plan = CollectPlan(null, true);
+            Plan plan = CollectPlan(null);
             // 呼び出し元が後からExecuteする計画にだけ、承認時の資産内容を記録します。
             foreach (Item item in plan.Items)
             {
@@ -332,15 +328,6 @@ namespace Omni.Editor.Manager
                 AddMirroredOutputs(UserPrefix + relative);
             }
 
-            if (sourceGuids.Count > 0)
-            {
-                foreach (string generated in OmniGuidManifest.EnumeratePaths())
-                {
-                    if (OmniGuidManifest.TryGetSourceGuid(generated, out string guid) && sourceGuids.Contains(guid))
-                        paths.Add(generated);
-                }
-            }
-
             // Material の写しは、ファイル名に元のGUIDを持っています。
             foreach (string copy in EnumerateManagedPaths())
             {
@@ -352,7 +339,7 @@ namespace Omni.Editor.Manager
             foreach (string path in new List<string>(paths))
                 AddBrgOutputs(ExistingGuid(path));
 
-            return CollectPlan(paths, true, paths);
+            return CollectPlan(paths);
 
             void AddBrgOutputs(string guid)
             {
@@ -376,8 +363,7 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private static Plan CollectPlan(
-            IEnumerable<string> paths, bool includeManifest, HashSet<string> manifestFilter = null)
+        private static Plan CollectPlan(IEnumerable<string> paths)
         {
             var plan = new Plan { SkipReason = GetBusyReason() ?? GetMetadataSkipReason() };
 
@@ -417,9 +403,6 @@ namespace Omni.Editor.Manager
             var sorted = new List<Item>(items.Values);
             sorted.Sort(static (a, b) => string.CompareOrdinal(a.Path, b.Path));
             plan.Items.AddRange(sorted);
-
-            if (includeManifest)
-                CollectManifestEntriesToRemove(plan, manifestFilter);
             return plan;
         }
 
@@ -445,7 +428,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// <see cref="Decision.Delete"/> の生成物をごみ箱へ移し、削除に成功した分だけ
-        /// GUID manifest と BRG manifest から記録を取り除きます。
+        /// BRG manifest から記録を取り除きます。
         /// </summary>
         public static Result Execute(Plan plan)
         {
@@ -463,9 +446,7 @@ namespace Omni.Editor.Manager
                     approved.Add(item.Path);
             }
             // 元が復元された候補とその依存先を含め、現在のアセットと未保存状態から判定し直します。
-            Plan current = CollectPlan(approved, plan.ManifestEntriesToRemove.Count > 0);
-            var approvedManifest = new HashSet<string>(plan.ManifestEntriesToRemove, StringComparer.OrdinalIgnoreCase);
-            current.ManifestEntriesToRemove.RemoveAll(path => !approvedManifest.Contains(path));
+            Plan current = CollectPlan(approved);
             foreach (Item item in plan.Items)
             {
                 if (item.Decision != Decision.Delete)
@@ -523,16 +504,6 @@ namespace Omni.Editor.Manager
             }
 
             var trashed = new HashSet<string>(result.Trashed, StringComparer.OrdinalIgnoreCase);
-            foreach (string path in trashed)
-            {
-                if (OmniGuidManifest.RemoveEntry(path)) result.RecordsRemoved++;
-            }
-
-            foreach (string path in plan.ManifestEntriesToRemove)
-            {
-                if (!AssetExists(path) && OmniGuidManifest.RemoveEntry(path)) result.RecordsRemoved++;
-            }
-
             if (brgManifest != null && trashed.Count > 0)
             {
                 var kept = new List<RadialBrgMaterialManifestEntry>();
@@ -558,7 +529,6 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
             return result;
         }
 
@@ -680,29 +650,6 @@ namespace Omni.Editor.Manager
 
         private static Probe ProbeLegacyMaterialCopy(string path)
         {
-            if (OmniGuidManifest.TryGetSourceGuid(path, out string sourceGuid))
-            {
-                UnityEngine.Object source = OmniGuidManifest.ResolveSource(path);
-                if (source != null)
-                    return Present(AssetDatabase.GetAssetPath(source));
-
-                string sourcePath = AssetDatabase.GUIDToAssetPath(sourceGuid);
-                if (!GuidResolves(sourceGuid))
-                {
-                    return Missing(OmniL10n.Tr(
-                        "The recorded source asset (GUID {0}) no longer exists.", sourceGuid));
-                }
-
-                if (AssetDatabase.LoadAllAssetsAtPath(sourcePath).Length == 0)
-                {
-                    return Unverifiable(OmniL10n.Tr(
-                        "The recorded source asset could not be loaded: {0}", sourcePath));
-                }
-
-                return Missing(OmniL10n.Tr(
-                    "The recorded source material no longer exists inside {0}.", sourcePath));
-            }
-
             var generated = AssetDatabase.LoadAssetAtPath<Material>(path);
             return FromPathRule(path, generated != null ? generated.name : Path.GetFileNameWithoutExtension(path));
         }
@@ -736,22 +683,6 @@ namespace Omni.Editor.Manager
             return copy.Original != null
                 ? Present(AssetDatabase.GetAssetPath(copy.Original))
                 : Missing(OmniL10n.Tr("The original Material of this copy no longer exists."));
-        }
-
-        private static void CollectManifestEntriesToRemove(Plan plan, HashSet<string> filter)
-        {
-            IEnumerable<string> paths = filter ?? OmniGuidManifest.EnumeratePaths();
-            foreach (string path in paths)
-            {
-                if (!PassesTestFilter(path) || AssetExists(path)) continue;
-                // 生成物が消えたエントリのうち、許可リストの分類で元も消えたものだけです。
-                // 元が残っていれば、再生成で同じGUIDを使うためにエントリを残します。
-                if (!TryClassify(path, out Kind kind) || kind != Kind.LegacyMaterialCopy) continue;
-                if (OmniGuidManifest.TryGetSourceGuid(path, out string sourceGuid) && !GuidResolves(sourceGuid))
-                    plan.ManifestEntriesToRemove.Add(path);
-            }
-
-            plan.ManifestEntriesToRemove.Sort(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -943,8 +874,7 @@ namespace Omni.Editor.Manager
             if (result.KeptReferenced > 0)
             {
                 sb.AppendLine(OmniL10n.Tr(
-                    "Referenced orphans may be recoverable with Restore Orphaned Sources. " +
-                    "You can also replace the references to keep the project usable."));
+                    "Restore the original assets, or replace the references with other Materials, to keep the project usable."));
             }
 
             if (result.Failed.Count > 0 || result.KeptReferenced > 0)

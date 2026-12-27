@@ -60,7 +60,7 @@ Scene の物のうち、カメラに依存しない静的なデータを、あ�
 | 現在のシーンをベイク | 今のアクティブな Scene をベイクする | なし | なし |
 | 開いている全シーンをベイク | ロード済みのすべての Scene をベイクする。未ロードの Scene は対象外 | なし | なし |
 
-ベイクの結果は、`Assets/Radial/Bake/<Scene名>.RadialBake.asset` に保存されます。Scene には、`RadialBakeBinding` を持つ空の GameObject が足されます。
+ベイクの結果は、`Assets/Radial/Bake/<Scene の GUID>.RadialBake.asset` に保存されます。名前と GUID は Scene の GUID から決まるので、消してもう一度ベイクしても同じです。同じ名前の Scene が 2 つあっても、別のファイルになります。Scene の名前が付いた前からのファイルは、そのまま使い続けます。Scene には、`RadialBakeBinding` を持つ空の GameObject が足されます。
 
 ## 設定を変えたときの結果
 

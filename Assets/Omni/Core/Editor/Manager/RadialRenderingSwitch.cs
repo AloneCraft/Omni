@@ -21,8 +21,7 @@ namespace Omni.Editor.Manager
     /// 独立項目にする意味自体が無い）。このクラスが単一の入口になります。
     /// </para>
     /// <para>
-    /// マテリアル部分の実行エンジンは <see cref="RadialMaterialApplier"/> /
-    /// <see cref="RadialSceneMaterialState"/>（前段で作った、シーン実データから毎回状態を
+    /// マテリアル部分の実行エンジンは <see cref="RadialSceneMaterialState"/>（前段で作った、シーン実データから毎回状態を
     /// 数え直す仕組み）をそのまま再利用します。ここで新たに持つ状態はありません。
     /// </para>
     /// </summary>
@@ -64,9 +63,7 @@ namespace Omni.Editor.Manager
                 int conversionErrorCount=0,
                 int diagnosticsApplied=0,
                 bool rollbackAttempted=false,
-                bool requiresStandardRestore=false,
-                bool manifestPersistenceDeferred=false,
-                string manifestPersistenceReason=null)
+                bool requiresStandardRestore=false)
             {
                 Succeeded = succeeded;
                 Outcome = outcome??(succeeded?SwitchOutcome.Completed:SwitchOutcome.Failed);
@@ -79,8 +76,6 @@ namespace Omni.Editor.Manager
                 DiagnosticsApplied=diagnosticsApplied;
                 RollbackAttempted=rollbackAttempted;
                 RequiresStandardRestore=requiresStandardRestore;
-                ManifestPersistenceDeferred=manifestPersistenceDeferred;
-                ManifestPersistenceReason=manifestPersistenceReason??string.Empty;
             }
 
             public bool Succeeded { get; }
@@ -102,8 +97,6 @@ namespace Omni.Editor.Manager
             public int DiagnosticsApplied { get; }
             public bool RollbackAttempted { get; }
             public bool RequiresStandardRestore { get; }
-            public bool ManifestPersistenceDeferred { get; }
-            public string ManifestPersistenceReason { get; }
         }
 
         /// <summary>切替が止まった段階の、利用者向けの名前です。</summary>
@@ -437,7 +430,7 @@ namespace Omni.Editor.Manager
                     mode == RenderingMode.Logarithmic ? missing.Count : 0,
                     mode == RenderingMode.Logarithmic ? disabled.Count : 0,
                     mode == RenderingMode.Logarithmic ? 0 : enabled.Count));
-                return Succeeded(SafeScan(), default);
+                return Succeeded(SafeScan());
             }
             catch (Exception exception)
             {
@@ -660,7 +653,6 @@ namespace Omni.Editor.Manager
             MaterialRenderingComposition composition=MaterialRenderingComposition.FromEntries(radialProjectEntries);
             if(composition.DiagnosticMaterials>0)
             {
-                OmniGuidManifest.SaveResult manifest=PersistBestEffortManifest();
                 // Project範囲はRendererのスロットを数えないので、Materialの数だけを示します。
                 string reason=DescribeConversionErrors(composition.DiagnosticMaterials,0);
                 string details=DescribeDiagnosticPlanIssues(plan);
@@ -676,9 +668,7 @@ namespace Omni.Editor.Manager
                     conversionErrorCount:composition.DiagnosticMaterials,
                     diagnosticsApplied:apply.DiagnosticsApplied,
                     rollbackAttempted:false,
-                    requiresStandardRestore:true,
-                    manifestPersistenceDeferred:manifest.IsDeferred,
-                    manifestPersistenceReason:manifest.Reason);
+                    requiresStandardRestore:true);
             }
             if(!composition.IsFullyRadial)
             {
@@ -690,7 +680,7 @@ namespace Omni.Editor.Manager
                     rollback.Succeeded);
             }
 
-            return Succeeded(SafeScan(),PersistBestEffortManifest());
+            return Succeeded(SafeScan());
         }
 
         private static RadialRenderingSwitchResult TrySwitchProjectToStandard(
@@ -736,13 +726,7 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded:false);
             }
             RestoreStandardRendererResources();
-            return Succeeded(SafeScan(),PersistBestEffortManifest());
-        }
-
-        public static OmniGuidManifest.SaveResult RetryPendingManifestSave()
-        {
-            return OmniGuidManifest.SaveIfDirty(
-                OmniGuidManifest.SaveIntent.BestEffortMetadata);
+            return Succeeded(SafeScan());
         }
 
         /// <summary>
@@ -839,10 +823,6 @@ namespace Omni.Editor.Manager
                 return Failed(FailureStage.PreValidation, noTargetsReason, rollbackSucceeded: true);
             }
 
-            // 旧manifestの逆引きを補完し、適用済みの材質を標準へ戻せるようにします。
-            using (OmniSwitchActivity.Measure("backfillSourceIds"))
-                _ = RadialSourceResolver.BackfillSourceIds();
-
             var missing = new List<Camera>();
             var disabled = new List<RadialCamera>();
 
@@ -934,7 +914,6 @@ namespace Omni.Editor.Manager
                 materialResult.ConversionErrorCount,completedState.Materials.DiagnosticMaterials);
             int diagnosticSlots=completedState.Materials.DiagnosticSlots;
             if(conversionErrorCount>0){
-                OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
                 Undo.CollapseUndoOperations(undoGroup);
                 WarnIfBrokenPrefabMaterialSlots();
                 string reason=DescribeConversionErrors(conversionErrorCount,diagnosticSlots);
@@ -952,9 +931,7 @@ namespace Omni.Editor.Manager
                     conversionErrorCount:conversionErrorCount,
                     diagnosticsApplied:materialResult.DiagnosticsApplied,
                     rollbackAttempted:false,
-                    requiresStandardRestore:true,
-                    manifestPersistenceDeferred:manifestResult.IsDeferred,
-                    manifestPersistenceReason:manifestResult.Reason);
+                    requiresStandardRestore:true);
             }
             if (!completedState.IsFullyRadial)
             {
@@ -972,7 +949,6 @@ namespace Omni.Editor.Manager
                     rollbackSucceeded);
             }
 
-            OmniGuidManifest.SaveResult completedManifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
 
             // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
@@ -990,7 +966,7 @@ namespace Omni.Editor.Manager
                 "[RadialSwitch] Switched to Radial rendering: " +
                 "cameras added {0}, enabled {1}, materials switched in place {2}",
                 missing.Count,disabled.Count,materialResult.Changed));
-            return Succeeded(completedState, completedManifestResult);
+            return Succeeded(completedState);
             }
             catch (Exception exception)
             {
@@ -1046,10 +1022,6 @@ namespace Omni.Editor.Manager
         /// </summary>
         private static RadialRenderingSwitchResult TrySwitchToUnity()
         {
-            // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
-            // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
-            _ = RadialSourceResolver.BackfillSourceIds();
-
             var present = new List<RadialCamera>();
             foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
             {
@@ -1214,9 +1186,8 @@ namespace Omni.Editor.Manager
             OmniTerrainVegetationBinder.Remove();
             // 標準切替後にRadial側の一時パッチを残すとNative Terrainが非表示のままになります。
             RadialTerrainPatchRegistry.ReleaseAll();
-            OmniGuidManifest.SaveResult manifestResult = PersistBestEffortManifest();
             Undo.CollapseUndoOperations(undoGroup);
-            return Succeeded(completedState, manifestResult);
+            return Succeeded(completedState);
             }
             catch (Exception exception)
             {
@@ -1411,26 +1382,7 @@ namespace Omni.Editor.Manager
                     materials);
         }
 
-        private static OmniGuidManifest.SaveResult PersistBestEffortManifest()
-        {
-            OmniGuidManifest.SaveResult result;
-            using (OmniSwitchActivity.Measure("manifest"))
-            {
-                result = OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
-            }
-            if (result.IsDeferred)
-            {
-                Debug.LogWarning(
-                    "[OmniGuidManifest] GUID manifest persistence is deferred. " +
-                    result.Reason);
-            }
-
-            return result;
-        }
-
-        private static RadialRenderingSwitchResult Succeeded(
-            State state,
-            OmniGuidManifest.SaveResult manifestResult)
+        private static RadialRenderingSwitchResult Succeeded(State state)
         {
             return new RadialRenderingSwitchResult(
                 succeeded: true,
@@ -1438,9 +1390,7 @@ namespace Omni.Editor.Manager
                 failureStage: FailureStage.None,
                 targetAsset: string.Empty,
                 reason: string.Empty,
-                rollbackSucceeded: true,
-                manifestPersistenceDeferred: manifestResult.IsDeferred,
-                manifestPersistenceReason: manifestResult.Reason);
+                rollbackSucceeded: true);
         }
 
         /// <summary>

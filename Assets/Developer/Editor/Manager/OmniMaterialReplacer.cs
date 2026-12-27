@@ -19,11 +19,7 @@ namespace Omni.Editor.Manager
 
         /// <summary>
         /// シーン内の Omni マテリアルを元に戻します。
-        /// <para>
-        /// 根拠はマニフェストの逆引き（GUID + localId）なので、ドメインリロードや
-        /// Editor 再起動を跨いでも、別の誰かが適用したシーンでも戻せます。
-        /// 解決できなかったスロットは必ず警告として報告されます。
-        /// </para>
+        /// 解決できなかったスロットは、必ず警告として報告します。
         /// </summary>
         public static (int, int) ForceRevert()
         {

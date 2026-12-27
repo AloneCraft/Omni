@@ -12,9 +12,7 @@ namespace Omni.Converter
     /// <b>移動</b>します。
     /// </summary>
     /// <remarks>
-    /// 再生成ではなく移動にするのは、GUID を保つためです。再生成すると、旧ファイルの .meta と GUID 台帳の記録が同じ GUID を
-    /// 持ったまま二重になり、Material や Scene の参照も壊れます。移動した分は <see cref="OmniGuidManifest.RenameEntry"/> で
-    /// 台帳の記録も付け替えます。
+    /// 再生成ではなく移動にするのは、GUID を保つためです。再生成すると、Material や Scene の参照が壊れます。
     /// 旧配置かどうかは「User 直下のフォルダ名が <c>Packages/</c> にあるパッケージ名で、同名の <c>Assets/</c> フォルダが無い」で決めます。
     /// </remarks>
     public static class OmniRadialOutputMigration
@@ -22,11 +20,10 @@ namespace Omni.Converter
         /// <summary>移行の結果です。</summary>
         public readonly struct Result
         {
-            internal Result(int moved, int failed, int manifestRenamed)
+            internal Result(int moved, int failed)
             {
                 Moved = moved;
                 Failed = failed;
-                ManifestRenamed = manifestRenamed;
             }
 
             /// <summary>移動した資産の数。</summary>
@@ -34,9 +31,6 @@ namespace Omni.Converter
 
             /// <summary>移動に失敗した資産の数（元の場所に残しています）。</summary>
             public int Failed { get; }
-
-            /// <summary>台帳の記録を付け替えた数。</summary>
-            public int ManifestRenamed { get; }
         }
 
         /// <summary>
@@ -91,7 +85,7 @@ namespace Omni.Converter
             Result result = Migrate();
             string message = "[OmniMigration] Moved legacy package outputs from " + OmniGeneratedAssetPaths.UserShaderRoot +
                 " to " + OmniGeneratedAssetPaths.PackagesRoot + ": moved=" + result.Moved +
-                " failed=" + result.Failed + " manifestRenamed=" + result.ManifestRenamed;
+                " failed=" + result.Failed;
             if (result.Failed > 0) Debug.LogWarning(message);
             else Debug.Log(message);
         }
@@ -102,16 +96,16 @@ namespace Omni.Converter
             return EnumerateLegacyFolders().Count > 0;
         }
 
-        /// <summary>旧配置の資産を新配置へ移動し、台帳を付け替えます。移す物がなければ何もしません。</summary>
+        /// <summary>旧配置の資産を新配置へ移動します。移す物がなければ何もしません。</summary>
         public static Result Migrate()
         {
             List<string> folders = EnumerateLegacyFolders();
             if (folders.Count == 0)
             {
-                return new Result(0, 0, 0);
+                return new Result(0, 0);
             }
 
-            int moved = 0, failed = 0, renamed = 0;
+            int moved = 0, failed = 0;
             AssetDatabase.StartAssetEditing();
             try
             {
@@ -147,10 +141,6 @@ namespace Omni.Converter
                         }
 
                         moved++;
-                        if (OmniGuidManifest.RenameEntry(oldPath, newPath))
-                        {
-                            renamed++;
-                        }
                     }
                 }
             }
@@ -164,8 +154,7 @@ namespace Omni.Converter
                 DeleteIfEmpty(folder);
             }
 
-            OmniGuidManifest.SaveIfDirty(OmniGuidManifest.SaveIntent.BestEffortMetadata);
-            return new Result(moved, failed, renamed);
+            return new Result(moved, failed);
         }
 
         private static List<string> EnumerateLegacyFolders()

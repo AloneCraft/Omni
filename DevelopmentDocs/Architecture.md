@@ -55,7 +55,7 @@ Omni は、Logical 空間の精度を維持したまま、Unity の Transform、
 | Exploration | `Assets/Omni/Experimental/Core/Exploration/` | 探索対象 ID、カタログ、選択履歴、地表 provider の契約を持つ純 C# の共通基盤。SolarSystem が利用する。 [SolarSystemScalableExploration](Plans/0.1.0/SolarSystemScalableExploration.md) |
 | 実験デモ | `Assets/Omni/Experimental/Demos/` | `Dots` は DOTS での Radial 描画経路を比較する。`VoidMegastructure` は手続き生成と VirtualObject を組み合わせる。`VoidDebris` はそのコンポーネントとマテリアルを使い、切り出したブロックを DOTS で動かす。入口シーンは各デモ直下に置く。 |
 | External templates | `Assets/Scenes/` など各提供物の既定パス | 提供元の構造を変更せず導入する検証用プロジェクト。Asset Store配布対象外。 |
-| User Generated | `Assets/Radial/`、`ProjectSettings/Omni/Generated.manifest.json` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物とGUIDマニフェスト。 |
+| User Generated | `Assets/Radial/` | 利用プロジェクト固有の変換、Bake、BRG、Shader生成物。GUIDは元の資産とSceneのGUIDから計算し、記録しない。 |
 
 ## 層と配布方針
 

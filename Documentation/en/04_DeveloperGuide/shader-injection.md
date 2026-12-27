@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: 8e06db97d41ab796
+translationOf: 39ff3f371ee9aee6
 ---
 # Using the shader conversion and injection system
 
@@ -40,11 +40,10 @@ Trace a failed shader from input analysis through pass processing to generated-o
 | Copies of your own shaders and Shader Graphs | `Assets/Radial/User/` (the relative path with the original `Assets/` or `Packages/` removed) |
 | Copies of Shader Graphs from Packages | `Assets/Radial/Packages/<package name>/` |
 | Duplicated URP Pass files | `Assets/Radial/Hlsl/` (the original logical path is kept) |
-| The GUID ledger | `ProjectSettings/Omni/Generated.manifest.json` |
 
 The GUIDs of converted Shaders, and of the copies under `Assets/Radial/Hlsl`, are computed only from the GUID of the original Asset and the kind of copy. Omni writes the `.meta` file with that GUID before it writes the file, so even if you commit Materials saved in the logarithmic state, the references do not break in another clone. Missing Shaders are created again when you switch to logarithmic and before a build.
 
-The ledger records the GUIDs of generated Materials and bake records for each path. **If a Scene references generated Materials, include `Generated.manifest.json` in version control.**
+All GUIDs of generated files are computed. Omni keeps no record of which GUID was given to which file.
 
 The contents of `Assets/Radial/` themselves can be regenerated, so by default they are not included in version control.
 
@@ -118,7 +117,7 @@ Aliases for old names are not added.
 | Registering substitute shaders | `Assets/Omni/Core/Converter/OmniRadialShaderSubstitutes.cs` | `TryGetSubstitute`, `Select`, `TryMatchProperties` |
 | The confirmation record | `Assets/Omni/Core/Converter/OmniCustomShaderConversionConfirmations.cs` | `Confirm`, `Evaluate`, `ApproveSilentHit`, `DefaultAssetPath` |
 | The view-direction warning record | `Assets/Omni/Core/Converter/OmniRadialGraphWarningAcknowledgements.cs` | `DefaultAssetPath` |
-| The GUID ledger | `Assets/Omni/Core/Converter/OmniGuidManifest.cs` | `ProjectSettings/Omni/Generated.manifest.json` |
+| Computing the GUIDs of generated files | `Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs` | `Compute` |
 | Rejection messages and diagnostics | `Assets/Omni/Core/Documentation/CustomShaderGuide.md` | "Messages that reject a conversion", "Per-Pass diagnostics" |
 
 ## Related

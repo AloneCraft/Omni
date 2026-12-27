@@ -43,14 +43,13 @@ Material には、切り替えのための設定の項目はありません。�
 | もの | 場所 | 中身 | バージョン管理 |
 | --- | --- | --- | --- |
 | Omni の複製 | `Assets/Radial/ManagedBuiltInMaterials`、`Assets/Radial/DiagnosticMaterials` | 直接書き換えられない Material と、診断表示にした Material の代わりに、Scene や Prefab が参照する Material | 消えても、切り替えと、対数を使うビルドの前に、同じ GUID で作り直します。複製を自分で編集したときは、`Assets/Radial` ごと入れます |
-| 生成物の GUID の記録 | `ProjectSettings/Omni/Generated.manifest.json` | 生成した Material とベイクの記録の GUID と、元の Asset の対応(Shader と HLSL の GUID は、元の Asset の GUID から計算するので、記録しません) | Scene が生成した Material などを参照しているプロジェクトでは、必ず入れます |
 | 描画方式の記録 | `ProjectSettings/Omni/RenderingMode.json` | 選んだ描画方式(`Logarithmic` か `Standard`) | 記録のみ |
 | 自作 Shader の対数版 | `Assets/Radial/User` | 自作の Shader と Shader Graph の対数版 | 切り替えで再生成できます。`Assets/Radial` ごと入れておくと安全です |
 | 変換した独自の HLSL | `Assets/Radial/Hlsl` | 元の論理パスを保った HLSL の写し | 同上 |
 | BRG 用の Material | `Assets/Radial/BRG` | Scene BRG が使う Material | 同上 |
 | ベイクの結果 | `Assets/Radial/Bake` | [事前計算(ベイク)のタブ](omni-manager-bake.md)の結果 | 同上 |
 
-どの Material をどの Shader や複製へ替えたかは、記録しません。標準へ戻すときは、対数の Shader の GUID から元の Shader を、複製のファイル名から元の Material を見つけます。
+どの Material をどの Shader や複製へ替えたかも、生成物にどの GUID を付けたかも、記録しません。標準へ戻すときは、対数の Shader の GUID から元の Shader を、複製のファイル名から元の Material を見つけます。生成物の GUID は、元の Asset の GUID から計算するので、消して作り直しても同じです。
 
 標準の URP の Shader の対数版は、確かめた Unity と URP の組の分を、Omni が同梱しています。切り替えのときに、`Assets/Radial` へ入れます。同梱に無い Shader は、お使いのプロジェクトの Shader から変換します。
 
@@ -104,9 +103,8 @@ Material には、切り替えのための設定の項目はありません。�
 
 ## 注意
 
-- Omni を更新する前に、`Assets/Radial` と `ProjectSettings/Omni/Generated.manifest.json` を、バージョン管理かバックアップへ入れてください。Scene が生成した Material などを参照しているプロジェクトでは、`Generated.manifest.json` を、必ず入れてください。生成フォルダを消しても、マニフェストが残っていれば、再生成のときに同じ GUID を復元できます。
+- Omni を更新する前に、`Assets/Radial` を、バージョン管理かバックアップへ入れてください。
 - `Assets/Radial` を削除する前は、Omni Manager で標準レンダリングへ戻し、対象の Material が標準の Shader へ戻ったことを確かめます。
-- 古い `Assets/Radial/Generated.manifest.json` は、移行の確認が済むまで、読み取り専用の互換データとして残してください。Omni は、これを書き換えたり、自動で消したりしません。
 - `Assets/Radial` は、購入したパッケージ本体とは別の場所です。パッケージを更新しても、あなたの生成物は上書きされません。
 - Play 中の切り替えと、生成物の手編集が元で食い違った Material は、自動の切り替えの範囲外です。手編集した生成物は、出力のハッシュが合わないとして、上書きを止めます。
 - 切り替えの失敗と、診断表示になった Material は、元の Material の参照が残るので、「標準レンダリング」で戻せます。

@@ -49,8 +49,7 @@
 <rect x="810" y="52" width="136" height="108" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
 <circle cx="834" cy="76" r="14" fill="#1b6c99"/><text x="834" y="81" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">5</text>
 <text x="816" y="110" fill="#10151b" font-size="15">Assets/Radial</text>
-<text x="816" y="130" fill="#10151b" font-size="15">GUID</text>
-<text x="816" y="148" fill="#55606d" font-size="15" textLength="126" lengthAdjust="spacingAndGlyphs">Generated.manifest</text>
+<text x="816" y="132" fill="#55606d" font-size="15">hash(GUID)</text>
 
 <!-- 6 指紋の照合 -->
 <line x1="878" y1="160" x2="878" y2="206" stroke="#55606d" stroke-width="1.5" marker-end="url(#a)"/>

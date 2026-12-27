@@ -2,7 +2,7 @@
 id: api.shader-injection
 status: draft
 description: The directives that Omni's converter reads (statements that reject a conversion, per-pass diagnostics, defines that turn off a hook, and so on), and the specifications of the assets you register.
-translationOf: 97caef1e511e461c
+translationOf: af882ba890bdb78b
 ---
 # Shader injection API
 
@@ -124,9 +124,8 @@ In the following cases, **no error or warning appears**. A quiet Console does no
 | Copies of your own Shaders and Shader Graphs | `Assets/Radial/User/` |
 | Copies of Shader Graphs from Packages | `Assets/Radial/Packages/<package name>/` |
 | Copies of URP Pass files | `Assets/Radial/Hlsl/` |
-| GUID ledger | `ProjectSettings/Omni/Generated.manifest.json` |
 
-The GUIDs of converted Shaders and HLSL copies are computed from the GUID of the original Asset and written to `.meta` before the file is written. The ledger records the GUIDs of generated Materials and bake records for each path. If you edit a generated file by hand, its output fingerprint no longer matches, and overwriting stops.
+The GUIDs of converted Shaders and HLSL copies are computed from the GUID of the original Asset and written to `.meta` before the file is written. If you edit a generated file by hand, its output fingerprint no longer matches, and overwriting stops.
 
 ## Source basis
 

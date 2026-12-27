@@ -23,14 +23,9 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Radial/BRG/Materials/0123456789abcdef0123456789abcdef_BRG.mat";
         private const string MissingGuid = "fedcba9876543210fedcba9876543210";
 
-        private string m_ManifestPath;
-
         [SetUp]
         public void SetUp()
         {
-            m_ManifestPath = Path.Combine(Path.GetTempPath(), "OmniOrphanSweepTests.manifest.json");
-            File.Delete(m_ManifestPath);
-            OmniGuidManifest.SetManifestPathsForTests(m_ManifestPath, null);
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(
                 SourceRoot + "/", ProjectRoot + "/", UserRoot + "/", BrgSidecarPath);
             RadialOrphanGeneratedAssetSweeper.SetTrashOverrideForTests((paths, failed) =>
@@ -50,12 +45,10 @@ namespace Omni.Editor.Manager.Tests
         {
             RadialOrphanGeneratedAssetSweeper.SetTrashOverrideForTests(null);
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(null);
-            OmniGuidManifest.SetManifestPathsForTests(null, null);
             AssetDatabase.DeleteAsset(SourceRoot);
             AssetDatabase.DeleteAsset(ProjectRoot);
             AssetDatabase.DeleteAsset(UserRoot);
             AssetDatabase.DeleteAsset(BrgSidecarPath);
-            File.Delete(m_ManifestPath);
         }
 
         [Test]
@@ -102,25 +95,18 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void UnreferencedOrphanCopy_IsTrashedAndManifestEntryRemoved()
+        public void UnreferencedOrphanCopy_IsTrashed()
         {
-            //元が消えた参照の無い旧コピーと、生成物も元も消えたmanifestエントリが掃除されるテスト
+            //元が消えた参照の無い旧コピーが掃除されるテスト
             string orphan = ProjectRoot + "/Orphan.mat";
-            string gone = ProjectRoot + "/Gone.mat";
             CreateMaterial(orphan, LitShader());
-            WriteManifest(
-                (orphan, AssetDatabase.AssetPathToGUID(orphan), MissingGuid),
-                (gone, "00112233445566778899aabbccddeeff", MissingGuid));
 
             RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
             AssertDecision(plan, orphan, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
-            CollectionAssert.Contains(plan.ManifestEntriesToRemove, gone);
 
             RadialOrphanGeneratedAssetSweeper.Result result = RadialOrphanGeneratedAssetSweeper.Execute(plan);
             CollectionAssert.Contains(result.Trashed, orphan);
             Assert.IsNull(AssetDatabase.LoadAssetAtPath<Material>(orphan));
-            Assert.IsFalse(OmniGuidManifest.HasEntry(orphan));
-            Assert.IsFalse(OmniGuidManifest.HasEntry(gone));
         }
 
         [Test]
@@ -252,18 +238,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SourceChange_CollectsMirroredAndManifestOutputsInOneReferenceScan()
+        public void SourceChange_CollectsOnlyMirroredOutputsInOneReferenceScan()
         {
             string sourcePath = SourceRoot + "/Source.mat";
             string mirroredPath = ProjectRoot + "/Source.mat";
-            string manifestPath = ProjectRoot + "/MovedOutput.mat";
             string unrelatedPath = ProjectRoot + "/OtherOrphan.mat";
             CreateMaterial(sourcePath, LitShader());
             CreateMaterial(mirroredPath, LitShader());
-            CreateMaterial(manifestPath, LitShader());
             CreateMaterial(unrelatedPath, LitShader());
             string sourceGuid = AssetDatabase.AssetPathToGUID(sourcePath);
-            WriteManifest((manifestPath, AssetDatabase.AssetPathToGUID(manifestPath), sourceGuid));
             Assert.That(AssetDatabase.DeleteAsset(sourcePath), Is.True);
             int scans = RadialOrphanGeneratedAssetSweeper.ProjectScanCount;
 
@@ -272,7 +255,6 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(RadialOrphanGeneratedAssetSweeper.ProjectScanCount, Is.EqualTo(scans + 1));
             AssertDecision(plan, mirroredPath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
-            AssertDecision(plan, manifestPath, RadialOrphanGeneratedAssetSweeper.Decision.Delete);
             Assert.That(Find(plan, unrelatedPath), Is.Null);
         }
 
@@ -351,7 +333,6 @@ namespace Omni.Editor.Manager.Tests
         {
             //実プロジェクトの判定結果に、許可リスト外（Bake・Resources等）が絶対に入らないテスト
             RadialOrphanGeneratedAssetSweeper.SetPathFiltersForTests(null);
-            OmniGuidManifest.SetManifestPathsForTests(null, null);
 
             RadialOrphanGeneratedAssetSweeper.Plan plan = RadialOrphanGeneratedAssetSweeper.CollectPlan();
             foreach (RadialOrphanGeneratedAssetSweeper.Item item in plan.Items)
@@ -361,9 +342,6 @@ namespace Omni.Editor.Manager.Tests
                 if (item.Decision == RadialOrphanGeneratedAssetSweeper.Decision.KeptReferenced)
                     Assert.That(item.Referrers, Is.Not.Empty, item.Path);
             }
-
-            foreach (string path in plan.ManifestEntriesToRemove)
-                Assert.IsTrue(path.StartsWith("Assets/Radial/"), path);
         }
 
         /// <summary>Material の写しは、元が消えたときだけ片づけます。元はファイル名の番号から引きます。</summary>
@@ -431,24 +409,6 @@ namespace Omni.Editor.Manager.Tests
                 "Shader \"" + name + "\" { SubShader { Pass { Color (1,1,1,1) } } }\n");
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             return AssetDatabase.LoadAssetAtPath<Shader>(path);
-        }
-
-        private void WriteManifest(params (string path, string guid, string sourceGuid)[] entries)
-        {
-            var json = new System.Text.StringBuilder("{\"version\":2,\"entries\":[");
-            for (int index = 0; index < entries.Length; index++)
-            {
-                if (index > 0) json.Append(',');
-                json.Append("{\"path\":\"").Append(entries[index].path)
-                    .Append("\",\"guid\":\"").Append(entries[index].guid)
-                    .Append("\",\"sourceGuid\":\"").Append(entries[index].sourceGuid)
-                    .Append("\",\"sourceLocalId\":2100000,\"sourceName\":\"x\"}");
-            }
-
-            json.Append("]}");
-            File.WriteAllText(m_ManifestPath, json.ToString());
-            // 書いたファイルを読み直させます。
-            OmniGuidManifest.SetManifestPathsForTests(m_ManifestPath, null);
         }
 
         private static void CreateFolder(string path)
