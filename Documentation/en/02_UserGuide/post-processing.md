@@ -2,7 +2,7 @@
 id: guide.post-processing
 status: draft
 description: How Motion Vectors (objects and camera), the depth-reading Motion Blur (OmniMotionBlur) and SSAO work with logarithmic rendering. What is installed automatically by the switch, what you set by hand, and the range that has not been checked.
-translationOf: 67d5af7d07f424b9
+translationOf: c146dc3df48e262d
 ---
 # Post-processing and motion vectors
 
@@ -36,6 +36,7 @@ An effect driven by distance needs physical depth at the sampled pixel. Compare 
 | SSAO (ambient occlusion) | Omni replaces URP's SSAO shader with a version it generated for logarithmic rendering | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |
 | Screen Space Shadows (Renderer Feature) | Likewise replaced with the logarithmic version | Installed automatically by the switch |
 | Effects that read only color (Bloom, Tonemapping, Color Adjustments and so on) | They do not read depth, so they are built not to be affected by the mapping | No individual on-screen check was done (unverified) |
+| URP Motion Blur (Mode set to Camera Only) | Reads the mapped depth as if it were standard depth. **When the camera moves, the amount of blur differs from the standard result** | Mismatch confirmed in a Unity 6000.7.1f1 Player. Do not use it with logarithmic rendering |
 | Depth of Field | Reads the mapped depth as if it were standard depth. **The focus distance does not match the setting** | Mismatch confirmed in Unity 6000.7.1f1. Do not use it with logarithmic rendering |
 | Screen Space Reflection (Renderer Feature) | Also reads the mapped depth. **Reflections are far from the standard result; for example, floors turn black** | Mismatch confirmed in Unity 6000.7.1f1. Do not use it with logarithmic rendering |
 | Other standard effects that read depth | No dedicated Omni support can be confirmed | Unverified |
