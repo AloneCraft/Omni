@@ -238,6 +238,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Identity(ensuredGenerated), Is.EqualTo(Identity(generated)),
                 "生成Decal ShaderGraphは専用注入マーカーでRadial対応と判定される必要があります。");
 
+            // 共有のURP設定が使うMaterial（全画面の効果など）も、Sceneと一緒に切り替わります。
+            HashSet<Material> pipelineMaterials = OmniMaterialShaderSwitchService.CollectLoadedSceneMaterials();
+            Assert.That(pipelineMaterials, Has.No.Member(source));
+
             var gameObject = new GameObject("OmniTest_DecalProjector");
             SceneManager.MoveGameObjectToScene(gameObject, m_Scene);
             m_Created.Add(gameObject);
@@ -268,10 +272,16 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(appliedSummary.OmniDecalProjectors, Is.GreaterThanOrEqualTo(1),
                 "ManagerのScene SummaryがRadial適用済みDecalProjectorを報告していません。");
 
+            int expectedChanges = 1;
+            foreach (Material material in pipelineMaterials)
+            {
+                if (OmniMaterialShaderSwitchService.IsApplied(material)) expectedChanges++;
+            }
+
             OmniMaterialShaderSwitchService.Result dryRun =
                 OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: true);
             Assert.That(dryRun.Succeeded, Is.True, dryRun.Reason);
-            Assert.That(dryRun.Changed, Is.EqualTo(1));
+            Assert.That(dryRun.Changed, Is.EqualTo(expectedChanges));
             Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
                 "Decalのdry-runがScene参照を書き換えました。");
             Assert.That(source.shader, Is.SameAs(generatedShader),
@@ -280,7 +290,7 @@ namespace Omni.Editor.Manager.Tests
             OmniMaterialShaderSwitchService.Result result =
                 OmniMaterialShaderSwitchService.RevertLoadedScenes(dryRun: false);
             Assert.That(result.Succeeded, Is.True, result.Reason);
-            Assert.That(result.Changed, Is.EqualTo(1));
+            Assert.That(result.Changed, Is.EqualTo(expectedChanges));
             Assert.That(Identity(projector.material), Is.EqualTo(originalIdentity),
                 "Radial→Unity復元でDecalのMaterial参照が変化しました。");
             Assert.That(source.shader, Is.SameAs(originalShader),
