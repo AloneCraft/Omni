@@ -41,14 +41,14 @@ Player Build では、URP が、使う設定の組み合わせの数だけ Shade
 | 1 つの Shader・Pass・段(頂点・画素)の variant の数(不要な組み合わせを除いた後) | 65,536 |
 | ビルド全体の variant の合計 | 500,000 |
 
-URP の設定のうち、variant の数に効くものと、効かないものは次のとおりです(Unity 6000.6.8f1、URP 17.6.0 で読んだ結果です)。
+URP の設定のうち、variant の数に効くものと、効かないものは次のとおりです(Unity 6000.7.1f1、URP 17.7.0 の、ビルドの処理を読んだ結果です)。
 
 | 効かない設定(品質レベルごとに違ってもよい) | 効く設定(品質レベルごとに違うと、和になる) |
 | --- | --- |
-| Render Scale、Upscaling(Point 以外)、影の解像度・距離・Cascade の数・bias、Soft Shadows の品質、MSAA、HDR の精度、Volume の値 | Soft Shadows の有無、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、Fast sRGB、Reflection Probe の Blending と Box Projection、APV、Rendering Path、Renderer Feature(SSAO、Decal など) |
+| Render Scale、Upscaling(Point 以外)、影の解像度・距離・Cascade の数・bias、Soft Shadows の品質、MSAA、HDR の精度、Volume の値 | Soft Shadows の有無、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、Fast sRGB、Reflection Probe の Blending と Box Projection、APV、Rendering Path、Renderer Feature(SSAO、SSR、Volumetric Fog、Decal など。追加して有効にしてあれば、Volume で切っていても数に入ります) |
 
 - ビルドの対象の、すべての品質レベルが参照する URP 資産と Renderer の、組み合わせの和が残ります。品質ごとの違いは、効かない設定で作ると、variant が増えません。
-- Omni が足す keyword の数は、Shader ごとに 0 を目安にしています(Omni の独自の keyword は、手書きの惑星の Shader の `_PLANET_ALBEDO_ARRAY` だけです)。
+- Omni が足す keyword の数は、Shader ごとに 0 を目安にしています(例外は、3D の文字を描く Shader の `OMNI_TMP_MOBILE` と `OMNI_TMP_SCREEN_DERIVATIVES` です。使う Material がある組み合わせだけが残ります。Scene Color を読む不透明の Unlit の Shader Graph には `OMNI_GRAPH_FACE_PLANE` を足し、その Pass の variant が 2 倍になります)。
 - Deferred の Renderer が 1 つでもあると、使っていなくても variant が増え、Omni のビルドが止まります([ビルドと環境の症状](../Support/Troubleshooting/build-and-platform.md))。
 
 ## 調べ方

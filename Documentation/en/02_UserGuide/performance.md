@@ -2,7 +2,7 @@
 id: guide.performance
 status: draft
 description: The settings that affect load under logarithmic rendering (Rendering Path, Scene BRG, shader variants, shadows) and how to investigate. Numbers that have not been measured are not given.
-translationOf: c77c94bf062479c5
+translationOf: e1fcfc7836164c0f
 ---
 # Performance
 
@@ -42,14 +42,14 @@ In a Player Build, URP makes as many shader variants (combinations of a shader) 
 | The number of variants of one Shader, Pass and stage (vertex, pixel), after removing unneeded combinations | 65,536 |
 | The total number of variants in the whole build | 500,000 |
 
-Among URP settings, those that affect the number of variants and those that do not are as follows (the result of reading Unity 6000.6.8f1 and URP 17.6.0).
+Among URP settings, those that affect the number of variants and those that do not are as follows (the result of reading the build code of URP 17.7.0 in Unity 6000.7.1f1).
 
 | Settings that do not affect it (may differ by quality level) | Settings that affect it (if they differ by quality level, they are added up) |
 | --- | --- |
-| Render Scale, Upscaling (other than Point), shadow resolution, distance, number of Cascades and bias, Soft Shadows quality, MSAA, HDR precision, Volume values | Whether Soft Shadows is on, shadows of additional lights, Light Layers, Terrain Holes, LOD Cross Fade, Fast sRGB, Blending and Box Projection of Reflection Probes, APV, Rendering Path, Renderer Features (SSAO, Decal and so on) |
+| Render Scale, Upscaling (other than Point), shadow resolution, distance, number of Cascades and bias, Soft Shadows quality, MSAA, HDR precision, Volume values | Whether Soft Shadows is on, shadows of additional lights, Light Layers, Terrain Holes, LOD Cross Fade, Fast sRGB, Blending and Box Projection of Reflection Probes, APV, Rendering Path, Renderer Features (SSAO, SSR, Volumetric Fog, Decal and so on; a feature that is added and active counts even if a Volume turns the effect off) |
 
 - The union of the combinations of the URP assets and Renderers referenced by all the quality levels of the build target remains. If you make the differences between quality levels with settings that do not affect it, the variants do not increase.
-- The number of keywords Omni adds is aimed at 0 per Shader (Omni's own keyword is only `_PLANET_ALBEDO_ARRAY` of the hand-written planet Shader).
+- The number of keywords Omni adds is aimed at 0 per Shader (the exceptions are `OMNI_TMP_MOBILE` and `OMNI_TMP_SCREEN_DERIVATIVES` of the Shader that draws 3D text; only the combinations used by Materials remain. Opaque Unlit Shader Graphs that read Scene Color also get `OMNI_GRAPH_FACE_PLANE`, which doubles the variants of that Pass).
 - If even one Deferred Renderer exists, the variants increase even if it is not in use, and an Omni build stops ([Build and environment symptoms](../Support/Troubleshooting/build-and-platform.md)).
 
 ## How to investigate
