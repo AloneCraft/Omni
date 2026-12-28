@@ -1667,10 +1667,26 @@ def evaluate(report, requested, run_stage, save, record=None):
 
 
 def guard_call(config, *args):
-    options = {"stderr": subprocess.PIPE, "timeout": 12} if args[0] == "--activity-refresh" else {}
+    options = {"stderr": subprocess.PIPE} if args[0] in ("--activity-refresh", "--status") else {}
+    if args[0] == "--activity-refresh":
+        options["timeout"] = 12
     result = subprocess.check_output([sys.executable, "-B", str(config["memoryGuard"]), *args],
                                      encoding="utf-8", errors="replace", env=broker_env(config), **options)
     return json.loads(result)
+
+
+def guard_status(config):
+    # The monitor replaces status.json every few seconds; Windows denies a read that lands on the replacement.
+    for attempt in range(3):
+        try:
+            return guard_call(config, "--status")
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr if isinstance(error.stderr, str) else ""
+            contention = "status.json" in detail and re.search(r"PermissionError: \[(?:Errno 13|WinError (?:5|32))\]", detail)
+            if not contention or attempt == 2:
+                print(detail, file=sys.stderr, end="")
+                raise
+            time.sleep(0.25)
 
 
 def memory_ready(config, *, retries=0, lease=None):
@@ -1678,7 +1694,7 @@ def memory_ready(config, *, retries=0, lease=None):
         if lease is not None:
             lease.check()
         try:
-            status = guard_call(config, "--status")
+            status = guard_status(config)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             raise SharedInfrastructureError(f"Cannot read MemoryGuard status: {error}") from error
         if not isinstance(status, dict) or not isinstance(status.get("lastStatus"), dict):
@@ -3157,7 +3173,7 @@ def main(argv=None):
     env = broker_env(config)
     if not args.direct:
         require_isolated_broker(broker_status(config), transport=config["transport"])
-    if not guard_call(config, "--status").get("healthy"):
+    if not guard_status(config).get("healthy"):
         raise RuntimeError("MemoryGuard is unavailable")
     if args.preflight:
         if profile.get("urpContentSha256"):

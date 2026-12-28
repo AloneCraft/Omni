@@ -2139,6 +2139,24 @@ class SampleIsolationTests(unittest.TestCase):
             guard.assert_called_once()
             delay.assert_not_called()
 
+    def test_status_read_retries_only_the_replacement_of_its_own_file(self):
+        ready = {"healthy": True, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
+        contention = accept.subprocess.CalledProcessError(
+            1, "status", stderr="PermissionError: [Errno 13] Permission denied: 'F:\\\\guard\\\\status.json'")
+        with mock.patch.object(accept, "guard_call", side_effect=(contention, ready)) as guard, \
+                mock.patch.object(accept.time, "sleep") as delay:
+            accept.memory_ready({})
+            self.assertEqual(guard.call_count, 2)
+            delay.assert_called_once_with(0.25)
+        for failure, tries in ((contention, 3), (accept.subprocess.CalledProcessError(
+                1, "status", stderr="PermissionError: [Errno 13] Permission denied: 'other.json'"), 1),
+                (accept.subprocess.CalledProcessError(1, "status", stderr="KeyError: 'status.json'"), 1)):
+            with self.subTest(failure=failure.stderr), mock.patch.object(accept, "guard_call", side_effect=failure) as guard, \
+                    mock.patch.object(accept.time, "sleep"), mock.patch("sys.stderr"):
+                with self.assertRaisesRegex(accept.SharedInfrastructureError, "Cannot read MemoryGuard status"):
+                    accept.memory_ready({})
+                self.assertEqual(guard.call_count, tries)
+
     def test_heartbeat_wait_stops_when_process_activity_is_lost(self):
         lease = accept.ActivityLease()
         stale = {"healthy": False, "lastStatus": {"codingActive": True}, "currentUsedPercent": 50}
