@@ -608,7 +608,8 @@ public sealed class SamplePlayerAcceptance : MonoBehaviour
         finally
         {
             RenderTexture.active = previous;
-            Destroy(pixels);
+            // Editor の撮影は Play Mode の外からも呼ぶ。
+            if (Application.isPlaying) Destroy(pixels); else DestroyImmediate(pixels);
         }
     }
 

@@ -299,6 +299,18 @@ public static class SampleAcceptance
         var resources = settings?.GetType().GetField("_resources")?.GetValue(settings);
         if (resources?.GetType().GetMethod("ValidateResources")?.Invoke(resources, null) is not true)
             throw new InvalidOperationException("Water resource preparation failed: " + assetPath);
+        // 水面は、水中の物の深度を _CameraDepthTexture から読む。配布元の URP 設定は試験用に作った物で、既定の AfterTransparents では
+        // 水面を描く時に深度がまだ無い。標準と対数の両方が同じ深度を読む設定にそろえる。
+        var renderers = (GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset)?.rendererDataList.ToArray()
+            .OfType<UniversalRendererData>().ToArray();
+        if (renderers == null || renderers.Length == 0)
+            throw new InvalidOperationException("Water acceptance requires a Universal Renderer.");
+        foreach (var renderer in renderers)
+        {
+            renderer.copyDepthMode = CopyDepthMode.AfterOpaques;
+            EditorUtility.SetDirty(renderer);
+        }
+        AssetDatabase.SaveAssets();
         EditorApplication.Exit(0);
     }
 
