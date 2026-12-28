@@ -2,7 +2,7 @@
 id: guide.terrain
 status: draft
 description: How Unity Terrain is drawn with Logarithmic Rendering (patches that are not saved), the limit of 4 layers, what is shown with 5 or more layers, how trees and grass (detail) are handled, and how to check when it is not displayed well.
-translationOf: 441c8872738d80dc
+translationOf: fed515bdea99954e
 ---
 # Terrain and vegetation
 
@@ -42,6 +42,7 @@ As verification Scenes, there are `Assets/Developer/Verification/Core/Examples/T
 - The ground surface of the standard Terrain is hidden only after all the patches have been made. If a patch could not be made, the display of the standard Terrain remains.
 - When you change the height (Heightmap) or the holes (Holes), only the patches that overlap the changed area are rebuilt at the next draw. A hole is expressed by not emitting the triangles of that quad.
 - A patch is drawn outside the Terrain, so Omni copies from the Terrain Data the control texture and the layer values that the ground shader reads (`_Control`, `_Splat0` to `_Splat3`, tiling and so on).
+- For a Shader Graph terrain (Terrain Lit), the Base Map Distance of the Terrain is not used while a logarithmic camera draws, and distant areas are drawn with the same Graph. This is because the URP shader for areas beyond the Base Map Distance does not apply the mapping. The value in the Terrain settings does not change.
 - While a camera that does not apply the mapping (a camera without `RadialCamera`, an orthographic projection and so on) is drawing, the patches are hidden only for that camera, and the standard Terrain is drawn.
 
 ## The limit of 4 layers
@@ -57,7 +58,8 @@ Trees and grass (detail) are drawn by a path separate from the ground surface. D
 | Target | Handling |
 | --- | --- |
 | Trees (Tree) | The Mesh of the Prefab and the Billboard LOD are made into drawable objects. The display distance follows the Tree Distance of the Terrain |
-| Mesh grass (detail) with "Use GPU Instancing" on, or with the Grass render mode | Drawn with the logarithmic version of the Prefab's Material, grouped by patch. It follows Detail Distance and Density |
+| Mesh grass (detail) with "Use GPU Instancing" on | Drawn with the logarithmic version of the Prefab's Material, using the position, rotation and scale of each plant. Shaders that use the object position (grass that shrinks with distance, wind and so on) behave as in standard URP. It follows Detail Distance and Density. When the Terrain is so far from the origin that Unity coordinates cannot draw it correctly, the plants are drawn grouped by patch, and shaders that use the object position look different |
+| Mesh grass (detail) with the Grass render mode | Drawn with the logarithmic version of the Prefab's Material, grouped by patch. It follows Detail Distance and Density |
 | Mesh grass (detail) with "Use GPU Instancing" off and the Vertex Lit render mode | Drawn with the logarithmic version of the detail shader that standard URP uses (`TerrainDetailLit`). As in standard URP, it uses only the main texture of the Material, casts no shadows, and ignores smoothness, normal maps, alpha clipping and the Material color. Turn on "Use GPU Instancing" if you need them |
 | Texture grass and Billboard grass | Drawn with Omni's grass shader (`Omni/RadialTerrainGrass`). It supports wind, waving, Billboard expansion, Alpha Clip and double-sided. URP Fog also applies. It only receives shadows and does not cast them. Texture grass draws each plant with two crossed quads, so it looks denser than standard URP, which uses one |
 

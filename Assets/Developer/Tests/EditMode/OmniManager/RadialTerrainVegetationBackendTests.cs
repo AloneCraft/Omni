@@ -58,12 +58,18 @@ namespace Omni.Editor.Manager.Tests
                 var data = Track(new TerrainData { heightmapResolution = 33 });
                 data.size = new Vector3(20f, 5f, 20f);
                 data.SetDetailResolution(32, 8);
+                data.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
                 DetailPrototype Prototype(bool instancing) => new DetailPrototype
                 {
                     usePrototypeMesh = true, prototype = prefab, renderMode = DetailRenderMode.VertexLit,
                     useInstancing = instancing, density = 1f,
                 };
                 data.detailPrototypes = new[] { Prototype(false), Prototype(true) };
+                var density = new int[data.detailHeight, data.detailWidth];
+                for (int z = 0; z < data.detailHeight; z++)
+                    for (int x = 0; x < data.detailWidth; x++) density[z, x] = 16;
+                data.SetDetailLayer(0, 0, 0, density);
+                data.SetDetailLayer(0, 0, 1, density);
                 Terrain terrain = Track(Terrain.CreateTerrainGameObject(data)).GetComponent<Terrain>();
 
                 var result = OmniTerrainVegetationBinder.Apply(new[] { terrain });
@@ -86,6 +92,19 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(UnityEditor.ShaderUtil.GetShaderMessages(lit.shader)
                     .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
                     .Select(m => m.message), Is.Empty);
+
+                // 個体ごとの行列を持つのは「Use GPU Instancing」の小物だけです。Vertex Lit の小物は、標準もまとめたmeshで描きます。
+                var renderers = new System.Collections.Generic.List<MeshRenderer>();
+                Assert.That(RadialTerrainVegetationBackend.TryPrepare(terrain, renderers, out string reason), Is.True, reason);
+                try
+                {
+                    Assert.That(renderers.Select(r => r.sharedMaterial).Distinct(), Is.EquivalentTo(new[] { lit, instanced }));
+                    foreach (MeshRenderer renderer in renderers)
+                        Assert.That(RadialTerrainVegetationBackend.HasDetailInstances(renderer),
+                            Is.EqualTo(renderer.sharedMaterial == instanced), renderer.name);
+                }
+                finally { RadialTerrainVegetationBackend.Release(terrain); }
+                Assert.That(renderers.Any(RadialTerrainVegetationBackend.HasDetailInstances), Is.False);
             }
             finally
             {

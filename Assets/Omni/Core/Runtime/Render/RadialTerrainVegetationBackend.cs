@@ -41,6 +41,17 @@ namespace Omni
         private static readonly Dictionary<Terrain, Record> s_Records = new Dictionary<Terrain, Record>();
         private static readonly Dictionary<Renderer, Transform> s_Poses = new Dictionary<Renderer, Transform>();
         private static readonly Dictionary<Renderer, Bounds> s_BillboardLocalBounds = new Dictionary<Renderer, Bounds>();
+        private static readonly Dictionary<Renderer, DetailInstances> s_Instances = new Dictionary<Renderer, DetailInstances>();
+        private const int MaxInstancesPerDraw = 1023;
+
+        /// <summary>まとめたmeshの元になった、個体ごとの行列です。</summary>
+        private sealed class DetailInstances
+        {
+            internal Mesh Mesh;
+            internal Matrix4x4[] Local;
+            internal Matrix4x4[] World;
+            internal Matrix4x4 TerrainToWorld;
+        }
 
         public static bool TryPrepare(Terrain terrain, List<MeshRenderer> destination, out string reason)
         {
@@ -126,6 +137,40 @@ namespace Omni
             }
         }
 
+        /// <summary>「Use GPU Instancing」の小物で、個体ごとの行列を持つRendererかを返します。</summary>
+        internal static bool HasDetailInstances(Renderer renderer) => s_Instances.ContainsKey(renderer);
+
+        /// <summary>
+        /// まとめたmeshの代わりに、個体ごとの行列でこのCameraへ描きます。Shaderが物の位置・向き・Instance IDを使う小物
+        /// （距離で縮む草、風の位相など）は、まとめたmeshでは全個体が地形の原点を物の位置として読み、標準と違う絵になります。
+        /// </summary>
+        /// <param name="renderer">このCamera用のBoundsを適用ずみのRendererです。描けた場合は表示を止めます。</param>
+        /// <param name="block">Unityの行列を写像に使う設定を書いた値です。</param>
+        internal static void DrawDetailInstances(Renderer renderer, Camera camera, MaterialPropertyBlock block)
+        {
+            Material material = renderer.sharedMaterial;
+            if (!renderer.enabled || material == null || !material.enableInstancing ||
+                !s_Instances.TryGetValue(renderer, out DetailInstances instances)) return;
+
+            Matrix4x4 terrainToWorld = renderer.localToWorldMatrix;
+            if (instances.World == null || instances.TerrainToWorld != terrainToWorld)
+            {
+                instances.World ??= new Matrix4x4[instances.Local.Length];
+                for (int i = 0; i < instances.Local.Length; ++i) instances.World[i] = terrainToWorld * instances.Local[i];
+                instances.TerrainToWorld = terrainToWorld;
+            }
+            var parameters = new RenderParams(material)
+            {
+                camera = camera, layer = renderer.gameObject.layer, renderingLayerMask = renderer.renderingLayerMask,
+                matProps = block, worldBounds = renderer.bounds, shadowCastingMode = renderer.shadowCastingMode,
+                receiveShadows = renderer.receiveShadows, lightProbeUsage = renderer.lightProbeUsage,
+            };
+            for (int start = 0; start < instances.World.Length; start += MaxInstancesPerDraw)
+                Graphics.RenderMeshInstanced(parameters, instances.Mesh, 0, instances.World,
+                    Mathf.Min(MaxInstancesPerDraw, instances.World.Length - start), start);
+            renderer.enabled = false;
+        }
+
         private static bool WithinDetailDistance(Item item, Omni.Logical.RenderPose cameraPose, float distance)
         {
             if (distance <= 0f || !Omni.Logical.RenderPose.TryResolve(item.PoseSource, out Omni.Logical.RenderPose terrainPose) ||
@@ -158,11 +203,12 @@ namespace Omni
             s_Records.Clear();
             s_Poses.Clear();
             s_BillboardLocalBounds.Clear();
+            s_Instances.Clear();
         }
         private static void DestroyContents(Record record)
         {
             foreach (Item item in record.Items)
-                if (item.Renderer != null) { s_Poses.Remove(item.Renderer); s_BillboardLocalBounds.Remove(item.Renderer); }
+                if (item.Renderer != null) { s_Poses.Remove(item.Renderer); s_BillboardLocalBounds.Remove(item.Renderer); s_Instances.Remove(item.Renderer); }
             foreach (GameObject root in record.Roots) DestroyRoot(root);
             foreach (Mesh mesh in record.Meshes) Destroy(mesh);
             foreach (BillboardAsset billboard in record.Billboards) Destroy(billboard);
@@ -239,7 +285,7 @@ namespace Omni
         {
             for (int i = record.Items.Count - 1; i >= itemCount; --i)
             {
-                if (record.Items[i].Renderer != null) { s_Poses.Remove(record.Items[i].Renderer); s_BillboardLocalBounds.Remove(record.Items[i].Renderer); }
+                if (record.Items[i].Renderer != null) { s_Poses.Remove(record.Items[i].Renderer); s_BillboardLocalBounds.Remove(record.Items[i].Renderer); s_Instances.Remove(record.Items[i].Renderer); }
                 record.Items.RemoveAt(i);
             }
             for (int i = record.Roots.Count - 1; i >= rootCount; --i)
@@ -406,8 +452,9 @@ namespace Omni
                     DetailInstanceTransform[] instances = data.ComputeDetailInstanceTransforms(x, z, prototypeIndex, record.Terrain.detailObjectDensity, out Bounds detailBounds);
                     if (instances.Length == 0) continue;
                     if (radial == null) throw new InvalidOperationException("Missing generated detail material " + prototypeIndex);
+                    Matrix4x4[] transforms = null;
                     Mesh mesh = prototype.usePrototypeMesh
-                        ? DetailMesh(sourceMesh, instances) : GrassMesh(data, prototype, instances);
+                        ? DetailMesh(sourceMesh, instances, out transforms) : GrassMesh(data, prototype, instances);
                     mesh.name = "Radial Terrain Detail " + prototypeIndex + " " + x + "," + z;mesh.hideFlags = HideFlags.DontSave;record.Meshes.Add(mesh);
                     GameObject owner = Root(record, mesh.name);owner.AddComponent<MeshFilter>().sharedMesh = mesh;
                     MeshRenderer renderer = owner.AddComponent<MeshRenderer>();renderer.sharedMaterial = radial;
@@ -417,6 +464,8 @@ namespace Omni
                         ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     renderer.receiveShadows = true;
                     record.Items.Add(new Item { Renderer = renderer, PoseSource = record.Terrain.transform, Detail = true, LocalDetailBounds = detailBounds, GrassPrototype = prototype.usePrototypeMesh ? -1 : prototypeIndex });s_Poses.Add(renderer, record.Terrain.transform);
+                    if (prototype.usePrototypeMesh && prototype.useInstancing)
+                        s_Instances.Add(renderer, new DetailInstances { Mesh = sourceMesh, Local = transforms });
                 }
                 }
                 catch (Exception exception)
@@ -427,19 +476,21 @@ namespace Omni
                 }
             }
         }
-        private static Mesh DetailMesh(Mesh source, DetailInstanceTransform[] instances)
+        private static Mesh DetailMesh(Mesh source, DetailInstanceTransform[] instances, out Matrix4x4[] transforms)
         {
             if (source == null || source.subMeshCount != 1 || source.vertexCount == 0)
                 throw new InvalidOperationException("Native mesh detail requires one root mesh/submesh.");
             if (!Application.isEditor && !source.isReadable)
                 throw new InvalidOperationException("The mesh detail is not readable in Player. Reapply Omni conversion to this Terrain.");
             var combines = new CombineInstance[instances.Length];
+            transforms = new Matrix4x4[instances.Length];
             for (int index = 0; index < instances.Length; ++index)
             {
                 DetailInstanceTransform instance = instances[index];
-                combines[index] = new CombineInstance { mesh = source, transform = Matrix4x4.TRS(
+                transforms[index] = Matrix4x4.TRS(
                     new Vector3(instance.posX, instance.posY, instance.posZ), Quaternion.Euler(0f, instance.rotationY * Mathf.Rad2Deg, 0f),
-                    new Vector3(instance.scaleXZ, instance.scaleY, instance.scaleXZ)) };
+                    new Vector3(instance.scaleXZ, instance.scaleY, instance.scaleXZ));
+                combines[index] = new CombineInstance { mesh = source, transform = transforms[index] };
             }
             var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
             try

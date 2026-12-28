@@ -517,6 +517,8 @@ namespace Omni
         private static readonly List<(Terrain Terrain, bool Heightmap, bool Foliage)>
             s_CameraHiddenTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
+        // 遠景用の Base Pass を止めたTerrainと、元の Base Map Distance です。
+        private static readonly List<(Terrain Terrain, float Distance)> s_CameraTerrainBaseMaps = new();
         // 写像しないCameraが描く間だけ、patchを隠して元の地形を描いているTerrainです。
         private static readonly List<Terrain> s_CameraHiddenTerrainPatches = new();
         private static readonly HashSet<EntityId> s_CompatibilityWarnings = new();
@@ -2853,18 +2855,23 @@ namespace Omni
             s_Block.Clear();
             renderer.GetPropertyBlock(s_Block);
             PrepareOmniPropertyBlock(s_Block);
-            s_Block.SetFloat(s_UseRadialTransformId, enabled ? -1.0f : 0.0f);
-            s_Block.SetVector(s_RadialTransformRelativeId, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformExponentsId, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformBasisRow0Id, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformBasisRow1Id, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformBasisRow2Id, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformNormalRow0Id, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformNormalRow1Id, Vector4.zero);
-            s_Block.SetVector(s_RadialTransformNormalRow2Id, Vector4.zero);
-            s_Block.SetFloat(s_UseRigidAnchorId, 0.0f);
-            s_Block.SetFloat(s_LabelVisibleId, 1.0f);
+            WriteFastUnityTransformMode(s_Block, enabled);
             renderer.SetPropertyBlock(s_Block);
+        }
+
+        private static void WriteFastUnityTransformMode(MaterialPropertyBlock block, bool enabled)
+        {
+            block.SetFloat(s_UseRadialTransformId, enabled ? -1.0f : 0.0f);
+            block.SetVector(s_RadialTransformRelativeId, Vector4.zero);
+            block.SetVector(s_RadialTransformExponentsId, Vector4.zero);
+            block.SetVector(s_RadialTransformBasisRow0Id, Vector4.zero);
+            block.SetVector(s_RadialTransformBasisRow1Id, Vector4.zero);
+            block.SetVector(s_RadialTransformBasisRow2Id, Vector4.zero);
+            block.SetVector(s_RadialTransformNormalRow0Id, Vector4.zero);
+            block.SetVector(s_RadialTransformNormalRow1Id, Vector4.zero);
+            block.SetVector(s_RadialTransformNormalRow2Id, Vector4.zero);
+            block.SetFloat(s_UseRigidAnchorId, 0.0f);
+            block.SetFloat(s_LabelVisibleId, 1.0f);
         }
 
         private static void DeactivateFastUnityTransformTarget(Renderer renderer)
@@ -4530,6 +4537,14 @@ namespace Omni
                     t.SetSplatMaterialPropertyBlock(s_Block);
                     materialPropertyBlockWriteCount++;
                 }
+                if (!terrainIdentity && !identity && hasCameraRelativeFrame &&
+                    t.basemapDistance < float.MaxValue && IsRadialTerrainGraph(t.materialTemplate))
+                {
+                    // URP のグラフは、Base Map Distance より遠い区画を描くシェーダーを固定の名前で指します。
+                    // それは写像しないため、このCameraの間は全区画を変換したグラフで描きます。
+                    s_CameraTerrainBaseMaps.Add((t, t.basemapDistance));
+                    t.basemapDistance = float.MaxValue;
+                }
                 if (!terrainIdentity && !identity && hasCameraRelativeFrame && !logicalContext.IsActive &&
                     CanUseNativeTerrainSurface(camera, t, in sharedPacket, nativeGraphTerrainCulling))
                 {
@@ -4669,6 +4684,16 @@ namespace Omni
                             includeUnwarpedVolume,
                             cameraBoundsRevision,
                             EntityId.ToULong(patchRenderer.GetEntityId()));
+                    }
+
+                    // Unityの行列がfloatで正しい範囲だけです。超える場合と仮想の視点では、精密な値を持つまとめたmeshで描きます。
+                    if (sharedPacket.Enabled && !logicalContext.IsActive && useConservativeRadialBounds &&
+                        hasTerrainSafety && terrainSafety.IsSafe &&
+                        RadialTerrainVegetationBackend.HasDetailInstances(patchRenderer))
+                    {
+                        patchRenderer.GetPropertyBlock(s_Block);
+                        WriteFastUnityTransformMode(s_Block, enabled: true);
+                        RadialTerrainVegetationBackend.DrawDetailInstances(patchRenderer, camera, s_Block);
                     }
                 }
 
@@ -5510,6 +5535,13 @@ namespace Omni
             }
 
             s_CameraTerrainFoliage.Clear();
+
+            foreach (var (terrain, distance) in s_CameraTerrainBaseMaps)
+            {
+                if (terrain != null) terrain.basemapDistance = distance;
+            }
+
+            s_CameraTerrainBaseMaps.Clear();
         }
 
         internal static void TrackCameraHiddenRendererForTests(Renderer renderer)

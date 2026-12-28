@@ -376,6 +376,56 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// URP のグラフの地形は、Base Map Distance より遠い区画を、写像しない固定の Shader で描きます。
+        /// 対数の Camera が描く間だけ全区画をグラフで描き、終わったら利用者の値へ戻します。
+        /// </summary>
+        [Test]
+        public void ApplyForCamera_RadialTerrainGraphIgnoresBaseMapDistanceOnlyWhileTheCameraDraws()
+        {
+            const string sourcePath = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/GraphTemplates/Terrain Standard 4 Layers URP.shadergraph";
+            string folderName = "__OmniTerrainGraphTest-" + System.Guid.NewGuid().ToString("N");
+            string folder = "Assets/" + folderName;
+            Assert.That(AssetDatabase.CreateFolder("Assets", folderName), Is.Not.Empty);
+            bool warpEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            try
+            {
+                string graphPath = OmniShaderGenerator.GenerateShaderGraphForTests(sourcePath, folder + "/Terrain.shadergraph");
+                var graph = new Material(AssetDatabase.LoadAssetAtPath<Shader>(graphPath));
+                var lit = new Material(Shader.Find("Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit"));
+                m_CreatedAssets.Add(graph);
+                m_CreatedAssets.Add(lit);
+                Terrain graphTerrain = CreateTerrain("Base Map graph", 33);
+                Terrain litTerrain = CreateTerrain("Base Map lit", 33);
+                graphTerrain.materialTemplate = graph;
+                litTerrain.materialTemplate = lit;
+                graphTerrain.basemapDistance = litTerrain.basemapDistance = 12f;
+
+                var cameraObject = new GameObject("Base Map camera");
+                m_CreatedObjects.Add(cameraObject);
+                Camera camera = cameraObject.AddComponent<Camera>();
+                cameraObject.AddComponent<RadialCamera>();
+                RadialGlobalRenderSystem.WarpEnabled = true;
+                for (int draw = 0; draw < 2; draw++)
+                {
+                    RadialGlobalRenderSystem.MarkDirty();
+                    RadialGlobalRenderSystem.ApplyForCamera(camera);
+                    Assert.That(graphTerrain.basemapDistance, Is.GreaterThan(1e6f));
+                    Assert.That(litTerrain.basemapDistance, Is.EqualTo(12f), "TerrainLit は変換した Base Pass を持ちます");
+
+                    RadialGlobalRenderSystem.RestoreCameraScopedVisibilityForTests();
+                    Assert.That(graphTerrain.basemapDistance, Is.EqualTo(12f));
+                }
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.RestoreAllCameraOverrides();
+                RadialGlobalRenderSystem.WarpEnabled = warpEnabled;
+                RadialGlobalRenderSystem.MarkDirty();
+                AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
         [Test]
         public void TryActivate_TerrainLitUsesLayerSmoothnessWhenDiffuseHasNoAlpha()
         {
