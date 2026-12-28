@@ -4248,7 +4248,7 @@ msgstr "Omni が対応する URP の描画方式は Forward と Forward+ だけ�
 msgid "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}'. The Omni SSAO shader is connected, but an SSAO renderer feature loaded in this Editor still holds another shader. {3} URP keeps this shader in a non-serialized field and Omni re-binds it only right before rendering, so a batch-mode or background Editor keeps the old one. Call Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths) right before BuildPipeline.BuildPlayer (a build started from Build Settings calls it automatically); it re-binds the SSAO features of every URP Renderer."
 msgstr "Omni のカメラ '{0}'（Scene '{1}'）は、Renderer '{2}' で SSAO を使っています。Omni の SSAO の Shader は接続済みですが、この Editor に読み込まれた SSAO の Renderer feature が、まだ別の Shader を持っています。{3} URP はこの Shader を保存しないフィールドに持ち、Omni は描画の直前にだけ揃え直すため、batchmode や背面の Editor では古いまま残ります。BuildPipeline.BuildPlayer の直前に Omni.Editor.Build.OmniRadialBuildPreparation.Prepare(scenePaths) を呼んでください（Build Settings から始めたビルドは自動で呼びます）。全ての URP Renderer の SSAO feature を揃え直します。"
 
-msgid "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > Apply logarithmic rendering in Omni Manager to connect the SSAO resource. See the rendering-settings notice if setup cannot finish, then build again."
+msgid "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO resource is not ready. {3} Apply logarithmic rendering in Omni Manager to connect it. If setup cannot finish, see the rendering-settings notice in Omni Manager, then build again."
 msgstr "Omni のカメラ '{0}'（Scene '{1}'）は、Renderer '{2}' で SSAO を使っていますが、対数に対応した URP の SSAO の resource が用意されていません。{3} Omni Manager で対数レンダリングを適用し、SSAO の resource を接続してください。設定を完了できないときは描画設定のお知らせを確認し、その後でもう一度ビルドしてください。"
 
 msgid "Omni Manager records logarithmic rendering"
@@ -5189,6 +5189,9 @@ msgstr "[RadialSwitch] Decal の Material を変換できないので、何も�
 
 msgid "The URP 17.7 Lit lighting conversion is incomplete."
 msgstr "URP 17.7 の Lit の照明の変換が、途中までしか済んでいません。"
+
+msgid "The URP 17.7 SimpleLit lighting conversion is incomplete."
+msgstr "URP 17.7 の SimpleLit の照明の変換が、途中までしか済んでいません。"
 
 msgid "The URP 17.7 Lit fog contract has changed."
 msgstr "URP 17.7 の Lit の霧の約束が変わっています。"

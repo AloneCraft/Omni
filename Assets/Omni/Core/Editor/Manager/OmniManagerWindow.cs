@@ -1821,7 +1821,11 @@ namespace Omni.Editor.Manager
             ScheduleSceneDependentTabRefresh();
         }
 
-        private void OnActiveSceneChanged(Scene previous, Scene next) => Repaint();
+        private void OnActiveSceneChanged(Scene previous, Scene next)
+        {
+            Repaint();
+            ScheduleSceneDependentTabRefresh();
+        }
 
         /// <summary>
         /// シーン構成が変わったとき、Scene依存タブ（Material・Shader・Bake最適化）を

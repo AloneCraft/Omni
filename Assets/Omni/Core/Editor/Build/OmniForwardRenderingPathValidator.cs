@@ -419,8 +419,8 @@ namespace Omni.Editor.Build
 
             return OmniL10n.Tr(
                 "Omni camera '{0}' in scene '{1}' uses active SSAO on renderer '{2}', but the Radial-aware URP SSAO " +
-                "resource is not ready. {3} Connect it with Omni Manager > Shaders > Camera MotionVectors / SSAO > " +
-                "Apply logarithmic rendering in Omni Manager to connect the SSAO resource. See the rendering-settings notice if setup cannot finish, then build again.",
+                "resource is not ready. {3} Apply logarithmic rendering in Omni Manager to connect it. If setup cannot " +
+                "finish, see the rendering-settings notice in Omni Manager, then build again.",
                 cameraName, scenePath, rendererName, detail);
         }
 
