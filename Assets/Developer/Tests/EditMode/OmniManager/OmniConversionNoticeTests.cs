@@ -188,7 +188,7 @@ namespace Omni.Editor.Manager.Tests
                 List<OmniManagerNotice> notices = CollectFrom(verdict);
                 Assert.That(notices.Count, Is.EqualTo(1));
                 StringAssert.StartsWith(OmniConversionReport.GuaranteeMeaningText(), notices[0].Tooltip);
-                StringAssert.Contains("Urp.17_6", notices[0].Tooltip);
+                StringAssert.Contains("Urp.17_7", notices[0].Tooltip);
             }
         }
 
@@ -264,7 +264,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 OmniConversionVerdict vfx = Verdict($"Assets/Test/Effect{index}.vfx", OmniConversionVerdictKind.ValidatedOnly);
                 vfx.family = OmniConversionFamily.Vfx;
-                vfx.ruleId = "Vfx.17_6";
+                vfx.ruleId = "Vfx.17_7";
                 verdicts.Add(vfx);
             }
 
@@ -291,7 +291,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(lines[lines.Length - 1], Does.Contain("(+6)"));
 
             // tooltip は規約、約束の版の先頭12桁、検証した版と Run ID を示す。
-            StringAssert.Contains("Urp.17_6", warning.Tooltip);
+            StringAssert.Contains("Urp.17_7", warning.Tooltip);
             StringAssert.Contains(new string('a', 12), warning.Tooltip);
             StringAssert.DoesNotContain(new string('a', 13), warning.Tooltip);
             StringAssert.Contains("6000.6.4f1", warning.Tooltip);
@@ -352,7 +352,7 @@ namespace Omni.Editor.Manager.Tests
                 validated.differingFiles.Add("changed:" + UnityInput);
 
                 LogAssert.Expect(LogType.Warning, new Regex(
-                    @"^\[OmniConversion\] ValidatedOnly family=UrpShaderLab rule=Urp\.17_6 items=1 " +
+                    @"^\[OmniConversion\] ValidatedOnly family=UrpShaderLab rule=Urp\.17_7 items=1 " +
                     @"unity=6000\.6\.3f1 verified=6000\.6\.4f1 changed=" + Regex.Escape(UnityInput) + @" \(\+0\)$"));
                 Assert.AreEqual(1, OmniConversionReport.ReportToConsole(new[] { validated }));
 
@@ -440,7 +440,7 @@ namespace Omni.Editor.Manager.Tests
                 match = OmniRuleMatch.InRange,
                 item = item,
                 rowItem = item,
-                ruleId = "Urp.17_6",
+                ruleId = "Urp.17_7",
                 contract = new string('a', 64),
                 unityVersion = "6000.6.4f1",
                 verifiedUnity = "6000.6.4f1",

@@ -197,7 +197,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitForwardPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -282,7 +282,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitGBufferPass.hlsl"
@@ -332,7 +332,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthOnlyPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -432,7 +432,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesDepthNormalsPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -485,7 +485,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -539,7 +539,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesEditorPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
@@ -579,7 +579,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include_with_pragmas "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLitInput.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"

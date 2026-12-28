@@ -129,7 +129,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Lighting include is needed because of GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -190,7 +190,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Lighting include is needed because of GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitGBufferPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -233,7 +233,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -284,7 +284,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -339,7 +339,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -414,7 +414,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -434,8 +434,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
         } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 
@@ -464,8 +464,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
         } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 
@@ -487,11 +487,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             #pragma vertex OmniPickingVert // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma fragment OmniPickingPickFrag // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
         } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
 
@@ -513,11 +513,11 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             #pragma vertex OmniPickingVert // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma fragment OmniPickingSelectionFrag // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
             ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
         } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
     } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
@@ -599,7 +599,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Lighting include is needed because of GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -659,7 +659,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Lighting include is needed because of GI
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitGBufferPass.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
             ENDHLSL
@@ -703,7 +703,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -754,7 +754,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/BakedLitDepthNormalsPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -809,7 +809,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl" // Removed in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/DepthNormalsPass.hlsl" // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
 #pragma target 4.5 // Added in Omni 0.1.0: Use the converted pass include for radial raster and physical lighting.
@@ -881,7 +881,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             // Includes
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/Universal2D.hlsl"
 
             ENDHLSL
@@ -900,8 +900,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl" // Removed in Omni 0.1.0: Generate motion vectors in the same projected space as the color pass.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni 0.1.0: Generate motion vectors in the same projected space as the color pass.
             ENDHLSL
         }
 
@@ -929,8 +930,9 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitInput.hlsl"
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+            // #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl" // Removed in Omni 0.1.0: Generate motion vectors in the same projected space as the color pass.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni 0.1.0: Generate motion vectors in the same projected space as the color pass.
             ENDHLSL
         }
 
@@ -952,8 +954,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #pragma fragment OmniPickingPickFrag // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             ENDHLSL // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
         } // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
 
@@ -975,8 +977,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/BakedLit" // Ad
             #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #pragma fragment OmniPickingSelectionFrag // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             ENDHLSL // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
         } // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
     }

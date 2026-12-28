@@ -302,6 +302,8 @@ namespace Omni.Editor.Manager.Tests
             const string Id = "6000.6.2f1-URP17.0.2";
             const string Manifest = "Shaders/URP/" + Id + "/manifest.json";
             Assert.That(UrpProfileStore.ToDiskPath(Name), Is.EqualTo("Hlsl/FacePlane/Urp/Shaders/Lit.hlsl"));
+            Assert.That(UrpProfileStore.ToDiskPath("Packages/com.unity.render-pipelines.universal/Runtime/Materials/A/A.shadergraph"),
+                Is.EqualTo("UrpMat/A/A.shadergraph"));
             Assert.That(UrpProfileStore.ToDiskPath("Packages/com.unity.render-pipelines.universal.other/a"),
                 Is.EqualTo("Packages/com.unity.render-pipelines.universal.other/a"));
             string root = Path.Combine("Temp", "UrpProfileTests-" + System.Guid.NewGuid().ToString("N"));

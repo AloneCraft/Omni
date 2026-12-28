@@ -18,9 +18,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-D
         [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
         [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
-        [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
-        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
+        [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 0
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
         [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
         [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
@@ -84,8 +82,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-D
 
             Varyings LitVertex(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
                 Varyings o = CommonLitVertex(input);
@@ -139,8 +137,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-D
 
             Varyings NormalsRenderingVertex(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
                 Varyings o = CommonNormalsVertex(input);
@@ -151,9 +149,6 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-D
 
             half4 NormalsRenderingFragment(Varyings input) : SV_Target
             {
-                // Setup instancing for SpriteFlip is used in NormalsRenderingShared
-                SetUpSpriteInstanceProperties();
-
                 return CommonNormalsFragment(input, input.color);
             }
             ENDHLSL
@@ -197,8 +192,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-D
 
             Varyings UnlitVertex(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
                 input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
 
                 Varyings o = CommonUnlitVertex(input);

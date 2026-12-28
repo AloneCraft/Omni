@@ -1,11 +1,11 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
 #ifndef UNIVERSAL_PARTICLES_FORWARD_LIT_PASS_INCLUDED
 #define UNIVERSAL_PARTICLES_FORWARD_LIT_PASS_INCLUDED
 
 // #include "ParticlesLitInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitFeatures.hlsl"
 

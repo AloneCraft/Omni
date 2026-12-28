@@ -189,8 +189,16 @@ namespace Omni.Editor.Manager.Hlsl
         {
             const string signature = "float3 GetPositionVSFromEyeDepth(float2 positionSS, float eyeDepth, float4 depthToViewParams)";
             string text = source;
-            if (!ReplaceExpected(ref text, signature,
-                    "#include \"" + RuntimeInclude + "\"\n\n" +
+            const string eyeDepthSignature = "float GetLinearEyeDepth(float rawDepth)";
+            if (!ReplaceExpected(ref text, eyeDepthSignature,
+                    "#include \"" + RuntimeInclude + "\"\n\n" + eyeDepthSignature, 1, out int includeCount) ||
+                !ReplaceExpected(ref text,
+                    "    return LinearEyeDepth(rawDepth, _ZBufferParams);",
+                    "    if (OmniRadialSplitProjectionEnabled())\n" +
+                    "        return OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow());\n" +
+                    "    return LinearEyeDepth(rawDepth, _ZBufferParams);",
+                    1, out int decodeCount) ||
+                !ReplaceExpected(ref text, signature,
                     "float3 OmniGtaoPhysicalPosition(float3 mappedPosition)\n" +
                     "{\n" +
                     "    if (!OmniRadialScreenEnabled()) return mappedPosition;\n" +
@@ -215,7 +223,7 @@ namespace Omni.Editor.Manager.Hlsl
             return new HlslRewriteRules.RuleResult
             {
                 Text = text,
-                MatchCount = functionCount + orthoCount + perspectiveCount,
+                MatchCount = includeCount + decodeCount + functionCount + orthoCount + perspectiveCount,
             };
         }
 

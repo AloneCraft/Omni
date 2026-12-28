@@ -30,7 +30,7 @@ namespace Omni.Editor.Manager
     internal static class OmniConversionGuaranteeUpdater
     {
         /// <summary>表の行を書いてよい Unity の版です。ほかの版では、表を書かずに止めます。</summary>
-        internal const string TargetUnityVersion = "6000.6.8f1";
+        internal const string TargetUnityVersion = "6000.7.1f1";
         internal const string DefaultFamilies = "urp,graph";
         internal const string EvidenceRoot = "TestResults/ConversionGuarantee";
 
@@ -817,7 +817,7 @@ namespace Omni.Editor.Manager
                         Family = work.Family,
                         Item = type,
                         Rule = work.RuleId,
-                        Reason = ExcludedVfxModule + ": known Unity-side issue (renders nothing even without Radial on VFX Graph 17.6)",
+                        Reason = ExcludedVfxModule + ": known Unity-side issue (renders nothing even without Radial on VFX Graph 17.7)",
                         RunId = runId,
                     });
                 }

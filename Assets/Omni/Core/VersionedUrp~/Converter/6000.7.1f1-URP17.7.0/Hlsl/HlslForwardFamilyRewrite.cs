@@ -131,46 +131,49 @@ namespace Omni.Editor.Manager.Hlsl
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
         }
 
+        /// <summary>URP 17.7 の SimpleLit の置き換えの表です。書き換えと、変換済みかどうかの判定の両方に使います。</summary>
+        internal static readonly (string Before, string After, int ExpectedCount)[] Urp177SimpleLitEdits =
+        {
+            ("    inputData.positionWS = input.positionWS;",
+             "    float3 omniFragmentPositionWSTrue = OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
+            ("half3(input.normalWS.w, input.tangentWS.w, input.bitangentWS.w)",
+             "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+            ("GetWorldSpaceNormalizeViewDir(inputData.positionWS)",
+             "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
+            ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+             "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+            ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
+             "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
+            ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
+             "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
+            ("output.positionWS.xyz = vertexInput.positionWS;",
+             "output.positionWS.xyz = _OmniRadialTrueWS;", 1),
+            ("GetWorldSpaceViewDir(vertexInput.positionWS)",
+             "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
+            ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
+             "SampleProbeSHVertex(_OmniRadialTrueWS, output.normalWS.xyz, (half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 2),
+            ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
+             "VertexLighting(_OmniRadialTrueWS, normalInput.normalWS)", 1),
+            ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
+             "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
+            (HlslRewriteRules.Urp177ScreenFog, HlslRewriteRules.Urp177PhysicalFog, 1),
+        };
+
         private static HlslRewriteRules.RuleResult ApplyUrp177SimpleLit(string source)
         {
-            if (source.Contains("inputData.positionWS = omniFragmentPositionWSTrue;", StringComparison.Ordinal) &&
-                source.Contains("OmniGetLogicalVertexNormalInputs(", StringComparison.Ordinal) &&
-                source.Contains("SampleProbeSHVertex(_OmniRadialTrueWS,", StringComparison.Ordinal) &&
-                source.Contains("OmniGetFragmentShadowCoordTrue(", StringComparison.Ordinal) &&
-                source.Contains(HlslRewriteRules.Urp177PhysicalFog, StringComparison.Ordinal))
-                return new HlslRewriteRules.RuleResult { Text = source };
+            switch (HlslRewriteRules.GetRewriteState(source, Urp177SimpleLitEdits))
+            {
+                case HlslRewriteRules.RewriteState.Complete:
+                    return new HlslRewriteRules.RuleResult { Text = source };
+                case HlslRewriteRules.RewriteState.Partial:
+                    return Fail("The URP 17.7 SimpleLit lighting conversion is incomplete.");
+            }
 
             var included = HlslRewriteRules.InsertShadowSpaceInclude(source);
             if (included.Failed) return included;
             string text = included.Text;
             int matches = included.MatchCount;
-            var edits = new (string Before, string After, int Count)[]
-            {
-                ("    inputData.positionWS = input.positionWS;",
-                 "    float3 omniFragmentPositionWSTrue = OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS);\n    inputData.positionWS = omniFragmentPositionWSTrue;", 1),
-                ("half3(input.normalWS.w, input.tangentWS.w, input.bitangentWS.w)",
-                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
-                ("GetWorldSpaceNormalizeViewDir(inputData.positionWS)",
-                 "(half3)OmniRadialReconstructLogicalViewDirection(input.omniDepthPositionOS)", 1),
-                ("ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
-                 "OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
-                ("MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent())",
-                 "MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.positionCS, IsSurfaceTypeTransparent())", 1),
-                ("GetVertexNormalInputs(input.normalOS, input.tangentOS)",
-                 "OmniGetLogicalVertexNormalInputs(input.normalOS, input.tangentOS)", 1),
-                ("output.positionWS.xyz = vertexInput.positionWS;",
-                 "output.positionWS.xyz = _OmniRadialTrueWS;", 1),
-                ("GetWorldSpaceViewDir(vertexInput.positionWS)",
-                 "(half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 1),
-                ("SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS)",
-                 "SampleProbeSHVertex(_OmniRadialTrueWS, output.normalWS.xyz, (half3)OmniGetLogicalViewDirection(input.positionOS.xyz)", 2),
-                ("VertexLighting(vertexInput.positionWS, normalInput.normalWS)",
-                 "VertexLighting(_OmniRadialTrueWS, normalInput.normalWS)", 1),
-                ("GetShadowCoord(vertexInput, IsSurfaceTypeTransparent())",
-                 "OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent())", 1),
-                (HlslRewriteRules.Urp177ScreenFog, HlslRewriteRules.Urp177PhysicalFog, 1),
-            };
-            foreach (var edit in edits)
+            foreach (var edit in Urp177SimpleLitEdits)
             {
                 int count = 0;
                 int start = 0;
@@ -179,7 +182,7 @@ namespace Omni.Editor.Manager.Hlsl
                     count++;
                     start += edit.Before.Length;
                 }
-                if (count != edit.Count) return Fail("URP 17.7 SimpleLit anchor mismatch: " + edit.Before);
+                if (count != edit.ExpectedCount) return Fail("URP 17.7 SimpleLit anchor mismatch: " + edit.Before);
                 text = text.Replace(edit.Before, edit.After);
                 matches += count;
             }

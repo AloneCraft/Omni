@@ -143,7 +143,7 @@ namespace Omni.Editor.Manager.AiConversion
             if (string.IsNullOrEmpty(sourcePath)) return false;
             OmniFingerprint fp;
             bool ok = IsGraphPath(sourcePath)
-                ? OmniSourceFingerprints.TryGraphSource(sourcePath, OmniTemplateSets.ShaderGraph17_6, out fp, out _, true)
+                ? OmniSourceFingerprints.TryGraphSource(sourcePath, OmniTemplateSets.ShaderGraph17_7, out fp, out _, true)
                 : OmniSourceFingerprints.TryShaderLabSource(new[] { sourcePath }, out fp, out _, true);
             if (!ok) return false;
             fingerprint = fp.Value;

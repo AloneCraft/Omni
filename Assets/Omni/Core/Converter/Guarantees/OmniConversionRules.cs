@@ -14,7 +14,7 @@ namespace Omni.Converter.Guarantees
     /// </summary>
     public static class OmniConversionRuleRegistry
     {
-        public const string UrpRuleId = "Urp.17_6", GraphRuleId = "UrpGraph.17_6", VfxRuleId = "Vfx.17_6", TmpRuleId = "Tmp.Ugui2_6";
+        public const string UrpRuleId = "Urp.17_7", GraphRuleId = "UrpGraph.17_7", VfxRuleId = "Vfx.17_7", TmpRuleId = "Tmp.Ugui2_7";
         public const string VfxRowItem = "vfx-templates";
 
         internal const string UrpPackage = "com.unity.render-pipelines.universal";
@@ -25,7 +25,7 @@ namespace Omni.Converter.Guarantees
         private static readonly OmniConversionRule[] s_Frozen =
         {
             new OmniConversionRule(
-                UrpRuleId, OmniConversionFamily.UrpShaderLab, UrpPackage, "17.6.0", "17.7.0", false,
+                UrpRuleId, OmniConversionFamily.UrpShaderLab, UrpPackage, "17.7.0", "17.8.0", false,
                 "urp-shaderlab/1;terrain=omni-terrain-radial-closure-v3;ssao=1", null,
                 new[]
                 {
@@ -38,13 +38,13 @@ namespace Omni.Converter.Guarantees
                 },
                 null),
             new OmniConversionRule(
-                GraphRuleId, OmniConversionFamily.UrpShaderGraph, ShaderGraphPackage, "17.6.0", "17.7.0", false,
-                "graph-injector/1", OmniTemplateSets.ShaderGraph17_6,
+                GraphRuleId, OmniConversionFamily.UrpShaderGraph, ShaderGraphPackage, "17.7.0", "17.8.0", false,
+                "graph-injector/1", OmniTemplateSets.ShaderGraph17_7,
                 GraphAnchors(),
                 null),
             new OmniConversionRule(
-                VfxRuleId, OmniConversionFamily.Vfx, VfxPackage, "17.6.0", "17.7.0", false,
-                "vfx-copy=1", OmniTemplateSets.Vfx17_6,
+                VfxRuleId, OmniConversionFamily.Vfx, VfxPackage, "17.7.0", "17.8.0", false,
+                "vfx-copy=1", OmniTemplateSets.Vfx17_7,
                 new[]
                 {
                     "OmniVfxCopyBuilder: Custom HLSL block in every render output",
@@ -52,10 +52,10 @@ namespace Omni.Converter.Guarantees
                 },
                 null),
             new OmniConversionRule(
-                TmpRuleId, OmniConversionFamily.Tmp, UguiPackage, "2.6.0", "2.7.0", false,
-                "graph-injector/1", OmniTemplateSets.ShaderGraph17_6,
+                TmpRuleId, OmniConversionFamily.Tmp, UguiPackage, "2.7.0", "2.8.0", false,
+                "graph-injector/1", OmniTemplateSets.ShaderGraph17_7,
                 GraphAnchors(),
-                // ugui 2.6.0 の TMP Essential Resources.unitypackage にある原本の、正規化した本文の SHA-256 です。
+                // ugui 2.7.0 の TMP Essential Resources.unitypackage にある原本の、正規化した本文の SHA-256 です。
                 // GUID は写しでも同じなので、GUID では原本と書き換えた写しを見分けられません。
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {

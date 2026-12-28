@@ -1,9 +1,9 @@
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
 #ifndef UNIVERSAL_TERRAIN_LIT_PASSES_INCLUDED
 #define UNIVERSAL_TERRAIN_LIT_PASSES_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DBuffer.hlsl"
@@ -65,7 +65,7 @@ struct Varyings
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
 
 void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
 {

@@ -294,10 +294,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TemplateSet_ShaderGraph_StableAndContainsVaryings()
         {
-            Assert.IsTrue(OmniSourceFingerprints.TryTemplateSet(OmniTemplateSets.ShaderGraph17_6, out OmniFingerprint first,
+            Assert.IsTrue(OmniSourceFingerprints.TryTemplateSet(OmniTemplateSets.ShaderGraph17_7, out OmniFingerprint first,
                 out string error), error);
             OmniSourceFingerprints.ClearCachesForTests();
-            Assert.IsTrue(OmniSourceFingerprints.TryTemplateSet(OmniTemplateSets.ShaderGraph17_6, out OmniFingerprint second,
+            Assert.IsTrue(OmniSourceFingerprints.TryTemplateSet(OmniTemplateSets.ShaderGraph17_7, out OmniFingerprint second,
                 out error), error);
             Assert.AreEqual(first.Value, second.Value);
 
@@ -305,7 +305,7 @@ namespace Omni.Editor.Manager.Tests
             CollectionAssert.Contains(keys,
                 "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl");
             CollectionAssert.Contains(keys, "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl");
-            Assert.IsTrue(OmniTemplateSets.TryGetDefinition(OmniTemplateSets.ShaderGraph17_6,
+            Assert.IsTrue(OmniTemplateSets.TryGetDefinition(OmniTemplateSets.ShaderGraph17_7,
                 out IReadOnlyList<string> roots, out _));
             foreach (OmniFingerprintEntry entry in first.Entries)
             {
@@ -317,11 +317,11 @@ namespace Omni.Editor.Manager.Tests
             }
 
             // VFX の出力も URP の ShaderLibrary を include するので、VFX の組にも入っていなければなりません。
-            Assert.IsTrue(OmniSourceFingerprints.TryVfxSource(OmniTemplateSets.Vfx17_6, 7, out OmniFingerprint vfx, out error),
+            Assert.IsTrue(OmniSourceFingerprints.TryVfxSource(OmniTemplateSets.Vfx17_7, 7, out OmniFingerprint vfx, out error),
                 error);
             CollectionAssert.Contains(vfx.Entries.Select(e => e.Key).ToArray(),
                 "Packages/com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl");
-            Assert.IsTrue(OmniSourceFingerprints.TryVfxSource(OmniTemplateSets.Vfx17_6, 8, out OmniFingerprint nextSchema,
+            Assert.IsTrue(OmniSourceFingerprints.TryVfxSource(OmniTemplateSets.Vfx17_7, 8, out OmniFingerprint nextSchema,
                 out error), error);
             Assert.AreNotEqual(vfx.Value, nextSchema.Value);
             Assert.AreEqual(OmniSourceFingerprints.VfxOutput(7).Value, OmniSourceFingerprints.VfxOutput(7).Value);

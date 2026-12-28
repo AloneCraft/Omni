@@ -198,7 +198,7 @@ namespace Omni.Editor.Manager.Tests
         public void RetiredOnly_Unconvertible()
         {
             var retired = new OmniConversionRule("Tmp.TestRetired", OmniConversionFamily.Tmp, "com.unity.ugui", "2.5.0", "2.6.0",
-                true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_6, null, null);
+                true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_7, null, null);
             var item = new OmniConversionItem("Assets/TextMesh Pro/Shaders/TMP_SDF-URP Lit.shadergraph", "TMP_SDF-URP Lit",
                 OmniConversionFamily.Tmp, null, retired.Id);
             var input = new OmniEvaluationInput(item, new OmniRuleSelection(retired, OmniRuleMatch.RetiredOnly, "2.6.0"),
@@ -261,7 +261,7 @@ namespace Omni.Editor.Manager.Tests
             return rule;
         }
 
-        private static OmniRuleSelection Selection() => new OmniRuleSelection(UrpRule(), OmniRuleMatch.InRange, "17.6.0");
+        private static OmniRuleSelection Selection() => new OmniRuleSelection(UrpRule(), OmniRuleMatch.InRange, "17.7.0");
 
         private static OmniConversionItem UrpItem() =>
             new OmniConversionItem(LitPath, LitPath, OmniConversionFamily.UrpShaderLab, new[] { LitPath }, null);
@@ -304,7 +304,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(OmniConversionRuleRegistry.TryGet(OmniConversionRuleRegistry.VfxRuleId, out OmniConversionRule rule), Is.True);
             OmniConversionItem item = OmniConversionRuleRegistry.ForVfxAsset("Assets/Tests/Sample.vfx");
-            return new OmniEvaluationInput(item, new OmniRuleSelection(rule, OmniRuleMatch.InRange, "17.6.0"), true, null,
+            return new OmniEvaluationInput(item, new OmniRuleSelection(rule, OmniRuleMatch.InRange, "17.7.0"), true, null,
                 VfxSource(), VfxOutput(), Contract(), null, copyReady, outputTypes);
         }
     }

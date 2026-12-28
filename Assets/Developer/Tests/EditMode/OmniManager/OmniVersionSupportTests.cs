@@ -26,28 +26,28 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SupportedVersions_NoFinding()
         {
-            List<OmniVersionSupportFinding> findings = Evaluate("6000.7.1f1", "17.6.0");
+            List<OmniVersionSupportFinding> findings = Evaluate("6000.7.1f1", "17.7.0");
             Assert.That(findings, Is.Empty);
 
-            Assert.That(Evaluate("6000.7.0f1", "17.6.9"), Is.Empty, "パッチ版は範囲の内です。");
+            Assert.That(Evaluate("6000.7.0f1", "17.7.9"), Is.Empty, "パッチ版は範囲の内です。");
         }
 
         [Test]
         public void UrpNewerThanRange_ReportsUrpShaderGraphAndVfx()
         {
-            List<OmniVersionSupportFinding> findings = Evaluate("6000.7.1f1", "17.7.0");
+            List<OmniVersionSupportFinding> findings = Evaluate("6000.7.1f1", "17.8.0");
 
             Assert.That(findings.Select(f => f.Subject), Is.EquivalentTo(new[] { "URP", "Shader Graph", "VFX Graph" }));
             OmniVersionSupportFinding urp = findings.Single(f => f.Subject == "URP");
-            Assert.That(urp.Installed, Is.EqualTo("17.7.0"));
+            Assert.That(urp.Installed, Is.EqualTo("17.8.0"));
             Assert.That(urp.Newer, Is.True);
-            Assert.That(urp.Supported, Does.Contain("17.6.0").And.Contain("17.7.0"), "対応範囲は規約の下限と上限（含まない）から作ります。");
+            Assert.That(urp.Supported, Does.Contain("17.7.0").And.Contain("17.8.0"), "対応範囲は規約の下限と上限（含まない）から作ります。");
         }
 
         [Test]
         public void UnityNewerLine_ReportsUnity()
         {
-            List<OmniVersionSupportFinding> findings = Evaluate("7000.0.0a8", "17.6.0");
+            List<OmniVersionSupportFinding> findings = Evaluate("7000.0.0a8", "17.7.0");
 
             OmniVersionSupportFinding unity = findings.Single();
             Assert.That(unity.Subject, Is.EqualTo("Unity"));
@@ -58,7 +58,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void UnityNextMinorLine_ReportsUnity()
         {
-            Assert.That(Evaluate("6000.8.0f1", "17.6.0").Single().Subject, Is.EqualTo("Unity"));
+            Assert.That(Evaluate("6000.8.0f1", "17.7.0").Single().Subject, Is.EqualTo("Unity"));
         }
 
         [Test]
@@ -66,7 +66,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // VFX Graph を入れていないプロジェクト（版が取れない）では、VFX の所見を作りません。
             List<OmniVersionSupportFinding> findings = OmniVersionSupport.Evaluate(
-                "6000.7.1f1", OmniConversionRuleRegistry.All, package => package == Vfx ? null : "17.6.0");
+                "6000.7.1f1", OmniConversionRuleRegistry.All, package => package == Vfx ? null : "17.7.0");
             Assert.That(findings, Is.Empty);
         }
 
@@ -81,47 +81,47 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Describe_NamesPackageInstalledVersionAndRange()
         {
-            string text = OmniVersionSupport.Describe(Evaluate("6000.7.1f1", "17.7.0"));
+            string text = OmniVersionSupport.Describe(Evaluate("6000.7.1f1", "17.8.0"));
 
-            Assert.That(text, Does.Contain("URP").And.Contain("17.7.0").And.Contain("17.6.0"));
-            Assert.That(OmniVersionSupport.Describe(Evaluate("6000.7.1f1", "17.6.0")), Is.Empty);
+            Assert.That(text, Does.Contain("URP").And.Contain("17.8.0").And.Contain("17.7.0"));
+            Assert.That(OmniVersionSupport.Describe(Evaluate("6000.7.1f1", "17.7.0")), Is.Empty);
         }
 
         [Test]
         public void FailureHint_OnlyForNewerThanLatest()
         {
-            Assert.That(OmniVersionSupport.FailureHint(OmniRuleMatch.InRange, OmniConversionRuleRegistry.UrpRuleId, "17.6.0"), Is.Null);
-            string hint = OmniVersionSupport.FailureHint(OmniRuleMatch.NewerThanLatest, OmniConversionRuleRegistry.UrpRuleId, "17.7.0");
-            Assert.That(hint, Does.Contain("17.7.0").And.Contain(OmniConversionRuleRegistry.UrpRuleId));
+            Assert.That(OmniVersionSupport.FailureHint(OmniRuleMatch.InRange, OmniConversionRuleRegistry.UrpRuleId, "17.7.0"), Is.Null);
+            string hint = OmniVersionSupport.FailureHint(OmniRuleMatch.NewerThanLatest, OmniConversionRuleRegistry.UrpRuleId, "17.8.0");
+            Assert.That(hint, Does.Contain("17.8.0").And.Contain(OmniConversionRuleRegistry.UrpRuleId));
         }
 
         [Test]
         public void WarnOnce_SameSignatureLogsOnce_DifferentSignatureLogsAgain()
         {
             var logged = new List<string>();
-            List<OmniVersionSupportFinding> urp17_7 = Evaluate("6000.7.1f1", "17.7.0");
+            List<OmniVersionSupportFinding> urp17_8 = Evaluate("6000.7.1f1", "17.8.0");
 
-            Assert.That(OmniVersionSupportNotices.WarnOnce(urp17_7, logged.Add), Is.True);
-            Assert.That(OmniVersionSupportNotices.WarnOnce(urp17_7, logged.Add), Is.False, "同じ版の組み合わせでは繰り返しません。");
-            Assert.That(OmniVersionSupportNotices.WarnOnce(Evaluate("6000.7.1f1", "17.8.0"), logged.Add), Is.True, "版が変わったら出します。");
-            Assert.That(OmniVersionSupportNotices.WarnOnce(Evaluate("6000.7.1f1", "17.6.0"), logged.Add), Is.False, "範囲の内なら出しません。");
+            Assert.That(OmniVersionSupportNotices.WarnOnce(urp17_8, logged.Add), Is.True);
+            Assert.That(OmniVersionSupportNotices.WarnOnce(urp17_8, logged.Add), Is.False, "同じ版の組み合わせでは繰り返しません。");
+            Assert.That(OmniVersionSupportNotices.WarnOnce(Evaluate("6000.7.1f1", "17.9.0"), logged.Add), Is.True, "版が変わったら出します。");
+            Assert.That(OmniVersionSupportNotices.WarnOnce(Evaluate("6000.7.1f1", "17.7.0"), logged.Add), Is.False, "範囲の内なら出しません。");
 
             Assert.That(logged.Count, Is.EqualTo(2));
-            Assert.That(logged[0], Does.StartWith("[Omni]").And.Contain("17.7.0"));
+            Assert.That(logged[0], Does.StartWith("[Omni]").And.Contain("17.8.0"));
         }
 
         [Test]
         public void Collect_AddsOneWarningNoticeOnlyWhenOutOfRange()
         {
             var inRange = new List<OmniManagerNotice>();
-            OmniVersionSupportNotices.Collect(inRange, Evaluate("6000.7.1f1", "17.6.0"));
+            OmniVersionSupportNotices.Collect(inRange, Evaluate("6000.7.1f1", "17.7.0"));
             Assert.That(inRange, Is.Empty);
 
             var outOfRange = new List<OmniManagerNotice>();
-            OmniVersionSupportNotices.Collect(outOfRange, Evaluate("6000.7.1f1", "17.7.0"));
+            OmniVersionSupportNotices.Collect(outOfRange, Evaluate("6000.7.1f1", "17.8.0"));
             Assert.That(outOfRange.Count, Is.EqualTo(1));
             Assert.That(outOfRange[0].Severity, Is.EqualTo(OmniNoticeSeverity.Warning));
-            Assert.That(outOfRange[0].Details, Does.Contain("17.7.0"));
+            Assert.That(outOfRange[0].Details, Does.Contain("17.8.0"));
         }
 
         [Test]

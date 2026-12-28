@@ -17,15 +17,19 @@ LAYERS = {"Converter": "converter", "Shaders/URP": "shaders"}
 MARKER = ".delete"
 URP_PACKAGE_FOLDER = "/Packages/com.unity.render-pipelines.universal/"
 URP_DISK_FOLDER = "/Urp/"
+URP_MATERIALS_PACKAGE_FOLDER = URP_PACKAGE_FOLDER + "Runtime/Materials/"
+URP_MATERIALS_DISK_FOLDER = "/UrpMat/"
 
 
 def disk_path(path):
     """Asset Store のパス長の上限(150 文字未満)に収める、保存先の短い名前。manifest の名前は変えない。"""
-    return ("/" + path).replace(URP_PACKAGE_FOLDER, URP_DISK_FOLDER)[1:]
+    return (("/" + path).replace(URP_MATERIALS_PACKAGE_FOLDER, URP_MATERIALS_DISK_FOLDER)
+            .replace(URP_PACKAGE_FOLDER, URP_DISK_FOLDER)[1:])
 
 
 def manifest_path(path):
-    return ("/" + path).replace(URP_DISK_FOLDER, URP_PACKAGE_FOLDER)[1:]
+    return (("/" + path).replace(URP_MATERIALS_DISK_FOLDER, URP_MATERIALS_PACKAGE_FOLDER)
+            .replace(URP_DISK_FOLDER, URP_PACKAGE_FOLDER)[1:])
 
 
 def digest(data):

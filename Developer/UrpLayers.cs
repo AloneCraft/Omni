@@ -17,9 +17,15 @@ internal static partial class UrpLayers
     private const string Marker = ".delete";
     private const string UrpPackageFolder = "Packages/com.unity.render-pipelines.universal/";
     private const string UrpDiskFolder = "Urp/";
+    private const string UrpMaterialsPackageFolder = UrpPackageFolder + "Runtime/Materials/";
+    private const string UrpMaterialsDiskFolder = "UrpMat/";
     // Asset Store のパス長の上限(150 文字未満)に収めるため、保存先のフォルダー名だけを短くします。manifest の名前とハッシュは元のままです。
-    internal static string DiskPath(string path) => ("/" + path).Replace("/" + UrpPackageFolder, "/" + UrpDiskFolder, StringComparison.Ordinal)[1..];
-    internal static string ManifestPath(string path) => ("/" + path).Replace("/" + UrpDiskFolder, "/" + UrpPackageFolder, StringComparison.Ordinal)[1..];
+    internal static string DiskPath(string path) => ("/" + path)
+        .Replace("/" + UrpMaterialsPackageFolder, "/" + UrpMaterialsDiskFolder, StringComparison.Ordinal)
+        .Replace("/" + UrpPackageFolder, "/" + UrpDiskFolder, StringComparison.Ordinal)[1..];
+    internal static string ManifestPath(string path) => ("/" + path)
+        .Replace("/" + UrpMaterialsDiskFolder, "/" + UrpMaterialsPackageFolder, StringComparison.Ordinal)
+        .Replace("/" + UrpDiskFolder, "/" + UrpPackageFolder, StringComparison.Ordinal)[1..];
 
     internal sealed record Layer(string Profile, string Kind, string Mode, string Parent,
         Dictionary<string, byte[]> Files, JsonObject Manifest)

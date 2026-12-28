@@ -210,16 +210,18 @@ float2 GetScreenSpacePosition(float2 uv, half downsample) // Added in Omni Unrel
     return float2(uv * SCREEN_PARAMS.xy * downsample); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 } // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpace.hlsl" // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+
 float GetLinearEyeDepth(float rawDepth) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 { // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 #if defined(_ORTHOGRAPHIC) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     return LinearDepthToEyeDepth(rawDepth); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 #else // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+    if (OmniRadialSplitProjectionEnabled()) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+        return OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow()); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     return LinearEyeDepth(rawDepth, _ZBufferParams); // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 #endif // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 } // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
-
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl" // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 
 float3 OmniGtaoPhysicalPosition(float3 mappedPosition) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 { // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
@@ -610,7 +612,7 @@ float4 _CameraViewXExtent[2];
 float4 _CameraViewYExtent[2];
 float4 _CameraViewZExtent[2];
 
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpace.hlsl" // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpace.hlsl" // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 float OmniExperimentSsaoEyeDepth(float rawDepth) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
 { // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.
     if (OmniRadialSplitProjectionEnabled()) // Added in Omni Unreleased: Reconstruct physical scene positions for screen-space ambient occlusion.

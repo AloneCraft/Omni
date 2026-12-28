@@ -53,38 +53,22 @@ namespace Omni.Editor.Manager.Tests
             Urp + "/Runtime/RendererFeatures/SurfaceCacheGIRendererFeature/FallbackMaterial.shader",
         };
 
-        /// <summary>Terrain が内部で使う detail・草のシェーダー（Runtime の描画経路が未対応。Radial のカメラでは非表示にして警告する）。</summary>
-        internal static readonly string[] RuntimeUnsupportedShaders =
+        /// <summary>Terrain が内部で使う草のシェーダー。変換せず、対数描画では Omni の <c>RadialTerrainGrass</c> で描きます。</summary>
+        internal static readonly string[] TerrainGrassShaders =
         {
-            UrpShaders + "/Terrain/TerrainDetailLit.shader",
-            UrpShaders + "/Terrain/WavingGrass.shader",
-            UrpShaders + "/Terrain/WavingGrassBillboard.shader",
-        };
-
-        /// <summary>
-        /// 材質に割り当てる URP のシェーダーのうち、まだ一式（<c>VersionedUrp~</c>）に入っていない物です。
-        /// 同梱の一覧（<c>OmniStandardUrpSources</c>）へ足した物も、一式を作り直すまではここに残します。
-        /// </summary>
-        internal static readonly string[] NotBundledYet =
-        {
-            UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph",
-            UrpMaterials + "/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph",
-            UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph",
-            UrpMaterials + "/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph",
-            UrpShaders + "/Terrain/TerrainDetailLit.shader",
             UrpShaders + "/Terrain/WavingGrass.shader",
             UrpShaders + "/Terrain/WavingGrassBillboard.shader",
         };
 
         /// <summary>
         /// 一式の中身は、材質に割り当てる URP のシェーダーの全部と、Renderer Feature が使う SSAO・画面の影です。
-        /// 足りない物は <see cref="NotBundledYet"/> に名前で書いた物だけで、書いたまま同梱した物も失敗にします。
+        /// 足りない物も、余分な物も失敗にします。
         /// </summary>
         [Test]
         public void Bundle_ContainsEverySurfaceShader()
         {
             string[] expected = UrpShaderFiles()
-                .Where(path => Array.IndexOf(new[] { "カタログ", "一般の Shader Graph", "Runtime 未対応" }, Classify(path)) >= 0)
+                .Where(path => Array.IndexOf(new[] { "カタログ", "一般の Shader Graph", "地形の小物" }, Classify(path)) >= 0)
                 .Concat(OmniStandardUrpSources.ModuleSources)
                 .Concat(OmniStandardUrpSources.StandardGraphs)
                 .Append(OmniStandardUrpSources.DecalGraph)
@@ -98,10 +82,14 @@ namespace Omni.Editor.Manager.Tests
             foreach (string profile in profiles)
             {
                 string payload = Path.Combine(profile, "Urp");
+                // Runtime/Materials は、パス長の上限のため、短い名前のフォルダーに分けて置く（UrpProfileStore.ToDiskPath）
+                string materials = Path.Combine(profile, "UrpMat");
                 string[] bundled = ShaderFiles(payload)
                     .Select(file => Urp + file.Substring(payload.Length).Replace('\\', '/'))
+                    .Concat(ShaderFiles(materials)
+                        .Select(file => UrpMaterials + file.Substring(materials.Length).Replace('\\', '/')))
                     .ToArray();
-                Assert.That(bundled, Is.EquivalentTo(expected.Except(NotBundledYet)), Path.GetFileName(profile));
+                Assert.That(bundled, Is.EquivalentTo(expected), Path.GetFileName(profile));
             }
         }
 
@@ -121,7 +109,7 @@ namespace Omni.Editor.Manager.Tests
             }
             TestContext.WriteLine(string.Join("\n", classification));
             Assert.That(unclassified, Is.Empty,
-                "Radial の扱いが決まっていない URP のシェーダーがあります（カタログ・一般の Graph・対象外・変換しない・Runtime 未対応のどれかへ分類してください）。");
+                "Radial の扱いが決まっていない URP のシェーダーがあります（カタログ・一般の Graph・対象外・変換しない・地形の小物・手書きの草のどれかへ分類してください）。");
         }
 
         /// <summary>URP 同梱の Shader Graph のうち Material に割り当てるもの（Lit／Unlit の SubTarget）は、一般の注入器の経路に乗ります。</summary>
@@ -196,7 +184,8 @@ namespace Omni.Editor.Manager.Tests
         {
             if (OmniRadialExemptShaders.IsExemptPath(path)) return "対象外（2D）";
             if (Array.IndexOf(NotSurfaceShaders, path) >= 0) return "変換しない";
-            if (Array.IndexOf(RuntimeUnsupportedShaders, path) >= 0) return "Runtime 未対応";
+            if (path == OmniStandardUrpSources.TerrainDetailLit) return "地形の小物";
+            if (Array.IndexOf(TerrainGrassShaders, path) >= 0) return "手書きの草で描く";
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
             if (shader != null && System.Linq.Enumerable.Contains(OmniShaderCatalogResolver.SourcePaths, path)) return "カタログ";
             if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))

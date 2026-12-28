@@ -118,7 +118,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
@@ -149,7 +149,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
@@ -204,7 +204,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl"
@@ -242,7 +242,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
 
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialShadowCasterHooks.hlsl" // Added in Omni Unreleased: Keep shadow-caster coordinates consistent with radial rendering.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowCasterHooks.hlsl" // Added in Omni Unreleased: Keep shadow-caster coordinates consistent with radial rendering.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             ENDHLSL
@@ -274,7 +274,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
@@ -310,7 +310,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             // #include "SpeedTree8Input.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Input.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
-#include "Packages/com.omni.rendering/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Apply radial projection at the vertex transform boundary.
             // #include "SpeedTree8Passes.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8Passes.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
             ENDHLSL
@@ -334,8 +334,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
             #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #pragma fragment OmniPickingPickFrag // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
-            #include "Packages/com.omni.rendering/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
             ENDHLSL // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
         } // Added in Omni 0.1.0: Pick the geometry at its rendered position in the Scene View.
     }

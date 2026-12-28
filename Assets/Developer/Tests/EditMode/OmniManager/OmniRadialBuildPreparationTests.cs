@@ -338,9 +338,9 @@ namespace Omni.Editor.Manager.Tests
             {
                 LogAssert.Expect(LogType.Log, new Regex(
                     @"^\[Omni\]\[Build Preparation\] 変換保証 UrpShaderLab: 保証済み " + guaranteedShaderLab +
-                    @"／検査のみ合格 1／変換不能 0（Urp\.17_6、検証 6000\.6\.4f1）。"));
+                    @"／検査のみ合格 1／変換不能 0（Urp\.17_7、検証 6000\.6\.4f1）。"));
                 LogAssert.Expect(LogType.Log, new Regex(
-                    @"^\[Omni\]\[Build Preparation\] 変換保証 UrpShaderGraph: 保証済み 1／検査のみ合格 0／変換不能 0（UrpGraph\.17_6、"));
+                    @"^\[Omni\]\[Build Preparation\] 変換保証 UrpShaderGraph: 保証済み 1／検査のみ合格 0／変換不能 0（UrpGraph\.17_7、"));
                 // 「検査のみ合格」ではビルドを止めない。
                 Assert.DoesNotThrow(() => OmniRadialBuildPreparation.Prepare(new[] { "Assets/NoSuchScene.unity" }));
             }
@@ -397,7 +397,7 @@ namespace Omni.Editor.Manager.Tests
                     : graph ? OmniConversionFamily.UrpShaderGraph : OmniConversionFamily.UrpShaderLab,
                 item = item,
                 rowItem = item,
-                ruleId = vfx ? "Vfx.17_6" : graph ? "UrpGraph.17_6" : "Urp.17_6",
+                ruleId = vfx ? "Vfx.17_7" : graph ? "UrpGraph.17_7" : "Urp.17_7",
                 unityVersion = "6000.6.4f1",
                 verifiedUnity = "6000.6.4f1",
             };

@@ -35,9 +35,9 @@ namespace Omni.Editor.Manager.Tests
 
         private static readonly Dictionary<string, OmniConversionFamily> Rules = new Dictionary<string, OmniConversionFamily>
         {
-            { "Urp.17_6", OmniConversionFamily.UrpShaderLab },
-            { "UrpGraph.17_6", OmniConversionFamily.UrpShaderGraph },
-            { "Vfx.17_6", OmniConversionFamily.Vfx },
+            { "Urp.17_7", OmniConversionFamily.UrpShaderLab },
+            { "UrpGraph.17_7", OmniConversionFamily.UrpShaderGraph },
+            { "Vfx.17_7", OmniConversionFamily.Vfx },
         };
 
         private string m_Directory;
@@ -66,28 +66,28 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(table.Error, Is.Null);
             {
                 //行は（系統, 項目, 規約, 約束の版, 元）の全てが合うときだけ見つかる
-                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", Contract, SourceLit,
+                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", Contract, SourceLit,
                     out OmniConversionGuaranteeTable.Row row), Is.True);
                 Assert.That(row.Output, Is.EqualTo(OutputLit));
                 Assert.That(row.Unity, Is.EqualTo(Verified));
                 Assert.That(row.RunId, Is.EqualTo(RunId));
-                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", new string('d', 64), SourceLit,
+                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", new string('d', 64), SourceLit,
                     out _), Is.False);
-                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", Contract, SourceUnlit,
+                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", Contract, SourceUnlit,
                     out _), Is.False);
-                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderGraph, Lit, "Urp.17_6", Contract, SourceLit,
+                Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderGraph, Lit, "Urp.17_7", Contract, SourceLit,
                     out _), Is.False);
             }
             {
                 //約束の版だけが違う行は「約束の版が変わった」の判定に使える
-                Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", SourceLit), Is.True);
-                Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", SourceUnlit), Is.False);
+                Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", SourceLit), Is.True);
+                Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", SourceUnlit), Is.False);
             }
             {
                 //除外、files、検証した版
-                Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_6", out string reason), Is.True);
+                Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_7", out string reason), Is.True);
                 Assert.That(reason, Does.StartWith("05_UnlitCube"));
-                Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Planar, "Vfx.17_6", out _), Is.False);
+                Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Planar, "Vfx.17_7", out _), Is.False);
                 Assert.That(table.FilesFor(OmniConversionFamily.UrpShaderLab)[UnityInput], Is.EqualTo(FileHash));
                 Assert.That(table.FilesFor(OmniConversionFamily.Tmp), Is.Empty);
                 Assert.That(table.VerifiedUnityFor(OmniConversionFamily.UrpShaderLab), Is.EqualTo(Verified));
@@ -104,7 +104,7 @@ namespace Omni.Editor.Manager.Tests
 
                 string shuffled = Json(
                     new[] { VfxRow(), UrpRow(Unlit, SourceUnlit, OutputUnlit), UrpRow(Lit, SourceLit, OutputLit) },
-                    new[] { Exclusion("Vfx", Cube, "Vfx.17_6", "05_UnlitCube: Unity 側の既知の問題で不合格") },
+                    new[] { Exclusion("Vfx", Cube, "Vfx.17_7", "05_UnlitCube: Unity 側の既知の問題で不合格") },
                     new[] { FileJson("UrpShaderLab", "Assets/Radial/Generated/X.hlsl", RadialHash), FileJson("UrpShaderLab", UnityInput, FileHash) })
                     .Replace("\n", "\r\n");
                 OmniConversionGuaranteeTable other = OmniConversionGuaranteeTable.Parse(shuffled, Rules);
@@ -140,9 +140,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(table.Rows, Is.Empty);
             Assert.That(table.Exclusions, Is.Empty);
             Assert.That(table.Files, Is.Empty);
-            Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", Contract, SourceLit, out _), Is.False);
-            Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_6", SourceLit), Is.False);
-            Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_6", out _), Is.False);
+            Assert.That(table.TryFindRow(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", Contract, SourceLit, out _), Is.False);
+            Assert.That(table.HasRowIgnoringContract(OmniConversionFamily.UrpShaderLab, Lit, "Urp.17_7", SourceLit), Is.False);
+            Assert.That(table.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_7", out _), Is.False);
             Assert.That(table.FilesFor(OmniConversionFamily.UrpShaderLab), Is.Empty);
             Assert.That(table.VerifiedUnityFor(OmniConversionFamily.UrpShaderLab), Is.Null);
             Assert.Throws<ArgumentException>(() => OmniConversionGuaranteeTable.Serialize(table));
@@ -186,19 +186,19 @@ namespace Omni.Editor.Manager.Tests
                 {
                     new OmniConversionGuaranteeTable.Row
                     {
-                        Family = OmniConversionFamily.Vfx, Item = "vfx-templates", Rule = "Vfx.17_6", Contract = Contract,
+                        Family = OmniConversionFamily.Vfx, Item = "vfx-templates", Rule = "Vfx.17_7", Contract = Contract,
                         Source = SourceVfx, Output = OutputVfx, Unity = Verified, RunId = RunId,
                         Outputs = new[] { Planar, Decal }, Packages = new[] { "com.unity.visualeffectgraph@17.6.0" },
                     },
                     new OmniConversionGuaranteeTable.Row
                     {
-                        Family = OmniConversionFamily.UrpShaderLab, Item = Unlit, Rule = "Urp.17_6", Contract = Contract,
+                        Family = OmniConversionFamily.UrpShaderLab, Item = Unlit, Rule = "Urp.17_7", Contract = Contract,
                         Source = SourceUnlit, Output = OutputUnlit, Unity = Verified, RunId = RunId,
                         Outputs = null, Packages = new[] { "com.unity.shadergraph@17.6.0", "com.unity.render-pipelines.universal@17.6.0" },
                     },
                     new OmniConversionGuaranteeTable.Row
                     {
-                        Family = OmniConversionFamily.UrpShaderLab, Item = Lit, Rule = "Urp.17_6", Contract = Contract,
+                        Family = OmniConversionFamily.UrpShaderLab, Item = Lit, Rule = "Urp.17_7", Contract = Contract,
                         Source = SourceLit, Output = OutputLit, Unity = Verified, RunId = RunId,
                         Outputs = new string[0], Packages = new[] { "com.unity.render-pipelines.universal@17.6.0" },
                     },
@@ -207,7 +207,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     new OmniConversionGuaranteeTable.Exclusion
                     {
-                        Family = OmniConversionFamily.Vfx, Item = Cube, Rule = "Vfx.17_6",
+                        Family = OmniConversionFamily.Vfx, Item = Cube, Rule = "Vfx.17_7",
                         Reason = "05_UnlitCube: Unity 側の既知の問題で不合格\t(16/17)", RunId = RunId,
                     },
                 },
@@ -243,9 +243,9 @@ namespace Omni.Editor.Manager.Tests
                 OmniConversionGuaranteeTable reread = OmniConversionGuaranteeTable.Load(path, Rules);
                 Assert.That(reread.IsValid, Is.True, reread.Error);
                 Assert.That(OmniConversionGuaranteeTable.Serialize(reread), Is.EqualTo(text));
-                Assert.That(reread.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_6", out string reason), Is.True);
+                Assert.That(reread.TryGetExclusion(OmniConversionFamily.Vfx, Cube, "Vfx.17_7", out string reason), Is.True);
                 Assert.That(reason, Is.EqualTo("05_UnlitCube: Unity 側の既知の問題で不合格\t(16/17)"));
-                Assert.That(reread.TryFindRow(OmniConversionFamily.UrpShaderLab, Unlit, "Urp.17_6", Contract, SourceUnlit,
+                Assert.That(reread.TryFindRow(OmniConversionFamily.UrpShaderLab, Unlit, "Urp.17_7", Contract, SourceUnlit,
                     out OmniConversionGuaranteeTable.Row row), Is.True);
                 Assert.That(row.Outputs, Is.Empty);
             }
@@ -292,13 +292,13 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ShippedTable_AllRowsAre6000_6_4f1()
+        public void ShippedTable_AllRowsAreTheTargetUnityVersion()
         {
             OmniConversionGuaranteeTable table = OmniConversionGuaranteeTable.LoadShipped();
             Assert.That(table.IsValid, Is.True, table.Error);
             foreach (OmniConversionGuaranteeTable.Row row in table.Rows)
             {
-                Assert.That(row.Unity, Is.EqualTo(Verified), row.Family + " " + row.Item);
+                Assert.That(row.Unity, Is.EqualTo(OmniConversionGuaranteeUpdater.TargetUnityVersion), row.Family + " " + row.Item);
             }
         }
 
@@ -306,7 +306,7 @@ namespace Omni.Editor.Manager.Tests
         {
             return Json(
                 new[] { UrpRow(Lit, SourceLit, OutputLit), UrpRow(Unlit, SourceUnlit, OutputUnlit), VfxRow() },
-                new[] { Exclusion("Vfx", Cube, "Vfx.17_6", "05_UnlitCube: Unity 側の既知の問題で不合格") },
+                new[] { Exclusion("Vfx", Cube, "Vfx.17_7", "05_UnlitCube: Unity 側の既知の問題で不合格") },
                 new[] { FileJson("UrpShaderLab", UnityInput, FileHash), FileJson("UrpShaderLab", "Assets/Radial/Generated/X.hlsl", RadialHash) });
         }
 
@@ -315,7 +315,7 @@ namespace Omni.Editor.Manager.Tests
             string lit = UrpRow(Lit, SourceLit, OutputLit);
             string unlit = UrpRow(Unlit, SourceUnlit, OutputUnlit);
             string vfx = VfxRow();
-            string exclusion = Exclusion("Vfx", Cube, "Vfx.17_6", "05_UnlitCube: Unity 側の既知の問題で不合格");
+            string exclusion = Exclusion("Vfx", Cube, "Vfx.17_7", "05_UnlitCube: Unity 側の既知の問題で不合格");
             string file = FileJson("UrpShaderLab", UnityInput, FileHash);
             switch (defect)
             {
@@ -332,9 +332,9 @@ namespace Omni.Editor.Manager.Tests
                 case "family-number":
                     return Json(new[] { lit, unlit, vfx.Replace("\"family\": \"Vfx\"", "\"family\": \"2\"") }, new[] { exclusion }, new[] { file });
                 case "rule-unknown":
-                    return Json(new[] { lit, unlit.Replace("Urp.17_6", "Urp.17_7"), vfx }, new[] { exclusion }, new[] { file });
+                    return Json(new[] { lit, unlit.Replace("Urp.17_7", "Urp.17_8"), vfx }, new[] { exclusion }, new[] { file });
                 case "rule-family-mismatch":
-                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Urp.17_6", "x") }, new[] { file });
+                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Urp.17_7", "x") }, new[] { file });
                 case "hash-uppercase":
                     return Json(new[] { lit, UrpRow(Unlit, new string('A', 64), OutputUnlit), vfx }, new[] { exclusion }, new[] { file });
                 case "hash-length":
@@ -342,7 +342,7 @@ namespace Omni.Editor.Manager.Tests
                 case "key-prefix":
                     return Json(new[] { lit, unlit, vfx }, new[] { exclusion }, new[] { file, FileJson("UrpShaderLab", "Library/PackageCache/x.hlsl", FileHash) });
                 case "personal-drive":
-                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Vfx.17_6", "see D:/Unity/6.6/Omni/Logs/Editor.log") }, new[] { file });
+                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Vfx.17_7", "see D:/Unity/6.6/Omni/Logs/Editor.log") }, new[] { file });
                 case "personal-users":
                     return Json(new[] { lit, unlit, vfx }, new[] { exclusion }, new[] { file, FileJson("UrpShaderLab", "asset:/Users/someone/x.hlsl", FileHash) });
                 case "duplicate-row":
@@ -350,7 +350,7 @@ namespace Omni.Editor.Manager.Tests
                 case "duplicate-file":
                     return Json(new[] { lit, unlit, vfx }, new[] { exclusion }, new[] { file, FileJson("UrpShaderLab", UnityInput, RadialHash) });
                 case "run-id":
-                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Vfx.17_6", "x").Replace(RunId, "2026-10-09 06:15") }, new[] { file });
+                    return Json(new[] { lit, unlit, vfx }, new[] { Exclusion("Vfx", Cube, "Vfx.17_7", "x").Replace(RunId, "2026-10-09 06:15") }, new[] { file });
                 case "unity":
                     return Json(new[] { lit, unlit.Replace(Verified, "6000.6"), vfx }, new[] { exclusion }, new[] { file });
                 default:
@@ -360,14 +360,14 @@ namespace Omni.Editor.Manager.Tests
 
         private static string UrpRow(string item, string source, string output)
         {
-            return "{\"family\": \"UrpShaderLab\", \"item\": \"" + item + "\", \"rule\": \"Urp.17_6\", \"contract\": \"" + Contract +
+            return "{\"family\": \"UrpShaderLab\", \"item\": \"" + item + "\", \"rule\": \"Urp.17_7\", \"contract\": \"" + Contract +
                 "\", \"source\": \"" + source + "\", \"output\": \"" + output + "\", \"outputs\": [], \"unity\": \"" + Verified +
                 "\", \"packages\": [\"com.unity.render-pipelines.universal@17.6.0\", \"com.unity.shadergraph@17.6.0\"], \"runId\": \"" + RunId + "\"}";
         }
 
         private static string VfxRow()
         {
-            return "{\"family\": \"Vfx\", \"item\": \"vfx-templates\", \"rule\": \"Vfx.17_6\", \"contract\": \"" + Contract +
+            return "{\"family\": \"Vfx\", \"item\": \"vfx-templates\", \"rule\": \"Vfx.17_7\", \"contract\": \"" + Contract +
                 "\", \"source\": \"" + SourceVfx + "\", \"output\": \"" + OutputVfx + "\", \"outputs\": [\"" + Planar + "\", \"" + Decal +
                 "\"], \"unity\": \"" + Verified + "\", \"packages\": [\"com.unity.visualeffectgraph@17.6.0\"], \"runId\": \"" + RunId + "\"}";
         }

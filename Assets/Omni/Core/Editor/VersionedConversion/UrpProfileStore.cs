@@ -11,6 +11,8 @@ namespace Omni.VersionedConversion
     {
         private const string UrpPackageFolder = "/Packages/com.unity.render-pipelines.universal/";
         private const string UrpDiskFolder = "/Urp/";
+        private const string UrpMaterialsPackageFolder = UrpPackageFolder + "Runtime/Materials/";
+        private const string UrpMaterialsDiskFolder = "/UrpMat/";
         private readonly string root;
 
         public UrpProfileStore(string root)
@@ -20,10 +22,12 @@ namespace Omni.VersionedConversion
 
         /// <summary>保存先だけで使う短い名前です。Asset Store のパス長の上限（150 文字未満）に収めます。manifest の名前とハッシュは元のままです。</summary>
         public static string ToDiskPath(string path) =>
-            ("/" + path).Replace(UrpPackageFolder, UrpDiskFolder, StringComparison.Ordinal).Substring(1);
+            ("/" + path).Replace(UrpMaterialsPackageFolder, UrpMaterialsDiskFolder, StringComparison.Ordinal)
+                .Replace(UrpPackageFolder, UrpDiskFolder, StringComparison.Ordinal).Substring(1);
 
         private static string ToManifestPath(string path) =>
-            ("/" + path).Replace(UrpDiskFolder, UrpPackageFolder, StringComparison.Ordinal).Substring(1);
+            ("/" + path).Replace(UrpMaterialsDiskFolder, UrpMaterialsPackageFolder, StringComparison.Ordinal)
+                .Replace(UrpDiskFolder, UrpPackageFolder, StringComparison.Ordinal).Substring(1);
 
         public IEnumerable<UrpProfileSelection.Candidate> ReadCandidates()
         {

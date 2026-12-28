@@ -562,7 +562,6 @@ Unity 6.6アップグレードによる不変条件破損は確認されなか�
   - 新しく止まるのは、URP の SubTarget を持たない HDRP 専用の TMP の Graph 2つだけ（URP では描けない）。
 - 残り: 既存のユーザー Graph の生成結果が変わらないことは、生成物の比較ではまだ確かめていない。
 - 範囲外（Runtime の写像の受け渡しが要る）:
-  - Terrain の detail・草（`TerrainDetailLit`・`WavingGrass`・`WavingGrassBillboard`）。Radial のカメラでは非表示にして警告する。
   - world-space の LineRenderer・TrailRenderer・Particle。
 
 ### COSMIC-PRECISION-001: CosmicScale の冒頭（サッカーボールの段）で、月の面がちらつき、ボールの縁に月の点が出る（解決、2026-10-04。2026-10-15 に VG の地形へ置き換え）

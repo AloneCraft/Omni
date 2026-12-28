@@ -91,7 +91,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //TMP は一致した原本の規約で選ぶ（インストールした ugui の版によらない）
                 var retiredTmp = new OmniConversionRule("Tmp.Old", OmniConversionFamily.Tmp, "com.unity.ugui", "2.5.0", "2.6.0",
-                    true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_6, new[] { "anchor" }, null);
+                    true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_7, new[] { "anchor" }, null);
                 OmniRuleSelection selection = OmniConversionRuleRegistry.Select(
                     new[] { retiredTmp }, OmniConversionFamily.Tmp, "2.6.0", retiredTmp.Id);
                 Assert.That(selection.Match, Is.EqualTo(OmniRuleMatch.RetiredOnly));
@@ -148,7 +148,7 @@ namespace Omni.Editor.Manager.Tests
                 "保証表の対象でない URP の Shader は、自作 Shader と同じく分類しません。");
             Assert.That(OmniConversionRuleRegistry.TryClassify("Assets/Tests/UserShader.shader", out _), Is.False);
 
-            // このプロジェクトは URP 17.6 なので、Lit は Urp.17_6 の範囲に入ります。
+            // このプロジェクトは URP 17.7 なので、Lit は Urp.17_7 の範囲に入ります。
             Assert.That(OmniConversionRuleRegistry.TryClassify(OmniStandardUrpSources.GetSourcePath("Shaders/Lit.shader"),
                 out OmniConversionItem lit), Is.True);
             OmniRuleSelection selection = OmniConversionRuleRegistry.Select(lit);

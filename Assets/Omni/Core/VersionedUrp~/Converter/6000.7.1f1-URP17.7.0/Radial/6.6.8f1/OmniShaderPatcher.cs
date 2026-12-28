@@ -152,8 +152,14 @@ namespace Omni.Editor.Manager.Radial
             OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl");
         private const string RadialTransformContractProperty =
             "_RadialGlobal_UseRadialTransform";
-        private const string UrpObjectMotionVectorsInclude =
-            "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
+        private const string UrpPackageRoot = "Packages/com.unity.render-pipelines.universal/";
+        private const string ObjectMotionVectorsFileName = "/ObjectMotionVectors.hlsl";
+        /// <summary>URP の物体の動きの本体の置き場所です。URP 17.7 で移り、古い場所は中継ぎとして残っています。</summary>
+        private static readonly string[] UrpObjectMotionVectorsIncludes =
+        {
+            UrpPackageRoot + "Shaders/Utils/ObjectMotionVectors.hlsl",
+            UrpPackageRoot + "ShaderLibrary/ObjectMotionVectors.hlsl"
+        };
         private static readonly string RadialObjectMotionVectorsInclude =
             OmniProductPaths.Combine("Runtime/Sharders/RadialObjectMotionVectors.hlsl");
         private const string UrpShadowCasterPassInclude =
@@ -879,7 +885,8 @@ namespace Omni.Editor.Manager.Radial
         /// <summary>
         /// 実際にRadial頂点フックを注入したMotionVectors/XRMotionVectors Passだけ、URP標準の
         /// ObjectMotionVectors.hlslをcamera-relative対応helperへ差し替えます。Shadow/Metaや
-        /// 非URP、未注入passには触れません。
+        /// 非URP、未注入passには触れません。知らない置き場所の URP の ObjectMotionVectors.hlsl は、黙って残すと
+        /// 色と違う位置から動きを書くので、エラーの診断にします。
         /// </summary>
         private static void AddInjectedMotionVectorIncludeEdits(
             string source, ShaderLabDocument doc, string sourceDir, IShaderFileSystem fs,
@@ -913,9 +920,23 @@ namespace Omni.Editor.Manager.Radial
                                 if (kind != IncludeKind.Relative) continue;
                             }
 
-                            if (!string.Equals(logical, UrpObjectMotionVectorsInclude,
-                                StringComparison.OrdinalIgnoreCase))
+                            if (!logical.StartsWith(UrpPackageRoot, StringComparison.OrdinalIgnoreCase) ||
+                                !logical.EndsWith(ObjectMotionVectorsFileName, StringComparison.OrdinalIgnoreCase))
                                 continue;
+                            if (!Array.Exists(UrpObjectMotionVectorsIncludes, known =>
+                                    string.Equals(logical, known, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                result.Diagnostics.Add(new PassDiagnostic
+                                {
+                                    SubShaderIndex = sub.Index,
+                                    PassIndex = pass.Index,
+                                    PassLabel = pass.Label,
+                                    LightMode = lightMode,
+                                    Outcome = InjectionOutcome.FailedIncompleteIncludeGraph,
+                                    Detail = "Unknown URP object motion vector include: " + logical
+                                });
+                                continue;
+                            }
 
                             int q = source.IndexOf('"', inc.LineStart);
                             if (q < 0 || q >= inc.LineEnd) continue;

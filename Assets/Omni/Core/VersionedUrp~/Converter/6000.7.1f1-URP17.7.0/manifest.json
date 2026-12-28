@@ -23,20 +23,20 @@
             "hash": "9c5712a3f18d9f578e98d082671844115a43c0e8fff169b0dd031c179e269a9e"
         },
         {
+            "path": "Graph/OmniShaderGraphInjector.VfxSceneDepth.cs",
+            "hash": "e9c2959638bdd4a9d0baf3f6325d923d6e3aeb6c87e18d17d91500ac8628fc96"
+        },
+        {
+            "path": "Graph/OmniShaderGraphInjector.VfxSceneDepth.cs.meta",
+            "hash": "f2b819bd2b3fc712bb959fab74be09df0974fed1e49d09830de0f0222ac9d26d"
+        },
+        {
             "path": "Graph/OmniShaderGraphInjector.cs",
             "hash": "7f7a14f2572ecdb4126c3376f27a014f9f96ccf9b760b7d8e2023de12899b548"
         },
         {
             "path": "Graph/OmniShaderGraphInjector.cs.meta",
             "hash": "8ad2444422df8ad5498677c49fa00785a73b4f55b90a03171b3f5f04ccec0af9"
-        },
-        {
-            "path": "Graph/OmniShaderGraphLegacyUpgrader.cs",
-            "hash": "a906e5f7c885253bbc3a38ee16e74d6a370a83c3027b751de471c3c9c4207570"
-        },
-        {
-            "path": "Graph/OmniShaderGraphLegacyUpgrader.cs.meta",
-            "hash": "bf717e47845dc59066f3cff3123acdf0ec3cade0a0e526fb7d2de0c283a55a9d"
         },
         {
             "path": "Graph/OmniShaderGraphViewDirection.cs",
@@ -56,7 +56,7 @@
         },
         {
             "path": "Hlsl/HlslForwardFamilyRewrite.cs",
-            "hash": "de2aab2ea19a4649c2a700efbcd6e00189a2abe2c6439917f789c30e5625c0c2"
+            "hash": "1f5ad9e9756f23cb585e58d8135a15fae58ff1825640234bce33fc19dc46db52"
         },
         {
             "path": "Hlsl/HlslForwardFamilyRewrite.cs.meta",
@@ -136,7 +136,7 @@
         },
         {
             "path": "Hlsl/HlslRewriteRules.cs",
-            "hash": "f8ea05a18ab9f304af7dde4a3e37590e0282e4a47557f7c0e5430648dfbd277d"
+            "hash": "4b383082e3e1905cbf7a3d00be515c5503f98c3fce9a4d6d6d140679bd996504"
         },
         {
             "path": "Hlsl/HlslRewriteRules.cs.meta",
@@ -144,7 +144,7 @@
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs",
-            "hash": "2121afb6a52fdfaf6971a812cc9895c63d7eb866c39ad9413edcb100ce0ec4ca"
+            "hash": "96811316b2f5a56a00b759d17ce9f463e4d8c94476e957cd1ba2b75989d48115"
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs.meta",
@@ -176,7 +176,7 @@
         },
         {
             "path": "Hlsl/HlslSsaoFamilyRewrite.cs",
-            "hash": "68a197000d37939bcab367a7c1314fb03e22203a016e14fc8f499fc2e2872842"
+            "hash": "b81bc4863942912eaaf9e109cf2a06f711324cdc14f1e2792beef6455be17dcc"
         },
         {
             "path": "Hlsl/HlslSsaoFamilyRewrite.cs.meta",
@@ -189,6 +189,14 @@
         {
             "path": "Hlsl/HlslSyntax.cs.meta",
             "hash": "ca05d74dba3a4148f85b200fb51d46bc0c9f7cfda301a78f6a95abfd18601df2"
+        },
+        {
+            "path": "Hlsl/HlslTerrainDetailRewrite.cs",
+            "hash": "cbd249e6dec860a3999e057b2f62c898f90caee770365d224671d3f2c97dff32"
+        },
+        {
+            "path": "Hlsl/HlslTerrainDetailRewrite.cs.meta",
+            "hash": "5b4dbd7d2c96443972765f52b6cea9fcce03f81ca95fab4bfe0806987276ef86"
         },
         {
             "path": "Hlsl/HlslTerrainFamilyRewrite.cs",
@@ -232,7 +240,7 @@
         },
         {
             "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs",
-            "hash": "0b75fc037d00689fc82b835c9b8283766adc7597d6fdd2b2830f3f8d7ba75b36"
+            "hash": "c1903e9419724e466e2c8a5e25d5e906ae5ae52bcfe7e0ef3727064b6f9d984f"
         },
         {
             "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs.meta",
@@ -240,7 +248,7 @@
         },
         {
             "path": "Radial/6.6.8f1/OmniShaderPatcher.cs",
-            "hash": "76e3b9273182cdc6f833e79da27787545e42bc39e2a757d7ee35c32cca34fcf3"
+            "hash": "97beaa56d9b7d81f7aebfd0034d01c7bf53c865ede309dac72866c365cdcae5a"
         },
         {
             "path": "Radial/6.6.8f1/OmniShaderPatcher.cs.meta",
@@ -288,5 +296,5 @@
         }
     ],
     "deletes": [],
-    "resolvedHash": "ccc2f1ccee6a3be54926700ca076226471305cb99fa6f84f0807c1e51383c4b5"
+    "resolvedHash": "5adc78ad8bec580b4bc4e7a74047c80e5fe88c3c26eb6c162a8bdb2092d8dce1"
 }

@@ -14,8 +14,8 @@ namespace Omni.Converter.Guarantees
     /// </summary>
     public static class OmniTemplateSets
     {
-        public const string ShaderGraph17_6 = "sg-17_6";
-        public const string Vfx17_6 = "vfx-17_6";
+        public const string ShaderGraph17_7 = "sg-17_7";
+        public const string Vfx17_7 = "vfx-17_7";
 
         private const string ShaderGraphPackage = "Packages/com.unity.shadergraph/";
         private const string UrpPackage = "Packages/com.unity.render-pipelines.universal/";
@@ -48,11 +48,11 @@ namespace Omni.Converter.Guarantees
         {
             switch (id)
             {
-                case ShaderGraph17_6:
+                case ShaderGraph17_7:
                     roots = s_ShaderGraphRoots;
                     extensions = s_ShaderGraphExtensions;
                     return true;
-                case Vfx17_6:
+                case Vfx17_7:
                     roots = s_VfxRoots;
                     extensions = s_VfxExtensions;
                     return true;

@@ -83,7 +83,7 @@ namespace Omni.Editor.Manager.Tests
         public void RetiredRule_ConverterNotInvoked()
         {
             var retired = new OmniConversionRule("Tmp.TestRetired", OmniConversionFamily.Tmp, "com.unity.ugui", "2.5.0", "2.6.0",
-                true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_6, new[] { "anchor" }, null);
+                true, "graph-injector/1", OmniTemplateSets.ShaderGraph17_7, new[] { "anchor" }, null);
             const string path = "Assets/TextMesh Pro/Shaders/TMP_SDF-URP Lit.shadergraph";
             m_Scopes.Add(OmniConversionRuleRegistry.OverrideForTests(new[] { retired },
                 source => new OmniConversionItem(source, "TMP_SDF-URP Lit", OmniConversionFamily.Tmp, null, retired.Id)));
@@ -344,7 +344,7 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //パッケージの版が変わったら、写しの判定は捨てる
-                m_Environment.Versions[OmniConversionRuleRegistry.UrpPackage] = "17.6.1";
+                m_Environment.Versions[OmniConversionRuleRegistry.UrpPackage] = "17.7.1";
                 OmniConversionGuarantee.SimulateDomainReloadForTests();
                 Assert.That(OmniConversionGuarantee.TryGetVerdict(lit, out _), Is.False);
                 Assert.That(OmniConversionGuarantee.Snapshot, Is.Empty);
@@ -471,11 +471,11 @@ namespace Omni.Editor.Manager.Tests
         {
             public readonly Dictionary<string, string> Versions = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                { "com.unity.render-pipelines.universal", "17.6.0" },
-                { "com.unity.shadergraph", "17.6.0" },
-                { "com.unity.visualeffectgraph", "17.6.0" },
-                { "com.unity.render-pipelines.core", "17.6.0" },
-                { "com.unity.ugui", "2.6.0" },
+                { "com.unity.render-pipelines.universal", "17.7.0" },
+                { "com.unity.shadergraph", "17.7.0" },
+                { "com.unity.visualeffectgraph", "17.7.0" },
+                { "com.unity.render-pipelines.core", "17.7.0" },
+                { "com.unity.ugui", "2.7.0" },
             };
 
             public int SourceCalls;

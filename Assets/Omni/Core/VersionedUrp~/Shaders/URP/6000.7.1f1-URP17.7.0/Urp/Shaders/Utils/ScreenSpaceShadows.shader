@@ -16,7 +16,7 @@ Shader "Hidden/Omni/Radial Screen Space Shadows" // Added in Omni Unreleased: Re
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-        #include "Packages/com.omni.rendering/Runtime/Sharders/RadialScreenSpaceShadows.hlsl" // Added in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
+        #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpaceShadows.hlsl" // Added in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
 
         half4 Fragment(Varyings input) : SV_Target
         {
