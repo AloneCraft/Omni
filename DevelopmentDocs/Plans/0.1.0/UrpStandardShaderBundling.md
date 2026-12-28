@@ -766,35 +766,15 @@ Omni Manager に残った失敗 172 件の内訳:
 - 一覧、保証、採点の場面、本数の試験: 順 3 と同じように足す。
 - 切り替えずみの Scene は、切り替え直すまで古い材質のまま。説明書きと `CHANGELOG.md` に書く。
 
-### 順 6 で必要なこと
+### 順 6〜8 の残り
 
-1. ほかの作業と順番を決める。6000.7.1f1 用は `e6f6a18b5` でコミットずみだが、共通シェーダーが変わったので作り直しが要る。
-2. 共通シェーダーの改行は変えない。`.gitattributes` でファイルごとに固定ずみで、変えると指紋が変わる。
-3. 6000.7.1f1 用は、6000.7.1f1 の Unity で製造し、代表の描画を確かめ、記録を付ける。
-4. 順 0(6.7 系への移行)が済んでいることを確かめる。
-5. `urp plan` と `urp apply` で反映し、書き出しが通ることを確かめてからコミットする。
-6. 製造の命令には、必ず `--unity 6000.7.1f1` を付ける。付けないと、6.6 系の候補も作る。
-7. 先に、作り直しの手順の文書を直す。`CoreAcceptance.md:142,146,199` と `UrpDistributionFolderUpdates.md:5,7,11` は、6000.6 系を前提にしている。
-8. 作り直した後に、`UrpShaderCoverageTests.NotBundledYet` から、同梱した本を消す。消さないと試験が落ちる。
-9. 見本(Golden)は、順 3 の変換器の直しの後に、差を読んでから取り直す。先に取り直すと、誤った変換結果を正しいとしてしまう。
-10. デモの Project のひな形(`Packaging/demo-project/Assets/Settings/OmniDemoURP.asset`)は、設定の形式が 17.6 のまま(版 13。17.7 は 15)。デモの ZIP を作り直す前に、6000.7.1f1 で保存し直し、差分と見た目を確かめる。
-11. 受入の画像を撮る前に、検証の Scene を作る道具(`LightingVerificationSceneBuilder.cs:724-731`、`RenderingRegressionSceneBuilder.cs:782-794`、`CosmicScaleAutomation.cs:404-414`)を直す。SSAO の値を Feature に書いているが、17.7 では Volume に書かないと効かない。受入に、方式を GTAO にした場面も 1 つ足す。
-12. 製造の道具の作業場所の既定値は、使用禁止の `D:\CodexTemp`(`Developer/UrpManufactureHost.cs:33`)。環境変数 `OMNI_URP_TEMP` で、別の短い場所を必ず指定する。
-13. 作り直した後、同梱の中に前のパッケージ名 `com.omni.rendering` が 0 件であることを確かめる。今の同梱は 48 ファイルに残っていて、有効にすると取り込みに失敗する(2026-12-26 に実験で確認)。
-14. シェーダーの番号(GUID)は、今の同梱から全部変わる。計算した番号にそろうので、正しい動き(S14)。
+一式の作り直し、保証表、見本、規約の範囲、文書の更新は済んだ(2026-12-28)。残りは次のとおり。
 
-### 順 7 で直す所
+1. デモの Project のひな形(`Packaging/demo-project/Assets/Settings/OmniDemoURP.asset`)は、設定の形式が 17.6 のまま(版 13。17.7 は 15)。デモの ZIP を作り直す前に、6000.7.1f1 で保存し直し、差分と見た目を確かめる。
+2. 受入の画像を撮る前に、検証の Scene を作る道具(`LightingVerificationSceneBuilder.cs`、`RenderingRegressionSceneBuilder.cs`、`CosmicScaleAutomation.cs`)を直す。SSAO の値を Feature に書いているが、17.7 では Volume に書かないと効かない。受入に、方式を GTAO にした場面も 1 つ足す。
+3. `package.json` の Unity の版は、`Packaging/packages.json` と `OmniDistributionPackageBuilder.cs` の 2 か所に直書きで、食い違いを見つける検査が無い。
 
-- 規約の範囲(`OmniConversionRules.cs:28,41,46,57`)と、それを使う試験。`OmniVersionSupportTests.cs` は、URP の版を全部ずらす(17.6.x は 17.7.x、範囲の外の 17.7.0 は 17.8.0、「別の版」を確かめる 106 行は 17.9.0)。`OmniConversionRuleRegistryTests.cs:149-154` も同じ。
-- URP の実物や変換結果の文字列を、17.6 の形で決め打ちしている試験。**17.6 の形へ戻すのではなく、17.7 の実物に合わせて直す。** 文字列の写しではなく、「物理の位置と距離を渡している」ことを確かめる形が望ましい。一覧は「移した結果」の表にある。
-- `UrpManufacture.cs:382-390` の、Addressables 2.11.2 を読み替える分かれ道は、もう通らない。消す。
-- `package.json` の Unity の版は、`Packaging/packages.json` と `OmniDistributionPackageBuilder.cs` の 2 か所に直書きで、食い違いを見つける検査が無い。1 か所にまとめるか、比べる試験を足す。
-
-### 順 8 で直す所
-
-- 検査(`docs.mjs check`)が見つけるのは、完全な版(`6000.6.0f1` など)だけ。`6000.6`、`17.6`、`1.20` だけの行は、検索して直す(日本語と英語で、それぞれ約 20 行)。
-- `Assets/Omni/Core/Documentation/README.md:21`、`Documentation/ReleaseGuide.html:50`、`CHANGELOG.md:20-22` も同じ。`CHANGELOG.md` は配布物に入るので、書き出しの前に直す。直した後に `docs.mjs fragments` を実行する。
-- `VersionedUrpRebuildPrompt.md` は、6000.6.8f1 用の作り直しの依頼文で、もう使わない。消す(履歴は Git に残る)。
+作り直すときの注意: 共通シェーダーの改行は変えない(指紋が変わる)。製造には必ず `--unity 6000.7.1f1` を付け、短い作業場所を `OMNI_URP_TEMP` で指定する。`Runtime/Materials` の Graph は、パスの長さの上限のため、同梱の中では `UrpMat` に置く。
 
 ## 10. 途中で見つけた別の問題
 

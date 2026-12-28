@@ -97,15 +97,11 @@ URP の内容を固定した版別定義の代表工程（環境、シェーダ�
 
 Editor 完全版と URP 本体のバージョンが同じ環境を一つの候補に収録する場合、URP Config の異なる追加プロファイルには `<Unity完全版>-URP<URP版>@<URP Configの内容SHA-256>` の ID を使える。追加プロファイルごとに依存実体と描画証跡を照合する。生成差分がゼロで、変換器とシェーダーの両方の解決済み SHA-256 が一致した場合は、同じ生成ファイルを参照できる。
 
-Omni Developer の記録ボタンには URP Config の版と構成を表示する。Unity 6000.6.8f1 の基本構成は Editor 同梱の URP Config 17.6.0 で、デスクトップ描画で扱う可視ライトの上限は 256。サンプル用はサンプル集に含まれる URP Config 17.0.1 で、同じ上限は 32。ボタンを押すと該当する互換性 JSON が開く。
+Omni Developer の記録ボタンには URP Config の版と構成を表示する。Unity 6000.7.1f1 の基本構成は Editor 同梱の URP Config で、デスクトップ描画で扱う可視ライトの上限は 256。サンプル用はサンプル集に含まれる URP Config 17.0.1 で、同じ上限は 32。ボタンを押すと該当する互換性 JSON が開く。
 
-版別定義に `converterProfile` がある場合、`-Full` の事前確認で、固定した署名済み Core にその ID と Editor revision の描画検証記録が収録されていることを確認する。環境、代表シェーダー、代表描画は別々の Editor で実行し、各工程の開始時に、その ID の変換器がコンパイル境界を満たし、確定済みであり、記録済みの MVID がロード中のアセンブリと一致することを確認する。6.6.8 の `OmniRelease` では従来の URP ルールも照合する。リリース判定は各工程に保存した変換器の証拠を再確認する。
+版別定義に `converterProfile` がある場合、`-Full` の事前確認で、固定した署名済み Core にその ID と Editor revision の描画検証記録が収録されていることを確認する。環境、代表シェーダー、代表描画は別々の Editor で実行し、各工程の開始時に、その ID の変換器がコンパイル境界を満たし、確定済みであり、記録済みの MVID がロード中のアセンブリと一致することを確認する。`OmniRelease` では、選ばれた URP の規約（`Urp.17_7`）も照合する。リリース判定は各工程に保存した変換器の証拠を再確認する。
 
 ハーネスが隔離プロジェクトを準備する際は、Manager と同じ適合判定で候補が一意に決まり、その ID が版別定義と一致した場合に限り、その変換器を展開する。各代表工程の開始前と、全サンプル工程では各サンプルの導入直後の観測を済ませてから変換前に準備する。準備の結果は `prepare-converter.json` に残す。全サンプルの変換・再変換・復元・再適用は、その工程を実行する Editor で変換器 ID と MVID を再確認し、工程別の JSON に記録する。Grass は同一 Editor の各工程でも、ドメイン再読み込み後を含め、この確認を行う。リリース判定は準備時と各工程の記録を区別し、変換・再変換・復元・再適用の各記録を照合する。Manager 上の初回確認、候補がゼロまたは複数の場合の停止、未対応環境の案内は、別途実機で操作して証拠を残す。
-
-### 6.6.12f1 で製造した Core の適用先
-
-6.6.12f1 と 6.7.1f1 の受入には同じアーカイブと SHA-256 を指定し、結果は版別フォルダーに分ける。旧32灯構成を含む 6.6.12f1 の試験用コピーでは `-Environment 6.6.12 -StandardUrpConfig` を使う。6.7.1f1 は最初から標準の URP Config を使う入力を用意し、`-Environment 6.7.1` を指定する。6.7.0f1 と 6.7.1f1 は URP の版番号がともに 17.7.0 でも URP 本体、Core、Shader Graph の内容が異なるため、各 Editor の実体を照合する。
 
 ### 256灯の基本構成への移行
 
@@ -139,11 +135,11 @@ JSON の最上位には `schemaVersion: 2`、同じ署名済み Core の `packag
 
 ### 署名前の変換器の描画確認
 
-6000.6.12f1 と 6000.7.1f1 を対象とする候補は、6000.6.12f1 の Editor で生成・書き出しを行う。`urp generate --unity 6000.7.1f1` は 6000.7.1f1 に同梱された URP 17.7.0 のシェーダーソースを入力とする。[版別格納と適用先](Plans/0.2.0/UrpDistributionFolderUpdates.md)を参照。同じ Core アーカイブの SHA-256 を両方の適用試験に指定する。
+候補の Core は、6000.7.1f1 の Editor で生成・書き出しを行う。`urp generate --unity 6000.7.1f1` は、その Editor に同梱された URP 17.7.0 のシェーダーソースを入力とする。[版別格納と適用先](Plans/0.2.0/UrpDistributionFolderUpdates.md)を参照。`OmniRelease` と `UnityUpgrade` には、同じ Core アーカイブの SHA-256 を指定する。
 
 隔離した製造用プロジェクトから署名前の Core だけを書き出す場合は、Editor の `-batchmode -executeMethod Omni.Editor.Manager.OmniDistributionPackageBuilder.ExportCoreCandidateBatch -omniCoreCandidateOutput <未作成の絶対パス>` を使う。配布検査を通過したアーカイブと、その SHA-256 および書き出し元 Editor を記録した manifest を保存する。
 
-Unity 6.7 系の候補変換器は、適用先と同じ版の Editor で生成する。開発元が Addressables 2.11.2 を指定していれば、生成用の隔離コピーで Unity 6.7 向けの Addressables 4.2.0 を解決する。6.6.12f1 の製造元のマニフェストと、正式受入に使うサンプルの依存は維持する。
+Unity 6.7 系の候補変換器は、適用先と同じ版の Editor で生成する。
 
 初回取り込み時のメモリ使用量が大きい場合は、`urp generate --unity <版> --low-memory` で Unity のジョブとスクリプトコンパイルの並列数を各1にできる。生成対象、隔離、メモリ保護の設定は通常の生成と同じ。
 
@@ -164,7 +160,7 @@ Windows ホストでは Python、MemoryGuard、隔離描画対応の BackgroundO
 まだ描画確認記録がない候補は、`-QualifyConverter` を付けて専用の Run ID で環境、代表シェーダー、代表描画を実行する。`-Full`、`-Samples`、`-WithPlayer` はこの実行方式と併用できない。Unity を起動する前に、候補プロファイルとアーカイブ内の共通シェーダーのハッシュを照合する。隔離コピーの準備時に、解決済み依存のバージョンと内容が完全に一致する候補が一つだけあり、その ID が版別定義と一致した場合に展開する。正式受入と同じ GPU 隔離と代表画像判定を使う。
 
 ```powershell
-./Tools/Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.12 -QualifyConverter -Config <ホストJSON> -RunId <ID> -Sha256 <診断候補のSHA-256>
+./Tools/Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.7.1 -QualifyConverter -Config <ホストJSON> -RunId <ID> -Sha256 <診断候補のSHA-256>
 C:/Python314/python.exe -B Tools/SampleProjectAcceptance/qualify_record.py <Runフォルダー> <描画確認記録の出力先.json>
 ```
 
@@ -196,7 +192,7 @@ Core の [Unity 公式の対応系列](../Assets/Omni/Core/Documentation/UrpComp
 
 **Omni Developer → 同梱用シェーダー** で対象 Unity を選び、「選んだ Unity 用のシェーダーを作る」を実行する。実行結果は `TestResults/UrpDistribution/` に残る。生成したフォルダーは自動で引き継がれる。「配布するファイルの変更を確認する」で追加・変更・削除されるファイルを確認する。「この変更を Omni の配布物に反映する」は、差分確認時と候補・現在の同梱内容が一致する場合に更新する。控えは更新時の実行フォルダーに残る。同梱済みプロファイルの更新では、同じプロファイルの既存の環境 ID を全て含む候補を使う。
 
-端末から同じ処理を実行する入口は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp` の各サブコマンド。たとえば `generate --unity 6000.6.8f1` で指定版、`generate` でインストール済みの全版の完全版候補を作る。追加の依存パッケージの場所は `--package-root` で指定する。候補を `plan --candidate <フォルダー>` で確認し、同じ候補を `apply --candidate <フォルダー> --require-plan <planToken>` で反映する。既存プロファイルの更新は両方に `--replace` を付ける。描画確認は同梱対象を確定してから行い、完成版ハッシュが変わった組では検証記録を取り直す。
+端末から同じ処理を実行する入口は `dotnet run --project Developer/Omni.Developer.Cli.csproj -- urp` の各サブコマンド。たとえば `generate --unity 6000.7.1f1` で指定版、`generate` でインストール済みの全版の完全版候補を作る。追加の依存パッケージの場所は `--package-root` で指定する。候補を `plan --candidate <フォルダー>` で確認し、同じ候補を `apply --candidate <フォルダー> --require-plan <planToken>` で反映する。既存プロファイルの更新は両方に `--replace` を付ける。描画確認は同梱対象を確定してから行い、完成版ハッシュが変わった組では検証記録を取り直す。
 
 既存プロファイルの再生成には、互換性台帳にあるバージョンと SHA-256 の両方が一致する依存パッケージを使う。同じバージョンの別の内容を取り込まないよう、現在のチェックアウトの `Packages`・`Library/PackageCache` に該当するものがなければ、保全したパッケージの親フォルダーまたはパッケージ自体のフォルダーを `--package-root` で指定する。複数の場所を使う場合はオプションを繰り返す。生成 Run の `request.json` で、対象構成に必要な指紋と実際の検索先を確認できる。
 
@@ -245,10 +241,10 @@ Unity Hub の標準インストール先にある Editor と原本の組み合�
 
 ```powershell
 $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-668-001 -Sha256 $sha -Full -Preflight
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-668-001 -Sha256 $sha -Full
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.9 -Config F:\OmniAcceptanceHost\upgrade-669.json -RunId release-669-001 -Sha256 $sha -Full -Preflight
-.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.6.9 -Config F:\OmniAcceptanceHost\upgrade-669.json -RunId release-669-001 -Sha256 $sha -Full
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-671-001 -Sha256 $sha -Full -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Config F:\OmniAcceptanceHost\release.json -RunId release-671-001 -Sha256 $sha -Full
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.7.1 -Config F:\OmniAcceptanceHost\upgrade-671.json -RunId upgrade-671-001 -Sha256 $sha -Full -Preflight
+.\Tools\Invoke-OmniAcceptance.ps1 -Profile UnityUpgrade -Environment 6.7.1 -Config F:\OmniAcceptanceHost\upgrade-671.json -RunId upgrade-671-001 -Sha256 $sha -Full
 ```
 
 `-Preflight` は入力、候補 SHA、共有 BGO の隔離描画 protocol、MemoryGuard の確認までで、Unity は起動しない。通常実行は隔離 desktop の `C/isolated-desktop` と GPU 排他を要求し、worker も自身の Running 状態と隔離・GPU の保留を照合する。protocol が未対応なら Unity 起動前に停止し、A/cli への fallback はしない。protocol の応答は実 Unity／GPU の非干渉・終了保証の受入証跡ではないので、実行経路が受入済みであることを別途確認する。Python が PATH にない場合は `-Python` で実行ファイルを指定する。実行中の他のジョブは操作しない。通信は `transport` で指定する。登録済み mailbox を使う `file` と、同じ共有 state への名前付きパイプを使う `pipe` を選べる。通信断時は台帳で元ジョブの終端を確認してから新しい Run ID を使う。
@@ -266,7 +262,7 @@ $sha = (Get-FileHash -Algorithm SHA256 F:\OmniDistribution\Omni-0.1.0.tgz).Hash
 
 ```powershell
 # $config と $sha は正式実行用のホスト設定と署名済み Core の SHA-256
-$plan = .\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Environment 6.6.8 `
+$plan = .\Tools\Invoke-OmniAcceptance.ps1 -Profile OmniRelease -Environment 6.7.1 `
   -Config $config -RunId release-next-668 -Sha256 $sha -Full -PlanOnly | ConvertFrom-Json
 $plan.sampleDependencies | Select-Object status, failedReferences
 ```
@@ -279,7 +275,7 @@ $plan.sampleDependencies | Select-Object status, failedReferences
 
 `-Full` では共有ブローカーと `-Direct` の両方で、候補の SHA-256 とアーカイブの署名ファイルを、ジョブの登録前と worker の事前確認で検査する。配布元のコミットと書き出し証跡は、後述の受取証で照合する。
 
-版別コーパス全体の正式受入には `-Full -CorpusProjects` を指定する。Unity 6.6.8の従来の29サンプル・251シーン枠は、ホスト設定の `corpus` にある `convert` プロジェクトから選ぶ。署名、描画検証記録、環境、代表シェーダー、代表描画、サンプル、Windows Playerのゲートは全件実行の手順に従う。事前に同じ引数で `-PlanOnly` を使い、コーパスのシーン数と対象外を確かめる。
+版別コーパス全体の正式受入には `-Full -CorpusProjects` を指定する。Unity 6.7.1 の29サンプル・251シーン枠は、ホスト設定の `corpus` にある `convert` プロジェクトから選ぶ。署名、描画検証記録、環境、代表シェーダー、代表描画、サンプル、Windows Playerのゲートは全件実行の手順に従う。事前に同じ引数で `-PlanOnly` を使い、コーパスのシーン数と対象外を確かめる。
 
 Fantasy Kingdom の Loader が使う `HeightFog` と `CubeMapFog` は、配布サンプルに含まれる品質別のレンダラーにある。コーパス版では、初回の標準撮影より前に隔離コピーの各品質設定を対応するパイプラインに接続し、パイプラインのパスを `prepare-loader-pipeline.json` に記録する。このコピーを変換と Windows Player の入力に使用する。原本プロジェクトでは、原本の品質設定とパイプラインの対応を使う。
 

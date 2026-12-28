@@ -180,9 +180,9 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 - 保証の意味（2026-10-09 のユーザー判断）: 保証は**変換が再現すること**、つまり変換の入力（元とその include の閉包、規約、Omni の約束の版）が検証済みのものと同じなら、検証済みと同じ出力になることです。**見た目の正しさの保証ではありません。** 見た目は、表を作るときの比較 Scene の採点で確かめた範囲の事実で、判定には入りません。「検査のみ合格」は、この再現を確かめられないという意味で、見た目の誤りが見つかったという意味ではありません。
 - 視線の警告（上の「視線（View Direction）」）は見た目についての別の軸で、判定と独立です。保証済みの Graph にも出ます。例: URP 同梱の SpeedTree の Graph 2本（`SpeedTree8_PBRLit`、`SpeedTree9_URP`）は「保証済み」ですが、Sub Graph の中の視線を変換器が直せないので、視線の警告が出ます。保証が言うのは、その写し（ラスタの視線のまま残る使い方を含む）が検証済みと同じに作られることで、その視線が論理視線になることではありません。結果を確かめたら、Shaders タブの「確認済みにする」で警告を止めます。
 - この意味は、「検査のみ合格」の通知の本文と tooltip、Console の詳細（`OmniConversionReport.GuaranteeMeaningText`）、視線の警告（`OmniGraphViewWarnings.GuaranteeNote`）に出します。
-- 保証表の対象（2026-11-14 時点）: Unity 6000.6.8f1 と、組み込み版の `com.unity.render-pipelines.universal-config`（Unity 6.6 の URP テンプレートの既定。`MAX_VISIBLE_LIGHT_COUNT_DESKTOP` 256）の1環境だけです。
-  - 6000.6.8f1 以外の版では、どれかの行が合わず、「検査のみ合格」の警告が出ます（描画も Build も止まらない。下の「版の運用」の照合）。
-  - 古いテンプレート由来の埋め込みの `universal-config`（32）を持つプロジェクトは、6.6.4 でも ShaderLab の項目が「検査のみ合格」（違うファイル: `ShaderConfig.cs.hlsl`）になります。
+- 保証表の対象: Unity 6000.7.1f1 と、組み込み版の `com.unity.render-pipelines.universal-config`（Unity 6.7 の URP テンプレートの既定。`MAX_VISIBLE_LIGHT_COUNT_DESKTOP` 256）の1環境だけです。
+  - 6000.7.1f1 以外の版では、どれかの行が合わず、「検査のみ合格」の警告が出ます（描画も Build も止まらない。下の「版の運用」の照合）。
+  - 古いテンプレート由来の埋め込みの `universal-config`（32）を持つプロジェクトは、同じ版でも ShaderLab の項目が「検査のみ合格」（違うファイル: `ShaderConfig.cs.hlsl`）になります。
   - 複数のパッチ版の行を持つことは将来の対応です（更新器が系統ごとに丸ごと置き換えるため。下の「版の運用」）。
   - 表の更新（`update-conversion-guarantees`）は、組み込みの `universal-config` の状態で行います（開発プロジェクトの埋め込み版は 2026-10-09 に削除済み。更新器は、閉包の `Packages/` のファイルが組み込みの原本と違うと、書かずに止まります）。
   - 表を入れた配布物の確認は、Terminal だけでなく VFX と Graph の Scene の切替と、新しい Library でも行います（P3B-1 では、VFX の Scene の切替の途中のドメインの読み直しで本体の根が開発の配置に固定され、表を読めなくなった。`CurrentWork.md` の SHADER-CONVERT-001）。
@@ -203,15 +203,8 @@ URP の標準 Shader（手書き17本、SSAO、Decal Graph）、URP 同梱の Gr
 ### 版の運用（Unity の版が増えたとき）
 
 - 対応する Unity は、現在の LTS と最新の非 LTS の2系列までです。切り替えの条件は [サポートする系列](CoreAcceptance.md#サポートする系列) を正本とします。Unity 公式のサポート期間とは一致しません（次の LTS が出たら、公式の期間が残っていても前の LTS を終えます）。配布物の最低版は `Packaging/packages.json` の `minimumUnity`（6000.6.0f1）。
-- 判定は Unity の版の文字列では決まりません。規約（`OmniConversionRuleRegistry`）は URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**（`Urp.17_6` は URP 17.6.0 以上 17.7.0 未満）で選び、保証表の行は、元と出力と約束の**ファイルの中身の指紋**で照合します。行の `unity` は、検証した版の記録です。同じ中身なら別のパッチ版でも「保証済み」になり、1ファイルでも違えば、その行は「検査のみ合格」（違うファイルを表示）になります。
-- 表の入力の指紋（6000.6.4f1 で作った 644 件）を、インストール済みの各 Editor の組み込みパッケージと照合した結果（2026-10-09、Editor の `Data/Resources/PackageManager/BuiltInPackages`。改行と BOM を正規化した SHA-256）:
-  - 6000.6.4f1: 全て一致（Graph 190、ShaderLab 167、VFX 287）。
-  - 6000.6.3f1: Graph の 1 件だけが違う（`com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/Varyings.hlsl`）。ShaderLab と VFX は全て一致。
-  - 6000.6.2f1 と 6000.6.0f1（6000.6.1 は Editor が無く未確認）: `com.unity.render-pipelines.universal/ShaderLibrary/UnityInput.hlsl` が違い（推測: URP の共通の include から取り込まれるので、ShaderLab・Graph・VFX の多くの行の閉包に入る。行ごとの影響は未確認）、Graph はさらに `com.unity.shadergraph/ShaderGraphLibrary/ShaderVariables.hlsl` と上の `Varyings.hlsl` が違う。
-  - つまり、6.6.0〜6.6.2 の利用者には、保証表の行が合わず「検査のみ合格」の警告が出る（描画も Build も止まらない）。6.6.3 は Graph の5本だけ。
-  - （ここまでは 6000.6.4f1 の表についての記録。）6000.6.8f1 で作り直した表（644 件）の照合（2026-11-14、同じ正規化）: 6000.6.8f1 は全て一致。6000.6.6f1 は 7 件が違う（`com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl` と `com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl` は3系統すべての閉包に入る。ほかに Graph の `CanvasPass.hlsl`・`ShaderPassDecal.hlsl`、VFX の `GenSdfRayMap.compute`・`RayMapVoxelize.shader`・`Sort.compute`）。6000.6.7f1 は `Lighting.hlsl` と VFX の `Sort.compute` の 2 件、6000.6.9f1 は `Clustering.hlsl`（3系統）と `ProbeVolume.hlsl`（ShaderLab）の 2 件が違う。つまり、表の行がそのまま合うのは 6000.6.8f1 だけ。
-  - 6000.6.3f1 の取り込み試験（隔離した複製、表入りの配布物 55101607、2026-10-09）で、上の予測どおりになることを確かめた。組み込みの `universal-config`（256）の腕: ShaderLab 17 本は「保証済み」、Graph 5 本は「検査のみ合格」（違うファイルは `changed:…/Editor/ShaderGraph/Includes/Varyings.hlsl` の1本だけ）、VFX の 58 資産は「保証済み」（製品の入口を直接呼んだ結果で、VFX の Scene の切替を経由してはいない）、変換不能は 0。埋め込みの `universal-config`（32）の腕: ShaderLab 17 本が `ShaderConfig.cs.hlsl` の差で「検査のみ合格」。つまり 6.6.3 で ShaderLab の保証を決めるのは、Unity の版より、埋め込みの `universal-config` の有無です（6.6.4 でも同じ）。
-- 現在の表は 6000.6.8f1 の1環境分です（2026-11-14 に作り直した。Run `20261114-133209`（URP・Graph）と `20261114-134024`（VFX）、Gate 通過。URP ShaderLab 17 行・Shader Graph 5 行・VFX 1 行、入力の指紋 644 件）。更新器（`OmniConversionGuaranteeUpdater`）は `TargetUnityVersion` で指定した Editor 版の開発 Project で動き、`Merge` は採点した系統の行・除外・`files` を丸ごと置き換えます。複数の版を併記するには、更新器を同じ版の行だけ置き換える形に対応させ、対象の Editor 版ごとに隔離した開発 Project で検証する必要があります。
+- 判定は Unity の版の文字列では決まりません。規約（`OmniConversionRuleRegistry`）は URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**（`Urp.17_7` は URP 17.7.0 以上 17.8.0 未満）で選び、保証表の行は、元と出力と約束の**ファイルの中身の指紋**で照合します。行の `unity` は、検証した版の記録です。同じ中身なら別のパッチ版でも「保証済み」になり、1ファイルでも違えば、その行は「検査のみ合格」（違うファイルを表示）になります。
+- 現在の表は Unity 6000.7.1f1・URP 17.7.0 の1環境分です（2026-12-28 に作り直した。Run `20261228-092205`（URP・Graph）と `20261228-092444`（VFX）、Gate 通過。URP ShaderLab 17 行・Shader Graph 9 行・VFX 1 行、入力の指紋 753 件）。更新器（`OmniConversionGuaranteeUpdater`）は `TargetUnityVersion` で指定した Editor 版の開発 Project で動き、`Merge` は採点した系統の行・除外・`files` を丸ごと置き換えます。複数の版を併記するには、更新器を同じ版の行だけ置き換える形に対応させ、対象の Editor 版ごとに隔離した開発 Project で検証する必要があります。
 - 新しい版（パッチ版・Update release）が出たときの手順:
   1. 隔離した Project に配布物を取り込み、対数へ切り替えて、Manager の通知か `[OmniConversion]` の行を見る。「保証済み」なら何もしない。
   2. 「検査のみ合格」なら、違うファイルを見る（`changed:` が違う中身、`new:` が表に無い鍵）。変換に関わらない Editor 側のファイルだけなら、描画を確かめて表を足す。

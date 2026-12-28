@@ -15,7 +15,7 @@
 
 ## 版の運用（前提）
 
-- 規約（`OmniConversionRuleRegistry`）は、Unity の版の文字列ではなく、URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**で選ぶ。`Urp.17_6` は URP 17.6.0 以上 17.7.0 未満。
+- 規約（`OmniConversionRuleRegistry`）は、Unity の版の文字列ではなく、URP・Shader Graph・VFX Graph・ugui の**パッケージの版の範囲**で選ぶ。`Urp.17_7` は URP 17.7.0 以上 17.8.0 未満。
 - 保証表の行は、元と出力と約束の**ファイルの中身の指紋**で照合する。同じ版の文字列でも、パッチ版で中身が変われば「検査のみ合格」になる（例: Unity 6.6.3 と 6.6.4 は URP の文字列が 17.6.0 のまま、中身が変わった）。
 - 新しい Unity では、既存の変換を直さず、**その版用の処理を追加する**。版ごとの処理は互いに依存させない（過去の版の保証を壊さないため）。
 - URP の Shader の置き換えは、変換ルールへ入れる。不具合調査での生成物の一時編集と再検証は [Radial Shader Generator](../RadialGenerator.md#正本と生成物) の手順に従う。目印（anchor）が1つでも違えば、部分適用せず Fail Closed する。
@@ -83,7 +83,7 @@
 
 ## URP 17.6（Unity 6000.6.x）
 
-基準の版。規約 `Urp.17_6`、`UrpGraph.17_6`、`Vfx.17_6`。
+以前の基準の版。0.1.0 では対応しない（対応は Unity 6.7・URP 17.7 だけ）。版を比べるときの記録として残す。
 
 - パッチ版で中身が変わる: Unity 6.6.3 と 6.6.4 は文字列が 17.6.0 のまま、中身が違う。保証表は指紋で判定するので、6.6.4 へ上げたときは「検査のみ合格」の行が出ていないかを見る。
 - 17.6 で増えた機能が golden を変える: Particle Instancing 対応、SSR など。再生成した Lit 系 Shader で差分が出たときは、まず新機能の寄与かを確かめる（[CurrentWork.md](../CurrentWork.md) の UPGRADE-002 / 003）。
@@ -94,25 +94,28 @@
 
 ## URP 17.3（Unity 6000.3 系）
 
-状態: **未確認**。Omni の保証範囲に**入っていない**（規約は `Urp.17_6` のみ）。URPDemo の 6.3 系は、6.6 用の Omni が過去のどこまで使えるかを調べる場所で、結果は URPDemo の `Tools/build_matrix.md` に追記する。
+状態: **未確認**。Omni の保証範囲に**入っていない**（規約は `Urp.17_7` のみ）。URPDemo の 6.3 系は、6.6 用の Omni が過去のどこまで使えるかを調べる場所で、結果は URPDemo の `Tools/build_matrix.md` に追記する。
 
 版上げ（下げ）の確認項目は、上の「版を横断する事実」の各項目がそのまま当てはまるかである。特に、次の2点は版で形が違う可能性が高い。
 
 - Renderer Feature の型・field（`ScreenSpaceShadows` の `m_Shader`、SSAO の resource）。
 - `UniversalRendererResources` の有無と field 名（Camera MotionVectors）。
 
-## URP 17.7 / Unity 7.0（将来）
+## URP 17.7（Unity 6000.7.x）
 
-状態: **未対応（Unity 7000.0.0a8 + URP 17.7.0 で確認、2026-10-13）**。6.6 用の Omni をそのまま使うと、URP Package Samples の材質 66 件のうち 39 件（Lit 36、Particles Unlit 2、固定機能の 3DText 1）が診断表示になり、SSAO も入らない。**その版用の規約と処理を追加する**（既存の `Urp.17_6` は変えない）。範囲は `17.7.0` 以上になるので、`Urp.17_6` には当たらず、保証表の行は無く、検査も通らない前提で始める。追加するときは、下の「版上げの確認表」を先に埋める。
+状態: **基準の版**。規約 `Urp.17_7`、`UrpGraph.17_7`、`Vfx.17_7`、`Tmp.Ugui2_7`。同梱と保証表は Unity 6000.7.1f1・URP 17.7.0 で作った（2026-12-28）。
 
-確認できた事実（17.6.0 と 17.7.0 のソースの比較）:
+17.6 から変わり、変換器と実行時の HLSL を直した点（次の版上げで、同じ種類の変化を疑う）:
+
 
 - URP の `Shaders/`・`ShaderLibrary/` のほぼ全ファイルが変わっている。`GetShadowCoord`／`TransformWorldToShadowCoord` は `(…, isSurfaceTypeTransparent, normalWS)` の 3 引数になり、`LitForwardPass.hlsl` では `ShadowCoordInterpolatorAvailable() ? … : …` の三項式の中に入った。`HlslRewrite.FindAssignmentsWithCallNamed` は右辺が呼び出しそのものの代入しか拾わないので `found 0` で止まる。
 - `HlslRewriteRules.ApplyAllRadialLightingSpaceRules` の 14 アンカーのうち 8 が外れる（シャドウ座標、`inputData.fogCoord` の廃止、`URP_LIGHT_ACCUM3`、`OUTPUT_SH4` が `SampleProbeSHVertex` へ、など）。SimpleLit・BakedLit・Particles・Terrain・SpeedTree・SSAO（`linearDepth`→`eyeDepth`）も一部外れる。Unlit・DepthOnly・DepthNormals 系はアンカーが通る。
-- 実行時 HLSL `Runtime/Sharders/RadialShadowSpace.hlsl` は 1 引数版が前提で、17.7 では `_SURFACE_TYPE_TRANSPARENT` 判定が常に偽になる。fog（`positionCS.w` を eye depth とみなす）も Radial と食い違う。アンカーの更新だけでは済まず、再設計が要る。
-- `EnsurePassFileSidecars` は fork を全部まとめて生成するので、Lit が 1 つ失敗すると、アンカーが通る Unlit なども変換できない。
-- `optional` の置換（SpeedTree の `GetShadowCoord(vertexInput)`、Terrain の fog）は、アンカーが外れても黙ってスキップされ、契約が崩れたまま通る。17.7 対応では required 化か件数検証が要る。
+- 影の座標を求める関数の引数が増え、半透明かどうかの判定（`_SURFACE_TYPE_TRANSPARENT`）と fog の受け渡しも変わった。アンカーの更新だけでは済まず、実行時の HLSL も直した。
 - Omni は、対応範囲の外の版を `OmniVersionSupport` で検出して警告する（起動時・Omni Manager・切替の直前）。変換は止めない。
+
+## Unity 7.0
+
+状態: **未対応（ベータの間は練習）**。受入の扱いは [受入テストを行う版](../CoreAcceptance.md#受入テストを行う版) に従う。
 
 ## 版上げの確認表
 

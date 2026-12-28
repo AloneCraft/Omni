@@ -47,7 +47,7 @@ footer { padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); }
 <section id="support"><h2>自分の環境が保証されているか</h2>
 <p>URP は Unity の描画を担当するパッケージです。Unity の完全な版はエディターの「About Unity」、URP の版は Package Manager の「Universal RP」で確認できます。使いたい Omni の <a href="https://github.com/AloneCraft/Omni/releases">GitHub Releases</a> を開き、そのリリースの保証表で両方が同じ行にあるかを確認してください。</p>
 <div class="note"><strong>保証は、配布した Omni の版ごとに決まります。</strong> 表の各行には「Omni 版・Unity 完全版・URP 版・確認した機能と制限」を載せます。一致する行が見つからない環境は未確認です。近い版での合格を当てはめません。</div>
-<p>たとえば <code>6000.6.8f1-URP17.6.0</code> は、Unity と URP を組にした保存名です。このガイドを作成した時点で、開発ツリーのこの組は同梱候補で、<a href="../Assets/Omni/Core/VersionedUrp~/Compatibility/6000.6.8f1-URP17.6.0.json">対応記録</a>の描画検証欄は空です。フォルダができた段階では保証表への掲載を保留します。</p></section>
+<p>たとえば <code>6000.7.1f1-URP17.7.0</code> は、Unity と URP を組にした保存名です。<a href="../Assets/Omni/Core/VersionedUrp~/Compatibility/6000.7.1f1-URP17.7.0.json">対応記録</a>の描画検証欄は、署名前の描画確認に合格するまで空です。フォルダができた段階では保証表への掲載を保留します。</p></section>
 <section id="procedure"><h2>未検証の Unity を保証表に追加する</h2>
 <p><strong>以前に飛ばした Unity も、後から検証して追加できます。</strong> 検証する順番は自由です。たとえば 6.6.0 を公開した後で 6.3.0 を選び、その版で検証用プロジェクトを開きます。正式受入に合格したら、実際に使った URP との組を次に公開する Omni の保証表に一行追加します。</p>
 <ol class="steps">
