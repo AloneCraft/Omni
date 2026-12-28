@@ -28,6 +28,7 @@ All notable changes to Omni are listed here. The release workflow copies the sec
 - Omni Core: Changing the original Material asset at run time now also changes Renderers with a Logical Transform in normal rendering. Previously, they kept the values from when they were first drawn.
 - Omni Core: In the Editor, Scene BRG now prepares the shader keywords that each Material uses before it draws. Previously, normal maps, emission, occlusion or lightmaps could be missing from the first image drawn with a new combination of keywords.
 - Omni Core: An out-of-date bake no longer hides objects that should be visible. Previously, static objects moved, resized or reordered after baking could disappear.
+- Omni Core: URP Depth of Field, Motion Blur, Lens Flare occlusion and Screen Space Reflection (Opaques Only) now look almost the same as in standard rendering when Logarithmic Rendering is on. Previously, they read the logarithmic depth, so focus distance, blur and reflections were wrong. The Scene View and stacked cameras that share depth are not covered.
 
 ## [0.1.0]
 

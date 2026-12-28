@@ -35,10 +35,21 @@ description: "対数描画で、Motion Vectors(物体とカメラ)、深度を�
 | SSAO(環境遮蔽) | URP の SSAO の Shader を、Omni が生成した対数対応版へ差し替える | 対数への切替で自動で入る。実装で確認 |
 | Screen Space Shadows(Renderer Feature) | 同様に、対数対応版へ差し替える | 切替で自動で入る |
 | 色だけを読む効果(Bloom、Tonemapping、Color Adjustments など) | 深度を読まないので、写像の影響を受けない作り | 個別の画面確認はしていません(未検証) |
-| URP の Motion Blur(Mode が Camera Only) | 写像後の深度を、標準の深度として読む。**カメラが動くと、ぼけの量が標準とずれます** | Unity 6000.7.1f1 の Player で、ずれを確認。対数描画では使わないでください |
-| Depth of Field(被写界深度) | 写像後の深度を、標準の深度として読む。**ピントの合う距離が、設定とずれます** | Unity 6000.7.1f1 で、ずれを確認。対数描画では使わないでください |
-| Screen Space Reflection(画面の反射、Renderer Feature) | 同様に、写像後の深度を読む。**床が黒くなるなど、反射の色が大きくずれます** | Unity 6000.7.1f1 で、ずれを確認。対数描画では使わないでください |
+| URP の Motion Blur | Omni が、効果が読む深度を、標準の深度へ戻してから渡す | Unity 6000.7.1f1 の Player で、標準とほぼ同じ絵になることを確認 |
+| Depth of Field(被写界深度。Gaussian と Bokeh) | 同様に、標準の深度へ戻してから渡す | 同じ Player で確認 |
+| Lens Flare (SRP) の遮蔽 | 同様に、標準の深度へ戻してから渡す | 同じ Player で確認 |
+| Screen Space Reflection(画面の反射、Renderer Feature)。Volume の Mode が Opaques Only | 同様に、標準の深度へ戻してから渡す。Renderer Feature の After Opaque は、入れても切ってもよい | 同じ Player で確認 |
+| Screen Space Reflection。Volume の Mode が、透明な物も映す設定 | 写像後の深度を、標準の深度として読む。**反射の色が大きくずれます** | 同じ Player で、ずれを確認。対数描画では Opaques Only を使ってください |
 | 深度を読む、そのほかの標準の効果 | Omni の専用の対応は、確認できません | 未検証 |
+
+### 標準の効果の対応の範囲
+
+URP の Motion Blur、Depth of Field、Lens Flare、Screen Space Reflection は、次の場合は対応の外です。写像後の深度をそのまま読むので、絵がずれます。
+
+- Scene View の表示。
+- 深度を消さずに重ねて、深度を共有するカメラの組。深度を消してから重ねるカメラは、対応しています。
+
+後処理の後に実行する、変換していない自作の Shader では、`_CameraDepthTexture` の値は写像後の深度です。標準の深度の計算式には使えません。
 
 ## 操作
 

@@ -6,6 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
@@ -321,6 +322,152 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(main.clearFlags, Is.EqualTo(CameraClearFlags.Skybox));
             AssertSame(Render(main), before, "after exception");
             AssertEncoding(main, format, true);
+        }
+
+        // URP の標準の効果は、深度をカメラの near・far の透視深度として読みます。写像後の値を渡すと別の距離になります。
+        // 効果の間だけ物理の深度になり、前後の描画には元の値が残ることを、深度の数値で確かめます。
+        [Test]
+        public void StandardEffectsReadPhysicalDepthOnlyWhileTheyRun(
+            [Values(GraphicsFormat.D32_SFloat_S8_UInt, GraphicsFormat.D24_UNorm_S8_UInt)] GraphicsFormat format,
+            [Values] bool reflectAfterOpaque, [Values] bool fullScreenAfterPost)
+        {
+            const float distance = 20;
+            UsePipeline(format);
+            var probeMaterial = Track(new Material(Track(ShaderUtil.CreateShaderAsset(DepthProbeShader))));
+            var renderer = ((UniversalRenderPipelineAsset)QualitySettings.renderPipeline).rendererDataList[0];
+            var reflection = Track(ScriptableObject.CreateInstance<ScreenSpaceReflectionRendererFeature>());
+            reflection.afterOpaque = reflectAfterOpaque;
+            renderer.rendererFeatures.Add(reflection);
+            if (fullScreenAfterPost)
+            {
+                var fullScreen = Track(ScriptableObject.CreateInstance<FullScreenPassRendererFeature>());
+                fullScreen.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.AfterRenderingPostProcessing;
+                fullScreen.passMaterial = probeMaterial;
+                fullScreen.passIndex = 2;
+                fullScreen.fetchColorBuffer = false;
+                renderer.rendererFeatures.Add(fullScreen);
+            }
+            renderer.SetDirty();
+
+            var main = CreateCamera("Base", BaseLayer, true);
+            main.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            CreatePlate(BaseLayer, distance, 0, Color.red);
+            var volume = new GameObject("Volume").AddComponent<Volume>();
+            var profile = Track(ScriptableObject.CreateInstance<VolumeProfile>());
+            volume.sharedProfile = profile;
+            Track(profile.Add<ScreenSpaceReflectionVolumeSettings>()).mode.Override(
+                ScreenSpaceReflectionVolumeSettings.ReflectionMode.OpaquesOnly);
+            var blur = Track(profile.Add<MotionBlur>());
+            blur.mode.Override(MotionBlurMode.CameraOnly);
+            blur.intensity.Override(1);
+
+            var reflectionEvent = reflectAfterOpaque
+                ? RenderPassEvent.BeforeRenderingTransparents + 25 : RenderPassEvent.AfterRenderingPrePasses + 5;
+            var beforeReflection = new DepthProbe(this, probeMaterial, reflectionEvent - 2, false);
+            var whileReflecting = new DepthProbe(this, probeMaterial, reflectionEvent, false);
+            var afterReflection = new DepthProbe(this, probeMaterial, reflectionEvent + 2, false);
+            var beforePost = new DepthProbe(this, probeMaterial, RenderPassEvent.BeforeRenderingPostProcessing + 48, true);
+            var postHandle = new DepthProbe(this, probeMaterial, RenderPassEvent.BeforeRenderingPostProcessing + 49, false);
+            var postGlobal = new DepthProbe(this, probeMaterial, RenderPassEvent.BeforeRenderingPostProcessing + 49, true);
+            var afterPost = new DepthProbe(this, probeMaterial, fullScreenAfterPost
+                ? RenderPassEvent.AfterRenderingPostProcessing : RenderPassEvent.AfterRendering, true);
+            var probes = new[] { beforeReflection, whileReflecting, afterReflection, beforePost, postHandle, postGlobal, afterPost };
+            void Enqueue(ScriptableRenderContext _, Camera camera)
+            {
+                if (camera != main) return;
+                foreach (var probe in probes)
+                    camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(probe);
+            }
+            RenderPipelineManager.beginCameraRendering += Enqueue;
+            try { Render(main); }
+            finally { RenderPipelineManager.beginCameraRendering -= Enqueue; }
+
+            AssertEncoding(main, format, true);
+            float near = main.nearClipPlane, far = main.farClipPlane;
+            float physical = near / (far - near) * (far / distance - 1);
+            Assert.That(whileReflecting.Read(), Is.EqualTo(physical).Within(physical * .005f), "reflection");
+            Assert.That(postHandle.Read(), Is.EqualTo(physical).Within(physical * .005f), "post-processing handle");
+            Assert.That(postGlobal.Read(), Is.EqualTo(physical).Within(physical * .005f), "post-processing global");
+            float stored = beforeReflection.Read(), mapped = beforePost.Read();
+            Assert.That(stored, Is.Not.EqualTo(physical).Within(physical * .05f), "the stored depth is not mapped");
+            Assert.That(mapped, Is.Not.EqualTo(physical).Within(physical * .05f), "the global depth is not mapped");
+            Assert.That(afterReflection.Read(), Is.EqualTo(stored), "restored after reflection");
+            Assert.That(afterPost.Read(), Is.EqualTo(mapped).Within(mapped * 1e-5f), "restored after post-processing");
+        }
+
+        private const string DepthProbeShader = @"Shader ""Hidden/Omni/Tests/DepthProbe"" { SubShader {
+            HLSLINCLUDE
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl""
+            TEXTURE2D_X_FLOAT(_OmniTestDepth);
+            float4 Vert(uint id : SV_VertexID) : SV_Position { return GetFullScreenTriangleVertexPosition(id); }
+            float FragHandle(float4 p : SV_Position) : SV_Target { return LOAD_TEXTURE2D_X(_OmniTestDepth, (int2)p.xy).r; }
+            float FragGlobal(float4 p : SV_Position) : SV_Target { return LoadSceneDepth((uint2)p.xy); }
+            float4 FragNothing(float4 p : SV_Position) : SV_Target { clip(-1); return 0; }
+            ENDHLSL
+            ZTest Always ZWrite Off Cull Off
+            Pass { HLSLPROGRAM
+                #pragma vertex Vert
+                #pragma fragment FragHandle
+                ENDHLSL }
+            Pass { HLSLPROGRAM
+                #pragma vertex Vert
+                #pragma fragment FragGlobal
+                ENDHLSL }
+            Pass { HLSLPROGRAM
+                #pragma vertex Vert
+                #pragma fragment FragNothing
+                ENDHLSL } } }";
+
+        // その時点の深度(cameraDepthTexture か、グローバルの _CameraDepthTexture)を、中央の画素で読みます。
+        private sealed class DepthProbe : ScriptableRenderPass
+        {
+            private sealed class Data { internal Material Material; internal TextureHandle Depth; }
+            private static readonly int s_Depth = Shader.PropertyToID("_OmniTestDepth");
+            private readonly Material m_Material;
+            private readonly bool m_Global;
+            private readonly RTHandle m_Target;
+            private readonly RenderTexture m_Texture;
+
+            internal DepthProbe(OmniCameraStackDepthTests owner, Material material, RenderPassEvent when, bool global)
+            {
+                renderPassEvent = when;
+                m_Material = material;
+                m_Global = global;
+                m_Texture = owner.Track(new RenderTexture(Size, Size, 0, GraphicsFormat.R32_SFloat));
+                m_Texture.Create();
+                m_Target = RTHandles.Alloc(m_Texture);
+            }
+
+            public override void RecordRenderGraph(UnityEngine.Rendering.RenderGraphModule.RenderGraph graph, ContextContainer frame)
+            {
+                using var builder = graph.AddRasterRenderPass<Data>("Omni Test Depth Probe", out var data);
+                data.Material = m_Material;
+                data.Depth = frame.Get<UniversalResourceData>().cameraDepthTexture;
+                builder.SetRenderAttachment(graph.ImportTexture(m_Target), 0);
+                builder.UseTexture(data.Depth);
+                builder.UseAllGlobalTextures(true);
+                builder.AllowPassCulling(false);
+                builder.AllowGlobalStateModification(true);
+                int pass = m_Global ? 1 : 0;
+                builder.SetRenderFunc((Data item, RasterGraphContext context) =>
+                {
+                    context.cmd.SetGlobalTexture(s_Depth, item.Depth);
+                    context.cmd.DrawProcedural(Matrix4x4.identity, item.Material, pass, MeshTopology.Triangles, 3, 1);
+                });
+            }
+
+            internal float Read()
+            {
+                var active = RenderTexture.active;
+                var pixel = new Texture2D(1, 1, TextureFormat.RFloat, false, true);
+                RenderTexture.active = m_Texture;
+                pixel.ReadPixels(new Rect(Size / 2, Size / 2, 1, 1), 0, 0);
+                RenderTexture.active = active;
+                float value = pixel.GetPixel(0, 0).r;
+                Object.DestroyImmediate(pixel);
+                return value;
+            }
         }
 
         private sealed class ThrowingPass : ScriptableRenderPass

@@ -6,7 +6,8 @@ Shader "Hidden/Omni/CameraPerspectiveDepthCopy"
         HLSLINCLUDE
             #pragma target 4.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "RadialDepthEncoding.hlsl"
+            #include "RadialScreenSpace.hlsl"
+            #include "RadialScenePhysicalDepth.hlsl"
 
             TEXTURE2D_X_FLOAT(_OmniLinearDepthSource);
             float4 _OmniDepthSampleLinearRange;
@@ -56,8 +57,33 @@ Shader "Hidden/Omni/CameraPerspectiveDepthCopy"
                     _OmniDepthSamplePerspectiveRow);
             }
 
-            float FragWriteColor(Varyings input) : SV_Target { return LoadDepth(input); }
-            float FragWriteDepth(Varyings input) : SV_Depth { return LoadDepth(input); }
+            // URP の標準の効果（被写界深度、画面の反射、カメラの動きの Motion Blur など）は、カメラの near・far の透視深度として読む。写像後の深度のままでは
+            // 別の距離になるので、物理の奥行きへ戻し、同じ目盛り（_ZBufferParams）で書く。
+            float LoadPhysicalDepth(Varyings input)
+            {
+                float raw = LoadDepth(input);
+            #if UNITY_REVERSED_Z
+                bool empty = raw <= 0.0f;
+            #else
+                bool empty = raw >= 1.0f;
+            #endif
+                if (empty || !OmniRadialScreenEnabled() || unity_OrthoParams.w > 0.5f)
+                    return raw;
+                float2 uv = input.positionCS.xy / _ScaledScreenParams.xy;
+                float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+                    ComputeClipSpacePosition(uv, OmniRadialNdcFromRawDepth(raw)),
+                    raw, _OmniDepthSamplePerspectiveRow, true);
+                float3 mappedRelative = _OmniRadialCamera_ViewRow0.xyz * mappedView.x +
+                    _OmniRadialCamera_ViewRow1.xyz * mappedView.y + _OmniRadialCamera_ViewRow2.xyz * mappedView.z;
+                float eyeDepth = OmniRadialScreenPhysicalLinearEyeDepth(
+                    OmniRadialScreenToPhysicalCameraRelative(mappedRelative), -mappedView.z);
+                return saturate(OmniRadialEncodePhysicalRawDepth(eyeDepth, _ZBufferParams));
+            }
+
+            float FragCopyColor(Varyings input) : SV_Target { return LoadDepth(input); }
+            float FragCopyDepth(Varyings input) : SV_Depth { return LoadDepth(input); }
+            float FragWriteColor(Varyings input) : SV_Target { return LoadPhysicalDepth(input); }
+            float FragWriteDepth(Varyings input) : SV_Depth { return LoadPhysicalDepth(input); }
         ENDHLSL
 
         Pass
@@ -72,7 +98,7 @@ Shader "Hidden/Omni/CameraPerspectiveDepthCopy"
 
         Pass
         {
-            Name "WritePerspectiveColor"
+            Name "WritePhysicalColor"
             ZTest Always ZWrite Off Cull Off
             HLSLPROGRAM
             #pragma vertex Vert
@@ -82,7 +108,27 @@ Shader "Hidden/Omni/CameraPerspectiveDepthCopy"
 
         Pass
         {
-            Name "WritePerspectiveDepth"
+            Name "CopyColor"
+            ZTest Always ZWrite Off Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragCopyColor
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "CopyDepth"
+            ZTest Always ZWrite On Cull Off ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment FragCopyDepth
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "WritePhysicalDepth"
             ZTest Always ZWrite On Cull Off ColorMask 0
             HLSLPROGRAM
             #pragma vertex Vert

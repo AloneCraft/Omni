@@ -19,6 +19,18 @@ namespace Omni
         private static readonly CameraAttachmentPass s_UseRendererAttachment = new(false);
         private static readonly CameraCopyPass s_PrepassCopy = new(false);
         private static readonly CameraCopyPass s_PostEffectCopy = new(true);
+        private static readonly PostEffectGlobalDepthPass s_UsePhysicalGlobal =
+            new(true, RenderPassEvent.BeforeRenderingPostProcessing + 49);
+        // 後処理と AfterRendering の間に処理が 1 つでもあると、URP は中間の絵を 1 枚増やし、全画面の色がわずかに変わります。
+        // そこに元から処理がある時だけ、その直前で戻します。
+        private static readonly PostEffectGlobalDepthPass s_RestoreGlobal = new(false, RenderPassEvent.AfterRendering);
+        private static readonly PostEffectGlobalDepthPass s_RestoreGlobalBeforeFullScreen =
+            new(false, RenderPassEvent.AfterRenderingPostProcessing);
+        // ScreenSpaceReflectionPass は、不透明の前なら AfterRenderingPrePasses + 5、後なら BeforeRenderingTransparents + 25 です。
+        private static readonly ReflectionDepthPass s_ReflectionBeforeOpaque = new(false, RenderPassEvent.AfterRenderingPrePasses + 4);
+        private static readonly ReflectionDepthPass s_RestoreBeforeOpaque = new(true, RenderPassEvent.AfterRenderingPrePasses + 6);
+        private static readonly ReflectionDepthPass s_ReflectionAfterOpaque = new(false, RenderPassEvent.BeforeRenderingTransparents + 24);
+        private static readonly ReflectionDepthPass s_RestoreAfterOpaque = new(true, RenderPassEvent.BeforeRenderingTransparents + 26);
         private static Material s_CopyMaterial;
 
 #if UNITY_EDITOR
@@ -180,6 +192,8 @@ namespace Omni
         private Vector4 m_LinearRange;
         private Vector4 m_PerspectiveRow;
         private bool m_LinearAttachment;
+        private TextureHandle m_BeforeReflection;
+        private bool m_PhysicalGlobal;
 
         public OmniCameraDepthSampling() { }
 
@@ -191,6 +205,8 @@ namespace Omni
             this.m_LinearRange = default;
             this.m_PerspectiveRow = default;
             this.m_LinearAttachment = false;
+            this.m_BeforeReflection = TextureHandle.nullHandle;
+            this.m_PhysicalGlobal = false;
         }
 
         private sealed class PassData
@@ -200,6 +216,7 @@ namespace Omni
             internal Vector4 LinearRange;
             internal Vector4 PerspectiveRow;
             internal RenderTextureSubElement SourceElement;
+            internal int ShaderPass;
         }
 
         private sealed class PostEffectDepthData
@@ -207,6 +224,7 @@ namespace Omni
             internal TextureHandle Perspective;
             internal Material Material;
             internal int ShaderPass;
+            internal Vector4 PerspectiveRow;
         }
 
         // URP は Base の直後に、その重ねる Camera を順に描きます。Overlay 側からは Base を参照できません。
@@ -407,6 +425,33 @@ namespace Omni
             }
             renderer.EnqueuePass(s_PrepassCopy);
             renderer.EnqueuePass(s_PostEffectCopy);
+            ScheduleStandardEffects(renderer, camera);
+        }
+
+        // Volume の値はこの後で決まるので、ここでは Renderer Feature の有無だけで選び、使うかどうかは記録の時に確かめます。
+        private static void ScheduleStandardEffects(ScriptableRenderer renderer, Camera camera)
+        {
+            bool fullScreenAfterPost = false;
+            if (OmniCameraRenderingPath.TryGetUniversalRendererData(camera, out _, out var rendererData))
+            {
+                foreach (var feature in rendererData.rendererFeatures)
+                {
+                    if (feature == null || !feature.isActive)
+                        continue;
+                    if (feature is ScreenSpaceReflectionRendererFeature reflection)
+                    {
+                        renderer.EnqueuePass(reflection.afterOpaque ? s_ReflectionAfterOpaque : s_ReflectionBeforeOpaque);
+                        renderer.EnqueuePass(reflection.afterOpaque ? s_RestoreAfterOpaque : s_RestoreBeforeOpaque);
+                    }
+                    else if (feature is FullScreenPassRendererFeature fullScreen)
+                    {
+                        fullScreenAfterPost |= fullScreen.passMaterial != null &&
+                            fullScreen.injectionPoint == FullScreenPassRendererFeature.InjectionPoint.AfterRenderingPostProcessing;
+                    }
+                }
+            }
+            renderer.EnqueuePass(s_UsePhysicalGlobal);
+            renderer.EnqueuePass(fullScreenAfterPost ? s_RestoreGlobalBeforeFullScreen : s_RestoreGlobal);
         }
 
         // URP may draw a separate depth prepass. Small D32 H2 codes become background in UNorm.
@@ -484,7 +529,7 @@ namespace Omni
                 if (this.m_AfterTransparency)
                 {
                     if (camera.postProcessEnabled && !TryRecordPostEffectDepth(graph, frame, resources, s_CopyMaterial))
-                        Debug.LogError("[Omni] Unable to publish perspective depth for URP post-processing.", camera.camera);
+                        Debug.LogError("[Omni] Unable to publish physical depth for URP post-processing.", camera.camera);
                     return;
                 }
 
@@ -494,6 +539,115 @@ namespace Omni
                 if (!TryRecordPerspectiveCopy(graph, frame, resources.cameraDepthTexture, s_CopyMaterial,
                         packet.LinearDepthRange, row))
                     Debug.LogError("[Omni] Unable to publish perspective depth after the URP camera prepass.", camera.camera);
+            }
+        }
+
+        /// <summary>
+        /// _CameraDepthTexture から深度を読む URP の後処理（カメラの動きの Motion Blur、Lens Flare の遮蔽）の間だけ、物理の深度を渡します。
+        /// Omni が変換したシェーダーは写像後の深度を読むので、終わったら戻します。
+        /// </summary>
+        private sealed class PostEffectGlobalDepthPass : ScriptableRenderPass
+        {
+            private readonly bool m_Physical;
+
+            internal PostEffectGlobalDepthPass(bool physical, RenderPassEvent when)
+            {
+                this.m_Physical = physical;
+                this.renderPassEvent = when;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var sampling = frame.Get<OmniCameraDepthSampling>();
+                if (this.m_Physical)
+                    sampling.m_PhysicalGlobal = sampling.m_LinearAttachment && sampling.m_Perspective.IsValid() &&
+                        frame.Get<UniversalCameraData>().postProcessEnabled && PostEffectReadsGlobalDepth();
+                if (!sampling.m_PhysicalGlobal)
+                    return;
+
+                TextureHandle depth = this.m_Physical
+                    ? frame.Get<UniversalResourceData>().cameraDepthTexture : sampling.m_Perspective;
+                using var builder = graph.AddUnsafePass<PassData>("Omni URP Post-effect Global Depth", out _);
+                builder.UseTexture(depth, AccessFlags.Read);
+                builder.AllowPassCulling(false);
+                builder.AllowGlobalStateModification(true);
+                builder.SetGlobalTextureAfterPass(depth, s_CameraDepthTexture);
+                builder.SetRenderFunc(static (PassData _, UnsafeGraphContext _) => { });
+            }
+
+            private static bool PostEffectReadsGlobalDepth()
+            {
+                var blur = VolumeManager.instance.stack.GetComponent<MotionBlur>();
+                return blur != null && blur.IsActive() && blur.mode.value == MotionBlurMode.CameraOnly ||
+                    !LensFlareCommonSRP.Instance.IsEmpty();
+            }
+        }
+
+        /// <summary>
+        /// URP の画面の反射の間だけ、cameraDepthTexture を物理の深度にします。後の描画は写像後の深度と比べるので、終わったら元の値へ戻します。
+        /// 透明も映す設定では、URP は自分だけが持つ別の深度を読むため、対象にしません。
+        /// </summary>
+        private sealed class ReflectionDepthPass : ScriptableRenderPass
+        {
+            private readonly bool m_Restore;
+
+            internal ReflectionDepthPass(bool restore, RenderPassEvent when)
+            {
+                this.m_Restore = restore;
+                this.renderPassEvent = when;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var sampling = frame.Get<OmniCameraDepthSampling>();
+                var resources = frame.Get<UniversalResourceData>();
+                TextureHandle depth = resources.cameraDepthTexture;
+                if (this.m_Restore)
+                {
+                    if (sampling.m_BeforeReflection.IsValid())
+                        RecordRawCopy(graph, "Omni Reflection Depth Restore", sampling.m_BeforeReflection, depth);
+                    sampling.m_BeforeReflection = TextureHandle.nullHandle;
+                    return;
+                }
+
+                var settings = VolumeManager.instance.stack.GetComponent<ScreenSpaceReflectionVolumeSettings>();
+                if (!sampling.m_LinearAttachment || !sampling.m_Perspective.IsValid() || settings == null ||
+                    settings.mode.value != ScreenSpaceReflectionVolumeSettings.ReflectionMode.OpaquesOnly)
+                    return;
+
+                TextureDesc desc = graph.GetTextureDesc(depth);
+                desc.name = "Omni Reflection Depth Backup";
+                desc.format = GraphicsFormat.R32_SFloat;
+                desc.clearBuffer = false;
+                desc.bindTextureMS = false;
+                TextureHandle backup = graph.CreateTexture(desc);
+                RecordRawCopy(graph, desc.name, depth, backup);
+                sampling.m_BeforeReflection = backup;
+                if (!TryRecordPostEffectDepth(graph, frame, resources, s_CopyMaterial))
+                    Debug.LogError("[Omni] Unable to publish physical depth for URP screen space reflections.",
+                        frame.Get<UniversalCameraData>().camera);
+            }
+
+            private static void RecordRawCopy(RenderGraph graph, string name, TextureHandle source, TextureHandle target)
+            {
+                bool targetDepth = GraphicsFormatUtility.IsDepthFormat(graph.GetRenderTargetInfo(target).format);
+                using var builder = graph.AddRasterRenderPass<PassData>(name, out var data);
+                data.Source = source;
+                data.SourceElement = GraphicsFormatUtility.IsDepthFormat(graph.GetRenderTargetInfo(source).format)
+                    ? RenderTextureSubElement.Depth : RenderTextureSubElement.Color;
+                data.Material = s_CopyMaterial;
+                data.ShaderPass = s_CopyMaterial.FindPass(targetDepth ? "CopyDepth" : "CopyColor");
+                builder.UseTexture(source, AccessFlags.Read);
+                if (targetDepth)
+                    builder.SetRenderAttachmentDepth(target, AccessFlags.Write);
+                else
+                    builder.SetRenderAttachment(target, 0, AccessFlags.WriteAll);
+                builder.AllowGlobalStateModification(true);
+                builder.SetRenderFunc(static (PassData item, RasterGraphContext context) =>
+                {
+                    context.cmd.SetGlobalTexture(s_DepthSource, item.Source, item.SourceElement);
+                    context.cmd.DrawProcedural(Matrix4x4.identity, item.Material, item.ShaderPass, MeshTopology.Triangles, 3, 1);
+                });
             }
         }
 
@@ -577,7 +731,7 @@ namespace Omni
             return true;
         }
 
-        /// <summary>深度テストを使う処理の完了後、URP がハンドルで読む深度テクスチャにも透視深度を渡します。</summary>
+        /// <summary>URP の標準の効果がハンドルで読む深度テクスチャへ、物理の奥行きの透視深度を書きます。_CameraDepthTexture は写像後のままです。</summary>
         internal static bool TryRecordPostEffectDepth(RenderGraph graph, ContextContainer frame,
             UniversalResourceData resources, Material material)
         {
@@ -588,7 +742,7 @@ namespace Omni
 
             var destinationInfo = graph.GetRenderTargetInfo(destination);
             bool depthDestination = GraphicsFormatUtility.IsDepthFormat(destinationInfo.format);
-            int shaderPass = material.FindPass(depthDestination ? "WritePerspectiveDepth" : "WritePerspectiveColor");
+            int shaderPass = material.FindPass(depthDestination ? "WritePhysicalDepth" : "WritePhysicalColor");
             if (shaderPass < 0)
                 return false;
 
@@ -602,6 +756,7 @@ namespace Omni
             data.Perspective = sampling.m_Perspective;
             data.Material = material;
             data.ShaderPass = shaderPass;
+            data.PerspectiveRow = sampling.m_PerspectiveRow;
             builder.UseTexture(data.Perspective, AccessFlags.Read);
             if (depthDestination)
                 builder.SetRenderAttachmentDepth(destination, AccessFlags.Write);
@@ -611,6 +766,7 @@ namespace Omni
             builder.SetRenderFunc(static (PostEffectDepthData item, RasterGraphContext context) =>
             {
                 context.cmd.SetGlobalTexture(s_DepthSource, item.Perspective, RenderTextureSubElement.Color);
+                context.cmd.SetGlobalVector(s_PerspectiveRow, item.PerspectiveRow);
                 context.cmd.DrawProcedural(Matrix4x4.identity, item.Material, item.ShaderPass, MeshTopology.Triangles, 3, 1);
             });
             return true;

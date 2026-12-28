@@ -2,7 +2,7 @@
 id: guide.post-processing
 status: draft
 description: How Motion Vectors (objects and camera), the depth-reading Motion Blur (OmniMotionBlur) and SSAO work with logarithmic rendering. What is installed automatically by the switch, what you set by hand, and the range that has not been checked.
-translationOf: c146dc3df48e262d
+translationOf: c54750d3556b4c28
 ---
 # Post-processing and motion vectors
 
@@ -36,10 +36,21 @@ An effect driven by distance needs physical depth at the sampled pixel. Compare 
 | SSAO (ambient occlusion) | Omni replaces URP's SSAO shader with a version it generated for logarithmic rendering | Installed automatically by the switch to logarithmic rendering. Confirmed in the implementation |
 | Screen Space Shadows (Renderer Feature) | Likewise replaced with the logarithmic version | Installed automatically by the switch |
 | Effects that read only color (Bloom, Tonemapping, Color Adjustments and so on) | They do not read depth, so they are built not to be affected by the mapping | No individual on-screen check was done (unverified) |
-| URP Motion Blur (Mode set to Camera Only) | Reads the mapped depth as if it were standard depth. **When the camera moves, the amount of blur differs from the standard result** | Mismatch confirmed in a Unity 6000.7.1f1 Player. Do not use it with logarithmic rendering |
-| Depth of Field | Reads the mapped depth as if it were standard depth. **The focus distance does not match the setting** | Mismatch confirmed in Unity 6000.7.1f1. Do not use it with logarithmic rendering |
-| Screen Space Reflection (Renderer Feature) | Also reads the mapped depth. **Reflections are far from the standard result; for example, floors turn black** | Mismatch confirmed in Unity 6000.7.1f1. Do not use it with logarithmic rendering |
+| URP Motion Blur | Omni converts the depth that the effect reads back to standard depth before passing it on | Confirmed in a Unity 6000.7.1f1 Player: the image is almost the same as the standard result |
+| Depth of Field (Gaussian and Bokeh) | Likewise given standard depth | Confirmed in the same Player |
+| Lens Flare (SRP) occlusion | Likewise given standard depth | Confirmed in the same Player |
+| Screen Space Reflection (Renderer Feature), with Mode in the Volume set to Opaques Only | Likewise given standard depth. After Opaque on the Renderer Feature can be on or off | Confirmed in the same Player |
+| Screen Space Reflection, with Mode in the Volume set to also reflect transparent objects | Reads the mapped depth as if it were standard depth. **Reflections are far from the standard result** | Mismatch confirmed in the same Player. Use Opaques Only with logarithmic rendering |
 | Other standard effects that read depth | No dedicated Omni support can be confirmed | Unverified |
+
+### Where the standard effects are not supported
+
+URP Motion Blur, Depth of Field, Lens Flare and Screen Space Reflection are not supported in the cases below. There they read the mapped depth as it is, so the image is wrong.
+
+- Drawing in the Scene View.
+- Stacked cameras that share depth, that is, an Overlay camera that does not clear depth. Overlay cameras that clear depth are supported.
+
+In your own unconverted shaders that run after post-processing, `_CameraDepthTexture` holds the mapped depth. Do not use it with the formulas for standard depth.
 
 ## Steps
 
