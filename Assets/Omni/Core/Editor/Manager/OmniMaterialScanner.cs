@@ -359,7 +359,7 @@ namespace Omni.Editor.Manager
         /// Project範囲だけの分類です。Scene範囲は実際にRendererが使うMaterialを数えるので変えません。
         /// ・Material VariantやPackage内のMaterialは、参照を管理Material（対数版の写し）へ差し替えて
         ///   切り替えます。写しへ置き換え済みなら元Materialの行を対数として数えます。
-        /// ・Shader自身がRadial変換を実装していて標準版の無いMaterial（Omni/RadialGlobalLit等）は、
+        /// ・Shader自身がRadial変換を実装していて標準版の無いMaterial（Omni/RadialTerrainGrass等）は、
         ///   標準へ戻す対象も対数へ切り替える対象も無いので、対象外として数えます。
         /// </summary>
         private static void ApplyProjectScopeClassification(Material material,MaterialEntry entry)

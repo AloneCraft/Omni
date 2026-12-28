@@ -630,6 +630,38 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TerrainDetailRewrite_AppliesToThePackagePassesAndFailsClosed()
+        {
+            string source = System.IO.File.ReadAllText(Omni.Converter.UnityAssetPathResolver.GetFullPath(
+                "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainDetailLitPasses.hlsl"));
+
+            var applied = Hlsl.HlslTerrainDetailRewrite.Apply(source);
+
+            Assert.That(applied.Failed, Is.False, applied.FailureReason);
+            Assert.That(applied.Text, Does.Contain("OmniRadialReconstructPhysicalWorldPosition(input.omniDepthPositionOS)"));
+            Assert.That(applied.Text, Does.Contain("outputDepth = OmniRadialResolveFragmentDepth("));
+            Assert.That(applied.Text, Does.Not.Contain("= vertexInput.positionWS;"));
+            var changed = Hlsl.HlslTerrainDetailRewrite.Apply(source.Replace("output.PositionWS", "output.Changed"));
+            Assert.That(changed.Failed, Is.True);
+        }
+
+        [Test]
+        public void RadialSsaoCommonRewrite_DecodesSplitProjectionDepth()
+        {
+            string source = new UnityShaderFileSystem().ReadAllText(
+                HlslSsaoFamilyRewrite.CommonSourcePath);
+
+            HlslRewriteRules.RuleResult result = HlslSsaoFamilyRewrite.ApplyModernCommon(source);
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            int include = result.Text.IndexOf(HlslSsaoFamilyRewrite.RuntimeInclude, System.StringComparison.Ordinal);
+            int function = result.Text.IndexOf("float GetLinearEyeDepth(float rawDepth)", System.StringComparison.Ordinal);
+            Assert.That(include, Is.InRange(0, function));
+            string body = result.Text.Substring(function, result.Text.IndexOf("\n}", function, System.StringComparison.Ordinal) - function);
+            StringAssert.Contains("OmniRadialDecodePerspectiveEyeDepth(rawDepth, OmniRadialMappedProjectionDepthRow())", body);
+        }
+
+        [Test]
         public void RadialSsaoCommonRewrite_UnknownUrpShapeFailsClosed()
         {
             string source = new UnityShaderFileSystem().ReadAllText(

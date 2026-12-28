@@ -23,6 +23,78 @@ namespace Omni.Editor.Manager.Tests
             m_Objects.Clear();
         }
 
+        /// <summary>
+        /// インスタンスを使わない Vertex Lit の小物は、標準と同じ小物のShaderの対数版で描きます。
+        /// 材質はPrefabの主テクスチャだけを持ち、影を落としません。インスタンス有りは、Prefabの材質の対数版のままです。
+        /// </summary>
+        [Test]
+        public void Apply_DrawsVertexLitDetailWithTheConvertedDetailShader()
+        {
+            const string folder = "Assets/OmniTests_DetailLit";
+            var generated = new System.Collections.Generic.List<string>();
+            UnityEditor.AssetDatabase.DeleteAsset(folder);
+            UnityEditor.AssetDatabase.CreateFolder("Assets", "OmniTests_DetailLit");
+            try
+            {
+                var texture = new Texture2D(4, 4) { name = "DetailTexture" };
+                UnityEditor.AssetDatabase.CreateAsset(texture, folder + "/DetailTexture.asset");
+                var mesh = new Mesh
+                {
+                    vertices = new[] { new Vector3(0, 0, 0), new Vector3(0, 1, 0), new Vector3(1, 0, 0) },
+                    uv = new[] { Vector2.zero, Vector2.up, Vector2.right },
+                    triangles = new[] { 0, 1, 2 },
+                };
+                mesh.RecalculateNormals();
+                UnityEditor.AssetDatabase.CreateAsset(mesh, folder + "/DetailMesh.asset");
+                var source = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                source.SetTexture("_BaseMap", texture);
+                UnityEditor.AssetDatabase.CreateAsset(source, folder + "/DetailMaterial.mat");
+                var owner = new GameObject("DetailPrefab");
+                owner.AddComponent<MeshFilter>().sharedMesh = mesh;
+                owner.AddComponent<MeshRenderer>().sharedMaterial = source;
+                GameObject prefab = UnityEditor.PrefabUtility.SaveAsPrefabAsset(owner, folder + "/DetailPrefab.prefab");
+                Object.DestroyImmediate(owner);
+
+                var data = Track(new TerrainData { heightmapResolution = 33 });
+                data.size = new Vector3(20f, 5f, 20f);
+                data.SetDetailResolution(32, 8);
+                DetailPrototype Prototype(bool instancing) => new DetailPrototype
+                {
+                    usePrototypeMesh = true, prototype = prefab, renderMode = DetailRenderMode.VertexLit,
+                    useInstancing = instancing, density = 1f,
+                };
+                data.detailPrototypes = new[] { Prototype(false), Prototype(true) };
+                Terrain terrain = Track(Terrain.CreateTerrainGameObject(data)).GetComponent<Terrain>();
+
+                var result = OmniTerrainVegetationBinder.Apply(new[] { terrain });
+
+                Assert.That(result.Diagnostics, Is.Empty);
+                var binding = terrain.GetComponent<RadialTerrainVegetationBinding>();
+                Material lit = binding.GetDetailMaterial(0);
+                Material instanced = binding.GetDetailMaterial(1);
+                generated.Add(UnityEditor.AssetDatabase.GetAssetPath(lit));
+                generated.Add(UnityEditor.AssetDatabase.GetAssetPath(instanced));
+                Assert.That(lit, Is.Not.SameAs(instanced));
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(lit.shader), Is.EqualTo(
+                    Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(Omni.Converter.OmniStandardUrpSources.TerrainDetailLit)));
+                Assert.That(UnityEditor.AssetDatabase.GetAssetPath(lit.GetTexture("_MainTex")),
+                    Is.EqualTo(folder + "/DetailTexture.asset"));
+                Assert.That(instanced.shader.name, Does.Not.Contain("Detail"));
+                Assert.That(RadialTerrainVegetationBackend.UsesDetailLit(data.detailPrototypes[0]), Is.True);
+                Assert.That(RadialTerrainVegetationBackend.UsesDetailLit(data.detailPrototypes[1]), Is.False);
+                for (int pass = 0; pass < lit.passCount; pass++) UnityEditor.ShaderUtil.CompilePass(lit, pass, true);
+                Assert.That(UnityEditor.ShaderUtil.GetShaderMessages(lit.shader)
+                    .Where(m => m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                    .Select(m => m.message), Is.Empty);
+            }
+            finally
+            {
+                UnityEditor.AssetDatabase.DeleteAsset(folder);
+                foreach (string path in generated)
+                    if (!string.IsNullOrEmpty(path)) UnityEditor.AssetDatabase.DeleteAsset(path);
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void TryPrepare_SkipsOnlyTreePrototypeWithoutRadialMaterial(bool withLogicalTransform)

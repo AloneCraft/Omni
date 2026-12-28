@@ -111,6 +111,11 @@ namespace Omni.Editor.Manager
                 return OmniTerrainShaderClosureGenerator.GetOutputPath(shaderPath);
             }
 
+            // 小物（Vertex Lit）のShaderは名前がHidden/で、照明の位置を別ファイルが計算します。専用の入口で作ります。
+            if (string.Equals(shaderPath.Replace('\\', '/'), Omni.Converter.OmniStandardUrpSources.TerrainDetailLit,
+                    StringComparison.OrdinalIgnoreCase))
+                return GenerateTerrainDetailLit(Omni.Converter.OmniStandardUrpSources.TerrainDetailLit);
+
             bool isShaderGraph =
                 shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
             if (!isShaderGraph &&
@@ -147,6 +152,63 @@ namespace Omni.Editor.Manager
             }
 
             return generatedPath;
+        }
+
+        private const string TerrainDetailLitPassesPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainDetailLitPasses.hlsl";
+
+        private static string GenerateTerrainDetailLit(string shaderPath)
+        {
+            try
+            {
+                string source = File.ReadAllText(Omni.Converter.UnityAssetPathResolver.GetFullPath(shaderPath));
+                const string passName = "Name \"TerrainDetailVertex\"\n";
+                source = source.Replace("\r\n", "\n");
+                if (CountOccurrences(source, passName) != 1)
+                    return Fail(shaderPath, "[OmniShaderGen] The TerrainDetailLit shader shape differs; generation failed closed.");
+                // 標準の色を描くPassには LightMode がありません。変換器が Forward の処理と分かるように足します。
+                source = source.Replace(passName, passName + "            Tags { \"LightMode\" = \"UniversalForward\" }\n");
+
+                ShaderConversionResult result = PatchForGeneration(source, shaderPath);
+                var include = new System.Text.RegularExpressions.Regex(
+                    "^(?<directive>[ \\t]*#include[ \\t]+)\"[^\"\\n]*/TerrainDetailLitPasses\\.hlsl\"",
+                    System.Text.RegularExpressions.RegexOptions.Multiline);
+                Hlsl.HlslRewriteRules.RuleResult passes = Hlsl.HlslTerrainDetailRewrite.Apply(File.ReadAllText(
+                    Omni.Converter.UnityAssetPathResolver.GetFullPath(TerrainDetailLitPassesPath)));
+                // 深度の方式ごとに SubShader が 2 組できるので、読み込みの行は複数あります。全部を替えます。
+                if (passes.Failed || include.Matches(result.Text ?? string.Empty).Count == 0)
+                    return Fail(shaderPath, "[OmniShaderGen] " + (passes.FailureReason ??
+                        "The TerrainDetailLit include shape differs; generation failed closed."));
+
+                // 照明の検査は、直した後の内容を見ます。直す前の Pass のファイルは、物理の位置を渡していないためです。
+                string hlslPath = HlslSidecarMaterializer.DestinationPathFor(TerrainDetailLitPassesPath);
+                result.Text = include.Replace(result.Text, "${directive}\"" + hlslPath + "\"");
+                result.NestedIncludeSidecars.Add(new KeyValuePair<string, string>(hlslPath, passes.Text));
+                if (!OmniShaderPipelineValidator.TryValidateContract(source, shaderPath, result, out string validationError))
+                    return Fail(shaderPath, "[OmniShaderGen] " + validationError);
+
+                if (!EnsurePassFileSidecars(RadialPipelineProfile.Universal, RequiredPassFileReferences(result), out string sidecarError))
+                    return Fail(shaderPath, "[OmniShaderGen] " + sidecarError);
+                foreach (KeyValuePair<string, string> nested in result.NestedIncludeSidecars)
+                {
+                    EnsureDir(nested.Key);
+                    if (WriteGeneratedText(nested.Key, nested.Value))
+                        AssetDatabase.ImportAsset(nested.Key, ImportAssetOptions.ForceUpdate);
+                }
+
+                string output = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath);
+                EnsureDir(output);
+                if (WriteGeneratedText(output, result.Text))
+                    AssetDatabase.ImportAsset(output, ImportAssetOptions.ForceUpdate);
+
+                RadialGlobalRenderSystem.MarkDirty();
+                return output;
+            }
+            catch (Exception exception)
+            {
+                return Fail(shaderPath, "[OmniShaderGen] TerrainDetailLit generation failed: " + exception,
+                    exception.GetType().Name + ": " + exception.Message);
+            }
         }
 
         public const string SsaoShaderSourcePath =
@@ -945,9 +1007,22 @@ namespace Omni.Editor.Manager
         private static bool IsGeneratedTextUpToDate(string fullPath, string content)
         {
             if (!File.Exists(fullPath)) return false;
+            // 同梱の写しが持つファイルは、切り替えの仕組みが管理します。生成の処理は書き換えず、作り直しの対象にも数えません。
+            if (IsProfileOwnedFile(ToProjectPath(fullPath))) return true;
 
             string normalized = NormalizeLineEndings(content ?? string.Empty);
             return string.Equals(File.ReadAllText(fullPath), normalized, StringComparison.Ordinal);
+        }
+
+        /// <summary>有効版が持つファイルかを調べます。試験で差し替えます。</summary>
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        internal static Func<string, bool> IsProfileOwnedFile = UrpProfileActivation.IsOwnedFile;
+
+        private static string ToProjectPath(string fullPath)
+        {
+            string root = Directory.GetParent(Application.dataPath).FullName.Replace('\\', '/').TrimEnd('/') + "/";
+            string path = fullPath.Replace('\\', '/');
+            return path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path.Substring(root.Length) : path;
         }
 
         private static int CountOccurrences(string text, string value)

@@ -2,7 +2,7 @@
 id: guide.terrain
 status: draft
 description: How Unity Terrain is drawn with Logarithmic Rendering (patches that are not saved), the limit of 4 layers, what is shown with 5 or more layers, how trees and grass (detail) are handled, and how to check when it is not displayed well.
-translationOf: a7c07d152039e8af
+translationOf: 441c8872738d80dc
 ---
 # Terrain and vegetation
 
@@ -57,10 +57,12 @@ Trees and grass (detail) are drawn by a path separate from the ground surface. D
 | Target | Handling |
 | --- | --- |
 | Trees (Tree) | The Mesh of the Prefab and the Billboard LOD are made into drawable objects. The display distance follows the Tree Distance of the Terrain |
-| Mesh grass (detail) | The detail Mesh is drawn grouped by patch. It follows Detail Distance and Density |
+| Mesh grass (detail) with "Use GPU Instancing" on, or with the Grass render mode | Drawn with the logarithmic version of the Prefab's Material, grouped by patch. It follows Detail Distance and Density |
+| Mesh grass (detail) with "Use GPU Instancing" off and the Vertex Lit render mode | Drawn with the logarithmic version of the detail shader that standard URP uses (`TerrainDetailLit`). As in standard URP, it uses only the main texture of the Material, casts no shadows, and ignores smoothness, normal maps, alpha clipping and the Material color. Turn on "Use GPU Instancing" if you need them |
 | Texture grass and Billboard grass | Drawn with Omni's grass shader (`Omni/RadialTerrainGrass`). It supports wind, waving, Billboard expansion, Alpha Clip and double-sided. URP Fog also applies. It only receives shadows and does not cast them. Texture grass draws each plant with two crossed quads, so it looks denser than standard URP, which uses one |
 
 - Trees and grass for which a logarithmic Material cannot be made are left out, **only that kind (prototype)**. The other vegetation is drawn, and the reason for leaving it out is shown in the Console as `[Omni] Terrain vegetation was partially prepared:`.
+- A Scene that was already switched to Logarithmic Rendering keeps drawing these details with the previous Material until you switch it again in Omni Manager.
 - When there is no vegetation mapping table, or the Terrain Data has changed and it is out of date, the standard trees and grass (`drawTreesAndFoliage`) are hidden only while that camera draws, and a warning is shown in the Console. If you do the switch again in the Omni Manager, the mapping table is attached again.
 - Confirmation by real rendering is set up to be done in `Terrain_Vegetation`. That the Materials could be converted does not mean that real rendering or the Player has been accepted.
 

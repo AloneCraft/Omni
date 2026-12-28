@@ -92,6 +92,45 @@ namespace Omni.Editor.Manager
             }
         }
 
+        [InitializeOnLoadMethod]
+        private static void RegisterActiveProfileGate() => Omni.Converter.OmniActiveProfileGate.Check = ActiveProfileProblem;
+
+        /// <summary>有効にした写しが今の環境に合わない理由を返します。写しを有効にしていなければ null です。</summary>
+        private static string ActiveProfileProblem()
+        {
+            try
+            {
+                string active = UrpProfileActivation.ReadStatus().activeProfile;
+                if (string.IsNullOrEmpty(active)) return null;
+                var records = new UrpProfileStore(FindProfileRoot()).ReadCandidates().ToArray();
+                return DescribeStaleProfile(active, records, Observe(records, fresh: true));
+            }
+            catch (Exception error)
+            {
+                return OmniL10n.Tr("Could not check Omni compatibility: {0}", error.Message);
+            }
+        }
+
+        /// <summary>
+        /// 版(Unity と依存パッケージ)と Omni の中身が、有効にした写しと同じかを調べます。描画の確認の記録は問いません。
+        /// </summary>
+        internal static string DescribeStaleProfile(string activeProfile,
+            IEnumerable<UrpProfileSelection.Candidate> records, UrpProfileSelection.Environment environment)
+        {
+            var ranked = UrpProfileSelection.Rank(
+                records.Where(record => record?.Profile?.profileId == activeProfile), environment).FirstOrDefault();
+            if (ranked != null && ranked.Selectable && ranked.VersionsMatch &&
+                ranked.SourceMatch == UrpProfileSelection.Match.Matching)
+                return null;
+            string reason = ranked?.BlockingReason ?? (ranked == null
+                ? OmniL10n.Tr("This Omni version does not include it.")
+                : OmniL10n.Tr("Unity or a dependency package differs from the one it was made for."));
+            return OmniL10n.Tr(
+                "The active logarithmic shader copies ({0}) do not match this project. {1} Switch the project to the " +
+                "standard display, then switch to the logarithmic display again with a matching Omni version.",
+                activeProfile, reason);
+        }
+
         internal static SwitchCandidate ReadSwitchCandidate(bool fresh)
         {
             var result = new SwitchCandidate();

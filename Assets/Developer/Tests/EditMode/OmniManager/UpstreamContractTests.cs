@@ -52,7 +52,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces()
         {
-            const string shaderPath = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+            const string shaderPath = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
             string shader = ReadProjectFile(shaderPath);
 
             StringAssert.Contains("if (OmniRadialUsesLogicalTransform())", shader,

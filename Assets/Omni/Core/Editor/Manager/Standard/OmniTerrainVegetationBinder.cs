@@ -43,6 +43,7 @@ namespace Omni.Editor.Manager
             var diagnostics = new List<string>();
             int terrains = 0, bound = 0;
             var cache = new Dictionary<Material, Material>();
+            var detailLitCache = new Dictionary<Material, Material>();
             var failed = new Dictionary<Material, string>();
             var readableMeshes = new Dictionary<Mesh, Mesh>();
             foreach (Terrain terrain in targets)
@@ -134,6 +135,23 @@ namespace Omni.Editor.Manager
                                 Source = mesh,
                                 Readable = readable,
                             };
+                        }
+                        // インスタンスを使わない Vertex Lit の小物は、標準と同じ小物のShaderで描きます。
+                        // 材質は、同じ元を使う木やほかの小物の対数版とは別に作ります。
+                        if (RadialTerrainVegetationBackend.UsesDetailLit(prototype))
+                        {
+                            if (!detailLitCache.TryGetValue(source, out grassMaterials[index]))
+                            {
+                                if (!TryCreateDetailLitMaterial(source, out grassMaterials[index], out string litReason))
+                                {
+                                    diagnostics.Add(OmniL10n.Tr(
+                                        "Terrain {0}: vegetation material {1} is not converted ({2}); trees/details using it are not drawn.",
+                                        terrain.name, source.name, litReason));
+                                    continue;
+                                }
+                                detailLitCache.Add(source, grassMaterials[index]);
+                            }
+                            continue;
                         }
                         if (!sources.Contains(source)) sources.Add(source);
                         detailMaterials[index] = source;
@@ -264,6 +282,46 @@ namespace Omni.Editor.Manager
             }
 
             return removed;
+        }
+
+        private static bool TryCreateDetailLitMaterial(Material source, out Material radial, out string reason)
+        {
+            radial = null;
+            reason = null;
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source, out string guid, out long localId) ||
+                string.IsNullOrEmpty(guid) || !AssetDatabase.Contains(source))
+            {
+                reason = "the source material is not a persistent asset";
+                return false;
+            }
+
+            string generated = OmniShaderGenerator.Generate(Converter.OmniStandardUrpSources.TerrainDetailLit);
+            Shader shader = string.IsNullOrEmpty(generated) ? null : AssetDatabase.LoadAssetAtPath<Shader>(generated);
+            if (shader == null || ShaderUtil.ShaderHasError(shader)) { reason = "the detail shader cannot be generated"; return false; }
+
+            // 標準の小物は、Prefab の材質の主テクスチャだけを読みます。
+            Texture texture = null;
+            foreach (string property in new[] { "_BaseMap", "_MainTex" })
+                if (texture == null && source.HasProperty(property)) texture = source.GetTexture(property);
+            var fresh = new Material(shader) { name = source.name + "_RadialDetail" };
+            fresh.SetTexture("_MainTex", texture);
+
+            Directory.CreateDirectory(MaterialFolder);
+            string path = MaterialFolder + "/" + guid + "_" + localId + "_Detail.mat";
+            radial = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (radial == null)
+            {
+                AssetDatabase.CreateAsset(fresh, path);
+                radial = fresh;
+            }
+            else
+            {
+                EditorUtility.CopySerialized(fresh, radial);
+                Object.DestroyImmediate(fresh);
+                EditorUtility.SetDirty(radial);
+            }
+
+            return true;
         }
 
         private static bool TryCreateGrassMaterial(

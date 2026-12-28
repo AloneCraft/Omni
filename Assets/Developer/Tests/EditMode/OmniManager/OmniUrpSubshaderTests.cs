@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class OmniUrpSubshaderTests
     {
-        private const string RadialGlobalLitPath = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+        private const string RadialGlobalLitPath = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
         private static string ShippedDecalPath => RadialTestShaders.Path("Shaders/Decal.shadergraph");
         private string m_PreviousPipeline;
 

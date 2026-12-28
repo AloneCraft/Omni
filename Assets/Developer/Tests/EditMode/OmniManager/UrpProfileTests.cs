@@ -355,6 +355,25 @@ namespace Omni.Editor.Manager.Tests
         }
 #endif
 
+        [TestCase("same", true)]
+        [TestCase("other-unity", false)]
+        [TestCase("other-urp-content", false)]
+        [TestCase("other-omni", false)]
+        [TestCase("not-included", false)]
+        public void ActiveProfile_IsAcceptedOnlyForTheSameVersions(string scenario, bool accepted)
+        {
+            var environment = Environment();
+            var candidate = Candidate("6000.6.2f1", "17.0.2", Hash);
+            if (scenario == "other-unity") environment.UnityVersion = "6000.6.3f1";
+            if (scenario == "other-urp-content") candidate = Candidate("6000.6.2f1", "17.0.2", DifferentHash);
+            if (scenario == "other-omni") environment.InjectionSha256 = DifferentHash;
+            string active = scenario == "not-included" ? "6000.6.2f1-URP17.0.9" : candidate.Profile.profileId;
+
+            string problem = OmniUrpProfiles.DescribeStaleProfile(active, new[] { candidate }, environment);
+
+            Assert.That(problem == null, Is.EqualTo(accepted), problem);
+        }
+
         private static Selection.Environment Environment() => new Selection.Environment
         {
             UnityVersion = "6000.6.2f1", UnityRevision = "123456789abc", ControllerInterfaceVersion = 1,

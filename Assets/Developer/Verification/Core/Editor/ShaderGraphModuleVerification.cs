@@ -394,7 +394,7 @@ namespace Omni.Verification.Editor
         {
             string path = MaterialFolder + "/ShaderGraph_" + Path.GetFileNameWithoutExtension(graph) + ".mat";
             var generated = new Material(shader) { name = Path.GetFileNameWithoutExtension(path), enableInstancing = true };
-            foreach (string property in new[] { "_BaseColor", "_Color" })
+            foreach (string property in new[] { "_BaseColor", "_Color", "_BASE_COLOR" })
             {
                 if (generated.HasProperty(property)) generated.SetColor(property, new Color(0.8f, 0.8f, 0.8f, 1f));
             }

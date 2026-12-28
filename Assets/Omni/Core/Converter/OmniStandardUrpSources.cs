@@ -51,10 +51,14 @@ namespace Omni.Converter{
             UrpPrefix+"Shaders/AutodeskInteractive/AutodeskInteractiveTransparent.shadergraph",
             UrpPrefix+"Shaders/Nature/SpeedTree8_PBRLit.shadergraph",
             UrpPrefix+"Shaders/Nature/SpeedTree9_URP.shadergraph",
+            UrpPrefix+"Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph",
+            UrpPrefix+"Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph",
+            UrpPrefix+"Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph",
+            UrpPrefix+"Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph",
         };
 
         /// <summary>
-        /// URPに同梱され、Materialに割り当てるShader Graph（5本）です。一般のShader Graphの注入器で変換し、保証表の対象です
+        /// URPに同梱され、Materialに割り当てるShader Graph（9本）です。一般のShader Graphの注入器で変換し、保証表の対象です
         /// （検証のGraphのModule Sceneと同じ一覧）。
         /// </summary>
         public static IReadOnlyList<string> StandardGraphs=>s_StandardGraphs;
@@ -64,6 +68,15 @@ namespace Omni.Converter{
 
         /// <summary>URPのSSAOのShaderです（Renderer Featureの資源。Materialでは使いません）。</summary>
         public const string Ssao=UrpPrefix+"Shaders/Utils/ScreenSpaceAmbientOcclusion.shader";
+
+        /// <summary>URPの画面の影のShaderです（Renderer Featureの資源。Materialでは使いません）。</summary>
+        public const string ScreenSpaceShadows=UrpPrefix+"Shaders/Utils/ScreenSpaceShadows.shader";
+
+        /// <summary>
+        /// インスタンスを使わない Vertex Lit の小物を、標準の URP が描くShaderです。Materialでは使わず、
+        /// Terrain の植生の切替が、専用の入口で対数用を作ります。
+        /// </summary>
+        public const string TerrainDetailLit=UrpPrefix+"Shaders/Terrain/TerrainDetailLit.shader";
 
         /// <summary>URP package内の相対パス（例: <c>Shaders/Lit.shader</c>）から、元Shaderの資産パスを返します。</summary>
         public static string GetSourcePath(string urpRelativePath)=>UrpPrefix+urpRelativePath;

@@ -348,7 +348,7 @@ namespace Omni.Editor.Manager.Tests
         public void RadialGlobalLit_DepthPrimingEqualPreservesEveryCoveredPixel(
             string depthPass, bool closeSmooth)
         {
-            const string path = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+            const string path = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
             var expected = Render(
                 true, false, false, 0, true, true, closeSmooth ? 0.2f : 6,
                 path, null, closeSmooth, true);

@@ -1128,7 +1128,7 @@ namespace Omni.BatchRendering.Tests
                 out Material source,
                 out Material sidecar);
             Shader surfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader");
+                "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader");
             Assert.That(surfaceShader, Is.Not.Null);
             // BRG Shaderは追跡しない生成物なので、以前の生成が残っている前提にせず、ここで作ります。
             Assert.That(

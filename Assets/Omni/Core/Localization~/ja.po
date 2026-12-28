@@ -6386,3 +6386,12 @@ msgstr "次の VFX に使える対数用の写しが無いため、ビルドを�
 
 msgid "These VFX have no usable logarithmic copy, so they are drawn at wrong positions and depths:"
 msgstr "次の VFX は、使える対数用の写しが無いため、位置と奥行きが正しく描かれません:"
+
+msgid "This Omni version does not include it."
+msgstr "この版の Omni には、その写しがありません。"
+
+msgid "Unity or a dependency package differs from the one it was made for."
+msgstr "Unity か依存パッケージが、写しを作った時と違います。"
+
+msgid "The active logarithmic shader copies ({0}) do not match this project. {1} Switch the project to the standard display, then switch to the logarithmic display again with a matching Omni version."
+msgstr "有効にしている対数用シェーダーの写し({0})が、このプロジェクトに合いません。{1}プロジェクトを標準の表示に戻してから、合う版の Omni で、もう一度対数の表示へ切り替えてください。"

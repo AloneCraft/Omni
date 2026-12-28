@@ -79,6 +79,14 @@ namespace Omni.VersionedConversion
             return cachedConverter;
         }
 
+        /// <summary>有効版が持つファイルかを返します。</summary>
+        internal static bool IsOwnedFile(string assetPath)
+        {
+            var state = ReadStatus();
+            return !string.IsNullOrEmpty(state.activeProfile) &&
+                Array.Exists(state.activeFiles, file => string.Equals(file.path, assetPath, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>有効版が所有するShaderは、生成器が上書きせず現在の資産を照合します。</summary>
         internal static bool TryUseOwnedShader(string path, out string output, out string reason)
         {

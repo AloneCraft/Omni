@@ -132,7 +132,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniConversionRuleRegistry.TryClassify(OmniStandardUrpSources.Ssao, out OmniConversionItem ssao), Is.True);
             Assert.That(ssao.Family, Is.EqualTo(OmniConversionFamily.UrpShaderLab));
 
-            Assert.That(OmniStandardUrpSources.StandardGraphs.Count, Is.EqualTo(5));
+            Assert.That(OmniStandardUrpSources.StandardGraphs.Count, Is.EqualTo(9));
+            Assert.That(OmniConversionRuleRegistry.TryClassify(OmniStandardUrpSources.ScreenSpaceShadows, out OmniConversionItem shadows), Is.True);
+            Assert.That(shadows.Family, Is.EqualTo(OmniConversionFamily.UrpShaderLab));
             var graphs = new List<string>(OmniStandardUrpSources.StandardGraphs) { OmniStandardUrpSources.DecalGraph };
             foreach (string graph in graphs)
             {

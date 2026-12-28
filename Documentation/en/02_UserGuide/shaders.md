@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 2db26b5346a7c6fb
+translationOf: a71b3a4843bb387a
 ---
 # Managing shaders
 
@@ -32,7 +32,7 @@ The `Verification/Examples` scenes listed here belong to the development project
 
 ### Standard URP Shaders
 
-Omni provides logarithmic versions of 17 hand-written standard URP Shaders (including the four TerrainLit ones). There are also five Shader Graphs bundled with URP, and the Decal Shader Graph.
+Omni provides logarithmic versions of 17 hand-written standard URP Shaders (including the four TerrainLit ones). There are also nine Shader Graphs bundled with URP (the Autodesk Interactive, Arnold, 3ds Max and SpeedTree variants), and the Decal Shader Graph.
 
 | Verification Scene | URP Shader | Kind |
 | --- | --- | --- |
@@ -58,6 +58,10 @@ Omni provides logarithmic versions of 17 hand-written standard URP Shaders (incl
 | `ShaderGraph_AutodeskInteractiveTransparent` | `AutodeskInteractiveTransparent.shadergraph` | Shader Graph |
 | `ShaderGraph_SpeedTree8_PBRLit` | `Nature/SpeedTree8_PBRLit.shadergraph` | Shader Graph |
 | `ShaderGraph_SpeedTree9_URP` | `Nature/SpeedTree9_URP.shadergraph` | Shader Graph |
+| `ShaderGraph_ArnoldStandardSurface` | `Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph` | Shader Graph |
+| `ShaderGraph_ArnoldStandardSurfaceTransparent` | `Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph` | Shader Graph |
+| `ShaderGraph_PhysicalMaterial3DsMax` | `Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph` | Shader Graph |
+| `ShaderGraph_PhysicalMaterial3DsMaxTransparent` | `Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph` | Shader Graph |
 | `Decal_*` (such as Decal_ProjectedChecker) | `Decal.shadergraph` (the URP default Decal. Used by the URP default `Decal.mat`) | Shader Graph (Decal) |
 
 - The name of the logarithmic Shader made from the Decal Graph is `Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` (a different name from the URP original `Shader Graphs/Decal`).
@@ -100,7 +104,7 @@ The role and measures per family are as follows.
 
 The Terrain `DepthNormals` pass is fixed especially so that it writes the same depth as the color pass. With Depth Priming this pass draws depth first, and any difference makes the surface color drop out.
 
-The five Shader Graphs and Decal connect the same rules into the shader made from the Graph ([Shader Graph](shader-graph.md), [Decals](decals.md)).
+The nine Shader Graphs and Decal connect the same rules into the shader made from the Graph ([Shader Graph](shader-graph.md), [Decals](decals.md)).
 
 ### The three levels of conversion guarantee
 
@@ -115,7 +119,7 @@ The guarantee means that the conversion is reproducible. If the input of the con
 - The environment in which the guarantee table was made is only the pair of Unity 6000.6.8f1 and the built-in `com.unity.render-pipelines.universal-config` (the default of the Unity 6.6 URP template).
 - The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.6.8f1 is "Guaranteed", and if there is a different file it is "Validated only". The URP files that ship with Unity change a little with each patch version, so in versions other than 6000.6.8f1 many items become "Validated only". Rendering and builds do not stop.
 - If you embed an old template `universal-config` in the project, the ShaderLab Shaders become "Validated only".
-- The guarantee table has a "Guaranteed" record, for the pair of `Unity 6000.6.8f1` and URP 17.6.0, for the 17 hand-written Shaders above, the five Shader Graphs, and one item for VFX templates.
+- The guarantee table has a "Guaranteed" record, for the pair of `Unity 6000.6.8f1` and URP 17.6.0, for the 17 hand-written Shaders above, the five Shader Graphs other than Arnold and 3ds Max, and one item for VFX templates.
 - The Decal, SSAO and TMP_SDF-URP Shader Graphs stop at "Validated only" in the current guarantee table.
 - When "The conversion guarantee table cannot be read" appears, reinstall Omni. Until then, nothing is treated as guaranteed.
 

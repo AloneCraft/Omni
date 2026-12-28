@@ -14,5 +14,4 @@ description: "Omni のシェーダーが使うキーワードと、公開の def
 | ページ | 説明 |
 | --- | --- |
 | [公開の define](./defines.md) |  |
-| [Omni/RadialGlobalLit のキーワード](./radial-global-lit.md) | `Omni/RadialGlobalLit` が宣言しているキーワードの一覧です。 |
 <!-- END GENERATED:api-index -->

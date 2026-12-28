@@ -379,6 +379,10 @@ namespace Omni
             return group;
         }
 
+        /// <summary>標準の URP が小物用のShader（TerrainDetailLit）で描く小物かを返します。</summary>
+        internal static bool UsesDetailLit(DetailPrototype prototype) =>
+            prototype.usePrototypeMesh && prototype.renderMode == DetailRenderMode.VertexLit && !prototype.useInstancing;
+
         private static void BuildDetails(Record record)
         {
             TerrainData data = record.Terrain.terrainData;
@@ -408,7 +412,9 @@ namespace Omni
                     GameObject owner = Root(record, mesh.name);owner.AddComponent<MeshFilter>().sharedMesh = mesh;
                     MeshRenderer renderer = owner.AddComponent<MeshRenderer>();renderer.sharedMaterial = radial;
                     // URP の Terrain テクスチャ草は受影だけを行います。
-                    renderer.shadowCastingMode = prototype.usePrototypeMesh ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    // 標準の Vertex Lit の小物（インスタンス無し）も、影を落としません。
+                    renderer.shadowCastingMode = prototype.usePrototypeMesh && !UsesDetailLit(prototype)
+                        ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     renderer.receiveShadows = true;
                     record.Items.Add(new Item { Renderer = renderer, PoseSource = record.Terrain.transform, Detail = true, LocalDetailBounds = detailBounds, GrassPrototype = prototype.usePrototypeMesh ? -1 : prototypeIndex });s_Poses.Add(renderer, record.Terrain.transform);
                 }

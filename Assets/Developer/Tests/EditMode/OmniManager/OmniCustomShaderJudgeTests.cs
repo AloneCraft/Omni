@@ -465,7 +465,7 @@ namespace Omni.Editor.Manager.Tests
                 // 対象外: 標準 URP、生成物、Omni 本体、Shader でないもの
                 Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom("Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader"), Is.False);
                 Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom("Assets/Radial/User/MyGame/Shaders/Water.shader"), Is.False);
-                Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom(Omni.OmniProductPaths.Combine("Runtime/Sharders/RadialGlobalLit.shader")), Is.False);
+                Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom(Omni.OmniProductPaths.Combine("Runtime/Sharders/RadialTerrainGrass.shader")), Is.False);
                 Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom("Assets/MyGame/Materials/Water.mat"), Is.False);
                 Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom("Assets/MyGame/Shaders/Part.shadersubgraph"), Is.False);
                 Assert.That(OmniCustomShaderJudge.IsUserOwnedCustom("Assets/MyGame/Shaders/Include.hlsl"), Is.False);

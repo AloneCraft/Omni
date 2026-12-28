@@ -105,7 +105,7 @@ namespace Omni.Editor.Manager.Tests
             // 受け側シェーダー（RadialGlobalLit / RadialTerrainGrass）の正規 DepthNormals & _WRITE_RENDERING_LAYERS 検証。
             foreach (string shaderPath in new[]
             {
-                "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader",
+                "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader",
                 "Assets/Omni/Core/Runtime/Sharders/RadialTerrainGrass.shader",
             })
             {

@@ -12,6 +12,12 @@ Omni の版ごとの変更です。このページは、リポジトリの `CHAN
 <!-- BEGIN GENERATED:changelog (自動生成。手で直さない) -->
 ## [Unreleased]
 
+- Omni Core: Terrain detail meshes with "Use GPU Instancing" off and the Vertex Lit render mode are now drawn like standard URP: per-vertex lighting from the main texture only, and no shadow casting. This changes how they look. Turn on "Use GPU Instancing" to keep using the Prefab's Material. Switch the Scene to Logarithmic Rendering again to apply it.
+- Omni Core: Omni now stops the shader switch and Player builds when the active bundled shader copies were made for a different Unity or package version, instead of using them silently.
+- Omni Core: Converting a custom shader no longer overwrites files that belong to the active bundled shader copies.
+- Omni Core: Ambient occlusion with the GTAO method now reconstructs distances correctly in Logarithmic Rendering.
+- Omni Core: The `Omni/RadialGlobalLit` shader is no longer included in the package.
+- Omni Core: The terrain grass shader no longer has the planet albedo array options (`_PLANET_ALBEDO_ARRAY`).
 - Omni Core: The display language of Omni now follows the operating system instead of the Unity Editor. Choose another language in "Language" under "Controls and Display" in the Omni Overlay.
 - Omni Core: Long Profiler captures now stop with a message when the Profiler keeps too few frames. Increase Frame Count in Preferences > Analysis > Profiler.
 - Omni Core: Scene View flight is now driven entirely by Omni. It follows the `3D Viewport/Fly Mode` shortcut bindings, stops when the window loses focus or Esc is pressed, and moves toward the key pressed last when opposite keys are held.

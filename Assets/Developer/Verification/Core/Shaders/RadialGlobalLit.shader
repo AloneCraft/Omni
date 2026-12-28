@@ -111,8 +111,8 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "RadialInject.hlsl"
-            #include "RadialVertexHooks.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialVertexHooks.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_PlanetAlbedoTiles); SAMPLER(sampler_PlanetAlbedoTiles);
@@ -327,7 +327,7 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-            #include "RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -404,7 +404,7 @@ Shader "Omni/RadialGlobalLit"
             #pragma shader_feature_local _ALPHATEST_ON
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -487,7 +487,7 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-            #include "RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
@@ -610,7 +610,7 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceInput.hlsl"
-            #include "RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
 
             // 他のPassと同じUnityPerMaterial配置にする。LitInput.hlslのcbufferは大きさが違い、
             // Playerでは「UnityPerMaterial CBuffer inconsistent size inside a SubShader」でBRGが描画を拒否する。
@@ -626,7 +626,7 @@ Shader "Omni/RadialGlobalLit"
                 float4 _EmissionColor;
             CBUFFER_END
 
-            #include_with_pragmas "RadialObjectMotionVectors.hlsl"
+            #include_with_pragmas "Assets/Omni/Core/Runtime/Sharders/RadialObjectMotionVectors.hlsl"
             ENDHLSL
         }
 
@@ -647,8 +647,8 @@ Shader "Omni/RadialGlobalLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "RadialInject.hlsl"
-            #include "RadialPickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
 
@@ -665,8 +665,8 @@ Shader "Omni/RadialGlobalLit"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "RadialInject.hlsl"
-            #include "RadialPickingPass.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Core/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
         }
     }

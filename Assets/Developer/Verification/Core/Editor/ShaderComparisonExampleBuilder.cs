@@ -47,7 +47,8 @@ namespace Omni.Verification.Editor
         private static readonly string[] s_GraphModules =
         {
             "AutodeskInteractive", "AutodeskInteractiveMasked", "AutodeskInteractiveTransparent",
-            "SpeedTree8_PBRLit", "SpeedTree9_URP",
+            "SpeedTree8_PBRLit", "SpeedTree9_URP", "ArnoldStandardSurface", "ArnoldStandardSurfaceTransparent",
+            "PhysicalMaterial3DsMax", "PhysicalMaterial3DsMaxTransparent",
         };
 
         private static readonly string[] s_TerrainModules =

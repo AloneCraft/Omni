@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialGlobalLitShaderTests
     {
-        private const string ShaderPath = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+        private const string ShaderPath = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
 
         [Test]
         public void UnityPerMaterial_IsIdenticalInEveryPass()

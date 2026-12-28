@@ -56,10 +56,12 @@ patch は、地表の基本の Pass が 1 回で描く**4 レイヤーまで**�
 | 対象 | 扱い |
 | --- | --- |
 | 木(Tree) | Prefab の Mesh と Billboard の LOD を、描画物として作る。表示の距離は Terrain の Tree Distance に従う |
-| Mesh の草(detail) | detail の Mesh を、patch ごとにまとめて描く。Detail Distance と Density に従う |
+| Mesh の草(detail)。「Use GPU Instancing」が入、または Render Mode が Grass | Prefab の Material の対数版で、patch ごとにまとめて描く。Detail Distance と Density に従う |
+| Mesh の草(detail)。「Use GPU Instancing」が切で、Render Mode が Vertex Lit | 標準の URP と同じ小物用のシェーダー(`TerrainDetailLit`)の対数版で描く。標準と同じく、Material の主テクスチャだけを使い、影を落とさず、つや・凹凸・切り抜き・Material の色は使わない。それらが要るときは、「Use GPU Instancing」を入れる |
 | テクスチャの草・Billboard の草 | Omni の草用のシェーダー(`Omni/RadialTerrainGrass`)で描く。風・波打ち・Billboard の展開・Alpha Clip・両面に対応する。URP の Fog も効く。影は受けるだけで、落とさない。テクスチャの草は 1 株を十字の板 2 枚で描くので、標準の URP(1 枚)より多く見える |
 
 - 対数版の Material を作れない木や草は、**その種類(prototype)だけ**を除いて描きます。ほかの植生は描かれ、除いた理由が Console に `[Omni] Terrain vegetation was partially prepared:` で出ます。
+- 対数レンダリングへ切り替えずみの Scene は、Omni Manager で切り替え直すまで、小物を前の Material で描きます。
 - 植生用の対応表が無い、または Terrain Data が変わって古いときは、そのカメラの描画の間だけ、標準の木と草(`drawTreesAndFoliage`)を隠し、Console に警告を出します。Omni Manager で切替をやり直すと、対応表が付き直されます。
 - 実描画での確認は、`Terrain_Vegetation` で行う作りです。Material の変換ができたことは、実描画や Player の受入済みを意味しません。
 

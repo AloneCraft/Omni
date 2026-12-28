@@ -83,7 +83,7 @@ namespace Omni.Editor.Build
     /// </summary>
     public sealed class OmniBuildShaderClosure
     {
-        // ShaderLab は大文字小文字を区別しない（RadialGlobalLit は "FallBack" と書く）。
+        // ShaderLab は大文字小文字を区別しない（"FallBack" と書くShaderもある）。
         private static readonly Regex s_Dependency =
             new Regex("^\\s*Dependency\\s+\"([^\"]+)\"\\s*=", RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

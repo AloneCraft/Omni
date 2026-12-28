@@ -29,7 +29,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void RadialGlobalLit_ReceivesUrpDbufferUnderDiagnosticMask()
         {
-            const string path = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+            const string path = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
             string shader = File.ReadAllText(path);
 
             Assert.That(shader, Does.Contain("_DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3"));
@@ -42,7 +42,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void RadialGlobalLit_AllMaterialCbuffersUseOneSrpBatcherLayout()
         {
-            const string path = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+            const string path = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
             string shader = File.ReadAllText(path);
             MatchCollection blocks = Regex.Matches(
                 shader,
@@ -63,7 +63,7 @@ namespace Omni.Verification.Tests
         [Test]
         public void RadialGlobalLit_DepthEqualityPassesUseForwardShaderTarget()
         {
-            const string path = "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+            const string path = "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader";
             string shader = File.ReadAllText(path);
 
             AssertPassContains(shader, "ForwardLit", "#pragma target 4.5");

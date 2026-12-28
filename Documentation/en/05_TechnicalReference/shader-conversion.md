@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: 5011be3dd8fce7f3
+translationOf: a6923a4edcf311c0
 ---
 # Shader analysis, conversion and injection
 
@@ -129,12 +129,13 @@ Use "For developers: choose an Omni converter manually" under "Compatibility det
 
 | Item | Location | Version control |
 | --- | --- | --- |
-| Converted shaders and Graphs (from Assets) | `Assets/Radial/User/...` | No |
-| Converted shaders and Graphs (from Packages) | `Assets/Radial/Packages/<package name>/...` | No |
-| Materials and shaders for Scene BRG | `Assets/Radial/BRG/...` | No |
-| Omni copies of Materials | `Assets/Radial/ManagedBuiltInMaterials/...`, `Assets/Radial/DiagnosticMaterials/...` | No |
-| Bake data | `Assets/Radial/Bake/...` | No |
+| Converted shaders and Graphs (from Assets) | `Assets/Radial/User/...` | Yes |
+| Converted shaders and Graphs (from Packages) | `Assets/Radial/Packages/<package name>/...` | Yes |
+| Materials and shaders for Scene BRG | `Assets/Radial/BRG/...` | Yes |
+| Omni copies of Materials | `Assets/Radial/ManagedBuiltInMaterials/...`, `Assets/Radial/DiagnosticMaterials/...` | Yes |
+| Bake data | `Assets/Radial/Bake/...` | Yes |
 
+- Put the whole `Assets/Radial` folder, including the `.meta` files, under version control. Converted shaders can be created again, but with the whole folder the project looks the same as soon as it is opened on another PC.
 - The GUIDs of converted shaders and Graphs, and of the copies under `Assets/Radial/Hlsl`, are computed only from the GUID of the original Asset and the kind of copy. The original path is not used, so moving the original file does not change them. The `.meta` is written with that GUID before the file is written. GUIDs of copies that already exist are not changed.
 - If a shader used by a Material that was saved in the logarithmic state is missing, switching to logarithmic and the preparation before a build find the original shader with the same computation and create it again.
 - The GUIDs of Material copies and bake data are also computed, from the GUIDs of the original Material and of the Scene. Omni keeps no record of which GUID was given to which file. References from Scenes do not break when the files are regenerated.

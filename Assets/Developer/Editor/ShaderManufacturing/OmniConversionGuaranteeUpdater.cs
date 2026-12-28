@@ -637,6 +637,8 @@ namespace Omni.Editor.Manager
                     work.RuleId = OmniConversionRuleRegistry.UrpRuleId;
                     work.RowSources.AddRange(OmniStandardUrpSources.ModuleSources);
                     work.ExcludedSources.Add(OmniStandardUrpSources.Ssao);
+                    work.ExcludedSources.Add(OmniStandardUrpSources.ScreenSpaceShadows);
+                    work.ExcludedSources.Add(OmniStandardUrpSources.TerrainDetailLit);
                     break;
                 case Scope.Graph:
                     work.Family = OmniConversionFamily.UrpShaderGraph;
@@ -688,7 +690,9 @@ namespace Omni.Editor.Manager
                     {
                         string result = string.Equals(source, OmniStandardUrpSources.Ssao, StringComparison.Ordinal)
                             ? OmniShaderGenerator.GenerateSsao()
-                            : OmniShaderGenerator.Generate(source);
+                            : string.Equals(source, OmniStandardUrpSources.ScreenSpaceShadows, StringComparison.Ordinal)
+                                ? OmniShaderGenerator.GenerateScreenSpaceShadows()
+                                : OmniShaderGenerator.Generate(source);
                         if (string.IsNullOrEmpty(result))
                         {
                             work.Fail("The conversion gate returned no output for " + source + ".");

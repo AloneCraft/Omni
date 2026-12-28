@@ -16,7 +16,7 @@ namespace Omni
     /// 調整できるのは View Scale M（<c>Camera の Near ÷ 論理 near</c>）だけで、曲がり始めは論理距離で約 1/M です。
     /// </para>
     /// <see cref="RadialCamera"/> の該当フィールドから取り込み、GPU頂点ワープ
-    /// （<c>Omni/RadialGlobalLit</c> シェーダーのOmni Radial写像）と
+    /// （Omni の対数シェーダーの写像）と
     /// CPU側のTransform書き換えが同一のカーブを共有するための単一の正本です。
     /// RuntimeのCPU写像は、この型のLogical演算を正本とします。
     /// </summary>

@@ -26,12 +26,12 @@ namespace Omni.Editor.Manager.Tests
         public void GeneratedExcludedHelperCopy_RequiresAnExistingSkippedSourceAsset()
         {
             const string generatedPath =
-                "Assets/Radial/User/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader";
+                "Assets/Radial/User/Omni/Core/Runtime/Sharders/RadialTerrainGrass.shader";
 
             Assert.IsTrue(
                 OmniSrpShaderBatchGenerator.TryGetExcludedHelperSourcePath(
                     generatedPath, out string sourcePath));
-            Assert.AreEqual("Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader", sourcePath);
+            Assert.AreEqual("Assets/Omni/Core/Runtime/Sharders/RadialTerrainGrass.shader", sourcePath);
             Assert.IsTrue(Converter.RadialMaterialConverter.ShouldSkip(sourcePath));
             Assert.IsNotNull(AssetDatabase.LoadMainAssetAtPath(sourcePath));
 

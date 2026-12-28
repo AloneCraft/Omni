@@ -15,7 +15,6 @@ modified from the Universal Render Pipeline:
 - RadialShadowCasterPass.hlsl
 - RadialObjectMotionVectors.hlsl
 - RadialCameraMotionVectors.shader
-- RadialGlobalLit.shader
 - RadialTerrainGrass.shader
 
 Copyright (c) Unity Technologies ApS (the URP source files the generated files derive from).

@@ -128,12 +128,13 @@ Omni Manager の描画切替では、検出した Unity とプロジェクトの
 
 | 物 | 置き場所 | バージョン管理 |
 | --- | --- | --- |
-| 変換したシェーダーと Graph(Assets 由来) | `Assets/Radial/User/...` | しない |
-| 変換したシェーダーと Graph(Packages 由来) | `Assets/Radial/Packages/<パッケージ名>/...` | しない |
-| Scene BRG 用の Material とシェーダー | `Assets/Radial/BRG/...` | しない |
-| Omni の Material の複製 | `Assets/Radial/ManagedBuiltInMaterials/...`、`Assets/Radial/DiagnosticMaterials/...` | しない |
-| ベイクのデータ | `Assets/Radial/Bake/...` | しない |
+| 変換したシェーダーと Graph(Assets 由来) | `Assets/Radial/User/...` | 入れる |
+| 変換したシェーダーと Graph(Packages 由来) | `Assets/Radial/Packages/<パッケージ名>/...` | 入れる |
+| Scene BRG 用の Material とシェーダー | `Assets/Radial/BRG/...` | 入れる |
+| Omni の Material の複製 | `Assets/Radial/ManagedBuiltInMaterials/...`、`Assets/Radial/DiagnosticMaterials/...` | 入れる |
+| ベイクのデータ | `Assets/Radial/Bake/...` | 入れる |
 
+- `Assets/Radial` は、`.meta` を含めて丸ごとバージョン管理に入れます。変換したシェーダーは作り直せますが、丸ごと入れておくと、別の PC で開いてすぐに同じ見た目になります。
 - 変換したシェーダーと Graph、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。元のパスは使わないので、元のファイルを移動しても変わりません。書き出す前に、その GUID で `.meta` を書きます。すでにある写しの GUID は変えません。
 - 対数のまま保存した Material が使うシェーダーが無いときは、対数への切替と、ビルドの前の準備で、同じ計算から元のシェーダーを探して作り直します。
 - Material の複製とベイクのデータの GUID も、元の Material と Scene の GUID から計算します。どの生成物にどの GUID を付けたかを書いた記録は、ありません。作り直しても、Scene の参照は切れません。

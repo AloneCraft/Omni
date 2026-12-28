@@ -94,7 +94,7 @@ Materialタブは診断表示専用です。通常操作の「再スキャン」
 Project範囲の分類は次のとおりです（`OmniMaterialScanner.ScanWritableProjectAssets`）。
 
 - `Assets/Radial`（Omniの生成物。BRG用Material、管理Material、生成Material）は利用者のMaterialではないので、切替の対象にも件数にも入れず、除外一覧へ理由付きで出します。数えると「プロジェクト全体」が常に混在になります。
-- Shader自身が対数描画を実装していて標準版の無いMaterial（`Omni/RadialGlobalLit`等）は、標準へ戻す先も対数へ切り替える先も無いので「変換不要・対象外」です。
+- Shader自身が対数描画を実装していて標準版の無いMaterial（`Omni/RadialTerrainGrass`等）は、標準へ戻す先も対数へ切り替える先も無いので「変換不要・対象外」です。
 - Material Variantなど、管理Material（独立した写し）へ参照を置き換え済みのMaterialは、元Materialの行を対数として数えます。Project範囲の「標準レンダリング」は、全参照を元Materialへ戻したうえで、写しも削除します（ロード済みScene範囲の復元では、ほかのSceneが写しを参照し得るので残します）。
 
 手書きのFullscreen／Blit ShaderとSkyboxは、物体頂点の前後関係を持たないため変換対象へ入れません。除外は全描画PassのFullscreen依存、Skyboxタグのように用途を証明できる情報だけで判定します。Fullscreen Shader Graph（霧など、深度バッファから距離を求める効果）は変換します。深度バッファにはRadialの写像後の深度が入っているため、変換しないと遠方の霧が標準より薄くなります。頂点は変換せず、Radialのproperty宣言と恒等のBaseColorノード（`RadialPreserveFullscreenColor`）を足して`RadialWarpNode.hlsl`を展開させ、Scene Depth（と、そこから復元するworld位置）を物理の値へ戻します。FullScreenPassが参照するGraph埋込みMaterialはShaderを書き換えられないため、管理Materialの写しへ参照を差し替えます（参照の種別も`type: 3`から`type: 2`へ書き換えます）。Graphが深度を自前のTexture property（RTHandleへコピーした深度など）から読む効果は、この置換の対象外で標準と一致しません。Shader名に`UI`、`2D`、`Sprite`、`Overlay`、`Screen`が含まれること、透明Queueであることだけでは除外しません。World Space CanvasやTextMeshProなど3D空間へ配置できる描画は前後関係を維持する必要があるため、通常のRadial変換対象です。ただしURP標準の2D Shader（Sprite／Mesh2D）は、名前ではなくパッケージ内の正確なパスで、変換対象から外します（上記）。

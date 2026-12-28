@@ -185,7 +185,7 @@ public sealed class ProfileConverterEntry : IVersionedShaderConverter, IVersione
         private static Dictionary<string, byte[]> CaptureShaders(bool forDistribution)
         {
             var sources = OmniStandardUrpSources.ModuleSources.Concat(OmniStandardUrpSources.StandardGraphs)
-                .Concat(new[] { OmniStandardUrpSources.DecalGraph });
+                .Concat(new[] { OmniStandardUrpSources.DecalGraph, OmniStandardUrpSources.TerrainDetailLit });
             var outputs = new HashSet<string>(StringComparer.Ordinal);
             foreach (string source in sources)
                 AddOutput(outputs, OmniShaderGenerator.Generate(source), source);

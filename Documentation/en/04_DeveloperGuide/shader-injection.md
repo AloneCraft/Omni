@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: 39ff3f371ee9aee6
+translationOf: 4fbe45e4b28de780
 ---
 # Using the shader conversion and injection system
 
@@ -45,7 +45,7 @@ The GUIDs of converted Shaders, and of the copies under `Assets/Radial/Hlsl`, ar
 
 All GUIDs of generated files are computed. Omni keeps no record of which GUID was given to which file.
 
-The contents of `Assets/Radial/` themselves can be regenerated, so by default they are not included in version control.
+Put the whole `Assets/Radial/` folder, including the `.meta` files, under version control. Its contents can be created again, but with them the project looks the same right away on another PC.
 
 ## Register a substitute shader (`OmniRadialShaderSubstitutes`)
 

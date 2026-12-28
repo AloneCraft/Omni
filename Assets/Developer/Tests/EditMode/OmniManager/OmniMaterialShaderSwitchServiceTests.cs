@@ -142,7 +142,7 @@ namespace Omni.Editor.Manager.Tests
             float oldMode, float expectedMode)
         {
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(
-                "Assets/Omni/Core/Runtime/Sharders/RadialGlobalLit.shader");
+                "Assets/Developer/Verification/Core/Shaders/RadialGlobalLit.shader");
             Assert.That(shader, Is.Not.Null);
             Material material = CreateMaterial("RetiredProjectionValues", shader);
             string path = AssetDatabase.GetAssetPath(material);
@@ -795,6 +795,47 @@ namespace Omni.Editor.Manager.Tests
             scenes.SaveBoth();
             Assert.That(RevertTestMaterials().Succeeded,Is.True);
             Assert.That(OmniMaterialCopyTestScope.Diagnostic,Is.Empty);
+        }
+
+        [Test]
+        public void Apply_StopsWhileTheActiveShaderCopiesDoNotMatch()
+        {
+            System.Func<string> original=OmniActiveProfileGate.Check;
+            try
+            {
+                OmniActiveProfileGate.Check=()=>"stale copies";
+
+                OmniMaterialShaderSwitchService.Result result=OmniMaterialShaderSwitchService.Apply(null);
+
+                Assert.That(result.Succeeded,Is.False);
+                Assert.That(result.Reason,Is.EqualTo("stale copies"));
+            }
+            finally{ OmniActiveProfileGate.Check=original; }
+        }
+
+        [Test]
+        public void Generator_DoesNotWriteFilesOwnedByTheActiveProfile()
+        {
+            System.Func<string,bool> original=OmniShaderGenerator.IsProfileOwnedFile;
+            string path=TestRoot+"/owned.hlsl";
+            Directory.CreateDirectory(TestRoot);
+            File.WriteAllText(path,"owned by the profile");
+            try
+            {
+                OmniShaderGenerator.IsProfileOwnedFile=asset=>asset==path;
+                var write=typeof(OmniShaderGenerator).GetMethod("WriteGeneratedText",
+                    System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+
+                object written=write.Invoke(null,new object[]{path,"generated for a custom shader"});
+
+                Assert.That(written,Is.False);
+                Assert.That(File.ReadAllText(path),Is.EqualTo("owned by the profile"));
+            }
+            finally
+            {
+                OmniShaderGenerator.IsProfileOwnedFile=original;
+                File.Delete(path);
+            }
         }
 
         [Test]

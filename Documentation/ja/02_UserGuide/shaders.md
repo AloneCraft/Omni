@@ -31,7 +31,7 @@ description: "対数レンダリングに対応する標準の URP の Shader �
 
 ### 標準の URP の Shader
 
-Omni が対数版を用意する、標準の URP の手書きの Shader は 17 本です(TerrainLit の 4 本を含む)。ほかに、URP 同梱の Shader Graph 5 本と、Decal の Shader Graph があります。
+Omni が対数版を用意する、標準の URP の手書きの Shader は 17 本です(TerrainLit の 4 本を含む)。ほかに、URP 同梱の Shader Graph 9 本(Autodesk Interactive、Arnold、3ds Max、SpeedTree の版)と、Decal の Shader Graph があります。
 
 | 検証用 Scene | URP の Shader | 種類 |
 | --- | --- | --- |
@@ -57,6 +57,10 @@ Omni が対数版を用意する、標準の URP の手書きの Shader は 17 �
 | `ShaderGraph_AutodeskInteractiveTransparent` | `AutodeskInteractiveTransparent.shadergraph` | Shader Graph |
 | `ShaderGraph_SpeedTree8_PBRLit` | `Nature/SpeedTree8_PBRLit.shadergraph` | Shader Graph |
 | `ShaderGraph_SpeedTree9_URP` | `Nature/SpeedTree9_URP.shadergraph` | Shader Graph |
+| `ShaderGraph_ArnoldStandardSurface` | `Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurface.shadergraph` | Shader Graph |
+| `ShaderGraph_ArnoldStandardSurfaceTransparent` | `Runtime/Materials/ArnoldStandardSurface/ArnoldStandardSurfaceTransparent.shadergraph` | Shader Graph |
+| `ShaderGraph_PhysicalMaterial3DsMax` | `Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMax.shadergraph` | Shader Graph |
+| `ShaderGraph_PhysicalMaterial3DsMaxTransparent` | `Runtime/Materials/PhysicalMaterial3DsMax/PhysicalMaterial3DsMaxTransparent.shadergraph` | Shader Graph |
 | `Decal_*`(Decal_ProjectedChecker など) | `Decal.shadergraph`(URP 既定の Decal。URP 既定の `Decal.mat` が使う) | Shader Graph(Decal) |
 
 - Decal の Graph から作る対数版の Shader の名前は、`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` です(URP 原本の `Shader Graphs/Decal` とは別の名前です)。
@@ -99,7 +103,7 @@ Omni が対数版を用意する、標準の URP の手書きの Shader は 17 �
 
 地形の `DepthNormals` の Pass は、色の Pass と同じ深度を書くように、特に直しています。Depth Priming では、この Pass が先に深度を描くので、ずれると地表の色が落ちるためです。
 
-Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規則をつなぎます([Shader Graph](shader-graph.md)、[デカール](decals.md))。
+Shader Graph の 9 本と Decal は、Graph から作った Shader に同じ規則をつなぎます([Shader Graph](shader-graph.md)、[デカール](decals.md))。
 
 ### 変換の保証の 3 段階
 
@@ -114,7 +118,7 @@ Shader Graph の 5 本と Decal は、Graph から作った Shader に同じ規�
 - 保証の表を作った環境は、Unity 6000.6.8f1 と、組み込みの `com.unity.render-pipelines.universal-config`(Unity 6.6 の URP テンプレートの既定)の組だけです。
 - 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.6.8f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。Unity 付属の URP のファイルは、パッチの版ごとに少しずつ変わるので、6000.6.8f1 以外では、多くの項目が「検査のみ合格」になります。描画とビルドは止まりません。
 - 古いテンプレートの `universal-config` を、プロジェクトに埋め込んでいる場合は、ShaderLab の Shader が「検査のみ合格」になります。
-- 保証の表は、上の手書きの 17 本と、Shader Graph の 5 本と、VFX のテンプレートの 1 項目に、`Unity 6000.6.8f1` と URP 17.6.0 の組で、「保証済み」の記録があります。
+- 保証の表は、上の手書きの 17 本と、Arnold と 3ds Max を除く Shader Graph の 5 本と、VFX のテンプレートの 1 項目に、`Unity 6000.6.8f1` と URP 17.6.0 の組で、「保証済み」の記録があります。
 - Decal、SSAO、TMP_SDF-URP の Shader Graph は、今の保証の表では、「検査のみ合格」止まりです。
 - 「変換保証表を読めません」と出たときは、Omni を入れ直してください。そのあいだは、保証済みの扱いはしません。
 

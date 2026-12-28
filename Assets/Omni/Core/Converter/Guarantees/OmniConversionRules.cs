@@ -106,6 +106,22 @@ namespace Omni.Converter.Guarantees
                 return true;
             }
 
+            if (string.Equals(OmniStandardUrpSources.ScreenSpaceShadows, path, StringComparison.OrdinalIgnoreCase))
+            {
+                item = new OmniConversionItem(OmniStandardUrpSources.ScreenSpaceShadows,
+                    OmniStandardUrpSources.ScreenSpaceShadows, OmniConversionFamily.UrpShaderLab,
+                    new[] { OmniStandardUrpSources.ScreenSpaceShadows }, null);
+                return true;
+            }
+
+            if (string.Equals(OmniStandardUrpSources.TerrainDetailLit, path, StringComparison.OrdinalIgnoreCase))
+            {
+                item = new OmniConversionItem(OmniStandardUrpSources.TerrainDetailLit,
+                    OmniStandardUrpSources.TerrainDetailLit, OmniConversionFamily.UrpShaderLab,
+                    new[] { OmniStandardUrpSources.TerrainDetailLit }, null);
+                return true;
+            }
+
             foreach (string graph in OmniStandardUrpSources.StandardGraphs)
             {
                 if (!string.Equals(graph, path, StringComparison.OrdinalIgnoreCase)) continue;

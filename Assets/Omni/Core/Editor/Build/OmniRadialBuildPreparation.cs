@@ -75,6 +75,12 @@ namespace Omni.Editor.Build
                 return;
             }
 
+            string profileProblem = Omni.Converter.OmniActiveProfileGate.Problem();
+            if (profileProblem != null)
+            {
+                throw new BuildFailedException(profileProblem);
+            }
+
             // 旧配置（User/<パッケージ名>）の生成物が残っていれば、先に新配置へ移す（GUID を保つため移動する）。
             OmniRadialOutputMigration.EnsureMigrated();
             OmniMissingShaderCopies.Restore();
@@ -564,6 +570,12 @@ namespace Omni.Editor.Build
             if (!decision.UsesRadial)
             {
                 return;
+            }
+
+            string profileProblem = Omni.Converter.OmniActiveProfileGate.Problem();
+            if (profileProblem != null)
+            {
+                throw new BuildFailedException(profileProblem);
             }
 
             string why = decision.Reason;

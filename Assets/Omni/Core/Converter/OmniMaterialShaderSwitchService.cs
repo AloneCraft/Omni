@@ -157,6 +157,10 @@ namespace Omni.Converter{
 
         /// <summary>解析済み計画を再検証し、同じMaterialアセットへ一括適用します。</summary>
         public static Result Apply(Plan plan){
+            string profileProblem=OmniActiveProfileGate.Problem();
+            if(profileProblem!=null){
+                return new Result(false,0,profileProblem);
+            }
             bool project=plan!=null&&plan.Scope==ReferenceScope.ProjectAssets;
             if(project){
                 s_ProjectSession=new ProjectMutationSession();

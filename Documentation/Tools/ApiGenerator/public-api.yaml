@@ -233,11 +233,6 @@ pages:
       - _OmniRadialCamera_PreviousViewRow2
       - _RadialGlobal_UseRadialTransform
 
-  - out: ShaderProperties/radial-global-lit
-    kind: shader-properties
-    title: { ja: "Omni/RadialGlobalLit のプロパティ", en: "Properties of Omni/RadialGlobalLit" }
-    shader: Omni/RadialGlobalLit
-
   - out: ShaderKeywords/defines
     kind: shader-identifiers
     title: { ja: "公開の define", en: "Public defines" }
@@ -246,11 +241,6 @@ pages:
       - OMNI_RADIAL_MODE_IDENTITY
       - OMNI_RADIAL_HOOKS_DISABLED
       - OMNI_RADIAL_EXPECT_ACTIVE
-
-  - out: ShaderKeywords/radial-global-lit
-    kind: shader-keywords
-    title: { ja: "Omni/RadialGlobalLit のキーワード", en: "Keywords of Omni/RadialGlobalLit" }
-    shader: Omni/RadialGlobalLit
 
 # イベントのほかに、コールバックを受け取る公開メンバー(イベントとコールバックの一覧に載せる)。
 callbacks:
