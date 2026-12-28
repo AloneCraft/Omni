@@ -387,6 +387,15 @@ class ProfileSelectionTests(unittest.TestCase):
         self.assertEqual(corpus["renderDependencies"][accept.URP_CONFIG_PACKAGE]["sha256"], accept.LEGACY_URP_CONFIG_SHA)
         self.assertEqual(standard["representative"], accept.PROJECT_REPRESENTATIVE)
 
+    def test_profiles_pinning_the_standard_config_replace_the_legacy_one_in_sample_copies(self):
+        # サンプルの原本は古い URP Config を埋め込む。標準の構成を指す版は、写しの中で必ず置き換える。
+        profiles = accept.read(accept.HERE / "profiles.json")
+        entries = [profiles["OmniRelease"], profiles["UnityUpgrade"], *profiles["UnityUpgradeEnvironments"].values()]
+        for profile in entries:
+            pinned = profile["renderDependencies"][accept.URP_CONFIG_PACKAGE]["sha256"]
+            with self.subTest(profile["environment"]):
+                self.assertEqual(profile.get("replaceLegacyUrpConfig") is True, pinned != accept.LEGACY_URP_CONFIG_SHA)
+
     def test_671_uses_native_config_and_rejects_670_contents_with_same_urp_version(self):
         profiles = accept.read(accept.HERE / "profiles.json")
         current = accept.select_profile(profiles, "UnityUpgrade", "6.7.1")

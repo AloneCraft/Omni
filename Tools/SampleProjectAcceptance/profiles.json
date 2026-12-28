@@ -21,6 +21,7 @@
         "sha256": "46a8be896023146c3e0dee37b586374859e8ad998c0b3cb799fb25a83ced9877"
       }
     },
+    "replaceLegacyUrpConfig": true,
     "converterProfile": "6000.7.1f1-URP17.7.0",
     "compatibility": false
   },
@@ -46,6 +47,7 @@
         "sha256": "46a8be896023146c3e0dee37b586374859e8ad998c0b3cb799fb25a83ced9877"
       }
     },
+    "replaceLegacyUrpConfig": true,
     "converterProfile": "6000.7.1f1-URP17.7.0"
   },
   "UnityUpgradeEnvironments": {
