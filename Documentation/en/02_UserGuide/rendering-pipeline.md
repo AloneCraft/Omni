@@ -2,7 +2,7 @@
 id: guide.rendering-pipeline
 status: draft
 description: The URP asset and Renderer settings Omni assumes, the conditions under which a Player build stops, and the settings to keep the same across quality levels so that shader variants do not multiply.
-translationOf: d17ba076e0a9fadc
+translationOf: 6df8c6e175c56a60
 ---
 # Render pipeline settings
 
@@ -47,7 +47,7 @@ The following checks apply to logarithmic builds. Standard builds with [Scene BR
 | The URP asset used by a quality level in the build has a Deferred / Deferred+ Renderer (the same even if it is not in use) | Set the Rendering Path to Forward+ (or Forward). For quality levels you do not need in that build, remove them from that build in Project Settings > Quality |
 | The Renderer list of a URP asset in the build contains an Omni development or experimental Renderer | Remove it from the Renderer List |
 | Strip Unused Variants is disabled | Enable it |
-| The variants of one Pass and stage exceed 8,192, or the total exceeds 100,000 | Review "Settings to keep the same across quality levels" below |
+| The variants of one Pass and stage exceed 65,536, or the total exceeds 500,000 | Review "Settings to keep the same across quality levels" below |
 | A Render Objects override pass lacks DOTS instancing or the required projection | Check the override material and the selected pass |
 | Materials or VFX that cannot be converted remain | Fix the cause in the Omni Manager, or return to Standard Rendering |
 
@@ -66,7 +66,7 @@ URP keeps shader variants as the **union** of the URP assets of all the quality 
 | Render Scale, shadow resolution, distance and Cascade count, Soft Shadows quality, MSAA, HDR precision, Volume values | None | May differ by quality level |
 | Whether Soft Shadows is on, shadows of additional lights, Light Layers, Terrain Holes, LOD Cross Fade, Rendering Path, Renderer Features (SSAO, Decal and so on) | Yes | Keep the same across the quality levels of the same build |
 
-If you do not keep them the same, the variants multiply, and you may hit Omni's limit (8,192 per Pass and stage).
+If you do not keep them the same, the variants multiply, and you may hit Omni's limit (65,536 per Pass and stage).
 
 ## Settings
 

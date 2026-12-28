@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
-    /// <summary>Garden性能Buildを長時間化させないShader variant上限を検証します。</summary>
+    /// <summary>設定の誤りでPlayer Buildが桁違いに長くなるのを止めるShader variant上限を検証します。</summary>
     [TestFixture]
     public sealed class OmniShaderBuildPolicyBehaviorTests
     {
@@ -74,54 +74,54 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        /// <summary>Shader/Pass/Stage単位の8,192件は許可し、8,193件を拒否します。</summary>
+        /// <summary>Shader/Pass/Stage単位の65,536件は許可し、65,537件を拒否します。</summary>
         [Test]
         public void VariantBudget_PerStageBoundaryIsEnforced()
         {
             var budget = new OmniShaderVariantBudget();
             Assert.That(
                 budget.TryAdd(
-                    "Garden/Terrain", "ForwardLit", "Fragment", 8192,
+                    "Garden/Terrain", "ForwardLit", "Fragment", 65536,
                     BuildTarget.StandaloneWindows64, out _),
                 Is.True);
 
             budget.Reset();
             Assert.That(
                 budget.TryAdd(
-                    "Garden/Terrain", "ForwardLit", "Fragment", 8193,
+                    "Garden/Terrain", "ForwardLit", "Fragment", 65537,
                     BuildTarget.StandaloneWindows64, out string reason),
                 Is.False);
-            StringAssert.Contains("8,193", reason);
+            StringAssert.Contains("65,537", reason);
             StringAssert.Contains("ForwardLit", reason);
             StringAssert.Contains("Fragment", reason);
         }
 
-        /// <summary>Build累計100,000件は許可し、100,001件目を拒否します。</summary>
+        /// <summary>Build累計500,000件は許可し、500,001件目を拒否します。</summary>
         [Test]
         public void VariantBudget_TotalBoundaryAndResetAreEnforced()
         {
             var budget = new OmniShaderVariantBudget();
-            for (int index = 0; index < 12; index++)
+            for (int index = 0; index < 7; index++)
             {
                 Assert.That(
                     budget.TryAdd(
-                        "Garden/Shader" + index, "Pass", "Fragment", 8192,
+                        "Garden/Shader" + index, "Pass", "Fragment", 65536,
                         BuildTarget.StandaloneWindows64, out _),
                     Is.True);
             }
 
             Assert.That(
                 budget.TryAdd(
-                    "Garden/Last", "Pass", "Fragment", 1696,
+                    "Garden/Last", "Pass", "Fragment", 41248,
                     BuildTarget.StandaloneWindows64, out _),
                 Is.True);
-            Assert.That(budget.TotalVariantCount, Is.EqualTo(100000));
+            Assert.That(budget.TotalVariantCount, Is.EqualTo(500000));
             Assert.That(
                 budget.TryAdd(
                     "Garden/Overflow", "Pass", "Fragment", 1,
                     BuildTarget.StandaloneWindows64, out string reason),
                 Is.False);
-            StringAssert.Contains("100,001", reason);
+            StringAssert.Contains("500,001", reason);
 
             budget.Reset();
             Assert.That(budget.TotalVariantCount, Is.Zero);

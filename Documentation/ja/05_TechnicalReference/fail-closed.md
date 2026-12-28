@@ -62,7 +62,7 @@ Radial のシェーダーは Shader Model 4.5(OpenGL ES 3.1 相当)を必要と�
 | Render Objects の上書きの Material やシェーダーが Scene BRG と両立しない | エラーの理由に従って上書きを直す |
 | URP Global Settings の Strip Unused Variants が無効 | 有効にする |
 | BatchRendererGroup Variants を Keep All にできない(Omni はScene BRG を含むビルドの間だけ Keep All にして、後で戻す) | Project Settings > Graphics の BatchRendererGroup Variants を Keep All にする |
-| 1 つのシェーダーの Pass・stage の variant が 8,192 を超える、またはビルド全体の合計が 100,000 を超える | 品質レベルの間で、variant に効く設定をそろえる([性能の特性とベンチマーク](performance.md)) |
+| 1 つのシェーダーの Pass・stage の variant が 65,536 を超える、またはビルド全体の合計が 500,000 を超える | 品質レベルの間で、variant に効く設定をそろえる([性能の特性とベンチマーク](performance.md)) |
 
 Camera MotionVectors と SSAO は、対数への切替が自動でつなぎます。URP の標準でない値が設定されていた場合は上書きしないので、手でつなぎます。
 

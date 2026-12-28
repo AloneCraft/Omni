@@ -145,8 +145,10 @@ namespace Omni.Editor.Build
     /// <summary>URP stripping後のShader variant数をBuild単位で集計します。</summary>
     internal sealed class OmniShaderVariantBudget
     {
-        internal const int PerStageLimit = 8192;
-        internal const int TotalLimit = 100000;
+        // 実測: 球6個の場面で13,824件・累計65,399件、URPの見本4場面で23,040件・累計148,668件（URP 17.7、D3D12）。
+        // 普通の設定では止めず、設定の誤りで桁が変わるほど増えたときだけ止めます。
+        internal const int PerStageLimit = 65536;
+        internal const int TotalLimit = 500000;
 
         internal int TotalVariantCount { get; private set; }
 

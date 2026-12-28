@@ -46,7 +46,7 @@ URP と Unity の版の対応は[対応表](../Support/Compatibility/index.md)�
 | ビルド対象の品質レベルが使う URP 資産に、Deferred / Deferred+ の Renderer がある(使っていなくても同じ) | Rendering Path を Forward+(または Forward)にする。そのビルドで要らない品質レベルは、Project Settings > Quality でそのビルド対象から外す |
 | ビルド対象の URP 資産の Renderer 一覧に、Omni の開発用・実験用の Renderer が入っている | Renderer List から外す |
 | Strip Unused Variants が無効 | 有効にする |
-| 1 つの Pass と stage の variant が 8,192 を超える、または累計が 100,000 を超える | 下の「品質レベルの間でそろえる設定」を見直す |
+| 1 つの Pass と stage の variant が 65,536 を超える、または累計が 500,000 を超える | 下の「品質レベルの間でそろえる設定」を見直す |
 | Render Objects の上書き Pass が、DOTS instancing と 選択した投影方式に対応していない | 対象の Pass と上書き Material の互換性を確認する |
 | 変換できない Material や VFX が残っている | Omni Manager で原因を直すか、標準レンダリングへ戻す |
 
@@ -65,7 +65,7 @@ URP は、ビルド対象のすべての品質レベルの URP 資産の**和**�
 | Render Scale、影の解像度・距離・Cascade 数、Soft Shadows の品質、MSAA、HDR の精度、Volume の値 | なし | 品質レベルごとに変えてよい |
 | Soft Shadows の有無、追加ライトの影、Light Layers、Terrain Holes、LOD Cross Fade、Rendering Path、Renderer Feature(SSAO、Decal など) | あり | 同じビルド対象の品質レベルの間でそろえる |
 
-そろえないと variant が増え、Omni の上限(1 つの Pass・stage あたり 8,192)に当たることがあります。
+そろえないと variant が増え、Omni の上限(1 つの Pass・stage あたり 65,536)に当たることがあります。
 
 ## 設定項目
 

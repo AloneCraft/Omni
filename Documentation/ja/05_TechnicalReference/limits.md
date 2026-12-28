@@ -95,8 +95,8 @@ description: "Omni が扱える値の範囲(Logical の固定小数点、GPU の
 
 | 項目 | 上限 | 場所 |
 | --- | --- | --- |
-| 1 つのシェーダーの Pass・stage ごとの variant | 8,192 | `OmniShaderVariantBudget.PerStageLimit` |
-| ビルド全体の variant の合計 | 100,000 | `OmniShaderVariantBudget.TotalLimit` |
+| 1 つのシェーダーの Pass・stage ごとの variant | 65,536 | `OmniShaderVariantBudget.PerStageLimit` |
+| ビルド全体の variant の合計 | 500,000 | `OmniShaderVariantBudget.TotalLimit` |
 
 対数を使う Player Build で超えると止まります。URP は、ビルド対象のすべての品質レベルの URP 資産の和で variant を残します。
 

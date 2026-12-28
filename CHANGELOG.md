@@ -54,3 +54,4 @@ The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` a
 - Omni Core: Terrain detail meshes with "Use GPU Instancing" on are now drawn one by one in Logarithmic Rendering, so shaders that use the object position (for example grass that shrinks with distance) look like standard URP. Previously, most of this grass could be missing.
 - Omni Core: Shader Graph terrains no longer cover objects in front of them beyond the Base Map Distance when Logarithmic Rendering is on.
 - Omni Core: VFX Graph outputs that use Shader Graph now compute depth per pixel in Logarithmic Rendering, like the other VFX outputs. Previously, particles close to each other could be drawn in the wrong order.
+- Omni Core: The shader variant limits of Player builds are higher: 65,536 (was 8,192) for one shader, pass and stage, and 500,000 (was 100,000) for the whole build. Previously, builds with common URP settings could stop.

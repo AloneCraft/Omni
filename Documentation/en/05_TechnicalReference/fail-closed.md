@@ -2,7 +2,7 @@
 id: technical.fail-closed
 status: draft
 description: Omni's policy of stopping, rather than producing a plausible-looking image, on any path that cannot be confirmed to draw correctly, and the list of stopping conditions (Player Build, switching to logarithmic, drawing, picking).
-translationOf: 93a057193ec537dd
+translationOf: b61fdfb6c8e09362
 ---
 # The fail-closed policy
 
@@ -63,7 +63,7 @@ The support status is in [Requirements](../00_Overview/requirements.md).
 | A Render Objects override Material or shader is incompatible with Scene BRG | Fix the override according to the reason in the error |
 | Strip Unused Variants in URP Global Settings is disabled | Enable it |
 | BatchRendererGroup Variants cannot be set to Keep All (Omni sets it to Keep All during a build with Scene BRG and restores it afterward) | Set BatchRendererGroup Variants in Project Settings > Graphics to Keep All |
-| The variants of one shader's Pass or stage exceed 8,192, or the total for the whole build exceeds 100,000 | Make the settings that affect variants the same across quality levels ([Performance characteristics and benchmarks](performance.md)) |
+| The variants of one shader's Pass or stage exceed 65,536, or the total for the whole build exceeds 500,000 | Make the settings that affect variants the same across quality levels ([Performance characteristics and benchmarks](performance.md)) |
 
 Camera MotionVectors and SSAO are connected automatically by the switch to logarithmic. If a non-standard URP value was set, Omni does not overwrite it, so connect them by hand.
 

@@ -10,7 +10,20 @@ Omni の版ごとの変更です。このページは、リポジトリの `CHAN
 版を上げるときの手順は [移行ガイド](../Migration/index.md) にあります。
 
 <!-- BEGIN GENERATED:changelog (自動生成。手で直さない) -->
-## [Unreleased]
+## [0.1.0]
+
+First public release.
+
+- Omni Core (`com.alonecraft.omni`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, the Omni Manager, and the Verification Hub.
+- Quick Start is available on the Samples tab of the Asset Store Core package. GitHub Releases can also provide it as Omni Samples (`com.alonecraft.omni.samples`).
+- The demo download (`.unitypackage`, distributed separately from the Asset Store package under a non-commercial license) adds EarthToMoon, SolarSystem and CosmicScale to an existing project. Install Core and the matching Omni Experimental UPM package (`com.alonecraft.omni.experimental`) before importing it.
+- The package declares Unity 6000.7.1f1 as its minimum installation version and depends on URP 17.7, Input System 6.7, Timeline, VFX Graph, Cinemachine, and Unity.Mathematics. The editor Console and Omni Manager warn when the installed Unity and URP combination has no matching formal acceptance record.
+- Newer Unity or URP / Shader Graph / VFX Graph versions than the conversion rules were verified for (for example Unity 7.0) are not supported yet. Omni warns about them at editor start (once per version combination), in the Omni Manager notice panel, and before a switch to Radial; when a conversion fails on such a version, the failure detail now says the installed version is newer than the verified range.
+- License: Omni is proprietary software under the Omni Commercial License (`LICENSE.md`, included in each package).
+
+### Changes since the GitHub release of 2026-10-08
+
+The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` and required Unity 6000.6. This version replaces it.
 
 - Omni Core: Textures no longer show blurred dots along triangle edges in Logarithmic Rendering. Previously, objects drawn by Scene BRG or with `OmniNearPatch` could pick a coarse mip level at those edges.
 - Omni Core: Terrain detail meshes with "Use GPU Instancing" off and the Vertex Lit render mode are now drawn like standard URP: per-vertex lighting from the main texture only, and no shadow casting. This changes how they look. Turn on "Use GPU Instancing" to keep using the Prefab's Material. Switch the Scene to Logarithmic Rendering again to apply it.
@@ -49,15 +62,5 @@ Omni の版ごとの変更です。このページは、リポジトリの `CHAN
 - Omni Core: Terrain detail meshes with "Use GPU Instancing" on are now drawn one by one in Logarithmic Rendering, so shaders that use the object position (for example grass that shrinks with distance) look like standard URP. Previously, most of this grass could be missing.
 - Omni Core: Shader Graph terrains no longer cover objects in front of them beyond the Base Map Distance when Logarithmic Rendering is on.
 - Omni Core: VFX Graph outputs that use Shader Graph now compute depth per pixel in Logarithmic Rendering, like the other VFX outputs. Previously, particles close to each other could be drawn in the wrong order.
-
-## [0.1.0]
-
-First public release.
-
-- Omni Core (`com.alonecraft.omni`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, the Omni Manager, and the Verification Hub.
-- Quick Start is available on the Samples tab of the Asset Store Core package. GitHub Releases can also provide it as Omni Samples (`com.alonecraft.omni.samples`).
-- The demo download (`.unitypackage`, distributed separately from the Asset Store package under a non-commercial license) adds EarthToMoon, SolarSystem and CosmicScale to an existing project. Install Core and the matching Omni Experimental UPM package (`com.alonecraft.omni.experimental`) before importing it.
-- The package declares Unity 6000.7.1f1 as its minimum installation version and depends on URP 17.7, Input System 6.7, Timeline, VFX Graph, Cinemachine, and Unity.Mathematics. The editor Console and Omni Manager warn when the installed Unity and URP combination has no matching formal acceptance record.
-- Newer Unity or URP / Shader Graph / VFX Graph versions than the conversion rules were verified for (for example Unity 7.0) are not supported yet. Omni warns about them at editor start (once per version combination), in the Omni Manager notice panel, and before a switch to Radial; when a conversion fails on such a version, the failure detail now says the installed version is newer than the verified range.
-- License: Omni is proprietary software under the Omni Commercial License (`LICENSE.md`, included in each package).
+- Omni Core: The shader variant limits of Player builds are higher: 65,536 (was 8,192) for one shader, pass and stage, and 500,000 (was 100,000) for the whole build. Previously, builds with common URP settings could stop.
 <!-- END GENERATED:changelog -->

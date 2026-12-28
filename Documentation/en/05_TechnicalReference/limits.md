@@ -2,7 +2,7 @@
 id: technical.limits
 status: draft
 description: The ranges of values Omni can handle (Logical fixed point, GPU float exponents), the limits on projection near and far, and geometric limits such as large triangles, huge spheres, and distant VFX and lights, listed with the implementation constants they rest on.
-translationOf: a7950c46d90872fc
+translationOf: 521445db9a58dcaa
 ---
 # Numerical and geometric limits
 
@@ -96,8 +96,8 @@ When you approach a huge sphere at the scale of Jupiter or Saturn, the sphere lo
 
 | Item | Limit | Where |
 | --- | --- | --- |
-| Variants per Pass and stage of one shader | 8,192 | `OmniShaderVariantBudget.PerStageLimit` |
-| Total variants of the whole build | 100,000 | `OmniShaderVariantBudget.TotalLimit` |
+| Variants per Pass and stage of one shader | 65,536 | `OmniShaderVariantBudget.PerStageLimit` |
+| Total variants of the whole build | 500,000 | `OmniShaderVariantBudget.TotalLimit` |
 
 A Player Build that uses logarithmic stops if these are exceeded. URP keeps variants for the union of the URP assets of all quality levels of the build target.
 

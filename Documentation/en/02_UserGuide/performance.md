@@ -2,7 +2,7 @@
 id: guide.performance
 status: draft
 description: The settings that affect load under logarithmic rendering (Rendering Path, Scene BRG, shader variants, shadows) and how to investigate. Numbers that have not been measured are not given.
-translationOf: 03848a02308585c8
+translationOf: c77c94bf062479c5
 ---
 # Performance
 
@@ -39,8 +39,8 @@ In a Player Build, URP makes as many shader variants (combinations of a shader) 
 
 | Limit | Value |
 | --- | --- |
-| The number of variants of one Shader, Pass and stage (vertex, pixel), after removing unneeded combinations | 8,192 |
-| The total number of variants in the whole build | 100,000 |
+| The number of variants of one Shader, Pass and stage (vertex, pixel), after removing unneeded combinations | 65,536 |
+| The total number of variants in the whole build | 500,000 |
 
 Among URP settings, those that affect the number of variants and those that do not are as follows (the result of reading Unity 6000.6.8f1 and URP 17.6.0).
 

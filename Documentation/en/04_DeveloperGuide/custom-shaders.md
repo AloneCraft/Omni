@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 55380fc074b65b3b
+translationOf: 0cf3244fb53fd0de
 ---
 # Make your own shaders work
 
@@ -70,7 +70,7 @@ Move the Unlit vertex beyond the far plane and toggle Standard and Omni. Try Pla
 - Have a person check calculations that depend on `positionWS` (noise, distance, fog, shadows, random numbers). The `positionWS` in Radial is a mapped value.
 - Do not borrow another shader with `UsePass` or `Dependency`. A borrowed Pass can be drawn without being mapped. Copy the Pass you borrow into your own shader.
 - Do not mix Passes that have a program with fixed-function Passes that have none in the same shader. The fixed-function side is not mapped, with no warning.
-- Do not add too many `#pragma multi_compile` / `shader_feature` sets (a Player Build stops at 8,192 variants per Pass and stage, and 100,000 in total).
+- Do not add too many `#pragma multi_compile` / `shader_feature` sets (a Player Build stops at 65,536 variants per Pass and stage, and 500,000 in total).
 - If one large surface is distorted greatly, coverage and depth can break. Build it with the surface split up.
 
 ### Conditions under which fixed-function that does not write color is converted automatically

@@ -69,7 +69,7 @@ Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替え
 - `positionWS` に依存する計算(ノイズ、距離、フォグ、影、乱数)は、人が確認する。Radial の `positionWS` は写像後の値です。
 - `UsePass` と `Dependency` で別のシェーダーを借りない。借りた Pass は写像されずに描かれることがあります。借りる Pass は、自分のシェーダーへ複写します。
 - プログラムを持つ Pass と、持たない固定機能の Pass を、同じシェーダーに混ぜない。固定機能側は警告なしで写像されません。
-- `#pragma multi_compile` / `shader_feature` の組を増やしすぎない(Player Build は、1 つの Pass・stage あたり 8,192、累計 100,000 の variant で止まります)。
+- `#pragma multi_compile` / `shader_feature` の組を増やしすぎない(Player Build は、1 つの Pass・stage あたり 65,536、累計 500,000 の variant で止まります)。
 - 1 枚の大きな面が大きく歪むと、被覆と深度が崩れることがあります。面を分割して作ります。
 
 ### 色を書かない固定機能が自動で変換される条件
