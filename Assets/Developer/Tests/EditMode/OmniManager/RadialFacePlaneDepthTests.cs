@@ -133,6 +133,9 @@ namespace Omni.Editor.Manager.Tests
             var logarithmic = new Material(RadialTestShaders.Load("Shaders/Unlit.shader"));
             standard.SetTexture("_BaseMap", texture);
             logarithmic.SetTexture("_BaseMap", texture);
+            // 描画の途中でUnityが使われていない資産を片付けると、ローカル変数だけが持つ物は消えます。
+            foreach (Object item in new Object[] { target, readback, standard, logarithmic, mesh, texture })
+                item.hideFlags = HideFlags.HideAndDontSave;
             try
             {
                 var plate = new GameObject("Plate");

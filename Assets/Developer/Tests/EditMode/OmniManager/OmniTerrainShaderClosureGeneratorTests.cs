@@ -141,7 +141,7 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("#pragma multi_compile_local_fragment _ _MASKMAP", terrainLit);
             StringAssert.DoesNotContain(
                 OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference,
-                terrainLit,
+                WithoutLineComments(terrainLit),
                 "生成後 TerrainLit が native Picking Shader へ戻ってはいけません。");
 
             StringAssert.DoesNotContain("UsePass \"" + generatedLit + "/", terrainBase);
@@ -150,12 +150,15 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ClipHoles(input.uv);", terrainBase);
             Assert.That(Regex.Matches(terrainBase, @"#pragma multi_compile_fragment __ _ALPHATEST_ON\b").Count,
                 Is.EqualTo(1), "TerrainLitBase の Picking は移植先の穴キーワードを継承する。");
-            StringAssert.DoesNotContain(OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference, terrainBase);
+            StringAssert.DoesNotContain(OmniTerrainShaderClosureGenerator.NativeTerrainPickingReference, WithoutLineComments(terrainBase));
             StringAssert.DoesNotContain(
                 OmniTerrainShaderClosureGenerator.NativeTerrainSelectionReference,
-                terrainBase,
+                WithoutLineComments(terrainBase),
                 "Base Pass は自身の Selection パスを持つ必要があります。");
         }
+
+        /// <summary>変換器は、外した行を理由つきの注釈として残します。働く行だけを検査します。</summary>
+        private static string WithoutLineComments(string shader) => Regex.Replace(shader, @"//[^\r\n]*", string.Empty);
 
         /// <summary>
         /// 4 依存のうち1本でも読めなければ出力辞書は空のまま失敗し、生成物を部分適用できない
