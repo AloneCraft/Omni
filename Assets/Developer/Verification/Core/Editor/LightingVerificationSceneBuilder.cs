@@ -321,7 +321,7 @@ namespace Omni.Verification.Editor
             SceneSetup[] previousSetup = EditorSceneManager.GetSceneManagerSetup();
             RenderPipelineAsset previousPipeline = QualitySettings.renderPipeline;
             List<(ScriptableRendererFeature Feature, bool Active)> featureStates = null;
-            List<(ScriptableRendererFeature Feature, int Source)> ssaoSourceStates = null;
+            Volume ssaoVolume = null;
             try
             {
                 Scene scene = EditorSceneManager.OpenScene(
@@ -364,13 +364,15 @@ namespace Omni.Verification.Editor
                     controller.CaptureComparison(
                         runId, "Legacy-Forward-Repeat", "-repeat");
                 captureState.AppendLine(DescribeCaptureState("AfterRepeat", controller));
-                ssaoSourceStates = SetDefaultRendererSsaoSource(0);
+                ssaoVolume = CreateDepthSourceSsaoVolume();
                 LightingVerificationMetrics depthSourceMetrics =
                     controller.CaptureComparison(
                         runId, "Legacy-Forward-SSAODepth", "-ssao-depth");
                 captureState.AppendLine(DescribeCaptureState("AfterSsaoDepth", controller));
-                RestoreRendererSsaoSources(ssaoSourceStates);
-                ssaoSourceStates = null;
+                if (CurrentSsao().depthSource != ScreenSpaceAmbientOcclusionDepthSource.Depth)
+                    throw new InvalidOperationException("The SSAO depth source was not applied to the capture camera.");
+                DestroySsaoVolume(ssaoVolume);
+                ssaoVolume = null;
                 featureStates = SetDefaultRendererFeatureActive(
                     "ScreenSpaceAmbientOcclusion", false);
                 LightingVerificationMetrics noSsaoMetrics =
@@ -430,7 +432,7 @@ namespace Omni.Verification.Editor
             }
             finally
             {
-                RestoreRendererSsaoSources(ssaoSourceStates);
+                DestroySsaoVolume(ssaoVolume);
                 RestoreRendererFeatures(featureStates);
                 if (previousSetup.Length > 0)
                     EditorSceneManager.RestoreSceneManagerSetup(previousSetup);
@@ -682,75 +684,48 @@ namespace Omni.Verification.Editor
             }
         }
 
-        private static List<(ScriptableRendererFeature Feature, int Source)>
-            SetDefaultRendererSsaoSource(int source)
+        /// <summary>
+        /// SSAO の法線の元だけを Depth に替える、保存しない Volume を作ります。URP 17.7 は Renderer Feature の値を使わず、
+        /// Volume の値だけを使います。ほかの値は、直前に描いたCameraに効いていた値のままです。
+        /// </summary>
+        private static Volume CreateDepthSourceSsaoVolume()
         {
-            var pipeline = GraphicsSettings.currentRenderPipeline as
-                UniversalRenderPipelineAsset;
-            if (pipeline == null)
-                throw new InvalidOperationException(
-                    "Universal render pipeline asset is unavailable.");
-
-            var pipelineSerialized = new SerializedObject(pipeline);
-            SerializedProperty rendererDataList =
-                pipelineSerialized.FindProperty("m_RendererDataList");
-            int defaultRendererIndex =
-                pipelineSerialized.FindProperty("m_DefaultRendererIndex").intValue;
-            if (rendererDataList == null || defaultRendererIndex < 0 ||
-                defaultRendererIndex >= rendererDataList.arraySize)
-            {
-                throw new InvalidOperationException(
-                    "The default URP Renderer Data could not be resolved.");
-            }
-
-            var rendererData = rendererDataList
-                .GetArrayElementAtIndex(defaultRendererIndex)
-                .objectReferenceValue as ScriptableRendererData;
-            if (rendererData == null)
-                throw new InvalidOperationException(
-                    "The default URP Renderer Data is missing.");
-
-            var states = new List<(ScriptableRendererFeature, int)>();
-            foreach (ScriptableRendererFeature feature in rendererData.rendererFeatures)
-            {
-                if (feature == null ||
-                    !string.Equals(feature.GetType().Name,
-                        "ScreenSpaceAmbientOcclusion", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var serialized = new SerializedObject(feature);
-                SerializedProperty sourceProperty =
-                    serialized.FindProperty("m_Settings.Source");
-                if (sourceProperty == null)
-                    throw new InvalidOperationException(
-                        "SSAO depth source setting was not found.");
-                states.Add((feature, sourceProperty.intValue));
-                sourceProperty.intValue = source;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
-
-            if (states.Count == 0)
-                throw new InvalidOperationException(
-                    "ScreenSpaceAmbientOcclusion renderer feature was not found.");
-            return states;
+            ScreenSpaceAmbientOcclusionVolumeOverride current = CurrentSsao();
+            var volume = new GameObject("Omni SSAO Depth Source") { hideFlags = HideFlags.HideAndDontSave }
+                .AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = float.MaxValue;
+            volume.sharedProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            volume.sharedProfile.hideFlags = HideFlags.HideAndDontSave;
+            var ssao = volume.sharedProfile.Add<ScreenSpaceAmbientOcclusionVolumeOverride>(overrides: true);
+            ssao.mode = current.mode;
+            ssao.intensity = current.intensity;
+            ssao.radius = current.radius;
+            ssao.directLightingStrength = current.directLightingStrength;
+            ssao.falloffDistance = current.falloffDistance;
+            ssao.sampleCount = current.sampleCount;
+            ssao.downsample = current.downsample;
+            ssao.afterOpaque = current.afterOpaque;
+            ssao.blurQuality = current.blurQuality;
+            ssao.method = current.method;
+            ssao.normalQuality = current.normalQuality;
+            ssao.minimumRadiusInPixels = current.minimumRadiusInPixels;
+            // 個別の値は、Quality が Custom の時だけ使われます。
+            ssao.quality = ScreenSpaceAmbientOcclusionQuality.Custom;
+            ssao.depthSource = ScreenSpaceAmbientOcclusionDepthSource.Depth;
+            return volume;
         }
 
-        private static void RestoreRendererSsaoSources(
-            List<(ScriptableRendererFeature Feature, int Source)> states)
+        private static ScreenSpaceAmbientOcclusionVolumeOverride CurrentSsao() =>
+            VolumeManager.instance.stack.GetComponent<ScreenSpaceAmbientOcclusionVolumeOverride>();
+
+        private static void DestroySsaoVolume(Volume volume)
         {
-            if (states == null) return;
-            foreach ((ScriptableRendererFeature feature, int source) in states)
-            {
-                if (feature == null) continue;
-                var serialized = new SerializedObject(feature);
-                SerializedProperty sourceProperty =
-                    serialized.FindProperty("m_Settings.Source");
-                if (sourceProperty == null) continue;
-                sourceProperty.intValue = source;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
+            if (volume == null) return;
+            VolumeProfile profile = volume.sharedProfile;
+            Object.DestroyImmediate(volume.gameObject);
+            foreach (VolumeComponent component in profile.components) Object.DestroyImmediate(component);
+            Object.DestroyImmediate(profile);
         }
 
         private static void BuildReflectionScene(

@@ -95,9 +95,7 @@ namespace Omni.Editor.Manager.Issues
                     if (feature == null || feature.GetType().Assembly != typeof(UniversalRendererData).Assembly) continue;
                     using var serialized = new SerializedObject(feature);
                     foreach (string path in new[] { "settings.Event", "m_Settings.technique", "m_Settings.decalLayers",
-                        "m_Settings.maxDrawDistance", "m_Settings.dBufferSettings.surfaceData", "m_Settings.Mode",
-                        "m_Settings.AfterOpaque", "m_Settings.Source", "m_Settings.Intensity", "m_Settings.Radius",
-                        "m_Settings.GTAOMinimumRadiusInPixels", "m_Settings.GTAOTemporalFilterEnabled" })
+                        "m_Settings.maxDrawDistance", "m_Settings.dBufferSettings.surfaceData" })
                     {
                         var field = serialized.FindProperty(path);
                         if (field == null) continue;
@@ -113,6 +111,7 @@ namespace Omni.Editor.Manager.Issues
                         options.Add(new ScalarSetting { property = feature.GetType().Name + "." + path, value = value });
                     }
                 }
+            ReadSsaoVolume(camera, additional, options);
             return new CameraData {
                 position = camera.transform.position, rotation = camera.transform.rotation, projection = camera.projectionMatrix,
                 viewport = camera.rect, aspect = camera.aspect, clearFlags = camera.clearFlags.ToString(),
@@ -133,6 +132,31 @@ namespace Omni.Editor.Manager.Issues
                 features = renderer == null ? Array.Empty<string>() : renderer.rendererFeatures.Select(
                     feature => feature == null ? "missing" : SafeType(feature.GetType()) + (feature.isActive ? " on" : " off")).ToArray()
             };
+        }
+
+        // SSAO の値は、Renderer Feature ではなく Volume で決まります。このCameraに効く値を調べます。
+        private static void ReadSsaoVolume(Camera camera, UniversalAdditionalCameraData additional, List<ScalarSetting> options)
+        {
+            VolumeManager manager = VolumeManager.instance;
+            if (!manager.isInitialized) return;
+            Transform trigger = additional != null && additional.volumeTrigger != null ? additional.volumeTrigger : camera.transform;
+            VolumeStack stack = manager.CreateStack();
+            try
+            {
+                manager.Update(stack, trigger, additional != null ? additional.volumeLayerMask : (LayerMask)1);
+                var ssao = stack.GetComponent<ScreenSpaceAmbientOcclusionVolumeOverride>();
+                if (ssao == null) return;
+                void Add(string property, float value) =>
+                    options.Add(new ScalarSetting { property = nameof(ScreenSpaceAmbientOcclusion) + ".volume." + property, value = value });
+                Add("mode", (int)ssao.mode);
+                Add("quality", (int)ssao.quality);
+                Add("afterOpaque", ssao.afterOpaque ? 1 : 0);
+                Add("depthSource", (int)ssao.depthSource);
+                Add("intensity", ssao.intensity);
+                Add("radius", ssao.radius);
+                Add("minimumRadiusInPixels", ssao.minimumRadiusInPixels);
+            }
+            finally { manager.DestroyStack(stack); }
         }
 
         private static string SafeType(Type type) =>

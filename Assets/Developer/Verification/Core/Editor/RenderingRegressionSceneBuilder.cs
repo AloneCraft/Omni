@@ -777,21 +777,8 @@ namespace Omni.Verification.Editor
             SetSerialized(serialized, "m_TransparentLayerMask.m_Bits", uint.MaxValue);
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
-            ScriptableRendererFeature ssao = EnsureFeature(
-                target, path, typeof(ScreenSpaceAmbientOcclusion), "ScreenSpaceAmbientOcclusion");
-            var ssaoSerialized = new SerializedObject(ssao);
-            SetSerialized(ssaoSerialized, "m_Settings.AOMethod", 0);
-            SetSerialized(ssaoSerialized, "m_Settings.Downsample", 0);
-            SetSerialized(ssaoSerialized, "m_Settings.AfterOpaque", 0);
-            SetSerialized(ssaoSerialized, "m_Settings.Source", 1);
-            SetSerialized(ssaoSerialized, "m_Settings.NormalSamples", 1);
-            SetSerialized(ssaoSerialized, "m_Settings.Intensity", 0.4f);
-            SetSerialized(ssaoSerialized, "m_Settings.DirectLightingStrength", 0.25f);
-            SetSerialized(ssaoSerialized, "m_Settings.Radius", 0.3f);
-            SetSerialized(ssaoSerialized, "m_Settings.Samples", 1);
-            SetSerialized(ssaoSerialized, "m_Settings.BlurQuality", 0);
-            SetSerialized(ssaoSerialized, "m_Settings.Falloff", 100f);
-            ssaoSerialized.ApplyModifiedPropertiesWithoutUndo();
+            // SSAO の値は Volume で決まります(URP 17.7 は Renderer Feature の値を使いません)。
+            ScriptableRendererFeature ssao = EnsureFeature(target, path, typeof(ScreenSpaceAmbientOcclusion), "ScreenSpaceAmbientOcclusion");
 
             ScriptableRendererFeature decal = EnsureFeature(
                 target, path, typeof(DecalRendererFeature), "DecalRendererFeature");
