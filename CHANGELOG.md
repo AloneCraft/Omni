@@ -4,6 +4,7 @@ All notable changes to Omni are listed here. The release workflow copies the sec
 
 ## [Unreleased]
 
+- Omni Core: Textures no longer show blurred dots along triangle edges in Logarithmic Rendering. Previously, objects drawn by Scene BRG or with `OmniNearPatch` could pick a coarse mip level at those edges.
 - Omni Core: Terrain detail meshes with "Use GPU Instancing" off and the Vertex Lit render mode are now drawn like standard URP: per-vertex lighting from the main texture only, and no shadow casting. This changes how they look. Turn on "Use GPU Instancing" to keep using the Prefab's Material. Switch the Scene to Logarithmic Rendering again to apply it.
 - Omni Core: Omni now stops the shader switch and Player builds when the active bundled shader copies were made for a different Unity or package version, instead of using them silently.
 - Omni Core: Converting a custom shader no longer overwrites files that belong to the active bundled shader copies.

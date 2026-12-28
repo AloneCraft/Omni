@@ -85,6 +85,106 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(IsColor(sample, visible ? Strip : Color.black), Is.True, $"far={far} pixel={sample}");
         }
 
+        /// <summary>
+        /// 三角形の境目でも、模様の縮小画像(ミップ)が標準と同じ細かさで選ばれる。
+        /// 三角形のすぐ外の画素は描かれないが、隣の画素の微分に使われるため、模様の座標を持つ必要がある。
+        /// 細かい画像を緑、粗い画像を赤にして、赤い画素を数える。視点を物体座標で渡す経路は OmniNearPatch で通す。
+        /// </summary>
+        [Test]
+        public void TriangleEdgesSelectTheSameMipAsStandard()
+        {
+            Assume.That(SystemInfo.graphicsDeviceType, Is.EqualTo(GraphicsDeviceType.Direct3D12));
+            const int size = 512, grid = 40;
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            bool previousAsync = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            var texture = new Texture2D(256, 256, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear };
+            for (int mip = 0; mip < texture.mipmapCount; mip++)
+            {
+                int width = Mathf.Max(1, 256 >> mip);
+                var colors = new Color[width * width];
+                System.Array.Fill(colors, mip <= 3 ? Color.green : Color.red);
+                texture.SetPixels(colors, mip);
+            }
+            texture.Apply(false);
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var indices = new System.Collections.Generic.List<int>();
+            for (int y = 0; y <= grid; y++)
+            {
+                for (int x = 0; x <= grid; x++)
+                {
+                    vertices.Add(new Vector3(x / (float)grid - 0.5f, y / (float)grid - 0.5f, 0.02f * Mathf.Sin(x * 1.7f) * Mathf.Cos(y * 1.3f)));
+                    uvs.Add(new Vector2(x, y) * (4f / grid));
+                    if (x == grid || y == grid)
+                        continue;
+                    int corner = y * (grid + 1) + x;
+                    indices.AddRange(new[] { corner, corner + grid + 1, corner + 1, corner + 1, corner + grid + 1, corner + grid + 2 });
+                }
+            }
+            var mesh = new Mesh();
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(indices, 0);
+            mesh.RecalculateNormals();
+            var target = new RenderTexture(size, size, 32, RenderTextureFormat.ARGBFloat);
+            var readback = new Texture2D(size, size, TextureFormat.RGBAFloat, false, true);
+            var standard = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            var logarithmic = new Material(RadialTestShaders.Load("Shaders/Unlit.shader"));
+            standard.SetTexture("_BaseMap", texture);
+            logarithmic.SetTexture("_BaseMap", texture);
+            try
+            {
+                var plate = new GameObject("Plate");
+                plate.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = plate.AddComponent<MeshRenderer>();
+                plate.transform.position = new Vector3(0, 0, 10);
+                plate.transform.localScale = Vector3.one * 9;
+                Omni.Logical.Transform.AddTo(plate);
+                plate.AddComponent<OmniNearPatch>();
+
+                (int coarse, int covered) Capture(Material material, bool radial)
+                {
+                    renderer.sharedMaterial = material;
+                    var camera = new GameObject("Camera").AddComponent<Camera>();
+                    camera.clearFlags = CameraClearFlags.SolidColor;
+                    camera.backgroundColor = Color.black;
+                    camera.allowMSAA = false;
+                    camera.targetTexture = target;
+                    if (radial)
+                        camera.gameObject.AddComponent<RadialCamera>();
+                    for (int frame = 0; frame < 3; frame++)
+                        camera.Render();
+                    RenderTexture previous = RenderTexture.active;
+                    RenderTexture.active = target;
+                    readback.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                    RenderTexture.active = previous;
+                    Object.DestroyImmediate(camera.gameObject);
+                    int coarse = 0, covered = 0;
+                    foreach (Color pixel in readback.GetPixels())
+                    {
+                        coarse += pixel.r > 0.15f ? 1 : 0;
+                        covered += pixel.r + pixel.g > 0.15f ? 1 : 0;
+                    }
+                    return (coarse, covered);
+                }
+
+                var actual = Capture(logarithmic, true);
+                var expected = Capture(standard, false);
+                Assert.That(expected.covered, Is.GreaterThan(size * size / 4), "標準の板が描かれていない");
+                Assert.That(actual.covered, Is.EqualTo(expected.covered).Within(size), "板の画素の数");
+                Assert.That(actual.coarse, Is.LessThanOrEqualTo(expected.coarse + size / 16), $"粗い画像の画素 標準={expected.coarse} 対数={actual.coarse}");
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = previousAsync;
+                target.Release();
+                foreach (Object item in new Object[] { target, readback, standard, logarithmic, mesh, texture })
+                    Object.DestroyImmediate(item);
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+            }
+        }
+
         private static bool IsColor(Color pixel, Color expected)
         {
             return Mathf.Abs(pixel.r - expected.r) < 0.2f && Mathf.Abs(pixel.g - expected.g) < 0.2f && Mathf.Abs(pixel.b - expected.b) < 0.2f;
@@ -158,8 +258,17 @@ namespace Omni.Editor.Manager.Tests
             float previousLogicalFar = Shader.GetGlobalFloat("_RadialGlobal_LogicalFarClip");
             Vector4 previousRange = Shader.GetGlobalVector("_RadialGlobal_LinearDepthRange");
             float previousLogicalNear = Shader.GetGlobalFloat("_RadialGlobal_LogicalNearClip");
+            var clusterKeywords = new System.Collections.Generic.List<string>();
             try
             {
+                // 前の試験が URP で描くと、クラスターの光の設定だけが残ることがある。Play Mode の終了などで URP が
+                // 片付いた後は、その設定が読むデータが無く、直接の描画が飛ばされる。この試験は光を使わないので切る。
+                foreach (string cluster in new[] { "_CLUSTER_LIGHT_LOOP", "_FORWARD_PLUS" })
+                    if (Shader.IsKeywordEnabled(cluster))
+                    {
+                        clusterKeywords.Add(cluster);
+                        Shader.DisableKeyword(cluster);
+                    }
                 command.SetGlobalVector("_RadialGlobal_LinearDepthRange",Vector4.zero);
                 if (h2 != 0)
                 {
@@ -223,6 +332,7 @@ namespace Omni.Editor.Manager.Tests
                 Shader.SetGlobalVector("_ScaledScreenParams", previousScreen);
                 Shader.SetGlobalFloat("_RadialGlobal_LogicalFarClip", previousLogicalFar);
                 Shader.SetGlobalFloat("_RadialGlobal_LogicalNearClip", previousLogicalNear);
+                clusterKeywords.ForEach(Shader.EnableKeyword);
                 RenderTexture.active = previous;
                 command.Dispose();
                 target.Release();
