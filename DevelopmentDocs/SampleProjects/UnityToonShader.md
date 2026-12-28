@@ -1,45 +1,46 @@
-# Unity Toon Shader 0.15.1-preview (URP)（コーパス ID: `toon`）
+# Unity Toon Shader 0.16.1-preview (URP)（コーパス ID: `toon`）
 
 ## 1. 概要・対象シーン
 
-- **公式プロジェクト**: Unity 公式 `com.unity.toonshader` 0.15.1-preview URP サンプル（全 18 シーン: `AngelRing`, `KageBall`, `MirrorTest`, `UnityChan` 系等）
+- **公式プロジェクト**: Unity 公式 `com.unity.toonshader` 0.16.1-preview URP サンプル（全 18 シーン: `AngelRing`, `KageBall`, `MirrorTest`, `UnityChan` 系等）
 
 | コーパス ID | シーンパス | 前回整理 | 現行/追跡の状況 | 備考・対象外理由 |
 | --- | --- | --- | --- | --- |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/AngelRing/AngelRing.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/Mirror/MirrorTest.unity` | 未実行 | 不合格（初回変換） | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/NormalMap/NormalMap.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan/UnityChan.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
-| `toon` | `Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity` | 未実行 | 初回計測済み・後続未実行 | MirrorTest の初回変換エラーで後続の画像判定が停止した |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/AngelRing/AngelRing.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/BoxProjection/BoxProjection.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/Cube_HardEdge/Cube_HardEdge.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/EmissiveAnimation/EmissiveAnimation.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/KageBall/KageBall.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/LightAndShadows/LightAndShadows.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/LightAndShadows_BakedLight/LightAndShadows_BakedLight.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/MatCapMask/MatCapMask.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/Mirror/MirrorTest.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/NormalMap/NormalMap.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/PointLightTest/PointLightTest.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/SceneLights Hi-Cut_Filter Test/SceneLights Hi-Cut_Filter Test.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/ShaderBall/ShaderBall.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/UnityChan/UnityChan.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/UnityChan_CelLook/UnityChan_CelLook.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/UnityChan_Emissive/UnityChan_Emissive.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/UnityChan_Firefly/UnityChan_Firefly.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
+| `toon` | `Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/UnityChan_LightCulling/UnityChan_LightCulling.unity` | 未実行 | 開発用の写しで標準と比較済み | 正式な受入テストは未実行 |
 
 ## 2. 再インポート時の注意点・必須手順
 
+- **版**: URP 17.7 では 0.16.1-preview を使う。0.15.1-preview は元のシェーダー自体が URP 17.7 でコンパイルできない。
 - **再インポート時の原本修正**: 不要（公式パッケージサンプルを既定パスへ導入）。
 - **変換上の注意点**: Toon Shader は独自の頂点投影（輪郭押し出し）と鏡面反射 UV 参照（`MirrorTest`）を持つため、正規変換器に `KageBall` 輪郭投影と `Mirror` 鏡面参照座標の修正が含まれていることを確認して変換します。
 
 ## 3. 保証できた範囲
 
-- **個別隔離検証**:
+- **個別隔離検証（旧版 0.15.1-preview での記録）**:
   - `KageBall`: 押し出し輪郭頂点を球本体と同じ投影へ揃える修正により、球下側・床・全画面すべて **0 画素差** を確認。
   - `MirrorTest`: 鏡面の参照座標を修正した隔離対照で **1,445 → 48 画素**、標準復元 **0 画素差** を確認。
   - 残り 17 シーンは初回変換 `Completed` と初回撮影を記録済み。
 
 ### UnityChan と UnityChan_Firefly の初回対数化
 
-Unity 6000.6.12f1、URP 17.6.0、Direct3D 12、640 × 360 の開発用隔離試験。上表の旧候補での一括実行とは別に、同じシーンを標準と初回対数化で撮影します。サンプルのシーンとマテリアルは変更しません。
+旧版 0.15.1-preview、Unity 6000.6.12f1、URP 17.6.0、Direct3D 12、640 × 360 の開発用隔離試験。上表の旧候補での一括実行とは別に、同じシーンを標準と初回対数化で撮影します。サンプルのシーンとマテリアルは変更しません。
 
 - 通常のゲームカメラに自動追加するときだけ元の Far を継承します。両シーンでは 10 m です。床の交点は写像前の視線方向の奥行きで切り取ります。
 - Forward と Forward+ では追加ライトを列挙する順に、2 段の陰影境界へそれぞれ `_StepOffset` を足し、各回で 0〜1 に収めます。標準の描画で観測した値です。Firefly の本体の第 1 境界は 0.703 から始まり、0.106 ずつ増えて 0.809、0.915、1、1 になります。対数側で毎回 0.809 に戻ると、2 灯目から明暗が逆転する画素が出ます。両 Toon 方式で正・負・ゼロを確認します。Forward+ でも標準の描画は同じように境界を引き継ぎます(0.16.1-preview で実測)。
@@ -63,7 +64,7 @@ Unity 6000.7.1f1、URP 17.7.0、Direct3D 12、Forward+、640 × 360 の開発用
 
 ## 4. 既知の不具合・限界・未検証
 
-- **`MirrorTest` の初回変換停止**: 旧候補の正式一括実行では `MirrorTest` が変換エラーで停止し、後続（再変換・標準復元・再適用・18 シーンの正式画像判定・Windows Player）が未完了のまま残っています。統合した正規変換器での全 18 シーン再測定が必要です。
+- **正式な受入テスト**: 0.16.1-preview の全 18 シーンで未実行（再変換、標準復元、再適用、正式画像判定、Windows Player）。
 
 ## 5. 関連証跡
 

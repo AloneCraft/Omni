@@ -2432,7 +2432,7 @@ float4 AcceptanceVfxProjectedGraphXY(float3 positionWS)
 
     const string WaterScene = SampleWaterCapture.ScenePath;
     const string WaterSession = "Omni.Acceptance.WaterFrames";
-    const string ToonSceneRoot = "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/";
+    const string ToonSceneRoot = "Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/";
     const string ToonMirrorScene = ToonSceneRoot + "Mirror/MirrorTest.unity";
     const string ToonFireflyScene = ToonSceneRoot + "UnityChan_Firefly/UnityChan_Firefly.unity";
     const string OasisScene = "Assets/Scenes/Oasis/OasisScene.unity";

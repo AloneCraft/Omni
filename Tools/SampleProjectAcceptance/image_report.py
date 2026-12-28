@@ -26,7 +26,7 @@ STAGE_LABELS = {
     "reenter": "標準から対数を再適用",
 }
 COMPARISON_STAGE_ORDER = {"convert": "01", "repeat": "02", "restore": "03", "reenter": "04"}
-KAGE_BALL_SCENE = "Assets/Samples/Unity Toon Shader/0.15.1-preview/URP/Scenes/KageBall/KageBall.unity"
+KAGE_BALL_SCENE = "Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/KageBall/KageBall.unity"
 KAGE_BALL_CAPTURE = "84e407fe6ccc4b6291f02236f927d15e-0"
 # The two areas were reviewed at 640 × 360 with the authored Main Camera.
 KAGE_BALL_REGIONS = (("球の下端", (29, 250, 452, 272)), ("床の影", (29, 272, 452, 327)))

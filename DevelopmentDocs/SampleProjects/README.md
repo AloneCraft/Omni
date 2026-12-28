@@ -17,7 +17,7 @@
 | URP ConversionTests（11 構成） | `convdecal`, `convssao`, `convfplus`, `convfwd`, `convlarge`, `convrg`, `convsss`, `convsssfp`, `convsssfwd`, `convsssoff`, `convxr` | 124 | `Decals`/`SSAO` の URP Package Samples 依存参照、`GlitchEffect`/`LargeWorld`/`PaintSplat` | [URPConversionTests.md](URPConversionTests.md) |
 | Shader Graph 17.6.0 Samples | `shadergraph` | 10 | HDRP 4・Built-in 1 シーンは対象外（欠落スクリプトあり）、`TerrainURP` 対数化欠落 | [ShaderGraphSamples.md](ShaderGraphSamples.md) |
 | Visual Effect Graph 17.6.0 Learning Templates | `vfx` | 2 | HDRP 1 シーンは対象外、Play Mode 遷移時間と TAA 履歴固定 | [VFXGraphLearningTemplates.md](VFXGraphLearningTemplates.md) |
-| Unity Toon Shader 0.15.1-preview (URP) | `toon` | 18 | `MirrorTest` 変換エラー・鏡面 UV、`KageBall` 輪郭投影 | [UnityToonShader.md](UnityToonShader.md) |
+| Unity Toon Shader 0.16.1-preview (URP) | `toon` | 18 | `MirrorTest` の鏡面 UV、`KageBall` 輪郭投影。0.15.1-preview は URP 17.7 で使えない | [UnityToonShader.md](UnityToonShader.md) |
 | Measured Materials Library URP | `mml` | 2 | Windows 260 文字超の長いパスでの Mono I/O 注意 | [MeasuredMaterialLibraryURP.md](MeasuredMaterialLibraryURP.md) |
 | URP Water System 3.0.0 | `water` | 1 | 初回インポート後の `WaterSystemSettings.asset` リソース生成（`PrepareWaterBaseline`）必須 | [URPWaterSystem.md](URPWaterSystem.md) |
 | URP Renderer Shader User Value Samples | `rsuv` | 2 | `Agora` の `BodyRSUV` 乱数シード固定（`SampleRsuvInput`）と個体状態一致確認 | [RendererShaderUserValueSamples.md](RendererShaderUserValueSamples.md) |
