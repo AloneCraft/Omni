@@ -33,10 +33,101 @@ static const float4 _RadialGlobal_PreviousRadialTransformBasisRow2 = float4(0,0,
 static const float _RadialGlobal_UseRigidAnchor = 0.0;
 #endif
 #include "RadialVfxInject.hlsl"
+#if !defined(OMNI_RADIAL_VFX_DECAL_OUTPUT) && (defined(HAVE_VFX_MODIFICATION) || (defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS)))
+// 深度を物理の奥行きから作れるカメラか(今の方法の OmniVfxPhysicalDepthVarying と同じ条件)。
+bool OmniVfxCopyDepthActive()
+{
+    return OmniVfxUsesPresentationWarp() && unity_OrthoParams.w <= 0.5f &&
+        UNITY_MATRIX_P[3].w == 0.0f && !OmniRadialCameraEyeOffCenter();
+}
+// 頂点の W を物理の奥行きへ直す。クリップ成分全体を同じ正の比で変えるので、描く位置と z/w は変わらない。
+float4 OmniVfxCopyPhysicalW(float4 clip, float3 physicalRelative)
+{
+    float physicalW = dot(UNITY_MATRIX_P[3].xyz, OmniRadialCameraRelativeToView(physicalRelative));
+    float ratio = clip.w != 0.0f ? physicalW / clip.w : 0.0f;
+    float4 corrected = clip * ratio;
+    return ratio > 0.0f && all(isfinite(corrected)) && corrected.w != 0.0f ? corrected : clip;
+}
+float3 OmniVfxCopyWorldRelative(float3 positionWS)
+{
+    float3 delta; float exponent;
+    OmniVfxWorldToPhysicalCameraRelativeExponent(positionWS, delta, exponent);
+    return delta * exp2(clamp(exponent, -80.0f, 80.0f));
+}
+// 画素の位置と物理の奥行きから、面の上の点を戻し、その点の深度を求める。
+float OmniVfxCopyDepth(float4 pos)
+{
+    if (!OmniVfxCopyDepthActive() || !(pos.w > 0.0f)) return pos.z;
+    if (OmniH2Active(_RadialGlobal_LinearDepthRange)) return OmniH2EncodeEye(pos.w, 0, _RadialGlobal_LinearDepthRange);
+    // Scene View など、H2 を使わないカメラ。今の方法と同じく、写像後の位置から深度を作る。
+    float4 clip = ComputeClipSpacePosition(pos.xy * _ScreenSize.zw, 0.5f);
+    float3 view = OmniRadialReconstructPerspectiveView(UNITY_MATRIX_I_P, clip, pos.w);
+    precise float3 relative = OmniRadialCameraViewRow0Value().xyz * view.x +
+        OmniRadialCameraViewRow1Value().xyz * view.y + OmniRadialCameraViewRow2Value().xyz * view.z;
+    float magnitude = max(abs(relative.x), max(abs(relative.y), abs(relative.z)));
+    if (!(magnitude > 0.0f) || !isfinite(magnitude)) return pos.z;
+    float4 curve = OmniRadialCameraCurveValue();
+    precise float3 mapped = RadialMapRelativeExponent(relative / magnitude, log2(magnitude), curve.y, curve.w);
+    return OmniVfxEncodeMappedDepth(mapped, pos.z);
+}
+
+// 出力の引数か項目があればそちらが使われ、無いパスではこの使われない変数に入る。
+static float omniDepth;
+#endif
+
 #if defined(HAVE_VFX_MODIFICATION)
 // 画素では、Graph の Screen Position.w(粒子までの距離)を物理のまま使うので、頂点側だけ差し替える。
 #if !defined(SHADER_STAGE_FRAGMENT)
+#if defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
 #define TransformWorldToHClip(positionWS) OmniVfxGraphWorldToClip(positionWS)
+#else
+float4 OmniVfxCopyGraphToClip(float3 positionWS)
+{
+    float4 clip = OmniVfxGraphWorldToClip(positionWS);
+    if (!OmniVfxCopyDepthActive()) return clip;
+    int slot = OmniVfxAnchorSlot();
+    if (slot < 0) return OmniVfxCopyPhysicalW(clip, OmniVfxCopyWorldRelative(positionWS));
+    if (!OmniVfxAnchorDrawable(slot)) return clip;
+#if VFX_LOCAL_SPACE
+    float3 positionVFX = mul(VFXGetWorldToObjectMatrix(), float4(positionWS, 1.0f)).xyz;
+#else
+    float3 positionVFX = positionWS;
+#endif
+    return OmniVfxCopyPhysicalW(clip, OmniVfxAnchoredToPhysicalCameraRelative(slot, OmniVfxPositionToObject(positionVFX)));
+}
+#define TransformWorldToHClip(positionWS) OmniVfxCopyGraphToClip(positionWS)
+#endif
+#endif
+
+// Shader Graph の出力も、画素ごとの深度を書く。URP の Graph の画素の関数(frag)に SV_Depth の引数を足し、
+// 値は、その関数が最初に呼ぶマクロ(動きの情報では最後の計算)に続けて入れる。影には足さない。
+#if !defined(OMNI_RADIAL_VFX_DECAL_OUTPUT) && defined(SHADERPASS)
+#if defined(SHADERPASS_MOTION_VECTORS) && SHADERPASS == SHADERPASS_MOTION_VECTORS
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
+float2 OmniVfxCopyGraphMotion(float2 motion, float4 positionCS, out float depth)
+{
+    depth = OmniVfxCopyDepth(positionCS);
+    return motion;
+}
+#define frag(a, b) frag(a, b, out float omniDepth : SV_Depth)
+#define CalcNdcMotionVectorFromCsPositions(current, previous) OmniVfxCopyGraphMotion(CalcNdcMotionVectorFromCsPositions(current, previous), input.positionCS, omniDepth)
+#else
+#if (defined(SHADERPASS_FORWARD) && SHADERPASS == SHADERPASS_FORWARD) || (defined(SHADERPASS_UNLIT) && SHADERPASS == SHADERPASS_UNLIT) || \
+    (defined(SHADERPASS_DEPTHNORMALS) && SHADERPASS == SHADERPASS_DEPTHNORMALS) || (defined(SHADERPASS_DEPTHNORMALSONLY) && SHADERPASS == SHADERPASS_DEPTHNORMALSONLY)
+// 後で読み込まれる構造体の SV_Target を書き換えないよう、先に読み込んでおく。
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
+#define SV_Target0 SV_Target0, out float omniDepth : SV_Depth
+#define OMNI_VFX_COPY_GRAPH_DEPTH 1
+#elif (defined(SHADERPASS_DEPTHONLY) && SHADERPASS == SHADERPASS_DEPTHONLY) || (defined(SHADERPASS_GBUFFER) && SHADERPASS == SHADERPASS_GBUFFER)
+#define frag(input) frag(input, out float omniDepth : SV_Depth)
+#define OMNI_VFX_COPY_GRAPH_DEPTH 1
+#endif
+#if defined(OMNI_VFX_COPY_GRAPH_DEPTH)
+#undef UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX
+#define UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input) DEFAULT_UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input); omniDepth = OmniVfxCopyDepth(input.positionCS)
+#endif
+#endif
 #endif
 
 // 動きの情報。URP の MotionVectorPass.hlsl は、今と前の位置を「mul(行列, 位置)」と直に書いて投影する。
@@ -79,26 +170,6 @@ float4 OmniVfxCopyPreviousClip(int unused, float4 previousPositionWS)
 
 // 画素ごとの深度。頂点の W を物理の奥行きへ直し、画素で深度に直して書きます。
 #if defined(VFX_VARYING_PS_INPUTS) && defined(VFX_VARYING_POSCS) && !defined(HAVE_VFX_MODIFICATION) && !defined(OMNI_RADIAL_VFX_DECAL_OUTPUT)
-// 深度を物理の奥行きから作れるカメラか(今の方法の OmniVfxPhysicalDepthVarying と同じ条件)。
-bool OmniVfxCopyDepthActive()
-{
-    return OmniVfxUsesPresentationWarp() && unity_OrthoParams.w <= 0.5f &&
-        UNITY_MATRIX_P[3].w == 0.0f && !OmniRadialCameraEyeOffCenter();
-}
-// 頂点の W を物理の奥行きへ直す。クリップ成分全体を同じ正の比で変えるので、描く位置と z/w は変わらない。
-float4 OmniVfxCopyPhysicalW(float4 clip, float3 physicalRelative)
-{
-    float physicalW = dot(UNITY_MATRIX_P[3].xyz, OmniRadialCameraRelativeToView(physicalRelative));
-    float ratio = clip.w != 0.0f ? physicalW / clip.w : 0.0f;
-    float4 corrected = clip * ratio;
-    return ratio > 0.0f && all(isfinite(corrected)) && corrected.w != 0.0f ? corrected : clip;
-}
-float3 OmniVfxCopyWorldRelative(float3 positionWS)
-{
-    float3 delta; float exponent;
-    OmniVfxWorldToPhysicalCameraRelativeExponent(positionWS, delta, exponent);
-    return delta * exp2(clamp(exponent, -80.0f, 80.0f));
-}
 float4 OmniVfxCopyVfxToClip(float3 p)
 {
     float4 clip = OmniVfxTransformPositionVFXToClip(p);
@@ -118,23 +189,6 @@ float4 OmniVfxCopyWorldToClip(float3 p)
 #define TransformPositionVFXToClip(positionVFX) OmniVfxCopyVfxToClip(positionVFX)
 #undef VFXTransformPositionWorldToClip
 #define VFXTransformPositionWorldToClip(positionWS) OmniVfxCopyWorldToClip(positionWS)
-
-// 画素の位置と物理の奥行きから、面の上の点を戻し、その点の深度を求める。
-float OmniVfxCopyDepth(float4 pos)
-{
-    if (!OmniVfxCopyDepthActive() || !(pos.w > 0.0f)) return pos.z;
-    if (OmniH2Active(_RadialGlobal_LinearDepthRange)) return OmniH2EncodeEye(pos.w, 0, _RadialGlobal_LinearDepthRange);
-    // Scene View など、H2 を使わないカメラ。今の方法と同じく、写像後の位置から深度を作る。
-    float4 clip = ComputeClipSpacePosition(pos.xy * _ScreenSize.zw, 0.5f);
-    float3 view = OmniRadialReconstructPerspectiveView(UNITY_MATRIX_I_P, clip, pos.w);
-    precise float3 relative = OmniRadialCameraViewRow0Value().xyz * view.x +
-        OmniRadialCameraViewRow1Value().xyz * view.y + OmniRadialCameraViewRow2Value().xyz * view.z;
-    float magnitude = max(abs(relative.x), max(abs(relative.y), abs(relative.z)));
-    if (!(magnitude > 0.0f) || !isfinite(magnitude)) return pos.z;
-    float4 curve = OmniRadialCameraCurveValue();
-    precise float3 mapped = RadialMapRelativeExponent(relative / magnitude, log2(magnitude), curve.y, curve.w);
-    return OmniVfxEncodeMappedDepth(mapped, pos.z);
-}
 
 // Soft Particle の関数はこのファイルより先に読み込まれるので、呼ぶ側の名前を替える。
 // 今の方法と同じ計算になるよう、W を写像後の奥行きへ戻してから使う。
@@ -165,8 +219,6 @@ float4 OmniVfxCopyFragmentColor(VFX_VARYING_PS_INPUTS i)
 }
 #define VFXGetFragmentColor(i) OmniVfxCopyFragmentColor(i)
 
-// 出力の引数か項目があればそちらが使われ、無いパスではこの使われない変数に入る。
-static float omniDepth;
 #if defined(URP_WORKFLOW_MODE_METALLIC) || defined(URP_WORKFLOW_MODE_SPECULAR)
 #define OMNI_VFX_COPY_LIT 1
 #endif

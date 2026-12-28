@@ -2,7 +2,7 @@
 id: guide.vfx-graph
 status: draft
 description: Which VFX Graph outputs can be drawn in Logarithmic Rendering, the logarithmic copies, how to read the status, and how VFX far from the origin are handled, with their limits.
-translationOf: e874771a4aa80930
+translationOf: 49fa179c8bcf597f
 ---
 # VFX Graph
 
@@ -20,7 +20,7 @@ Switch between the Clip and World hooks. One places the output on screen, while 
 
 ## Purpose
 
-The goal is to preserve the position, shape and brightness of VFX Graph particles, lines and strips when you switch from a standard camera to a logarithmic rendering camera (`RadialCamera`). Built-in planar and mesh outputs with identifiable physical vertices calculate a depth per pixel in eye-centered perspective views to correct occlusion boundaries. This works with the existing Flipbook colors and textures. Shader Graph outputs, orthographic projection, and viewpoints away from the center of the mapping use their existing depth paths.
+The goal is to preserve the position, shape and brightness of VFX Graph particles, lines and strips when you switch from a standard camera to a logarithmic rendering camera (`RadialCamera`). Particle, strip and mesh outputs, including those that use Shader Graph, calculate a depth per pixel in eye-centered perspective views to correct occlusion boundaries. This works with the existing Flipbook colors and textures. Decal outputs, orthographic projection, and viewpoints away from the center of the mapping use their existing depth paths.
 
 For example, when you draw letters and their outlines on separate quads, a surface behind the letters can show through. When you layer opaque Unlit outputs with alpha clipping and depth writes enabled in the same particle system, Omni corrects texture interpolation in supported perspective views. For layered Flipbook quads with frame blending disabled, Omni also computes depth per pixel. You can keep the original draw order.
 

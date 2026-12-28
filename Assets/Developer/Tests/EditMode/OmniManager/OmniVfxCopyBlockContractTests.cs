@@ -104,5 +104,39 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("mul(_NonJitteredViewProjMatrix, float4(currentFrameMvData.positionWS, 1.0f))", urp);
             StringAssert.Contains("mul(_PrevViewProjMatrix, float4(previousPositionWS, 1.0f))", urp);
         }
+
+        [Test]
+        public void ShaderGraphの出力も画素ごとの深度を書く()
+        {
+            string block = Shader("OmniVfxCopyBlock.hlsl");
+            StringAssert.Contains("#define TransformWorldToHClip(positionWS) OmniVfxCopyGraphToClip(positionWS)", block);
+            StringAssert.Contains("#define SV_Target0 SV_Target0, out float omniDepth : SV_Depth", block);
+            StringAssert.Contains("#define frag(input) frag(input, out float omniDepth : SV_Depth)", block);
+            StringAssert.Contains("#define frag(a, b) frag(a, b, out float omniDepth : SV_Depth)", block);
+
+            // 部品は URP のこの書き方に頼ります。変わると、エラーなしで深度が頂点の補間に戻ります。
+            foreach ((string file, string entry) in new[]
+                     {
+                         ("PBRForwardPass", ", out half4 outColor : SV_Target0"), ("UnlitPass", ", out half4 outColor : SV_Target0"),
+                         ("SixWayForwardPass", ", out half4 outColor : SV_Target0"),
+                         ("DepthNormalsOnlyPass", ", out half4 outNormalWS : SV_Target0"),
+                         ("DepthOnlyPass", "half4 frag(PackedVaryings packedInput)"),
+                         ("SelectionPickingPass", "half4 frag(PackedVaryings packedInput)"),
+                         ("PBRGBufferPass", "GBufferFragOutput frag(PackedVaryings packedInput)"),
+                         ("UnlitGBufferPass", "GBufferFragOutput frag(PackedVaryings packedInput)"),
+                     })
+            {
+                string urp = ReadUrpPass(file);
+                StringAssert.Contains(entry, urp, file);
+                StringAssert.Contains("UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(unpacked);", urp, file);
+            }
+            string motion = ReadUrpPass("MotionVectorPass");
+            StringAssert.Contains("PackedVaryings packedInput) : SV_Target", motion);
+            StringAssert.Contains("Varyings input = UnpackVaryings(packedInput);", motion);
+            StringAssert.Contains("CalcNdcMotionVectorFromCsPositions(mvInput.positionCSNoJitter, mvInput.previousPositionCSNoJitter)", motion);
+        }
+
+        private static string ReadUrpPass(string name) => File.ReadAllText(Path.GetFullPath(
+            "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/" + name + ".hlsl"));
     }
 }

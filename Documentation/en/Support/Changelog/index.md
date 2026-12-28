@@ -47,6 +47,9 @@ For the steps to take when upgrading, see the [Migration guide](../Migration/ind
 - Omni Core: URP Depth of Field, Motion Blur, Lens Flare occlusion and Screen Space Reflection (Opaques Only) now look almost the same as in standard rendering when Logarithmic Rendering is on. Previously, they read the logarithmic depth, so focus distance, blur and reflections were wrong. The Scene View and stacked cameras that share depth are not covered.
 - Omni Core: Unity Toon Shader 0.16.1-preview now converts to Logarithmic Rendering, including outlines and the sample mirror. Toon objects no longer disappear when Depth Priming is on, outlines no longer cover the object, and additional lights shade like standard rendering in Forward+.
 - Omni Core: Opaque objects no longer pick up the directional light color that Unity sets for the sky when Logarithmic Rendering is on. Previously, custom shaders that read `_LightColor0` or `_WorldSpaceLightPos0` could show a different color than in standard rendering.
+- Omni Core: Terrain detail meshes with "Use GPU Instancing" on are now drawn one by one in Logarithmic Rendering, so shaders that use the object position (for example grass that shrinks with distance) look like standard URP. Previously, most of this grass could be missing.
+- Omni Core: Shader Graph terrains no longer cover objects in front of them beyond the Base Map Distance when Logarithmic Rendering is on.
+- Omni Core: VFX Graph outputs that use Shader Graph now compute depth per pixel in Logarithmic Rendering, like the other VFX outputs. Previously, particles close to each other could be drawn in the wrong order.
 
 ## [0.1.0]
 
