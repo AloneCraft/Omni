@@ -209,6 +209,8 @@ NON_BEHAVIOR_EDITOR_PREF = re.compile(
     r"|Omni\.Development\.MenuInventory\.OmniMenuInventoryWindow[xywhz]_h[0-9]+"
     r"|Omni\.Editor\.Manager\.Issues\.OmniIssueReportWindow[xywhz]_h[0-9]+"
     r"|Omni\.Editor\.Manager\.Tests\.OmniInputDeliveryLogTests\+DeliveryTestWindow[xywhz]_h[0-9]+"
+    r"|Omni\.Editor\.Manager\.Tests\.H2PlateWindow[xywhz]_h[0-9]+"
+    r"|OmniInputProbeWindow[xywhz]_h[0-9]+"
     r"|Omni\.Editor\.BatchRendering\.OmniLightProbeSpaceValidationWindow[xywhz]_h[0-9]+"
     r"|Omni\.Issue\.[0-9a-f]{32}_h[0-9]+"
     r"|Omni\.RenderingProfile\.Approved\.[0-9a-f]{64}_h[0-9]+")

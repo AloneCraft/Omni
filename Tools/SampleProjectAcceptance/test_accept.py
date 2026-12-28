@@ -1764,6 +1764,10 @@ class EditorPrefsTests(unittest.TestCase):
         for field in "xywhz":
             self.assertFalse(accept.is_acceptance_editor_pref(
                 f"Omni.Editor.BatchRendering.OmniLightProbeSpaceValidationWindow{field}_h1"))
+        for window in ("Omni.Editor.Manager.Tests.H2PlateWindow", "OmniInputProbeWindow"):
+            for field in "xywhz":
+                self.assertFalse(accept.is_acceptance_editor_pref(f"{window}{field}_h1"))
+            self.assertTrue(accept.is_acceptance_editor_pref(f"{window}Mode_h1"))
         self.assertFalse(accept.is_acceptance_editor_pref("Omni.Issue." + "a" * 32 + "_h1"))
         for name in ("Omni.Editor.BatchRendering.OmniLightProbeSpaceValidationWindowMode_h1",
                      "Omni.Issue.Enabled_h1", "Omni.Issue." + "a" * 32 + "_h1_extra"):
