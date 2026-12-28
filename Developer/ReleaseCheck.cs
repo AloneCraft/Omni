@@ -87,7 +87,7 @@ internal static partial class ReleaseCheck
     internal static string? ReadMinimumUnity(JsonElement config)
     {
         if (!config.TryGetProperty("minimumUnity", out var minimumSetting))
-            throw new InvalidDataException("packages.json has no \"minimumUnity\" (the oldest Unity the packages support, e.g. \"6000.6.0f1\").");
+            throw new InvalidDataException("packages.json has no \"minimumUnity\" (the oldest Unity the packages support, e.g. \"6000.7.1f1\").");
         return minimumSetting.ValueKind == JsonValueKind.String ? minimumSetting.GetString() : null;
     }
 

@@ -2,7 +2,7 @@
   "corpus": "G:/Unity/6.3/SampleProjects",
   "projectInputs": "D:/Unity/Omni検証/Omni受け入れテスト/1,読み込みプロジェクト",
   "package": "F:/OmniDistribution/Omni-0.1.0.tgz",
-  "editor": "G:/Unity/Editors/6000.6.8f1/Editor/Unity.exe",
+  "editor": "G:/Unity/Editors/6000.7.1f1/Editor/Unity.exe",
   "licenseEvidence": "F:/OmniAcceptanceHost/unity-license-ready.txt",
   "bgo": "F:/OmniAcceptanceHost/AcceptedBackgroundOps/BackgroundOps.exe",
   "bgoState": "F:/CodexBackgroundOps",
@@ -11,5 +11,5 @@
   "memoryGuard": "G:/AI/Skills/MachineMemoryGuard/MemoryGuard.py",
   "temp": "F:/CodexTemp",
   "results": "F:/OmniAcceptanceResults",
-  "urpContents": "F:/OmniAcceptanceHost/urp-17.6.0"
+  "urpContents": "F:/OmniAcceptanceHost/urp-17.7.0"
 }

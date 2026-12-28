@@ -17,7 +17,7 @@ import verdict
 SAMPLES = ["base", "grass"]
 RELEASE_ENVIRONMENT = accept.read(accept.HERE / "profiles.json")["OmniRelease"]
 PLAYER_ENVIRONMENT = {"platform": "WindowsPlayer", "architecture": "X64", "scriptingBackend": "Mono",
-                      "graphicsApi": "Direct3D12", "unity": "6000.6.8f1"}
+                      "graphicsApi": "Direct3D12", "unity": RELEASE_ENVIRONMENT["unity"]}
 
 
 def write(path, data):
@@ -91,10 +91,10 @@ class Fixture:
         self.receipt = self.root / "receipt.json"
         self.manifest = self.root / "Omni-0.1.0.package-manifest.json"
         write(self.manifest, {"signed": True, "packageSha256": self.sha, "packageBytes": self.archive.stat().st_size,
-                              "productVersion": "0.1.0", "unityVersion": "6000.6.8f1"})
+                              "productVersion": "0.1.0", "unityVersion": RELEASE_ENVIRONMENT["unity"]})
         write(self.receipt, {"packageSha256": self.sha, "signed": True, "sourceClean": True,
                              "packageRevision": "abc", "commit": "abc", "version": "0.1.0",
-                             "unityVersion": "6000.6.8f1", "manifestSha256": verdict.sha_file(self.manifest)})
+                             "unityVersion": RELEASE_ENVIRONMENT["unity"], "manifestSha256": verdict.sha_file(self.manifest)})
         self.inventory = self.root / "scope-inventory.json"
         write(self.inventory, {"samples": [
             {"name": n, "scenes": [
@@ -267,7 +267,7 @@ class VerdictTests(unittest.TestCase):
             ("environment.json", json.dumps({"passed": True, "errors": [], "urp": "17.7.0"})),
             ("environment.json", json.dumps({**observed, "activeConverterMvid": ""})),
             ("environment.json", json.dumps({**observed, "activeConverterProfile":
-                                              RELEASE_ENVIRONMENT["converterProfile"].split("@")[0]})),
+                                              "6000.7.0f1-URP17.7.0"})),
         ):
             with self.subTest(name=name, text=text):
                 path = folder / name
@@ -428,7 +428,7 @@ class VerdictTests(unittest.TestCase):
         evidence = run / "samples-1"
         path = evidence / "results/base/repeat.json"
         observed = accept.read(path)
-        observed["activeConverterProfile"] = RELEASE_ENVIRONMENT["converterProfile"].split("@")[0]
+        observed["activeConverterProfile"] = "6000.7.0f1-URP17.7.0"
         write(path, observed)
         report = accept.read(run / "report.json")
         report["stages"]["samples"]["sha256"] = accept.digest_tree(evidence)

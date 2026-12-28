@@ -137,8 +137,8 @@ URP_CONFIG_PACKAGE = "com.unity.render-pipelines.universal-config"
 LEGACY_URP_CONFIG_SHA = "54fef06be9ecbaf94e0e9f12d0f75bc25dc367003610fcf1966d0a1da7dd8db2"
 UNIVERSAL_3D_URP_CONFIG_SHA = "99e385bcd9343217b5c2faa979bfb9f002275b43885bbde9cd5dbab557100202"
 STANDARD_URP_CONFIG = {
-    "version": "17.6.0",
-    "sha256": "be4fc72198e7883db3ad68b0680b64e01f3abcb4dcb50a3ba62378bdda640a96",
+    "version": "17.7.0",
+    "sha256": "244493c9f083b8ec9268bdf70711e082ffaefffcbf23d043369d40d9a1aab8a2",
 }
 
 

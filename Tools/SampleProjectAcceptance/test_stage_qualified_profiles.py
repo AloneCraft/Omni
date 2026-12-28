@@ -69,7 +69,7 @@ class QualifiedProfilesTests(unittest.TestCase):
         self.assertEqual(set(receipt["profiles"]), {"nine"})
 
     def test_corpus_and_original_project_profiles_both_require_records(self):
-        corpus = staging.accept.read(staging.accept.HERE / "profiles.json")["OmniRelease"]
+        corpus = staging.accept.read(staging.accept.HERE / "profiles.json")["UnityUpgradeEnvironments"]["6.7.0"]
         original = staging.accept.original_project_profile(corpus)
         self.definitions = {"OmniRelease": corpus, "UnityUpgradeEnvironments": {}}
         for path in (self.input / "Compatibility").glob("*.json"):

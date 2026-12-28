@@ -81,7 +81,7 @@ def minimum_unity_version(config):
     古いパッチ版のプロジェクトへ入らなくなるため。無ければ開発環境の版で代用せず失敗する。
     """
     if 'minimumUnity' not in config:
-        raise PackagingError('packages.json has no "minimumUnity" (the oldest Unity the packages support, e.g. "6000.6.0f1").')
+        raise PackagingError('packages.json has no "minimumUnity" (the oldest Unity the packages support, e.g. "6000.7.1f1").')
     return split_unity_version(config['minimumUnity'], 'packages.json minimumUnity')
 
 

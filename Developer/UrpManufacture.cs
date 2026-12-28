@@ -351,15 +351,6 @@ internal static class UrpManufacture
         File.WriteAllText(Path.Combine(project, "ProjectSettings/ProjectVersion.txt"), $"m_EditorVersion: {unity}\n");
         string manifestPath = Path.Combine(project, "Packages/manifest.json");
         JsonObject manifest = UrpManufactureHost.Read(manifestPath);
-        // Unity 6.7 は開発元の Addressables 2.11.2 をコンパイルできないため、
-        // 開発元を保持し、この版の生成用コピーには Unity 6.7 向け公式版を解決します。
-        const string addressablesPackage = "com.unity.addressables";
-        if (unity.StartsWith("6000.7.", StringComparison.Ordinal) &&
-            (string?)manifest["dependencies"]?[addressablesPackage] == "2.11.2")
-        {
-            manifest["dependencies"]![addressablesPackage] = "4.2.0";
-        }
-
         foreach ((string name, string package) in packagePaths)
         {
             string embedded = Path.Combine(project, "Packages", name);

@@ -357,9 +357,9 @@ class FullCandidateTests(unittest.TestCase):
 class ProfileSelectionTests(unittest.TestCase):
     def test_standard_corpus_uses_base_id_and_preserves_original_profile(self):
         profiles = accept.read(accept.HERE / "profiles.json")
-        previous = profiles["OmniRelease"]
+        previous = accept.select_profile(profiles, "UnityUpgrade", "6.7.0")
         standard = accept.standard_urp_profile(previous)
-        self.assertEqual(standard["converterProfile"], "6000.6.8f1-URP17.6.0")
+        self.assertEqual(standard["converterProfile"], "6000.7.0f1-URP17.7.0")
         self.assertIn("@", previous["converterProfile"])
         self.assertEqual(previous["renderDependencies"][accept.URP_CONFIG_PACKAGE]["version"], "17.0.1")
         self.assertEqual(standard["renderDependencies"][accept.URP_CONFIG_PACKAGE], accept.STANDARD_URP_CONFIG)
@@ -383,9 +383,8 @@ class ProfileSelectionTests(unittest.TestCase):
         standard = accept.original_project_profile(corpus)
         self.assertEqual((standard["unity"], standard["revision"]), ("6000.7.0f1", "ea2b73bb28cf"))
         self.assertEqual(standard["converterProfile"], "6000.7.0f1-URP17.7.0")
-        self.assertEqual(standard["renderDependencies"][accept.URP_CONFIG_PACKAGE], corpus["standardUrpConfig"])
+        self.assertEqual(standard["renderDependencies"][accept.URP_CONFIG_PACKAGE], accept.STANDARD_URP_CONFIG)
         self.assertEqual(corpus["renderDependencies"][accept.URP_CONFIG_PACKAGE]["sha256"], accept.LEGACY_URP_CONFIG_SHA)
-        self.assertNotEqual(corpus["standardUrpConfig"], accept.STANDARD_URP_CONFIG)
         self.assertEqual(standard["representative"], accept.PROJECT_REPRESENTATIVE)
 
     def test_671_uses_native_config_and_rejects_670_contents_with_same_urp_version(self):
@@ -393,7 +392,7 @@ class ProfileSelectionTests(unittest.TestCase):
         current = accept.select_profile(profiles, "UnityUpgrade", "6.7.1")
         previous = accept.select_profile(profiles, "UnityUpgrade", "6.7.0")
         self.assertEqual(current["urp"], previous["urp"])
-        self.assertEqual(current["renderDependencies"][accept.URP_CONFIG_PACKAGE], previous["standardUrpConfig"])
+        self.assertEqual(current["renderDependencies"][accept.URP_CONFIG_PACKAGE], accept.STANDARD_URP_CONFIG)
         self.assertEqual(accept.original_project_profile(current)["converterProfile"], "6000.7.1f1-URP17.7.0")
         with self.assertRaisesRegex(ValueError, "URP contents differ"):
             accept.require_profile_urp_contents(current, previous["urpContentSha256"])
@@ -691,10 +690,10 @@ class StageTests(unittest.TestCase):
         deployment = {"isolatedConverter": True, "activeConverterMvid": "1" * 32,
                       "converterDeploymentCommitted": True, "activeConverterProfile": profile["converterProfile"]}
         for observed, expected in (
-            ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "InRange"}, "Passed"),
+            ({"selectedUrpRule": "Urp.17_7", "selectedUrpMatch": "InRange"}, "Passed"),
             ({}, "Failed"),
-            ({"selectedUrpRule": "Urp.17_7", "selectedUrpMatch": "InRange"}, "Failed"),
-            ({"selectedUrpRule": "Urp.17_6", "selectedUrpMatch": "RetiredOnly"}, "Failed"),
+            ({"selectedUrpRule": "Urp.17_8", "selectedUrpMatch": "InRange"}, "Failed"),
+            ({"selectedUrpRule": "Urp.17_7", "selectedUrpMatch": "RetiredOnly"}, "Failed"),
         ):
             with self.subTest(observed=observed):
                 worker.inspect_identity.return_value = {"passed": True, **deployment, **observed}
@@ -703,14 +702,14 @@ class StageTests(unittest.TestCase):
                     result = accept.Execution.stage(worker, "environment")
                 self.assertEqual(result["status"], expected)
                 if expected == "Failed":
-                    self.assertIn("Urp.17_6", result["reason"])
+                    self.assertIn("Urp.17_7", result["reason"])
                     write.assert_not_called()
                 else:
                     write.assert_called_once()
                     self.assertEqual(write.call_args.args[0].name, "environment-identity.json")
                     self.assertEqual(write.call_args.args[1], worker.inputs)
         worker.inspect_identity.return_value = {"passed": True, **deployment,
-                                               "activeConverterProfile": profile["converterProfile"].split("@")[0]}
+                                               "activeConverterProfile": "6000.7.0f1-URP17.7.0"}
         with mock.patch.object(accept, "verify_render_dependencies", return_value={}):
             failure = accept.Execution.stage(worker, "environment")
         self.assertEqual(failure["status"], "Failed")
