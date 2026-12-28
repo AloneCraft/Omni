@@ -71,7 +71,7 @@ Soft Particle の設定は、標準の VFX Graph の設定です。Omni が足�
 - **Particle System の Soft Particles は、未検証**です。URP の Particles Lit・Simple Lit・Unlit の Shader には、Soft Particles があります。変換規則に、Soft Particle を物理の距離へ直す専用の処理は見つかりません。検証用 Scene(`Shader_07` から `Shader_09`)で、Soft Particles を有効にして確かめたかは、確認していません。Particle System で使うときは、標準と対数の見え方を比べてください。
 - **目が写像の中心にない描画**（観察カメラ、比較の目、Scene View の比較表示）では、この補正を行わず、読み取った深度をそのまま使います。標準と見え方が変わることがあります。
 - **Shader Graph の VFX 出力**は、Scene Depth(Eye)が、シーンの深度を物理のメートルへ戻します。Graph の式で透明度を計算する出力で使えます。
-- **VFXBasicCubeOutput**(立方体の出力)は、検証用の Module Scene で、Unity 6.6 では描画を確認できていません(原因は未確定)。別の検証 Scene(`Vfx_05_UnlitCube`)では、標準と対数の両方で描画を確認しました([既知の問題](../Support/KnownIssues/index.md))。
+- **VFXBasicCubeOutput**(立方体の出力)は、検証用の Module Scene で、Unity 6.6 と 6.7 で描画を確認できていません(原因は未確定)。別の検証 Scene(`Vfx_05_UnlitCube`)では、標準と対数の両方で描画を確認しました([既知の問題](../Support/KnownIssues/index.md))。
 
 ## 関連
 

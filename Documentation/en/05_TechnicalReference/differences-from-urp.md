@@ -2,7 +2,7 @@
 id: technical.differences-from-urp
 status: draft
 description: A single table of the differences between standard URP rendering and Omni's logarithmic rendering in projection, depth, culling, shadows, Motion Vectors, picking, lighting, shaders, post-processing and supported environments, linked to the detailed pages.
-translationOf: 485dcb9a8e3f34ba
+translationOf: 0d972323487f1a03
 ---
 # Technical differences from standard Unity rendering
 
@@ -78,7 +78,7 @@ Not applicable. The formulas are on the pages for each row.
 
 ## Limits
 
-- The table is based on the implementation of Omni 0.1. It has not been verified that things work as the table says with any combination other than Unity 6000.6.8f1 and URP 17.6.0.
+- The table is based on the implementation of Omni 0.1. It has not been verified that things work as the table says with any combination other than Unity 6000.7.1f1 and URP 17.7.0.
 - Objects drawn by an external draw path lack picking, shadows managed by Omni, and part of the comparison display ([Connect your own GPU-driven drawing](../04_DeveloperGuide/external-draw-paths.md)).
 
 ## Sources

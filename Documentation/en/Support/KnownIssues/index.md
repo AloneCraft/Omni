@@ -2,7 +2,7 @@
 id: support.known-issues
 status: draft
 description: Bugs that are not fixed yet, and areas that have not been verified. Each item includes its conditions, impact and workaround. Only items that affect users are listed.
-translationOf: 5c1a25a8d37448d7
+translationOf: 30749034e9fe0113
 ---
 # Known issues
 
@@ -82,7 +82,7 @@ Inspect the pixels where the floor meets the wall. Locate the disagreement, then
 ## The VFX cube output cannot be confirmed in the verification Module Scene
 
 - **Symptom**: The VFX Graph `VFXBasicCubeOutput` (cube output) drew zero pixels in the verification Module Scene, at both near and far distances, during Play in Unity 6.6.
-- **Checked**: In another verification Scene with the same output (`Vfx_05_UnlitCube`), the cube is drawn in both Edit and Play, and its shape and color matched the CPU reference. It was also not drawn with the Omni patch removed, so the Omni patch was confirmed not to be the cause. The cause is thought to lie in Unity 6.6's VFX Graph (the experimental output) or in how the verification Scene is built, but this is not confirmed.
+- **Checked**: In another verification Scene with the same output (`Vfx_05_UnlitCube`), the cube is drawn in both Edit and Play, and its shape and color matched the CPU reference. It was also not drawn with the Omni patch removed, so the Omni patch was confirmed not to be the cause. The cause is thought to lie in Unity 6.6's VFX Graph (the experimental output) or in how the verification Scene is built, but this is not confirmed. In the guarantee-table scoring with Unity 6000.7.1f1 and URP 17.7.0 (2026-12-28), standard and logarithmic rendering also both drew zero pixels.
 - **Workaround**: For cube output, check standard and logarithmic drawing in the Scene you use.
 - **Status**: Under investigation.
 

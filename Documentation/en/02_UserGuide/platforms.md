@@ -2,7 +2,7 @@
 id: guide.platforms
 status: draft
 description: How Omni handles each build target and Graphics API (stop or not stop), and the Player Settings needed for Web (WebGPU). The support status table is in the compatibility table.
-translationOf: 848250bab9066876
+translationOf: 35c4947608e5b915
 ---
 # Platform compatibility
 
@@ -80,7 +80,7 @@ Direct3D 12 is the accepted path. Direct3D 11 is not supported (the build is not
 ## Notes
 
 - The main verification environment is the Windows Editor and Player.
-- Web acceptance was done with the demo. Acceptance of the product's integrated rendering regression on WebGPU has not been done since the move to Unity 6.6 (a development record).
+- Web acceptance was done with the demo. Acceptance of the product's integrated rendering regression on WebGPU has not been done with Unity 6.7 (a development record).
 - Even if a build passes on an unverified target, operation is not guaranteed.
 - This page does not promise plans to widen the supported environments.
 

@@ -2,7 +2,7 @@
 id: support.migration
 status: draft
 description: Update an existing Timeline project and verify an upgrade of Unity and URP.
-translationOf: e73736d8ed2e1fd2
+translationOf: 0586a8caa051c565
 ---
 # Migration guide
 
@@ -38,7 +38,7 @@ Omni's conversion rewrites the source text of URP Shaders. If the version of URP
    - **The warning does not stop the conversion.** The conversion is attempted, and if it does not match, it stops (Fail Closed).
 3. Open the Omni Manager, and check the state of the generated files in the Shaders tab.
    - The guarantee level of the conversion is shown as one of "Guaranteed", "Validated only" or "Cannot convert". See [Shader conversion](../../02_UserGuide/shader-conversion.md).
-   - In the developers' record (2026-11-14), the guarantee row matches exactly only for Unity 6000.6.8f1. For other patch versions, a "Validated only" warning appears, but drawing and the Build do not stop. The guarantee is checked by a fingerprint of the Shader contents. So even with the same version string, if the contents change in a patch version, the result may be "Validated only".
+   - The guarantee rows were made only with Unity 6000.7.1f1 and URP 17.7.0 (2026-12-28). For other patch versions, a "Validated only" warning appears, but drawing and the Build do not stop. The guarantee is checked by a fingerprint of the Shader contents. So even with the same version string, if the contents change in a patch version, the result may be "Validated only".
 4. Regenerate the files marked `Needs Regeneration` by switching to logarithmic rendering (press "Switch to Logarithmic Rendering" and apply it from the confirmation window).
 5. If you use Scene BRG, press "Check open Scenes and rebuild batched-rendering Materials when needed" in the Batched rendering (BRG) tab of the Omni Manager.
 6. Switching to Logarithmic Rendering connects the Omni version of SSAO automatically. If it needs attention, check the notification at the top of Omni Manager.

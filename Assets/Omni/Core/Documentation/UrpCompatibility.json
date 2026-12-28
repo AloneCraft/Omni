@@ -1,7 +1,7 @@
 {
   "checkedOn": "2026-11-27",
   "unitySources": {
-    "compatibilityPolicy": "https://docs.unity.com/en-us/engine/6000.6/manual/render-pipelines/universal-render-pipeline/requirements",
+    "compatibilityPolicy": "https://docs.unity.com/en-us/engine/6000.7/manual/render-pipelines/universal-render-pipeline/requirements",
     "releaseTags": "https://github.com/Unity-Technologies/Graphics#branches-and-package-releases"
   },
   "unityUrpSeries": [

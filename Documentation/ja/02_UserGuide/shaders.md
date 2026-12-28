@@ -115,11 +115,11 @@ Shader Graph の 9 本と Decal は、Graph から作った Shader に同じ規�
 | 検査のみ合格 | 変換の検査は、すべて通った。ただし、Unity やパッケージの版、またはファイルの中身が、検証した物と違い、変換の再現を確かめられない(見た目の誤りが見つかったという意味ではない) | Omni Manager 上部の警告、Console の `[OmniConversion]`、ビルドのログに、版と違うファイルが出る | そのまま使える |
 | 変換不能 | 対数へ変換できなかった | その Material は診断表示になる。古い対数版は使わない | 対数を使うビルドは止まる |
 
-- 保証の表を作った環境は、Unity 6000.6.8f1 と、組み込みの `com.unity.render-pipelines.universal-config`(Unity 6.6 の URP テンプレートの既定)の組だけです。
-- 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.6.8f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。Unity 付属の URP のファイルは、パッチの版ごとに少しずつ変わるので、6000.6.8f1 以外では、多くの項目が「検査のみ合格」になります。描画とビルドは止まりません。
+- 保証の表を作った環境は、Unity 6000.7.1f1 と、組み込みの `com.unity.render-pipelines.universal-config`(Unity 6.7 の URP テンプレートの既定)の組だけです。
+- 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.7.1f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。Unity 付属の URP のファイルは、パッチの版ごとに少しずつ変わるので、6000.7.1f1 以外では、多くの項目が「検査のみ合格」になります。描画とビルドは止まりません。
 - 古いテンプレートの `universal-config` を、プロジェクトに埋め込んでいる場合は、ShaderLab の Shader が「検査のみ合格」になります。
-- 保証の表は、上の手書きの 17 本と、Arnold と 3ds Max を除く Shader Graph の 5 本と、VFX のテンプレートの 1 項目に、`Unity 6000.6.8f1` と URP 17.6.0 の組で、「保証済み」の記録があります。
-- Decal、SSAO、TMP_SDF-URP の Shader Graph は、今の保証の表では、「検査のみ合格」止まりです。
+- 保証の表は、上の手書きの 17 本と、URP 同梱の Shader Graph の 9 本と、VFX のテンプレートの 1 項目に、Unity 6000.7.1f1 と URP 17.7.0 の組で、「保証済み」の記録があります。
+- Decal と TMP_SDF-URP の Shader Graph、SSAO、画面の影(`ScreenSpaceShadows`)、地形の小物(`TerrainDetailLit`)の Shader は、今の保証の表では、「検査のみ合格」止まりです。
 - 「変換保証表を読めません」と出たときは、Omni を入れ直してください。そのあいだは、保証済みの扱いはしません。
 
 保証の表示は、標準の URP の Shader、URP 同梱の Graph、TextMesh Pro の原本の Graph、VFX にだけ付きます。自作の Shader と Shader Graph には、変換の保証の判定はありません。自作の状態は、Shaders タブの状態のアイコンで確かめます。

@@ -25,8 +25,8 @@
 <!-- 2 規則 -->
 <rect x="328" y="66" width="140" height="80" rx="8" fill="#ffffff" stroke="#55606d" stroke-width="1.5"/>
 <circle cx="352" cy="90" r="14" fill="#1b6c99"/><text x="352" y="95" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">2</text>
-<text x="374" y="95" fill="#10151b">Urp.17_6</text>
-<text x="336" y="118" fill="#55606d" font-size="15">17.6.0 ≤ v &lt; 17.7.0</text>
+<text x="374" y="95" fill="#10151b">Urp.17_7</text>
+<text x="336" y="118" fill="#55606d" font-size="15">17.7.0 ≤ v &lt; 17.8.0</text>
 <text x="336" y="136" fill="#55606d" font-size="15" textLength="126" lengthAdjust="spacingAndGlyphs">UrpGraph · Vfx · Tmp</text>
 <line x1="468" y1="106" x2="490" y2="106" stroke="#55606d" stroke-width="1.5" marker-end="url(#a)"/>
 

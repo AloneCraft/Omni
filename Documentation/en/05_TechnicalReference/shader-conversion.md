@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: a6923a4edcf311c0
+translationOf: c81770bea0dbc355
 ---
 # Shader analysis, conversion and injection
 
@@ -30,7 +30,7 @@ Select **Use the captured point-light layout** to restore the sphere, eye and la
 | Symbol or name | Meaning |
 | --- | --- |
 | Source | The input of the conversion. The original shader (`.shader`), Shader Graph (`.shadergraph`) or VFX Graph (`.vfx`), together with all the includes it loads |
-| Rule set | The version of the conversion rules. There is one per family: `Urp.17_6` (URP ShaderLab), `UrpGraph.17_6` (URP Shader Graph), `Vfx.17_6` (VFX Graph), `Tmp.Ugui2_6` (TextMesh Pro). A published rule set is never rewritten; to fix something, a new rule set is added |
+| Rule set | The version of the conversion rules. There is one per family: `Urp.17_7` (URP ShaderLab), `UrpGraph.17_7` (URP Shader Graph), `Vfx.17_7` (VFX Graph), `Tmp.Ugui2_7` (TextMesh Pro). A published rule set is never rewritten; to fix something, a new rule set is added |
 | Fingerprint | The SHA-256 of a file's contents, computed after normalizing line endings and the BOM |
 | Contract version | The version of Omni's HLSL (under `Assets/Omni/Core/Runtime/Sharders`). When it changes, the rows of the guarantee table no longer match |
 | Guarantee table | `Assets/Omni/Core/Converter/Guarantees/OmniConversionGuarantees.json`. Sets of a verified (source fingerprint, rule set, contract version) and the expected output fingerprint |
@@ -44,7 +44,7 @@ Select **Use the captured point-light layout** to restore the sphere, eye and la
 | Stage | What it does | When it does not match |
 | --- | --- | --- |
 | 1 Analyze | Splits the source into ShaderLab or Shader Graph, and examines SubShaders, Passes, vertex and fragment entry points, includes and Properties at syntax boundaries | Not converted |
-| 2 Choose rules | Chooses a rule set from the installed package versions. Example: `Urp.17_6` is URP 17.6.0 or later and earlier than 17.7.0 | If only a retired rule set matches, or none does, it is unconvertible |
+| 2 Choose rules | Chooses a rule set from the installed package versions. Example: `Urp.17_7` is URP 17.7.0 or later and earlier than 17.8.0 | If only a retired rule set matches, or none does, it is unconvertible |
 | 3 Rewrite and inject | Inserts vertex mapping, per-pixel depth, physical lighting data and selection Passes (see "What is rewritten" below) | If the anchors to replace are not found, it is unconvertible |
 | 4 Check | Checks that the output has the required Passes, Properties, tags, and the depth and lighting contracts | Unconvertible |
 | 5 Output | Writes under `Assets/Radial`. GUIDs are computed from the GUID of the original Asset (see "Generated files and GUIDs" below) | — |
@@ -99,11 +99,11 @@ A verdict is given only to conversions that go through the generator. The target
 - When a package version newer than the rule set range is found, the newest rule set is tried. If all anchors and checks pass, the verdict is "validated only".
 - When the guarantee table is broken, the whole table is not used and not one "guaranteed" is given.
 - For a source that is unconvertible, an old generated file made earlier is not used either.
-- At the time this page was written, the guarantee table covers only one environment: Unity 6000.6.8f1 with the built-in URP configuration (`com.unity.render-pipelines.universal-config`). With other patch versions, some row may not match and the verdict may become "validated only".
+- At the time this page was written, the guarantee table covers only one environment: Unity 6000.7.1f1 with the built-in URP configuration (`com.unity.render-pipelines.universal-config`). With other patch versions, some row may not match and the verdict may become "validated only".
 
 ### Per-version converters (URP profiles)
 
-A **URP profile** is a verified converter together with the converted URP shaders, for one pair of a full Unity version and a URP version. The pairs that ship are listed in the JSON under `VersionedUrp~/Compatibility` in the package (at the time this page was written, one pair: `6000.6.8f1-URP17.6.0`).
+A **URP profile** is a verified converter together with the converted URP shaders, for one pair of a full Unity version and a URP version. The pairs that ship are listed in the JSON under `VersionedUrp~/Compatibility` in the package (at the time this page was written, one pair: `6000.7.1f1-URP17.7.0`).
 
 When switching rendering in Omni Manager, Omni uses the detected Unity version and the project's URP to resolve exactly one verified candidate. Review the converter setup and rendering changes on the first switch and when the environment or candidate changes.
 

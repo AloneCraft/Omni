@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: a71b3a4843bb387a
+translationOf: 1c367ce419557286
 ---
 # Managing shaders
 
@@ -116,11 +116,11 @@ The guarantee means that the conversion is reproducible. If the input of the con
 | Validated only | All the conversion checks passed. However, the Unity or package version, or the file contents, differ from what was verified, so reproducibility of the conversion cannot be confirmed (this does not mean an error in appearance was found) | The warning at the top of the Omni Manager, `[OmniConversion]` in the Console, and the build log show the versions and the files that differ | Can be used as it is |
 | Cannot convert | It could not be converted to logarithmic | That Material gets the diagnostic display. The old logarithmic version is not used | A build that uses logarithmic rendering stops |
 
-- The environment in which the guarantee table was made is only the pair of Unity 6000.6.8f1 and the built-in `com.unity.render-pipelines.universal-config` (the default of the Unity 6.6 URP template).
-- The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.6.8f1 is "Guaranteed", and if there is a different file it is "Validated only". The URP files that ship with Unity change a little with each patch version, so in versions other than 6000.6.8f1 many items become "Validated only". Rendering and builds do not stop.
+- The environment in which the guarantee table was made is only the pair of Unity 6000.7.1f1 and the built-in `com.unity.render-pipelines.universal-config` (the default of the Unity 6.7 URP template).
+- The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.7.1f1 is "Guaranteed", and if there is a different file it is "Validated only". The URP files that ship with Unity change a little with each patch version, so in versions other than 6000.7.1f1 many items become "Validated only". Rendering and builds do not stop.
 - If you embed an old template `universal-config` in the project, the ShaderLab Shaders become "Validated only".
-- The guarantee table has a "Guaranteed" record, for the pair of `Unity 6000.6.8f1` and URP 17.6.0, for the 17 hand-written Shaders above, the five Shader Graphs other than Arnold and 3ds Max, and one item for VFX templates.
-- The Decal, SSAO and TMP_SDF-URP Shader Graphs stop at "Validated only" in the current guarantee table.
+- The guarantee table has a "Guaranteed" record, for the pair of Unity 6000.7.1f1 and URP 17.7.0, for the 17 hand-written Shaders above, the nine Shader Graphs bundled with URP, and one item for VFX templates.
+- The Decal and TMP_SDF-URP Shader Graphs, and the SSAO, screen-space shadow (`ScreenSpaceShadows`) and terrain detail (`TerrainDetailLit`) Shaders, stop at "Validated only" in the current guarantee table.
 - When "The conversion guarantee table cannot be read" appears, reinstall Omni. Until then, nothing is treated as guaranteed.
 
 The guarantee display is attached only to the standard URP Shaders, the Graphs bundled with URP, the original TextMesh Pro Graphs, and VFX. Your own Shaders and Shader Graphs have no conversion guarantee verdict. Check the state of your own with the state icon in the Shaders tab.

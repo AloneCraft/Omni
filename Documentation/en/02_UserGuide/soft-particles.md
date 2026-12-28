@@ -2,7 +2,7 @@
 id: guide.soft-particles
 status: draft
 description: The conditions and limits under which Soft Particles (fading a particle's edge at the line where it meets the surface behind it) work with physical distances under logarithmic rendering. It separates the range checked with VFX Graph from the unverified range.
-translationOf: 6af43c2a577930a6
+translationOf: 990d218c0f6c0996
 ---
 # Soft particles
 
@@ -72,7 +72,7 @@ The Soft Particle settings are the standard VFX Graph settings. Omni adds none.
 - **Soft Particles of Particle System are unverified.** The URP Particles Lit, Simple Lit and Unlit shaders have Soft Particles. No dedicated processing that corrects Soft Particles to physical distances was found in the conversion rules. It has not been confirmed whether this was checked with Soft Particles enabled in the verification Scenes (`Shader_07` to `Shader_09`). When you use it with Particle System, compare how it looks in standard and in logarithmic.
 - **When the eye is away from the mapping centre** (the observer camera, comparison eye or Scene View comparison), Soft Particles use the sampled depth without this correction. The fade can differ from standard rendering.
 - For **Shader Graph VFX output**, Scene Depth (Eye) converts the scene depth back to physical metres. You can use it in an output that computes transparency with a Graph expression.
-- **VFXBasicCubeOutput** (the cube output) could not be confirmed to draw in Unity 6.6 in the Module Scene for verification (the cause is undetermined). In another verification Scene (`Vfx_05_UnlitCube`), drawing was confirmed in both standard and logarithmic ([Known issues](../Support/KnownIssues/index.md)).
+- **VFXBasicCubeOutput** (the cube output) could not be confirmed to draw in Unity 6.6 or 6.7 in the Module Scene for verification (the cause is undetermined). In another verification Scene (`Vfx_05_UnlitCube`), drawing was confirmed in both standard and logarithmic ([Known issues](../Support/KnownIssues/index.md)).
 
 ## Related
 
