@@ -192,6 +192,65 @@ namespace Omni.Editor.Manager.Tests
         }
 
         // Renderer が1つもなく、地形だけがある場面でも、カメラ共通の設定を作って H2 で描きます。
+        // Unity は空を描く前に、空のための平行光の値を全体へ設定します。空を先に描いた後に残ると、不透明の物の色が標準と変わります。
+        [Test]
+        public void SkyLightValuesReachTheSameObjectsAsStandardSky()
+        {
+            UsePipeline(GraphicsFormat.D32_SFloat_S8_UInt);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1f, 0.5f, 0.25f);
+            sun.transform.rotation = Quaternion.Euler(50, 30, 0);
+            var main = CreateCamera("Base", BaseLayer, true);
+            main.clearFlags = CameraClearFlags.Skybox;
+            main.gameObject.AddComponent<Skybox>().material = Track(new Material(Shader.Find("Skybox/Procedural")));
+            CreatePlate(BaseLayer, 100, 0, Color.white);
+            var shader = Track(ShaderUtil.CreateShaderAsset(SkyLightProbeShader));
+            for (int i = 0; i < 4; i++)
+            {
+                var plate = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                plate.layer = BaseLayer;
+                plate.transform.position = new Vector3(-6 + i * 4, 0, 15);
+                plate.transform.localScale = Vector3.one * 2;
+                var material = Track(new Material(shader));
+                material.renderQueue = i < 2 ? (int)RenderQueue.Geometry + 10 : (int)RenderQueue.Transparent;
+                material.SetFloat("_Position", i % 2);
+                plate.GetComponent<Renderer>().sharedMaterial = material;
+            }
+
+            var pixels = Render(main);
+            AssertEncoding(main, GraphicsFormat.D32_SFloat_S8_UInt, true);
+            OmniCameraDepthSampling.ForcePerspectiveDepthForTests = true;
+            var standard = Render(main);
+
+            for (int i = 0; i < 4; i++)
+            {
+                int x = SkyLightPlatePixel(i);
+                TestContext.WriteLine($"{i}: {pixels[64 * Size + x]} / {standard[64 * Size + x]}");
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                int x = SkyLightPlatePixel(i);
+                AssertPixel(pixels, x, 64, standard[64 * Size + x],
+                    (i < 2 ? "opaque " : "transparent ") + (i % 2 == 0 ? "light color" : "light position"));
+            }
+        }
+
+        private static int SkyLightPlatePixel(int index) =>
+            Size / 2 + (int)((-6 + index * 4) / (15 * Mathf.Tan(30 * Mathf.Deg2Rad)) * Size / 2);
+
+        private const string SkyLightProbeShader = @"Shader ""Hidden/Omni/Tests/SkyLightProbe"" { Properties { _Position (""Position"", Float) = 0 }
+            SubShader { Tags { ""RenderPipeline"" = ""UniversalPipeline"" } Pass { ZTest Always Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+            float4 _LightColor0, _WorldSpaceLightPos0;
+            float _Position;
+            float4 Vert(float3 p : POSITION) : SV_Position { return TransformObjectToHClip(p); }
+            float4 Frag() : SV_Target { return float4(_Position > 0.5 ? _WorldSpaceLightPos0.xyz * 0.5 + 0.5 : _LightColor0.rgb, 1); }
+            ENDHLSL } } }";
+
         [TestCase(GraphicsFormat.D32_SFloat_S8_UInt)]
         [TestCase(GraphicsFormat.D24_UNorm_S8_UInt)]
         [TestCase(GraphicsFormat.D16_UNorm)]
@@ -405,7 +464,7 @@ namespace Omni.Editor.Manager.Tests
             float FragGlobal(float4 p : SV_Position) : SV_Target { return LoadSceneDepth((uint2)p.xy); }
             float4 FragNothing(float4 p : SV_Position) : SV_Target { clip(-1); return 0; }
             ENDHLSL
-            ZTest Always ZWrite Off Cull Off
+            ZTest Always Cull Off
             Pass { HLSLPROGRAM
                 #pragma vertex Vert
                 #pragma fragment FragHandle

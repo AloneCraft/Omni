@@ -106,7 +106,7 @@ namespace Omni.Editor.Manager.Hlsl
             }
             if (edits.Count == 0) return;
 
-            // Unity Toon 0.15.1-preview の2形式。DXCで読み取り専用になるグローバルへの
+            // Unity Toon 0.16.1-preview の2形式。DXCで読み取り専用になるグローバルへの
             // 書き込みを各フラグメントの局所値に移し、元の非DXC経路はそのまま使います。
             string body = fs.ReadAllText(UnityToonBody);
             if (string.IsNullOrEmpty(body))
@@ -117,10 +117,14 @@ namespace Omni.Editor.Manager.Hlsl
             string originalBody = body;
             // Toon の UnityObjectToClipPos は独自の行列積で、Radial の頂点フックを通らない。
             // Lit の照明初期化には同じ頂点の物理位置を復元できる補間値も渡す。
-            if (body.Contains("TEXCOORD12") || !TryReplaceOnce(ref body, "float4 pos : SV_POSITION;",
-                    "float4 pos : SV_POSITION;\n    float4 omniToonDepthPositionOS : TEXCOORD11;\n    float omniUvWeight : TEXCOORD12;") ||
+            if (body.Contains("TEXCOORD12") || body.Contains("TEXCOORD13") || body.Contains("TEXCOORD14") || !TryReplaceOnce(ref body, "float4 pos : SV_POSITION;",
+                    "float4 pos : SV_POSITION;\n    float4 omniToonDepthPositionOS : TEXCOORD11;\n    float omniUvWeight : TEXCOORD12;\n" +
+                    "    nointerpolation float4 omniFacePosition : TEXCOORD13;\n    nointerpolation float4 omniFaceRelative : TEXCOORD14;") ||
                 !TryReplaceOnce(ref body, "o.pos = UnityObjectToClipPos(v.vertex);",
-                    "o.pos = TransformObjectToHClip(v.vertex.xyz);\n" +
+                    // 深度の先書き（DepthNormals）と同じ交点から画素の深度を求める。
+                    "OmniFacePlaneVertex omniFace = OmniFacePlaneVertexValues(v.vertex.xyz);\n" +
+                    "    o.omniFacePosition = omniFace.positionOS;\n    o.omniFaceRelative = omniFace.relative;\n" +
+                    "    o.pos = OmniFacePlaneRasterClip(OmniRadialLogicalNearRasterClip(TransformObjectToHClip(v.vertex.xyz)));\n" +
                     "    o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);\n" +
                     "    float authoredW = UnityObjectToClipPos(v.vertex).w;\n" +
                     // 同次座標をまとめて拡縮し、UV に加えて法線や接線の補間にも元の透視重みを使う。
@@ -143,7 +147,15 @@ namespace Omni.Editor.Manager.Hlsl
                 string original = text;
                 const string axis = "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);";
                 const string emissive = "#ifdef _EMISSIVE_SIMPLE";
-                if (string.IsNullOrEmpty(text) ||
+                const string fragment = "void frag(VertexOutput i, out float4 finalRGBA : SV_Target0";
+                const string normal = "const float3 normalDir = normalize(i.normalDir);";
+                if (string.IsNullOrEmpty(text) || text.Contains("SV_Depth") ||
+                    // 深度を先書きする設定では、色の Pass は深度が完全に一致する画素だけを描く。
+                    // DepthNormals と同じ式で深度を書かないと、物の色が全部消える。
+                    !TryReplaceOnce(ref text, fragment,
+                        "void frag(VertexOutput i, out float omniOutputDepth : SV_Depth, out float4 finalRGBA : SV_Target0") ||
+                    !TryReplaceOnce(ref text, normal,
+                        "UNITY_SETUP_INSTANCE_ID(i);\n" + ToonFaceDepth("omniToonDepthPositionOS") + "    " + normal) ||
                     !TryReplaceOnce(ref text, "const float2 Set_UV0 = i.uv0;",
                         "float invUvWeight = abs(i.omniUvWeight) > 1e-6 ? rcp(i.omniUvWeight) : 1.0;\n" +
                         "    i.uv0 *= invUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    i.uv1 *= invUvWeight;\n#endif\n" +
@@ -175,7 +187,7 @@ namespace Omni.Editor.Manager.Hlsl
             annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Select the Unity Toon include that compiles with DXC.");
         }
 
-        // Unity Toon 0.15.1-preview の標準 Forward では、2灯目以降の境界値にも
+        // 標準の描画では Forward でも Forward+ でも、2灯目以降の境界値に
         // 直前の灯の StepOffset が残る。DXC でも画素内の列挙順で同じ値を渡す。
         private static bool PreserveToonForwardSteps(ref string text, bool grade)
         {
@@ -193,7 +205,7 @@ namespace Omni.Editor.Manager.Hlsl
                 !TryReplaceOnce(ref text, "float3 " + function, "float3 " + function + "inout float2 omniShadeSteps,") ||
                 !TryReplaceOnce(ref text, start, start + $"\n    float2 omniShadeSteps = float2({first}, {second});") ||
                 !TryReplaceOnce(ref text, a,
-                    "#if defined(SHADER_API_D3D11) && !USE_CLUSTER_LIGHT_LOOP && !USE_FORWARD_PLUS\n" +
+                    "#if defined(SHADER_API_D3D11)\n" +
                     "    omniShadeSteps = saturate(omniShadeSteps + _StepOffset);\n" +
                     $"    float {firstLocal} = omniShadeSteps.x;\n    float {secondLocal} = omniShadeSteps.y;\n#else\n    " + a) ||
                 !TryReplaceOnce(ref text, b, b + "\n#endif"))
@@ -217,9 +229,17 @@ namespace Omni.Editor.Manager.Hlsl
                 if (program.IsIncludeBlock) continue;
                 var scan = HlslDirectiveScanner.Scan(result.Text, program.Body.Start, program.Body.End, null, EmptySymbols);
                 if (!scan.Includes.Exists(i => i.RawPath.EndsWith("/RadialVertexInject.hlsl", StringComparison.Ordinal))) continue;
+                bool facePlane = sub.Tags?.Find(HlslRadialFacePlaneRewrite.FacePlaneTagName) != null;
                 foreach (var include in scan.Includes)
-                    if (include.RawPath == path && TryRawRange(result.Text, include, out int start, out int end))
-                        edits.Add((start, end, output));
+                {
+                    if (include.RawPath != path || !TryRawRange(result.Text, include, out int start, out int end)) continue;
+                    edits.Add((start, end, output));
+                    // 予備の SubShader の色はラスタの深度のままなので、輪郭だけを画素の深度にしない。
+                    if (facePlane)
+                        edits.Add((include.LineStart, include.LineStart,
+                            "#pragma use_dxc\n#define OMNI_TOON_OUTLINE_DEPTH 1\n#include \"" +
+                            OmniProductPaths.Combine("Runtime/Sharders/RadialFacePlane.hlsl") + "\"\n"));
+                }
             }
             if (edits.Count == 0) return;
             string original = fs.ReadAllText(path);
@@ -228,28 +248,75 @@ namespace Omni.Editor.Manager.Hlsl
             if (string.IsNullOrEmpty(text) || text.Split(new[] { assign }, StringSplitOptions.None).Length != 3 ||
                 !TryReplaceOnce(ref text, "#include \"../../Shaders/UTSLighting.hlsl\"", "#include \"" + UnityToonRoot + "UTSLighting.hlsl\"") ||
                 !TryReplaceOnce(ref text, "o.pos.z = o.pos.z + _Offset_Z * _ClipCameraPos.z;", "") ||
+                // DXC では材質の値へ代入できない。頂点の中の局所値に移す。
+                !TryReplaceOnce(ref text, "_Offset_Z = _Offset_Z * -0.01;", "float omniOffsetZ = _Offset_Z * -0.01;") ||
+                !TryReplaceOnce(ref text, "_Offset_Z = _Offset_Z * 0.01;", "float omniOffsetZ = _Offset_Z * 0.01;") ||
+                // 代入した後の _Color は読まれない。
+                !TryReplaceOnce(ref text, "_Color = _BaseColor;", "") ||
                 !TryReplaceOnce(ref text, "VertexOutput vert(VertexInput v)",
                     // 透視投影の深度 A+B/z に対し、元の輪郭は B に (1+bias) を掛ける。
                     // 同じ画素の z/(1+bias) に相当する点を求めてから非線形写像を行う。
-                    "float4 OmniToonOutlineProjection(float bias, float cameraClipZ, float4 positionOS)\n" +
+                    "float4 OmniToonOutlineProjection(out float4 outlinePositionOS, float bias, float cameraClipZ, float4 positionOS)\n" +
                     "{\n#if defined(UNITY_REVERSED_Z)\n" +
-                    "    if (unity_OrthoParams.w < 0.5 && OmniRadialUsesSharedUnityTransform() &&\n" +
+                    "    bool hasEye = OmniRadialUsesSharedUnityTransform();\n" +
+                    "    float3 eyeOS = hasEye ? TransformWorldToObject(_WorldSpaceCameraPos) : 0.0;\n" +
+                    // LogicalTransform の物は、CPU が高精度で求めた視点を使う。
+                    "#if defined(OMNI_TOON_OUTLINE_DEPTH)\n    if (!hasEye)\n    {\n" +
+                    "        float4 eyeHigh;\n        float3 eyeLow;\n        OmniRadialFacePlaneEyeObject(eyeHigh, eyeLow);\n" +
+                    "        hasEye = eyeHigh.w > 0.5;\n        eyeOS = eyeHigh.xyz + eyeLow;\n    }\n#endif\n" +
+                    "    if (unity_OrthoParams.w < 0.5 && hasEye &&\n" +
                     "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 && bias > -1.0 && bias != 0.0)\n" +
-                    "    {\n        float3 eyeOS = TransformWorldToObject(_WorldSpaceCameraPos);\n" +
-                    "        float3 shiftedOS = eyeOS + (positionOS.xyz - eyeOS) / (1.0 + bias);\n" +
-                    "        return TransformObjectToHClip(shiftedOS);\n    }\n#endif\n" +
+                    "    {\n" +
+                    "        positionOS.xyz = eyeOS + (positionOS.xyz - eyeOS) / (1.0 + bias);\n" +
+                    "        bias = 0.0;\n    }\n#endif\n" +
+                    "    outlinePositionOS = float4(positionOS.xyz, unity_OrthoParams.w > 0.5 ? bias * cameraClipZ : 0.0);\n" +
                     "    float4 clipPosition = TransformObjectToHClip(positionOS.xyz);\n" +
-                    "    clipPosition.z += bias * cameraClipZ;\n    return clipPosition;\n}\n\nVertexOutput vert(VertexInput v)"))
+                    "    clipPosition.z += bias * cameraClipZ;\n" +
+                    "#if defined(OMNI_TOON_OUTLINE_DEPTH)\n" +
+                    "    clipPosition = OmniFacePlaneRasterClip(OmniRadialLogicalNearRasterClip(clipPosition));\n#endif\n" +
+                    "    return clipPosition;\n}\n\nVertexOutput vert(VertexInput v)") ||
+                // 輪郭も色と同じ交点の深度を書く。ラスタの深度のままだと、輪郭の裏面が本体を覆う。
+                text.Contains("SV_Depth") || text.Contains("TEXCOORD4") ||
+                !TryReplaceOnce(ref text, "float3 bitangentDir : TEXCOORD3;",
+                    "float3 bitangentDir : TEXCOORD3;\n#if defined(OMNI_TOON_OUTLINE_DEPTH)\n" +
+                    "    float4 omniDepthPositionOS : TEXCOORD4;\n" +
+                    "    nointerpolation float4 omniFacePosition : TEXCOORD5;\n    nointerpolation float4 omniFaceRelative : TEXCOORD6;\n" +
+                    "    nointerpolation float omniDepthOffset : TEXCOORD7;\n" +
+                    "    UNITY_VERTEX_INPUT_INSTANCE_ID\n#endif") ||
+                !TryReplaceOnce(ref text, "VertexOutput o = (VertexOutput)0;",
+                    "VertexOutput o = (VertexOutput)0;\n    float4 outlinePositionOS = 0;") ||
+                !TryReplaceOnce(ref text, "return o;",
+                    "\n#if defined(OMNI_TOON_OUTLINE_DEPTH)\n    UNITY_TRANSFER_INSTANCE_ID(v, o);\n" +
+                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(outlinePositionOS.xyz);\n" +
+                    "    OmniFacePlaneVertex omniFace = OmniFacePlaneVertexValues(outlinePositionOS.xyz);\n" +
+                    "    o.omniFacePosition = omniFace.positionOS;\n    o.omniFaceRelative = omniFace.relative;\n" +
+                    "    o.omniDepthOffset = outlinePositionOS.w;\n#endif\n    return o;") ||
+                !TryReplaceOnce(ref text, "float4 frag(VertexOutput i) : SV_Target {",
+                    "float4 frag(VertexOutput i\n#if defined(OMNI_TOON_OUTLINE_DEPTH)\n    , out float omniOutputDepth : SV_Depth\n#endif\n" +
+                    ") : SV_Target {\n#if defined(OMNI_TOON_OUTLINE_DEPTH)\n    UNITY_SETUP_INSTANCE_ID(i);\n" +
+                    ToonFaceDepth("omniDepthPositionOS") +
+                    // 平行投影では、奥行きのずらしを深度へ直接足す。
+                    "    if (unity_OrthoParams.w > 0.5) omniOutputDepth = saturate(omniOutputDepth + i.omniDepthOffset);\n#endif"))
             {
                 FailUnityToonDxc(result, path);
                 return;
             }
-            text = text.Replace(assign, "o.pos = OmniToonOutlineProjection(_Offset_Z, _ClipCameraPos.z, ");
+            text = text.Replace(assign, "o.pos = OmniToonOutlineProjection(outlinePositionOS, omniOffsetZ, _ClipCameraPos.z, ");
             const string reason = "Project the expanded Toon outline vertices in the same space as the mesh.";
             result.Sidecars.Add(new KeyValuePair<string, string>(output, annotations == null ? text : AnnotateFork(original, text, reason)));
             result.Text = ApplyEdits(result.Text, edits);
             annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, reason);
         }
+
+        /// <summary>DepthNormals と同じ交点から画素の深度を求める部分です。色と輪郭で共有します。</summary>
+        private static string ToonFaceDepth(string depthPosition) =>
+            "    if (OmniFacePlaneActive())\n    {\n" +
+            "        OmniFacePlaneHit omniHit = OmniFacePlaneReadHit(\n" +
+            "            GetAttributeAtVertex(i.omniFacePosition, 0), GetAttributeAtVertex(i.omniFacePosition, 1), GetAttributeAtVertex(i.omniFacePosition, 2),\n" +
+            "            GetAttributeAtVertex(i.omniFaceRelative, 0), GetAttributeAtVertex(i.omniFaceRelative, 1), GetAttributeAtVertex(i.omniFaceRelative, 2),\n" +
+            "            i.pos);\n        if (!omniHit.valid) clip(-1.0f);\n" +
+            "        omniOutputDepth = OmniFacePlaneDepth(omniHit);\n    }\n    else\n" +
+            "        omniOutputDepth = OmniRadialResolveFragmentDepth(i." + depthPosition + ", i.pos.z, 1.0f, true);\n";
 
         private static string ToonDxcPath(string path) =>
             HlslSidecarMaterializer.DestinationPathFor("ToonDxc/" + path);

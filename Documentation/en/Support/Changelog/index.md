@@ -44,6 +44,8 @@ For the steps to take when upgrading, see the [Migration guide](../Migration/ind
 - Omni Core: In the Editor, Scene BRG now prepares the shader keywords that each Material uses before it draws. Previously, normal maps, emission, occlusion or lightmaps could be missing from the first image drawn with a new combination of keywords.
 - Omni Core: An out-of-date bake no longer hides objects that should be visible. Previously, static objects moved, resized or reordered after baking could disappear.
 - Omni Core: URP Depth of Field, Motion Blur, Lens Flare occlusion and Screen Space Reflection (Opaques Only) now look almost the same as in standard rendering when Logarithmic Rendering is on. Previously, they read the logarithmic depth, so focus distance, blur and reflections were wrong. The Scene View and stacked cameras that share depth are not covered.
+- Omni Core: Unity Toon Shader 0.16.1-preview now converts to Logarithmic Rendering, including outlines and the sample mirror. Toon objects no longer disappear when Depth Priming is on, outlines no longer cover the object, and additional lights shade like standard rendering in Forward+.
+- Omni Core: Opaque objects no longer pick up the directional light color that Unity sets for the sky when Logarithmic Rendering is on. Previously, custom shaders that read `_LightColor0` or `_WorldSpaceLightPos0` could show a different color than in standard rendering.
 
 ## [0.1.0]
 

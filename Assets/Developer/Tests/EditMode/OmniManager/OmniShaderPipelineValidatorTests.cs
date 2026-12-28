@@ -155,6 +155,69 @@ fragdata frag(v2f i) {
             Assert.AreEqual(custom, OmniFixedFunctionShaderConversion.TranslateKnownUrpFont(custom));
         }
 
+        // Unity Toon の鏡は、画素の深度まで書き換えられる形へ変換する。書き換えられないと、鏡の材質は診断表示になる。
+        [Test]
+        public void KnownToonMirror_ConvertsWithVerifiedInlineDepth()
+        {
+            const string path = "Assets/Samples/Mirror.shader";
+            var result = new VersionedShaderConverter().Patch(ToonMirrorSource, path,
+                OmniShaderGenerator.GetUniqueShaderName(path), new UnityShaderFileSystem());
+
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Parsed);
+            foreach (var diagnostic in result.Diagnostics)
+                Assert.IsFalse(diagnostic.IsNoteworthy, diagnostic.ToString());
+            StringAssert.Contains("OmniRadialResolveFragmentDepth(input.omniCustomDepthOS", result.Text);
+            Assert.IsTrue(OmniShaderPipelineValidator.TryValidateContract(ToonMirrorSource, path, result, out string error), error);
+        }
+
+        private const string ToonMirrorSource =
+            "Shader \"Hidden/UnityChan/MirrorReflection\"\n" +
+            "{\n" +
+            "    Properties\n" +
+            "    {\n" +
+            "        _MainTex (\"Base (RGB)\", 2D) = \"white\" {}\n" +
+            "        [HideInInspector] _ReflectionTex (\"\", 2D) = \"white\" {}\n" +
+            "    }\n" +
+            "    SubShader\n" +
+            "    {\n" +
+            "        Tags { \"RenderType\"=\"Opaque\" }\n" +
+            "        LOD 100\n" +
+            "\n" +
+            "        Pass {\n" +
+            "            CGPROGRAM\n" +
+            "            #pragma vertex vert\n" +
+            "            #pragma fragment frag\n" +
+            "            #include \"UnityCG.cginc\"\n" +
+            "            struct v2f\n" +
+            "            {\n" +
+            "                float2 uv : TEXCOORD0;\n" +
+            "                float4 refl : TEXCOORD1;\n" +
+            "                float4 pos : SV_POSITION;\n" +
+            "            };\n" +
+            "            float4 _MainTex_ST;\n" +
+            "            v2f vert(float4 pos : POSITION, float2 uv : TEXCOORD0)\n" +
+            "            {\n" +
+            "                v2f o;\n" +
+            "                o.pos = UnityObjectToClipPos (pos);\n" +
+            "                o.uv = TRANSFORM_TEX(uv, _MainTex);\n" +
+            "                o.refl = ComputeScreenPos (o.pos);\n" +
+            "                return o;\n" +
+            "            }\n" +
+            "            sampler2D _MainTex;\n" +
+            "            sampler2D _ReflectionTex;\n" +
+            "            fixed4 frag(v2f i) : SV_Target\n" +
+            "            {\n" +
+            "                fixed4 wcoord = (i.refl.xyzw/i.refl.w);\n" +
+            "                fixed4 tex = tex2D(_MainTex, i.uv);\n" +
+            "                fixed4 refl = tex2Dproj(_ReflectionTex, UNITY_PROJ_COORD(wcoord));\n" +
+            "                return tex * refl;\n" +
+            "            }\n" +
+            "            ENDCG\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n";
+
         [Test]
         public void PerspectiveInterpolation_GpuMatchesPhysicalValueAndGradient()
         {

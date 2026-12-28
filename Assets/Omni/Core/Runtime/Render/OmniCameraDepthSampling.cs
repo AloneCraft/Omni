@@ -372,6 +372,9 @@ namespace Omni
         // A projected sky can be closer than valid H2 float codes. Draw it into color
         // before opaques, without comparing two different depth encodings.
         private Camera m_SkyCamera;
+        // Unity は空を描く時に、空のための平行光の値を全体へ設定します。標準では不透明の後に設定されます。
+        private static readonly int s_SkyLightColor = Shader.PropertyToID("_LightColor0");
+        private static readonly int s_SkyLightPosition = Shader.PropertyToID("_WorldSpaceLightPos0");
         private static readonly H2SkyPass s_DrawSky = new(false);
         private static readonly H2SkyPass s_RestoreSky = new(true);
 
@@ -395,16 +398,38 @@ namespace Omni
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
             {
                 var state = frame.Get<OmniCameraDepthSampling>();
-                if (restore) { state.RestoreSkybox(); return; }
                 var camera = frame.Get<UniversalCameraData>().camera;
-                if (!state.m_LinearAttachment || camera.clearFlags != CameraClearFlags.Skybox) return;
+                if (restore)
+                {
+                    if (!state.m_SkyCamera) return;
+                    state.RestoreSkybox();
+                }
+                else if (!state.m_LinearAttachment || camera.clearFlags != CameraClearFlags.Skybox) return;
                 var material = camera.TryGetComponent<Skybox>(out var sky) ? sky.material : RenderSettings.skybox;
                 if (!material) return;
-                using var builder = graph.AddRasterRenderPass<SkyData>("Omni H2 Sky Background", out var data);
+                using var builder = graph.AddRasterRenderPass<SkyData>(
+                    restore ? "Omni H2 Sky Light" : "Omni H2 Sky Background", out var data);
                 data.List = graph.CreateSkyboxRendererList(camera);
                 builder.UseRendererList(data.List);
                 builder.SetRenderAttachment(frame.Get<UniversalResourceData>().activeColorTexture, 0, AccessFlags.Write);
-                builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) => ctx.cmd.DrawRendererList(skyData.List));
+                builder.AllowGlobalStateModification(true);
+                if (restore)
+                {
+                    // 透明の物には標準と同じ値が届くよう、画素を描かずに空の光だけを設定し直します。
+                    builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) =>
+                    {
+                        ctx.cmd.EnableScissorRect(Rect.zero);
+                        ctx.cmd.DrawRendererList(skyData.List);
+                        ctx.cmd.DisableScissorRect();
+                    });
+                    return;
+                }
+                builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) =>
+                {
+                    ctx.cmd.DrawRendererList(skyData.List);
+                    ctx.cmd.SetGlobalVector(s_SkyLightColor, Vector4.zero);
+                    ctx.cmd.SetGlobalVector(s_SkyLightPosition, Vector4.zero);
+                });
                 // URP checks clearFlags while recording its own sky pass. Restore on
                 // the same graph and also on context reset if recording is interrupted.
                 state.m_SkyCamera = camera;

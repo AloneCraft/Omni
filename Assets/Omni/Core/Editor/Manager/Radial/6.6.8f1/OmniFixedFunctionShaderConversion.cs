@@ -133,7 +133,6 @@ namespace Omni.Editor.Manager.Radial
                 "            {\n" +
                 "                float4 positionCS : SV_POSITION;\n" +
                 "                float2 uv : TEXCOORD0;\n" +
-                "                float4 reflectionScreen : TEXCOORD1;\n" +
                 "                UNITY_VERTEX_OUTPUT_STEREO\n" +
                 "            };\n" +
                 "\n" +
@@ -144,15 +143,14 @@ namespace Omni.Editor.Manager.Radial
                 "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
                 "                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);\n" +
                 "                output.uv = TRANSFORM_TEX(input.uv, _MainTex);\n" +
-                "                // Use the mirror surface's raster position so the projected UV uses the same W as interpolation.\n" +
-                "                output.reflectionScreen = ComputeScreenPos(output.positionCS);\n" +
                 "                return output;\n" +
                 "            }\n" +
                 "\n" +
                 "            half4 MirrorFragment(MirrorVaryings input) : SV_Target\n" +
                 "            {\n" +
                 "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
-                "                float2 reflectionUv = input.reflectionScreen.xy / input.reflectionScreen.w;\n" +
+                "                // The pixel position gives the projected UV without a second use of the clip position.\n" +
+                "                float2 reflectionUv = GetNormalizedScreenSpaceUV(input.positionCS);\n" +
                 "                half4 baseColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);\n" +
                 "                half4 reflection = SAMPLE_TEXTURE2D(_ReflectionTex, sampler_ReflectionTex, reflectionUv);\n" +
                 "                return baseColor * reflection;\n" +

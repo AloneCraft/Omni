@@ -142,16 +142,22 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Text, Does.Contain("#pragma use_dxc"));
             var root = result.Sidecars.Single(x => x.Key.EndsWith("/UniversalToonBody.hlsl", StringComparison.Ordinal));
             Assert.That(result.Text, Does.Contain(root.Key));
-            Assert.That(root.Value, Does.Contain("o.pos = TransformObjectToHClip(v.vertex.xyz);"));
+            Assert.That(root.Value, Does.Contain(
+                "o.pos = OmniFacePlaneRasterClip(OmniRadialLogicalNearRasterClip(TransformObjectToHClip(v.vertex.xyz)));"));
+            Assert.That(root.Value, Does.Contain("nointerpolation float4 omniFacePosition : TEXCOORD13;"));
             Assert.That(root.Value, Does.Contain("o.uv0 *= o.omniUvWeight;"));
             Assert.That(root.Value, Does.Contain("o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);"));
             foreach (var variant in result.Sidecars.Where(x => x.Key != root.Key))
             {
                 Assert.That(root.Value, Does.Contain(variant.Key));
                 Assert.That(variant.Value, Does.Contain("input.omniDepthPositionOS = i.omniToonDepthPositionOS;"));
+                // 深度を先書きする設定で色が消えないよう、DepthNormals と同じ深度を書く。
+                Assert.That(variant.Value, Does.Contain("out float omniOutputDepth : SV_Depth"));
+                Assert.That(variant.Value, Does.Contain("omniOutputDepth = OmniFacePlaneDepth(omniHit);"));
                 Assert.That(variant.Value, Does.Contain("inout float2 omniShadeSteps"));
                 Assert.That(variant.Value, Does.Contain("omniShadeSteps = saturate(omniShadeSteps + _StepOffset);"));
-                Assert.That(variant.Value, Does.Contain("!USE_CLUSTER_LIGHT_LOOP && !USE_FORWARD_PLUS"));
+                // 標準の描画は Forward+ でも境界値を引き継ぐ。
+                Assert.That(variant.Value, Does.Not.Contain("!USE_CLUSTER_LIGHT_LOOP"));
                 Assert.That(variant.Value, Does.Contain("omniShadeSteps.y;"));
                 Assert.That(variant.Value, Does.Contain("i.uv0 *= invUvWeight;"));
                 Assert.That(variant.Value, Does.Contain("float omniMatCapRotation = _Rotate_MatCapUV;"));
@@ -190,6 +196,68 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Sidecars, Is.Empty);
         }
 
+        // DXC は材質の値への代入を受け付けない。輪郭線の頂点と画素は局所値だけを書き換える。
+        [Test]
+        public void Apply_UnityToonOutlineDoesNotWriteMaterialValues()
+        {
+            FakeFileSystem files = UnityToonFiles();
+            files.Files[UnityToonOutline] = OutlineSource;
+
+            var result = HlslShaderRelativeIncludeFork.Apply(OutlineShader(false), UnityToonRoot + "UnityToon.shader", files);
+
+            Assert.That(result.FailureReason, Is.Null);
+            string outline = result.Sidecars.Single(x => x.Key.EndsWith("/UniversalToonOutline.hlsl", StringComparison.Ordinal)).Value;
+            Assert.That(outline, Does.Not.Match(@"(?m)^\s*(_Offset_Z|_Color)\s*="));
+            Assert.That(outline, Does.Contain("float omniOffsetZ = _Offset_Z * -0.01;"));
+            Assert.That(outline, Does.Contain("float omniOffsetZ = _Offset_Z * 0.01;"));
+            Assert.That(outline.Split(new[] { "OmniToonOutlineProjection(outlinePositionOS, omniOffsetZ, _ClipCameraPos.z, " },
+                StringSplitOptions.None).Length, Is.EqualTo(3));
+        }
+
+        // 色が交点の深度を書く SubShader だけで、輪郭も同じ深度を書く。片方だけだと輪郭が本体を覆う。
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Apply_UnityToonOutlineWritesFaceDepthOnlyWithFacePlaneColor(bool facePlane)
+        {
+            FakeFileSystem files = UnityToonFiles();
+            files.Files[UnityToonOutline] = OutlineSource;
+
+            var result = HlslShaderRelativeIncludeFork.Apply(OutlineShader(facePlane), UnityToonRoot + "UnityToon.shader", files);
+
+            Assert.That(result.FailureReason, Is.Null);
+            Assert.That(result.Text.Contains("#define OMNI_TOON_OUTLINE_DEPTH 1"), Is.EqualTo(facePlane));
+            Assert.That(result.Text.Contains("#pragma use_dxc"), Is.EqualTo(facePlane));
+            string outline = result.Sidecars.Single(x => x.Key.EndsWith("/UniversalToonOutline.hlsl", StringComparison.Ordinal)).Value;
+            Assert.That(outline, Does.Contain("#if defined(OMNI_TOON_OUTLINE_DEPTH)\n    , out float omniOutputDepth : SV_Depth\n#endif"));
+            Assert.That(outline, Does.Contain("omniOutputDepth = OmniFacePlaneDepth(omniHit);"));
+        }
+
+        [Test]
+        public void Apply_UnityToonOutlineWithUnrecognizedOffsetPublishesNoSidecars()
+        {
+            FakeFileSystem files = UnityToonFiles();
+            files.Files[UnityToonOutline] = OutlineSource.Replace("_Offset_Z * -0.01;", "_Offset_Z * -0.02;");
+
+            var result = HlslShaderRelativeIncludeFork.Apply(OutlineShader(false), UnityToonRoot + "UnityToon.shader", files);
+
+            Assert.That(result.FailureReason, Is.Not.Empty);
+            Assert.That(result.Text, Is.Null);
+            Assert.That(result.Sidecars, Is.Empty);
+        }
+
+        private const string UnityToonOutline = UnityToonRoot + "URP/UniversalToonOutline.hlsl";
+        private const string OutlineSource =
+            "#include \"../../Shaders/UTSLighting.hlsl\"\nstruct VertexOutput {\n    float3 bitangentDir : TEXCOORD3;\n};\n" +
+            "VertexOutput vert(VertexInput v) {\n    VertexOutput o = (VertexOutput)0;\n" +
+            "#if defined(UNITY_REVERSED_Z)\n    _Offset_Z = _Offset_Z * -0.01;\n#else\n    _Offset_Z = _Offset_Z * 0.01;\n#endif\n" +
+            "#ifdef _OUTLINE_NML\n    o.pos = UnityObjectToClipPos(a);\n#else\n    o.pos = UnityObjectToClipPos(b);\n#endif\n" +
+            "    o.pos.z = o.pos.z + _Offset_Z * _ClipCameraPos.z;\n    return o;\n}\n" +
+            "float4 frag(VertexOutput i) : SV_Target {\n    _Color = _BaseColor;\n    return _BaseColor;\n}\n";
+
+        private static string OutlineShader(bool facePlane) =>
+            "Shader \"Fixture/Toon\" {\nSubShader { " + (facePlane ? "Tags { \"OmniRadialDepth\" = \"FacePlane\" } " : "") + "Pass {\nHLSLPROGRAM\n#include \"" +
+            OmniProductPaths.Combine("Runtime/Sharders/RadialVertexInject.hlsl") + "\"\n#include \"" + UnityToonOutline + "\"\nENDHLSL\n} }\n}";
+
         private static string ToonShader(bool patchedFacePlane)
         {
             string face = patchedFacePlane
@@ -209,13 +277,14 @@ namespace Omni.Editor.Manager.Tests
                 "void vert() { o.pos = UnityObjectToClipPos(v.vertex); }\n#if _SHADINGGRADEMAP\n#include \"" + ToonGrade +
                 "\"\n#else\n#include \"" + ToonFeather + "\"\n#endif\n";
             const string variant = "#include \"../../Shaders/UTSLighting.hlsl\"\n" +
-                "float3 frag() {\n" +
+                "void frag(VertexOutput i, out float4 finalRGBA : SV_Target0) {\n" +
+                "    const float3 normalDir = normalize(i.normalDir);\n" +
                 "    const float2 Set_UV0 = i.uv0;\n" +
                 "    InitializeInputData(input, surfaceData.normalTS, inputData);\n" +
                 "    float3 _Right_Axis = cross(_Camera_Front, _Up_Unit);\n" +
                 "    _Rotate_MatCapUV = -1 * _Rotate_MatCapUV;\n" +
                 "    float rotation = (_Rotate_MatCapUV * 3.141592654);\n" +
-                "#ifdef _EMISSIVE_SIMPLE\n    emissive = 1;\n#endif\n    return emissive;\n}\n";
+                "#ifdef _EMISSIVE_SIMPLE\n    emissive = 1;\n#endif\n    finalRGBA = float4(emissive, 1);\n}\n";
             string WithAdditionalLights(bool grade)
             {
                 string fn = grade ? "ProcessAdditionalLightSG" : "ProcessAdditionalLight";
@@ -226,7 +295,7 @@ namespace Omni.Editor.Manager.Tests
                       "float shadeColorStep = saturate(_ShadeColor_Step + _StepOffset);";
                 string call = $"float3 perLightContribution = {fn}(index);";
                 return $"float3 {fn}(uint index) {{\n{steps}\nreturn 0;\n}}\n" +
-                    variant.Replace("float3 frag() {", "float3 frag() {\nfloat3 pointLightColor = 0;\n" +
+                    variant.Replace("normalize(i.normalDir);\n", "normalize(i.normalDir);\nfloat3 pointLightColor = 0;\n" +
                         "#if USE_CLUSTER_LIGHT_LOOP\n" + call + "\n#endif\n{\n" + call + "\n}");
             }
 
