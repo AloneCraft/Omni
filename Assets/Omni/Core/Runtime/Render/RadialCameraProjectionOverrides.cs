@@ -297,6 +297,8 @@ namespace Omni
             }
 
             Matrix4x4 culling = camera.cullingMatrix;
+            // 有限でない行列は比べても一致せず、代入するとUnityがエラーにします。
+            if(!RadialObserverCulling.IsFinite(culling)) return;
 
             if(mappedFar<state.FarClipPlane)
             {

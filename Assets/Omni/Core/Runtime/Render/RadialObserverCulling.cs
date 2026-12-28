@@ -370,7 +370,7 @@ namespace Omni
             return maximum * Mathf.Sqrt((x * x) + (y * y) + (z * z));
         }
 
-        private static bool IsFinite(Matrix4x4 matrix)
+        internal static bool IsFinite(Matrix4x4 matrix)
         {
             for (int row = 0; row < 4; row++)
             {
