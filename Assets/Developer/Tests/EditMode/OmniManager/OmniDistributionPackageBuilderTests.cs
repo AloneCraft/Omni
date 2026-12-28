@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Omni.Development.ShaderManufacturing;
 using NUnit.Framework;
 
@@ -199,6 +200,52 @@ namespace Omni.Editor.Manager.Tests
                 externalExperimental: true);
             Assert.That(rewritten, Is.EqualTo(
                 "Packages/com.alonecraft.omni.experimental/VirtualGeometry/Runtime/Example.compute"));
+        }
+
+        /// <summary>同じ値を 2 か所に書いているので、食い違いを見つけます。依存の版は、開発に使う manifest と同じにします。</summary>
+        [Test]
+        public void PackageJson_MatchesTheDistributionDefinition()
+        {
+            string json = OmniDistributionPackageBuilder.BuildPackageJson();
+            var package = UnityEngine.JsonUtility.FromJson<PackageFile>(json);
+            var definition = UnityEngine.JsonUtility.FromJson<DistributionFile>(
+                File.ReadAllText(OmniDistributionPackageBuilder.SigningSettingsPath));
+            Assert.That(package.unity + "." + package.unityRelease, Is.EqualTo(definition.minimumUnity));
+            Assert.That(package.name, Is.EqualTo(definition.core.name));
+            Assert.That(package.displayName, Is.EqualTo(definition.core.displayName));
+            Assert.That(package.description, Is.EqualTo(definition.core.description));
+            Assert.That(package.keywords, Is.EqualTo(definition.core.keywords));
+            Assert.That(package.license, Is.EqualTo(definition.license));
+            Assert.That(package.author.name, Is.EqualTo(definition.publisherName));
+
+            string dependencyText = Regex.Match(json, "\"dependencies\"\\s*:\\s*\\{([^}]*)\\}").Groups[1].Value;
+            Match[] dependencies = Regex.Matches(dependencyText, "\"([^\"]+)\"\\s*:\\s*\"([^\"]+)\"").Cast<Match>().ToArray();
+            Assert.That(dependencies.Select(x => x.Groups[1].Value), Is.EqualTo(definition.core.dependencies));
+            string installed = File.ReadAllText("Packages/packages-lock.json");
+            foreach (Match dependency in dependencies)
+            {
+                string name = dependency.Groups[1].Value;
+                Match version = Regex.Match(installed, "\"" + Regex.Escape(name) + "\"\\s*:\\s*\\{\\s*\"version\"\\s*:\\s*\"([^\"]+)\"");
+                Assert.That(dependency.Groups[2].Value, Is.EqualTo(version.Groups[1].Value), name);
+            }
+        }
+
+        [Serializable] private sealed class PackageFile
+        {
+            public string name, displayName, unity, unityRelease, license, description;
+            public string[] keywords;
+            public PackageAuthor author;
+        }
+        [Serializable] private sealed class PackageAuthor { public string name; }
+        [Serializable] private sealed class DistributionFile
+        {
+            public string minimumUnity, license, publisherName;
+            public DistributionCore core;
+        }
+        [Serializable] private sealed class DistributionCore
+        {
+            public string name, displayName, description;
+            public string[] keywords, dependencies;
         }
 
         [Test]
