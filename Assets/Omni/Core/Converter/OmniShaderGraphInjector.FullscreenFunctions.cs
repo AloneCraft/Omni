@@ -101,7 +101,8 @@ namespace Omni.Converter
 
         // A hand-written inverse projection expects device depth in UNITY_MATRIX_P's range.
         // Adapt a verified depth read without changing the custom function's hit rules.
-        internal static byte[] WrapInverseProjectionDepthReaders(byte[] graphBytes)
+        // writeWrappers = false only computes the graph bytes (used to check whether a copy is current).
+        internal static byte[] WrapInverseProjectionDepthReaders(byte[] graphBytes, bool writeWrappers = true)
         {
             string graph = Encoding.UTF8.GetString(graphBytes);
             var replacements = new Dictionary<string, string>();
@@ -126,7 +127,8 @@ namespace Omni.Converter
                     "#endif\n#include \"" + path + "\"\n" +
                     "#if defined(OMNI_RADIAL_GRAPH_PHYSICAL_SCENE_DEPTH) && defined(REQUIRE_DEPTH_TEXTURE)\n" +
                     "#undef SampleSceneDepth\n#define SampleSceneDepth(uv) OmniRadialGraphPhysicalSceneDepth(uv)\n#endif\n";
-                WriteFunctionInclude(FullscreenFunctionWrapperFolder + "/" + wrapperGuid + ".hlsl", wrapperGuid, content);
+                if (writeWrappers)
+                    WriteFunctionInclude(FullscreenFunctionWrapperFolder + "/" + wrapperGuid + ".hlsl", wrapperGuid, content);
                 replacements[guid] = wrapperGuid;
             }
             string result = s_FunctionSourcePattern.Replace(graph, match =>

@@ -20,7 +20,7 @@ Omni は、元の Shader をコピーし、コピーのほうへ対数の処理�
 - **見分け方**: Material で選べる手書きの Shader の対数版は、Shader の名前が `Omni/Radial/` で始まります。例: `Omni/Radial/Art/Rock`。
 - **対応**: 対数版の GUID は、元の Shader の GUID から計算します。対応の一覧は保存しません。元を移動しても、対数版を消して作り直しても、Material の参照は切れません。
 - **1 対 1**: 元の Shader 1 つに、対数版は 1 つです。同じ Shader を使う Material は、同じ対数版を使います。
-- **直すとき**: 元の Shader を直し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直します。Shader Graph は、対数版のファイルを消してから切り替え直します。対数版は手で編集しません。自作の Shader の対数版への編集は、次の更新で上書きされます。同梱の対数版を編集すると、中身が合わないとして使えなくなります。
+- **直すとき**: 元の Shader を直し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直します。Shader Graph も同じです。対数版は手で編集しません。自作の Shader の対数版への編集は、次の更新で上書きされます。同梱の対数版を編集すると、中身が合わないとして使えなくなります。
 - **変換できないとき**: 対数版は使わず、Material は診断表示になります。直すか、[代わりの Shader を登録](shader-conversion.md#設定項目)します。
 
 Material の参照がどう替わるかは、[マテリアルの管理の図](materials.md#しくみ)で確かめられます。

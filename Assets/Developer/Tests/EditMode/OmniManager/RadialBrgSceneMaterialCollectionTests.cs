@@ -1432,7 +1432,7 @@ namespace Omni.Editor.Manager.Tests
 
                 // この Material は sidecar の不足ではなく「BRG の元の Material か対応する Shader が無い」で止まる。
                 // 効かない直し方（sidecar の全体生成）を添えない。
-                StringAssert.DoesNotContain("Generate Scene BRG sidecars", thrown.Message);
+                StringAssert.DoesNotContain("Generate for Build Settings Scenes", thrown.Message);
             }
         }
 
@@ -1448,7 +1448,7 @@ namespace Omni.Editor.Manager.Tests
                              "Scene BRG manifest is missing.",
                          })
                 {
-                    StringAssert.Contains("Generate Scene BRG sidecars",
+                    StringAssert.Contains("Generate for Build Settings Scenes…",
                         RadialBrgSceneManifestBuildProcessor.ComposeFailureMessage(reason), reason);
                     StringAssert.StartsWith(reason, RadialBrgSceneManifestBuildProcessor.ComposeFailureMessage(reason));
                 }

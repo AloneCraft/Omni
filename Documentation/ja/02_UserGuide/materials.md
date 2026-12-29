@@ -47,7 +47,7 @@ Material の替え方は 2 つです。書き換えられる Material は、Shad
 | 場面 | すること | しないこと |
 | --- | --- | --- |
 | 色やテクスチャを変える | 元の Material を編集する。`Assets/` の普通の Material は、対数のままでも編集できる | `Assets/` に元がある複製を編集する(次の切り替えで元の値に戻る) |
-| Shader を直す | 元の Shader を編集し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直す。Shader Graph は、対数版のファイルを消してから切り替え直す | `Assets/Radial` の Shader を編集する(次の更新で上書きされる) |
+| Shader を直す | 元の Shader を編集し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直す。Shader Graph も同じ | `Assets/Radial` の Shader を編集する(次の更新で上書きされる) |
 | ファイルを移動する、名前を変える | 元のファイルを、Unity の Project ウィンドウで動かす | `Assets/Radial` の中を並べ替える |
 | チームで共有する | `Assets/Radial` を `.meta` ごと、`ProjectSettings/Omni/RenderingMode.json` と一緒にバージョン管理へ入れる | 元の `.meta` を入れ忘れる |
 | `Assets/Radial` を入れずに受け取った | Omni Manager で一度切り替える。対数版と複製が作り直される | 切れた参照を手で付け直す |

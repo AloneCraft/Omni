@@ -13,8 +13,9 @@ namespace Omni.Editor.Build
 {
     /// <summary>
     /// Player Buildの前に、対数（Radial）版の標準URP Shaderが利用者の環境に揃っていることを保証します。
-    /// 標準URP Shaderの対数版は同梱せず、対数への切替の準備の段で<c>Assets/Radial</c>（追跡しない）へ生成するため、
-    /// 新しく取得したプロジェクトやCIの作業ツリーでは、ビルドの前に生成が要ります。
+    /// 標準URP Shaderの対数版は、Unity と URP の組ごとに同梱していて、対数への切替のときに<c>Assets/Radial</c>へ入ります。
+    /// ビルドの前には、入っている物が同梱の記録と同じで、エラーが無いことを確かめます。自作のShaderの対数版は、
+    /// <c>Assets/Radial</c>を入れずに取得したプロジェクトやCIの作業ツリーでは、ここで作ります。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -59,7 +60,7 @@ namespace Omni.Editor.Build
         }
 
         /// <summary>
-        /// 対数が要るビルドの前に、対数版を今の変換器で作り直し、変換保証の判定をビルドログへ系統ごとに1行で出し、
+        /// 対数が要るビルドの前に、標準URP Shaderの対数版が使えることを確かめ、変換保証の判定をビルドログへ系統ごとに1行で出し、
         /// 読み込み済みのSSAO featureのshader cacheを共有resourceへ揃えます。
         /// 生成できない、「変換不能」がある、または生成後も揃わないときは<see cref="BuildFailedException"/>を投げます
         /// （ビルドを始めてはいけません）。「検査のみ合格」では止めません。対数が要らなければ何もしません。
@@ -86,8 +87,8 @@ namespace Omni.Editor.Build
             OmniMissingShaderCopies.Restore();
             OmniMaterialShaderSwitchService.RestoreMissingCopies(OmniMaterialShaderSwitchService.ReferenceScope.ProjectAssets);
 
-            // 生成物が揃っていても作り直しを頼みます。古い変換器の出力をそのままビルドに入れないためと、
-            // 変換保証の判定は生成の門の中でだけ付くためです。作り直しはEditorのドメインにつき1回です。
+            // 揃っていても、生成の入口を通します。同梱の対数版は、作り直さずに中身を照合して使います（変わっていれば止めます）。
+            // 同梱に無い物は、今の変換器で作り直し、変換保証の判定を付けます。Editorのドメインにつき1回です。
             Debug.Log(OmniL10n.Tr(
                 "[Omni][Build Preparation] Preparing the logarithmic versions of the standard URP Shaders (reason: {0}).",
                 why));

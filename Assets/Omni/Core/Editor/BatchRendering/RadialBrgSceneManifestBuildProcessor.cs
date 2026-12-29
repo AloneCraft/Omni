@@ -18,13 +18,13 @@ namespace Omni.Editor.BatchRendering
 
         /// <summary>
         /// sidecar の不足・古さ（<c>BRG sidecar is missing/stale</c>、<c>Scene BRG manifest is missing</c>）は、Scene の処理で初めて分かる。
-        /// このときだけ、直し方（Manager の Scene BRG タブで全体生成）を添える。Material や Shader の失敗には、効かない直し方を添えない。
+        /// このときだけ、直し方（Omni Manager の「一括描画（BRG）」タブで全体生成）を添える。Material や Shader の失敗には、効かない直し方を添えない。
         /// </summary>
         internal static string ComposeFailureMessage(string reason)
         {
             if (!IsSidecarRelated(reason)) return reason;
             return reason + " " + OmniL10n.Tr(
-                "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again.");
+                "In Omni Manager, open the \"Batched rendering (BRG)\" tab and press \"Generate for Build Settings Scenes…\", then build again.");
         }
 
         internal static bool IsSidecarRelated(string reason)

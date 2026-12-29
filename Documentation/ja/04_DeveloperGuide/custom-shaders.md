@@ -110,7 +110,7 @@ Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替え
 
 ### 静的な確認
 
-1. **Console を見る。** 生成の直後に、`[OmniShaderGen]` と `[RadialConverter]` の行に、自分のシェーダーの Warning / Error が 0 件であること。`.shader` を直したときは、Shaders タブの「対数版を更新」を押すか、切替をやり直します。`.shadergraph` を直したときは、`Assets/Radial/User/` の下の該当ファイルを消してから、切替をやり直します(どちらも、編集しただけでは作り直されません)。
+1. **Console を見る。** 生成の直後に、`[OmniShaderGen]` と `[RadialConverter]` の行に、自分のシェーダーの Warning / Error が 0 件であること。`.shader` や `.shadergraph` を直したときは、Shaders タブの「対数版を更新」を押すか、切替をやり直します(編集しただけでは作り直されません)。
 2. **生成物を開く。** `Assets/Radial/User/` の下の、元の Assets からの相対パスの `.shader` を開き、次を見ます。
    - 頂点関数を呼ぶ各 Pass(`ShadowCaster` と `Meta` を除く)に、`#define OMNI_RADIAL_EXPECT_ACTIVE 1` と `RadialVertexInject.hlsl` の include が 1 つずつあること。
    - Properties に `_RadialGlobal_UseRadialTransform` があること(無ければ、注入された Pass が 1 つも無いことを示します)。

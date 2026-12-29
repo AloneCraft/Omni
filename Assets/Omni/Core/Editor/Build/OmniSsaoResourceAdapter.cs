@@ -14,7 +14,7 @@ namespace Omni.Editor.Build
     /// URPのSSAO core resourceを、Omniが利用者の環境に生成したRadial/Standard両対応shaderへ
     /// 接続します。参照は、URPの全体設定の資産に保存された項目を、公開の<see cref="SerializedObject"/>で読み書きします。
     /// 保存の形が変わった場合はFail Closedします（Unity／URPの版の一致は求めません）。
-    /// 生成物（<c>Assets/Radial</c>）は追跡しないため、無い環境ではURP原本のまま使い、対数への切替で生成して接続します。
+    /// <c>Assets/Radial</c>に生成物が無い環境ではURP原本のまま使い、対数への切替で生成して接続します。
     /// 接続後に生成物が失われても、起動時と切替の前にURP原本へ戻します（自己修復）。
     /// </summary>
     /// <remarks>
@@ -194,7 +194,7 @@ namespace Omni.Editor.Build
             Shader source = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
             if (source == null || !TryWriteSharedShader(source, out _))
                 return false;
-            message = "The Omni SSAO shader was missing (Assets/Radial is not tracked); restored the URP SSAO shader.";
+            message = "The Omni SSAO shader was missing (not found in Assets/Radial); restored the URP SSAO shader.";
             Debug.LogWarning("[Omni SSAO] " + message);
             return true;
         }
