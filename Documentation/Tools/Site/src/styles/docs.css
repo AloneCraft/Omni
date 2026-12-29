@@ -62,6 +62,29 @@
 	padding: 0.25rem 0;
 }
 
+/* 左の目次と上の帯を、ほかの製品の文書(public/docs-menu.css)と同じ見た目にする。 */
+header.header { background: #f6f6f4; }
+:root:not([data-theme='light']) header.header { background: #111214; }
+header.header .site-title { color: #1b1c1e; font-size: 0.95rem; letter-spacing: 0.04em; }
+:root:not([data-theme='light']) header.header .site-title { color: #e9eaec; }
+@media (min-width: 50rem) { :root { --sl-sidebar-width: 16rem; } }
+#starlight__sidebar .top-level > li > a,
+#starlight__sidebar .top-level > li > details > summary .group-label > span { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 400; }
+#starlight__sidebar .top-level > li { border: 0; margin-top: 0; padding-top: 0; }
+#starlight__sidebar a[aria-current='page'],
+:root[data-theme='light'] #starlight__sidebar a[aria-current='page'] { background: var(--sl-color-accent-low); color: var(--sl-color-white); font-weight: 600; }
+#starlight__sidebar [data-ac-icon]::before,
+#starlight__sidebar .top-level > li:nth-child(4) > details > summary .group-label > span::before,
+#starlight__sidebar .top-level > li:nth-child(5) > details > summary .group-label > span::before { content: ''; width: 1.05rem; height: 1.05rem; flex: none; background: currentColor; mask: var(--ac-icon) center / contain no-repeat; }
+#starlight__sidebar .top-level > li:nth-child(4) { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM17 7h2v13h-2%22/%3E%3C/svg%3E"); }
+#starlight__sidebar .top-level > li:nth-child(5) { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9 4C6 4 8 11 4 12c4 1 2 8 5 8M15 4c3 0 1 7 5 8-4 1-2 8-5 8%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='home'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 11l8-7 8 7M6 10v10h12V10%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='picture'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect x=%223%22 y=%225%22 width=%2218%22 height=%2214%22 rx=%222%22/%3E%3Cpath d=%22M3 16l5-5 4 4 3-3 6 6%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='gear'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223%22/%3E%3Cpath d=%22M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='history'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22M12 7v5l4 2%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='download'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4v11M7 11l5 5 5-5M5 20h14%22/%3E%3C/svg%3E"); }
+#starlight__sidebar [data-ac-icon='code'] { --ac-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.7%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9 7l-5 5 5 5M15 7l5 5-5 5%22/%3E%3C/svg%3E"); }
+
 /* 補足の節は畳んでおく(見出しは残る)。 */
 .sl-markdown-content details.omni-fold > summary {
 	cursor: pointer;

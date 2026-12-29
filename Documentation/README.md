@@ -74,6 +74,8 @@ node Documentation/Tools/docs.mjs help
 4. 公開先で `npm run build` と `npm run check:links` を通します。
 5. 公開先で、枝を `main` へ入れます。
 
+文書の見た目(公開先の `src/styles/omni-docs.css`)の元は `Tools/Site/src/styles/docs.css` です。書き出すたびに上書きするので、公開先では直さず、元を直します。
+
 目次と数式の設定(`astro.config.mjs`)と、古い URL の転送(`src/generated/omni-old-redirects.json`)は、公開先の側で持ちます。
 
 ## ページを書く
