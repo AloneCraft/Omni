@@ -25,8 +25,6 @@ namespace Omni.Editor.Manager.Tests
                 Entry("Assets/CustomRadial.mat", MaterialShaderUsageKind.CustomRadial),
                 Entry("Assets/Diagnostic.mat", MaterialShaderUsageKind.DiagnosticRadial),
                 Entry("Assets/Missing.mat", MaterialShaderUsageKind.Missing),
-                Entry("Assets/Conflict.mat", MaterialShaderUsageKind.UrpStandard,
-                    radialState: RadialVersionState.ManualConflict),
                 null,
             };
 
@@ -38,7 +36,6 @@ namespace Omni.Editor.Manager.Tests
                     "Assets/CustomRadial.mat",
                     "Assets/Diagnostic.mat",
                     "Assets/Missing.mat",
-                    "Assets/Conflict.mat",
                 }));
         }
 

@@ -239,7 +239,6 @@ pages:
     identifiers:
       - OMNI_RADIAL_MODE_SMOOTHLOG
       - OMNI_RADIAL_MODE_IDENTITY
-      - OMNI_RADIAL_HOOKS_DISABLED
       - OMNI_RADIAL_EXPECT_ACTIVE
 
 # イベントのほかに、コールバックを受け取る公開メンバー(イベントとコールバックの一覧に載せる)。

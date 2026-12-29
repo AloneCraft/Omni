@@ -2,7 +2,7 @@
 id: api.shader-injection
 status: draft
 description: The directives that Omni's converter reads (statements that reject a conversion, per-pass diagnostics, defines that turn off a hook, and so on), and the specifications of the assets you register.
-translationOf: dab329ce6a03ff4e
+translationOf: 6edc34410668457c
 ---
 # Shader injection API
 
@@ -42,7 +42,7 @@ This applies only to your own Shaders in `Assets/` or `Packages/`. It has no eff
 | --- | --- | --- |
 | `OMNI_RADIAL_MODE_SMOOTHLOG` | Applies the mapping (value 0.0) | Passed as `mode` to a function in `RadialWarp.hlsl` |
 | `OMNI_RADIAL_MODE_IDENTITY` | Does not apply the mapping (value -1.0) | A marker value that Omni supplies for drawing that is not Radial |
-| `OMNI_RADIAL_HOOKS_DISABLED` | In a defined Pass, the vertex hook (replacement of URP functions) is not enabled | Omni defines this automatically for `ShadowCaster`, `Meta`, the Projector Pass of Decals, and Fullscreen Graphs. Using it by defining it yourself is not documented |
+| `OMNI_RADIAL_HOOKS_DISABLED` | In a defined Pass, the vertex hook (replacement of URP functions) is not enabled | Omni defines this automatically for `ShadowCaster`, `Meta`, the Projector Pass of Decals, and Fullscreen Graphs. It is internal to Omni, so do not define it in your own Shaders |
 | `OMNI_RADIAL_EXPECT_ACTIVE` | A marker that the converter inserts a vertex hook into this Shader | If it is defined and Core.hlsl has not been read first, `RadialVertexInject.hlsl` reports an error. The converter inserts it, so you do not need to write it yourself |
 
 Naming rules: properties that are global or per instance use `_RadialGlobal_*`, functions, types, and tags use `OmniRadial*`, and macros use `OMNI_RADIAL_*`.

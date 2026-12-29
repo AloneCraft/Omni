@@ -60,7 +60,7 @@ include の指定は、パッケージの場所で書きます。
 | `GetWorldSpaceViewDir`、`GetWorldSpaceNormalizeViewDir` | Radial 用の視線 | 物理(論理)の視線 |
 | `TransformWorldToHClip(positionWS)` | Shader Graph の経路だけ `OmniWarpWorldToHClip` | 手書きシェーダーでは**差し替わらない**(写像されないまま残る) |
 
-`OMNI_RADIAL_HOOKS_DISABLED` は、`ShadowCaster` と `Meta` の Pass、Decal の Projector の Pass、Fullscreen の Graph で、Omni が自動で定義します。この Pass には写像が掛かりません。
+`OMNI_RADIAL_HOOKS_DISABLED` は、`ShadowCaster` と `Meta` の Pass、Decal の Projector の Pass、Fullscreen の Graph で、Omni が自動で定義します。この Pass には写像が掛かりません。Omni の内部用なので、自分のシェーダーでは定義しないでください。
 
 ## 写像の関数(`RadialWarp.hlsl`)
 

@@ -143,7 +143,9 @@
       "com.unity.test-framework",
       "com.unity.modules.unitywebrequest"
     ],
-    "excludeFolders": [],
+    "excludeFolders": [
+      "Assets/Omni/Demos/Earth2"
+    ],
     "excludeAssets": [],
     "documentRewrites": [],
     "license": "LicenseRef-Omni-Demo-NonCommercial",
@@ -162,7 +164,9 @@
       "Third-Party Notices.txt": "Packaging/demo-notices/Third-Party Notices.txt"
     },
     "source": "Assets/Omni/Demos",
-    "excludeFolders": [],
+    "excludeFolders": [
+      "Assets/Omni/Demos/Earth2"
+    ],
     "projectTemplate": "Packaging/demo-project",
     "dependencies": [
       "com.unity.inputsystem",

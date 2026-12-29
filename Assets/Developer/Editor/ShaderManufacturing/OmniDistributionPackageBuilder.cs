@@ -37,6 +37,15 @@ namespace Omni.Editor.Manager
         private const string ExperimentalPackageRoot = "Packages/" + ExperimentalPackageName;
         private const string ExperimentalSourceRoot = "Assets/Omni/Experimental/Core";
         private const string DemoDevelopmentRoot = DemoSourceRoot + "/SolarSystem/Editor/Development";
+
+        /// <summary>
+        /// 公開していないデモ。配布しません。Packaging/packages.json の excludeFolders と同じにします
+        /// （OmniDistributionPackageBuilderTests が照合します）。
+        /// </summary>
+        internal static readonly string[] UnpublishedDemoRoots =
+        {
+            DemoSourceRoot + "/Earth2",
+        };
         internal const string DevelopmentSourceRoot = "Assets/Omni/Core";
         private const string VersionedUrpFolder = "VersionedUrp~";
         internal const string PackageAssetRoot = "Packages/" + OmniProductPaths.PackageName;
@@ -1228,9 +1237,19 @@ namespace Omni.Editor.Manager
             {
                 throw new DirectoryNotFoundException("Required demo root is missing: "+DemoSourceRoot);
             }
-            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf,
-                path=>path!=DemoDevelopmentRoot&&!path.StartsWith(DemoDevelopmentRoot+"/",StringComparison.Ordinal));
+            CollectTree(projectRoot,DemoSourceRoot,entries,seen,DemoPathOf,IsDistributedDemoPath);
             return entries;
+        }
+
+        internal static bool IsDistributedDemoPath(string path)
+        {
+            return !IsAtOrUnder(path,DemoDevelopmentRoot)&&
+                !UnpublishedDemoRoots.Any(root=>IsAtOrUnder(path,root));
+        }
+
+        private static bool IsAtOrUnder(string path,string root)
+        {
+            return path==root||path.StartsWith(root+"/",StringComparison.Ordinal);
         }
 
         /// <summary>Assets/Omni/Core/X → package 内の X。</summary>

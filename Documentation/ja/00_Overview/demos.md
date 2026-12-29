@@ -85,7 +85,7 @@ VoidDebris と DOTS のデモは、Entities などの Unity パッケージが�
 | VoidMegastructure、VoidDebris、DOTS Radial | Omni Experimental(Package Manager の Samples タブ) |
 | Quick Start(小さな見本) | Core Samples / Omni Samples |
 
-デモのプロジェクトには、Moon と Earth2 の Scene も入っています。公開しているデモには数えていません。
+デモのプロジェクトには、Moon の Scene も入っています。[軌道から地表まで連続して降りる](../03_AdvancedGuide/orbit-to-surface.md)ページの教材で、公開しているデモには数えていません。
 
 配布物の詳しい構成は [配布物の構成](packages.md) にあります。デモは、非商用のライセンスで配ります。ライセンスの全文は、デモに同梱の文書を読んでください。
 

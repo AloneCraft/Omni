@@ -91,23 +91,6 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ManualConflict_IsUnresolvedAndSelectsNeither()
-        {
-            var entry=new MaterialEntry
-            {
-                ShaderUsage=MaterialShaderUsageKind.CustomStandard,
-                RadialState=RadialVersionState.ManualConflict,
-            };
-
-            MaterialRenderingComposition state=
-                MaterialRenderingComposition.FromEntries(new[]{entry});
-
-            Assert.That(state.UnresolvedMaterials,Is.EqualTo(1));
-            Assert.That(state.IsFullyStandard,Is.False);
-            Assert.That(state.IsFullyRadial,Is.False);
-        }
-
-        [Test]
         public void EmptyOrUnreliableScan_SelectsNeither()
         {
             MaterialRenderingComposition empty=

@@ -2,7 +2,7 @@
 id: overview.demos
 status: draft
 description: This page introduces the demos included with Omni (EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents) and the experimental demos. It explains what you can see, which package each one is in, and where to start.
-translationOf: d8ba908f13aaa4bc
+translationOf: db36c03c1ffa4701
 ---
 # Demo scenes
 
@@ -86,7 +86,7 @@ The VoidDebris and DOTS demos need Unity packages such as Entities. If they are 
 | VoidMegastructure, VoidDebris, DOTS Radial | Omni Experimental (Samples tab in the Package Manager) |
 | Quick Start (a small example) | Core Samples / Omni Samples |
 
-The demo project also includes Moon and Earth2 Scenes. They are not counted among the public demos.
+The demo project also includes the Moon Scene. It is the teaching material for [Descend continuously from orbit to the surface](../03_AdvancedGuide/orbit-to-surface.md) and is not counted among the public demos.
 
 For the detailed structure of the packages, see [What is in the box](packages.md). The demos are distributed under a non-commercial license. Read the document included with the demo for the full license text.
 

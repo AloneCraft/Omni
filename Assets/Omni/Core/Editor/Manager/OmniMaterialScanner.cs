@@ -131,8 +131,7 @@ namespace Omni.Editor.Manager
             {
                 foreach(MaterialEntry entry in entries)
                 {
-                    if(entry==null||entry.ShaderUsage==MaterialShaderUsageKind.Missing||
-                        entry.RadialState==RadialVersionState.ManualConflict)
+                    if(entry==null||entry.ShaderUsage==MaterialShaderUsageKind.Missing)
                     {
                         unresolved++;
                     }
@@ -179,7 +178,6 @@ namespace Omni.Editor.Manager
         GenerationFailed,
         Unsupported,
         ConversionError,
-        ManualConflict,
         MissingReference,
     }
 
@@ -218,7 +216,6 @@ namespace Omni.Editor.Manager
         public bool HasProblem=>RadialState==RadialVersionState.GenerationFailed||
             RadialState==RadialVersionState.Unsupported||
             RadialState==RadialVersionState.ConversionError||
-            RadialState==RadialVersionState.ManualConflict||
             RadialState==RadialVersionState.MissingReference||
             RadialState==RadialVersionState.InUseUpdateRequired;
 
@@ -462,8 +459,7 @@ namespace Omni.Editor.Manager
             MaterialEntry entry=CreateEntry(material,null);
             return !entry.IsExcluded&&
                 entry.RadialState!=RadialVersionState.Unsupported&&
-                entry.RadialState!=RadialVersionState.MissingReference&&
-                entry.RadialState!=RadialVersionState.ManualConflict;
+                entry.RadialState!=RadialVersionState.MissingReference;
         }
 
         private static MaterialEntry CreateEntry(Material material,UsageRecord usage,
