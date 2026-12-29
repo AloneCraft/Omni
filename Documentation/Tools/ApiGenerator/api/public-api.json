@@ -5683,7 +5683,6 @@
 		"_RadialGlobal_UseRadialTransform",
 		"OMNI_RADIAL_MODE_SMOOTHLOG",
 		"OMNI_RADIAL_MODE_IDENTITY",
-		"OMNI_RADIAL_HOOKS_DISABLED",
 		"OMNI_RADIAL_EXPECT_ACTIVE"
 	],
 	"shaders": []

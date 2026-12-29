@@ -416,7 +416,6 @@ namespace Omni.Editor.Manager
         {
             RadialVersionState.GenerationFailed or RadialVersionState.ConversionError=>OmniL10n.Tr("Conversion failed"),
             RadialVersionState.Unsupported=>OmniL10n.Tr("Conversion unsupported"),
-            RadialVersionState.ManualConflict=>OmniL10n.Tr("Reference conflict"),
             RadialVersionState.MissingReference=>OmniL10n.Tr("Missing reference"),
             RadialVersionState.InUseUpdateRequired=>OmniL10n.Tr("Current logarithmic Shader is outdated"),
             _=>string.Empty,
@@ -544,7 +543,6 @@ namespace Omni.Editor.Manager
                 RadialVersionState.Unsupported=>OmniL10n.Tr("Conversion unsupported"),
                 RadialVersionState.ConversionError=>
                     OmniL10n.Tr("Conversion error / Diagnostic display active"),
-                RadialVersionState.ManualConflict=>OmniL10n.Tr("Manual edits / Review required"),
                 RadialVersionState.MissingReference=>OmniL10n.Tr("Missing reference"),
                 _=>"?",
             };
@@ -554,8 +552,6 @@ namespace Omni.Editor.Manager
         {
             if(entry==null||entry.ShaderUsage==MaterialShaderUsageKind.Missing)
                 return OmniL10n.Tr("Missing reference");
-            if(entry.RadialState==RadialVersionState.ManualConflict)
-                return OmniL10n.Tr("Manual edits / Review required");
             // 最初からRadialのMaterialは、対数に切り替わった結果ではなく、元から対応済みです（UB-009）。
             if(entry.IsNativeRadial&&(entry.ShaderUsage==MaterialShaderUsageKind.CustomRadial||
                 entry.ShaderUsage==MaterialShaderUsageKind.UrpRadial))

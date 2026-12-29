@@ -2,7 +2,7 @@
 id: developer.hlsl-functions
 status: draft
 description: The load order of Omni's public HLSL includes, and how to use the mapping, inverse-mapping, and screen-space functions. For each function, it shows whether its inputs and outputs are in unmapped (logical) space or mapped (render) space.
-translationOf: 15b0de8cc2f67d3a
+translationOf: cfc339531bfaa3e1
 ---
 # Using the HLSL functions
 
@@ -61,7 +61,7 @@ The list of files is in [Include files](../APIReference/HLSL/includes.md).
 | `GetWorldSpaceViewDir`, `GetWorldSpaceNormalizeViewDir` | The view vector for Radial | The physical (logical) view vector |
 | `TransformWorldToHClip(positionWS)` | `OmniWarpWorldToHClip`, only on the Shader Graph path | In a hand-written shader it is **not replaced** (it stays unmapped) |
 
-Omni defines `OMNI_RADIAL_HOOKS_DISABLED` automatically in the `ShadowCaster` and `Meta` Passes, the Decal Projector Pass, and Fullscreen Graphs. The mapping is not applied to these Passes.
+Omni defines `OMNI_RADIAL_HOOKS_DISABLED` automatically in the `ShadowCaster` and `Meta` Passes, the Decal Projector Pass, and Fullscreen Graphs. The mapping is not applied to these Passes. This define is internal to Omni, so do not define it in your own Shaders.
 
 ## Mapping functions (`RadialWarp.hlsl`)
 

@@ -3392,9 +3392,6 @@ msgstr "生成失敗"
 msgid "Conversion unsupported"
 msgstr "変換非対応"
 
-msgid "Manual edits / Review required"
-msgstr "手編集あり・確認が必要"
-
 msgid "Processing..."
 msgstr "処理中…"
 
@@ -5861,9 +5858,6 @@ msgstr "形式"
 
 msgid "Conversion failed"
 msgstr "変換失敗"
-
-msgid "Reference conflict"
-msgstr "参照の競合"
 
 msgid "Current logarithmic Shader is outdated"
 msgstr "使用中の対数版が古い"

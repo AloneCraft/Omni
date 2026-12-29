@@ -41,7 +41,7 @@ Create メニューから作る資産です。型の詳しい項目は、生成�
 | --- | --- | --- |
 | `OMNI_RADIAL_MODE_SMOOTHLOG` | 写像する(値は 0.0) | `RadialWarp.hlsl` の関数の `mode` に渡す |
 | `OMNI_RADIAL_MODE_IDENTITY` | 写像しない(値は -1.0) | Radial でない描画に Omni が配るセンチネル |
-| `OMNI_RADIAL_HOOKS_DISABLED` | 定義された Pass では、頂点フック(URP の関数の差し替え)が有効にならない | `ShadowCaster`、`Meta`、Decal の Projector の Pass、Fullscreen の Graph では、Omni が自動で定義する。利用者が自分で定義する使い方は、文書化していない |
+| `OMNI_RADIAL_HOOKS_DISABLED` | 定義された Pass では、頂点フック(URP の関数の差し替え)が有効にならない | `ShadowCaster`、`Meta`、Decal の Projector の Pass、Fullscreen の Graph では、Omni が自動で定義する。Omni の内部用なので、自分のシェーダーでは定義しない |
 | `OMNI_RADIAL_EXPECT_ACTIVE` | このシェーダーは変換器が頂点フックを入れる、という印 | 定義されていて Core.hlsl が先に読まれていないと、`RadialVertexInject.hlsl` がエラーにする。変換器が入れるので、自分で書く必要はない |
 
 名前の約束: グローバル / インスタンス別のプロパティは `_RadialGlobal_*`、関数・型・タグは `OmniRadial*`、マクロは `OMNI_RADIAL_*` です。

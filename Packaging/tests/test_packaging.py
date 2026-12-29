@@ -117,6 +117,7 @@ class FakeRepository:
                          'sources': [{'source': 'Assets/Omni/Experimental/Demos/V', 'folder': 'V'}]}]})
         self.experimental_tgz = None
         self.config['demo']['excludeFolders'] = []
+        self.config['demoSample']['excludeFolders'] = []
         if minimum_unity is None:
             self.config.pop('minimumUnity', None)
         else:

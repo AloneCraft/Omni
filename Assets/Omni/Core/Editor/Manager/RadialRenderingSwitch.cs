@@ -1418,7 +1418,7 @@ namespace Omni.Editor.Manager
                     entry.ShaderUsage == MaterialShaderUsageKind.UrpStandard ||
                     entry.ShaderUsage == MaterialShaderUsageKind.BuiltInStandard ||
                     entry.ShaderUsage == MaterialShaderUsageKind.CustomStandard;
-                if (!standard || entry.RadialState == RadialVersionState.ManualConflict)
+                if (!standard)
                 {
                     paths.Add(string.IsNullOrEmpty(entry.SourcePath) ? entry.ShaderName ?? "(unknown)" : entry.SourcePath);
                 }

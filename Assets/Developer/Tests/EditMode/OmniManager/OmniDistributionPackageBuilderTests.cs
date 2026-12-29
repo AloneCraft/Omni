@@ -112,6 +112,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void UnpublishedDemos_AreExcludedFromBothDistributionRoutes()
+        {
+            Assert.That(OmniDistributionPackageBuilder.IsDistributedDemoPath("Assets/Omni/Demos/Earth2"), Is.False);
+            Assert.That(OmniDistributionPackageBuilder.IsDistributedDemoPath("Assets/Omni/Demos/Earth2/Earth2.unity"), Is.False);
+            Assert.That(OmniDistributionPackageBuilder.IsDistributedDemoPath("Assets/Omni/Demos/Earth2Other/A.mat"), Is.True);
+            Assert.That(OmniDistributionPackageBuilder.IsDistributedDemoPath("Assets/Omni/Demos/Moon/Moon.unity"), Is.True);
+            Assert.That(
+                OmniDistributionPackageBuilder.IsDistributedDemoPath("Assets/Omni/Demos/EarthToMoon/EarthToMoon.unity"), Is.True);
+
+            // .NET の道具で作る配布物（zip・unitypackage・Samples）も、同じデモを外す。
+            string settings = File.ReadAllText(OmniDistributionPackageBuilder.SigningSettingsPath);
+            string[][] configured = Regex.Matches(settings, "\"excludeFolders\"\\s*:\\s*\\[([^\\]]*)\\]")
+                .Cast<Match>()
+                .Select(list => Regex.Matches(list.Groups[1].Value, "\"([^\"]+)\"")
+                    .Cast<Match>().Select(item => item.Groups[1].Value).ToArray())
+                .ToArray();
+            Assert.That(configured, Has.Length.EqualTo(2));
+            foreach (string[] folders in configured)
+            {
+                Assert.That(folders, Is.EquivalentTo(OmniDistributionPackageBuilder.UnpublishedDemoRoots));
+            }
+        }
+
+        [Test]
         public void RewriteDevelopmentPaths()
         {
             {
