@@ -325,6 +325,16 @@ namespace Omni.Converter
         private static void RevertAddedOverrides(List<VisualEffect> effects, HashSet<string> overridden, HashSet<string> pending)
         {
             bool canRevert = !AnimationMode.InAnimationMode();
+            // 1 つ取り消すと、Unity は Prefab の実体の全体を、記録ずみの上書きから組み直します。戻した値を先に全部記録しておかないと、
+            // 同じ実体のほかの VFX が、前に記録された写しへ戻ります。
+            if (canRevert)
+                foreach (VisualEffect effect in effects)
+                {
+                    if (!PrefabUtility.IsPartOfPrefabInstance(effect)) continue;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(effect);
+                    if (effect.TryGetComponent(out Renderer renderer)) PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+                }
+
             foreach (VisualEffect effect in effects)
             foreach (KeyValuePair<string, SerializedProperty> slot in EnumerateSlots(effect))
             {

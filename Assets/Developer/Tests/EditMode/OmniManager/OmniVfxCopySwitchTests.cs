@@ -157,6 +157,32 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void 入れ子のPrefabにVFXが複数あっても写しは残らない()
+        {
+            GameObject inner = CreatePrefab(m_Source);
+            var root = new GameObject("Root");
+            for (int index = 0; index < 4; index++) Instantiate(inner, "Nested" + index).transform.SetParent(root.transform);
+            Create("Own", m_Other).transform.SetParent(root.transform);
+            const string outerPath = Folder + "/Outer.prefab";
+            GameObject outer = PrefabUtility.SaveAsPrefabAsset(root, outerPath);
+            UnityEngine.Object.DestroyImmediate(root);
+            for (int index = 0; index < 2; index++) PrefabUtility.InstantiatePrefab(outer);
+            byte[] basis = SaveBasis();
+
+            Assert.That(OmniVfxCopySwitch.ApplyLoadedScenes(), Is.EqualTo(10));
+            // 切り替えの処理は、保存の前に Prefab の実体の変更を記録することがあります。
+            foreach (VisualEffect effect in UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Include))
+                PrefabUtility.RecordPrefabInstancePropertyModifications(effect);
+            Save();
+
+            AssertNoCopies(ScenePath);
+            Assert.That(File.ReadAllBytes(ScenePath), Is.EqualTo(basis));
+            Assert.That(OmniVfxCopySwitch.RestoreLoadedScenes(), Is.EqualTo(10));
+            foreach (VisualEffect effect in UnityEngine.Object.FindObjectsByType<VisualEffect>(FindObjectsInactive.Include))
+                Assert.That(OmniVfxCopyLedger.IsCopyPath(AssetDatabase.GetAssetPath(effect.visualEffectAsset)), Is.False, effect.name);
+        }
+
+        [Test]
         public void 増えた上書きだけを取り消し前からの上書きは残す()
         {
             GameObject prefab = CreatePrefab(m_Source);
