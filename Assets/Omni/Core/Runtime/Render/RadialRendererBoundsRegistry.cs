@@ -504,6 +504,7 @@ namespace Omni
                 !camera.TryGetCullingParameters(out var culling))
                 return;
             Vector4 viewDepth = -camera.worldToCameraMatrix.GetRow(2);
+            float[] layerDistances = GetLayerCullDistances(camera, in culling, in viewDepth);
             foreach (var record in s_SharedFailOpenRecords.Values)
             {
                 var renderer = record.Renderer;
@@ -524,7 +525,7 @@ namespace Omni
                     renderer.bounds = record.AppliedWorldBounds;
                 }
                 Bounds physical = record.OriginalWorldBounds;
-                if (!CanUsePhysicalBounds(camera, in culling, in viewDepth, renderer, in physical))
+                if (!CanUsePhysicalBounds(camera, layerDistances, in viewDepth, renderer, in physical))
                     continue;
                 renderer.bounds = physical;
                 record.UsingForwardPhysical = true;
@@ -542,7 +543,7 @@ namespace Omni
                 var matrix = renderer.localToWorldMatrix;
                 var local = record.OriginalLocalBounds;
                 Bounds physical = TransformLocalBounds(in matrix, in local);
-                if (!CanUsePhysicalBounds(camera, in culling, in viewDepth, renderer, in physical))
+                if (!CanUsePhysicalBounds(camera, layerDistances, in viewDepth, renderer, in physical))
                     continue;
                 renderer.localBounds = local;
                 record.UsingForwardPhysical = true;
@@ -561,7 +562,7 @@ namespace Omni
                 if (record.Renderer is not SkinnedMeshRenderer skin || !skin ||
                     (camera.cullingMask & (1 << skin.gameObject.layer)) == 0 ||
                     !IsUsableWorldBounds(in record.OriginalWorldBounds) ||
-                    !CanUsePhysicalBounds(camera, in culling, in viewDepth, skin, in record.OriginalWorldBounds) ||
+                    !CanUsePhysicalBounds(camera, layerDistances, in viewDepth, skin, in record.OriginalWorldBounds) ||
                     !RadialGlobalRenderSystem.IsOpaqueSharedSkin(skin))
                     continue;
 
@@ -578,6 +579,7 @@ namespace Omni
                 return;
 
             Vector4 viewDepth = -camera.worldToCameraMatrix.GetRow(2);
+            float[] layerDistances = GetLayerCullDistances(camera, in culling, in viewDepth);
             float limit = Omni.Logical.PhysicalSafety.Limit;
             for (int i = s_AppliedTransientWorldRecords.Count - 1; i >= 0; --i)
             {
@@ -590,7 +592,7 @@ namespace Omni
                 Bounds physical = record.OriginalWorldBounds;
                 if (!IsUsableWorldBounds(in physical) ||
                     physical.center.magnitude + physical.extents.magnitude > limit ||
-                    !CanUsePhysicalBounds(camera, in culling, in viewDepth, mesh, in physical, requireInside: true))
+                    !CanUsePhysicalBounds(camera, layerDistances, in viewDepth, mesh, in physical, requireInside: true))
                     continue;
                 RestoreTransientWorldRecordAt(i);
             }
@@ -613,10 +615,24 @@ namespace Omni
             return new Bounds(center, extent * 2f);
         }
 
-        private static bool CanUsePhysicalBounds(Camera camera, in ScriptableCullingParameters culling,
+        // Unity が返す層の距離は、未設定の層では「カメラからの距離」でなく、奥の境の面とワールドの原点との位置関係を表す。
+        // そのまま距離として使うと、カメラの置き場所で判定が変わる。設定された層がある時だけ、設定値を読む（未設定なら null）。
+        private static float[] GetLayerCullDistances(Camera camera, in ScriptableCullingParameters culling,
+            in Vector4 viewDepth)
+        {
+            float cullingFar = RadialCameraProjectionOverrides.GetCullingFar(camera);
+            float unset = cullingFar - viewDepth.w;
+            float tolerance = (cullingFar + Mathf.Abs(viewDepth.w)) * 1e-4f;
+            for (int layer = 0; layer < ScriptableCullingParameters.layerCount; ++layer)
+                if (!(Mathf.Abs(culling.GetLayerCullingDistance(layer) - unset) <= tolerance))
+                    return camera.layerCullDistances;
+            return null;
+        }
+
+        private static bool CanUsePhysicalBounds(Camera camera, float[] layerDistances,
             in Vector4 viewDepth, Renderer renderer, in Bounds bounds, bool requireInside = false)
         {
-            float range = culling.GetLayerCullingDistance(renderer.gameObject.layer);
+            float range = layerDistances == null ? 0f : layerDistances[renderer.gameObject.layer];
             if (range > 0f && Vector3.Distance(camera.transform.position, bounds.center) + bounds.extents.magnitude >= range)
                 return false;
             // 左右・上下の錐台面は自己中心写像で不変。画面外の影の投射物にも物理の箱が必要。
@@ -627,10 +643,14 @@ namespace Omni
             float radius = Mathf.Abs(viewDepth.x) * extents.x + Mathf.Abs(viewDepth.y) * extents.y +
                 Mathf.Abs(viewDepth.z) * extents.z;
             float maximum = depth + radius;
-            // 影用の Camera Far よりカリング行列の Far が短いとき、奥の骨格には保守範囲が必要。
+            // 影用に Camera Far だけを戻すと、カリング行列の Far の方が短くなる。その距離より完全に奥の箱は
+            // Unity が捨てるので、写像で手前に描かれる物には保守範囲が必要。またぐ箱は物理のままで残る。
             float far = camera.farClipPlane;
+            float cullingFar = RadialCameraProjectionOverrides.GetCullingFar(camera);
+            if (maximum > 0f && depth - radius >= cullingFar)
+                return false;
             if (requireInside || renderer is SkinnedMeshRenderer)
-                far = Mathf.Min(far, RadialCameraProjectionOverrides.GetCullingFar(camera));
+                far = Mathf.Min(far, cullingFar);
             if (requireInside)
                 return depth - radius > camera.nearClipPlane && maximum < far;
             return maximum <= 0f || (maximum >= camera.nearClipPlane && maximum < far);

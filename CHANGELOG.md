@@ -58,3 +58,5 @@ The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` a
 - Omni Core: Shader Graph terrains no longer cover objects in front of them beyond the Base Map Distance when Logarithmic Rendering is on.
 - Omni Core: VFX Graph outputs that use Shader Graph now compute depth per pixel in Logarithmic Rendering, like the other VFX outputs. Previously, particles close to each other could be drawn in the wrong order.
 - Omni Core: The shader variant limits of Player builds are higher: 65,536 (was 8,192) for one shader, pass and stage, and 500,000 (was 100,000) for the whole build. Previously, builds with common URP settings could stop.
+- Omni Core: In Forward rendering, distant opaque objects no longer disappear when the camera far clip plane is much farther than the shadow distance and Logarithmic Rendering is on.
+- Omni Core: In Forward rendering with Logarithmic Rendering, the lights and probes chosen for an object no longer change with the distance between the camera and the world origin.
