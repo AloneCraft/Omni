@@ -24,6 +24,12 @@ The public include files in `Packages/com.alonecraft.omni/Runtime/Sharders`. Ord
 
 For Omni to treat the shader as Radial-capable, it must declare `_RadialGlobal_UseRadialTransform` in its Properties ([Global properties and defines](../ShaderProperties/globals.md)). The bundled Radial shaders (for example `Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`) are working examples of the Properties declarations and the include order.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=includes" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../Shared/Interactive/api-map/index.html?area=shader&type=includes)
+
 ## RadialWarpNode.hlsl
 
 `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`

@@ -33,6 +33,12 @@ Logical の値は、サンプルごとの [ScalarField](../logical/scalar-field.
 
 `CreateForBake` で作り、`Write*` でサンプルを書きます。`Write*` は索引を確かめません。範囲の外の索引や、その種類が持たない値を書くと例外になります。読むときは `TryRead*` か [PoseBakeSampler](./pose-bake-sampler.md) を使います。手順は [Sequencer と Pose Bake](../../../../02_UserGuide/sequencer.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-channel" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-channel)
+
 ## Inspector の項目
 
 - **Target Path** (`m_TargetPath`、`string`、既定値 `""`)  

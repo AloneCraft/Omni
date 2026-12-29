@@ -38,6 +38,12 @@ toggle.RadialEnabledChanged += enabled => Debug.Log($"Radial: {enabled}");
 toggle.SetRadialEnabled(false); // 標準描画にする
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-camera-toggle" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-camera-toggle)
+
 ## Inspector の項目
 
 - **Target** (`m_Target`、`RadialCamera`)  

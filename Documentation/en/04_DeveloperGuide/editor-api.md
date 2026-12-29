@@ -2,7 +2,7 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: edc54c03b1b6fe2e
+translationOf: 287498ca6ae8a750
 ---
 # Using the editor API
 
@@ -14,6 +14,10 @@ This guide illustrates three public APIs commonly used from editor scripts: `Omn
 - Read the record of the rendering mode (standard or logarithmic) with `OmniRenderingModeSettings.Mode`, and write it with `SetMode`. It does not convert materials or do other switching work. It only records the mode and applies the adding and removing of `RadialCamera`.
 - You can automate the capture for an issue report with `OmniIssueReport.CaptureComparison`. Call it from the Editor's main thread.
 - These are editor-only. You cannot call them from player code.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=editor" title="From editor setup to build" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=editor).
 
 ## Prerequisites
 

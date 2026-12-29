@@ -33,7 +33,7 @@ Hierarchy で `Bodies` の左の三角を押すと、サンプルにある4つ�
 `Bodies` の下の球は、すべて同じ向き(Camera の正面、+Z の方向)に並んでいます。Camera は原点にあります。
 
 | オブジェクト | 距離 | 球の直径 |
-| --- | --- | --- |
+| --- | ---: | ---: |
 | `Sphere 10 m` | 10 m | 2 m |
 | `Hill 10 km` | 10 km | 2 km |
 | `Moon-sized 1 million km` | 100 万 km | 20 万 km |

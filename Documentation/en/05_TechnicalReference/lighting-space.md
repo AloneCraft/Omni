@@ -2,7 +2,7 @@
 id: technical.lighting-space
 status: draft
 description: Rasterization uses the mapped position while lighting uses the unmapped (physical) position, how normals and view directions are handled, how lights are placed, the spaces of Light Probes, APV and Lightmaps, and stopping on paths that cannot be given physical lighting data.
-translationOf: b21ab484a661e6ac
+translationOf: 3bda04494dfb0322
 ---
 # The space lighting is evaluated in
 
@@ -120,7 +120,7 @@ On paths that cannot be given physical lighting data correctly, rendering stops 
 The distance to a light when a point light is directly above a point on the floor at height $h_L$. The correct computation measures from $\mathbf{p}_{\text{phys}}$, and the wrong one measures from the mapped position $\mathbf{p}'$. Eye height 1.6 m, $M = 1$. Computed with the mapping formula in double precision.
 
 | Horizontal distance to the point on the floor | $h_L$ | Correct distance | Distance measured from the mapped position |
-| --- | --- | --- | --- |
+| --- | ---: | ---: | ---: |
 | 10 m | 2 m | 2 m | 6.64 m |
 | 100 m | 5 m | 5 m | 93.41 m |
 | 1000 m | 20 m | 20 m | 990.2 m |

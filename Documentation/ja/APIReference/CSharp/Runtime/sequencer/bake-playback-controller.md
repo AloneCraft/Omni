@@ -27,6 +27,12 @@ public sealed class BakePlaybackController : MonoBehaviour
 
 この Component が無くても Track は動きます。その場合、Scene、シーケンス、内容のハッシュの照合はせず、報告もしません。詳しくは [Sequencer と Pose Bake](../../../../02_UserGuide/sequencer.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=bake-playback-controller" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=bake-playback-controller)
+
 ## Inspector の項目
 
 - **Expected Scene Guid** (`m_ExpectedSceneGuid`、`string`、既定値 `""`)  

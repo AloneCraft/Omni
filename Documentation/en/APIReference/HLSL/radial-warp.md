@@ -16,6 +16,12 @@ description: "Functions in the shared shader include (RadialWarp.hlsl) that hold
 
 For the definition of the formula and the forms that keep the numbers stable, see [The definition of the radial logarithmic mapping](../../05_TechnicalReference/radial-mapping.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=radial-warp" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../Shared/Interactive/api-map/index.html?area=shader&type=radial-warp)
+
 Source: `Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl`
 
 ## RadialMapLog2ScaledDistance

@@ -27,6 +27,12 @@ public sealed class RadialSceneBatchRendererExclusion : MonoBehaviour
 - 外した Renderer は、Console に 1 度だけ `[Omni][Scene BRG]` で始まるメッセージを出します。
 - 有効と無効を切り替えると、Scene BRG を作り直します。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-scene-batch-renderer-exclusion" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-scene-batch-renderer-exclusion)
+
 ## 静的メソッド
 
 ### RegisterUnmappedSceneMaterial

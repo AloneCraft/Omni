@@ -24,6 +24,12 @@ public static class RadialGlobalRenderSystem
 
 物体ごとの変換は [DrawTransform](./draw-transform.md)、カメラの値は [ViewSnapshot](./view-snapshot.md) の `GpuFrame` から取り、書いた `MaterialPropertyBlock` を描画に付けます。全体の手順は [独自の GPU 描画とつなぐ](../../../../04_DeveloperGuide/external-draw-paths.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=radial-global-render-system" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=radial-global-render-system)
+
 ## 静的メソッド
 
 ### WriteRadialTransformParameters

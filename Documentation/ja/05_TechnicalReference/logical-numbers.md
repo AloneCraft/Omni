@@ -36,7 +36,7 @@ $$
 $$
 
 | 項目 | 値 | 公開の定数 |
-| --- | --- | --- |
+| --- | ---: | --- |
 | 全体の bit 数 | 192(64 bit × 3) | `Precision.TotalBits`、`Precision.LimbCount` |
 | 小数部の bit 数 | 96 | `Precision.FractionalBits`、`Scalar.FractionalBits` |
 | 整数部の bit 数(符号を除く) | 95 | `Precision.IntegerBits` |
@@ -94,7 +94,7 @@ $$
 上の式で計算した値です。
 
 | 原点からの距離 | 目安 | float32 | float64 | Scalar |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | ---: | --- |
 | 1 m | | $1.19\times10^{-7}$ m | $2.22\times10^{-16}$ m | $1.26\times10^{-29}$ m |
 | $10^{4}$ m | 安全域の標準 | $9.77\times10^{-4}$ m | $1.82\times10^{-12}$ m | 同上 |
 | $6.371\times10^{6}$ m | 地球の半径 | 0.5 m | $9.31\times10^{-10}$ m | 同上 |

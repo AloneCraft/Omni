@@ -31,6 +31,12 @@ public sealed class RadialObserverOrbit : MonoBehaviour
 
 Rig が枠取りの結果を持たない間（ソースが無いときなど）は、何も書きません。このコンポーネントは `[ExecuteAlways]` を持たないので、Edit Mode では動きません。操作の説明は [Radial 観察カメラ](../../../../02_UserGuide/observer-camera.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=radial-observer-orbit" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=radial-observer-orbit)
+
 ## Inspector の項目
 
 - **Rig** (`m_Rig`、`RadialObserverRig`)  

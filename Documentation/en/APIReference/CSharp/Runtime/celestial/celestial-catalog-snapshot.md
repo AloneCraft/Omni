@@ -22,6 +22,12 @@ A validated, read-only celestial catalog created from a [CelestialCatalogAsset](
 
 The same source content always produces the same `Fingerprint`, which you can use to check which catalog content other data was built from. Normally you get one from [CelestialCatalogRuntime](./celestial-catalog-runtime.md) or `CelestialCatalogAsset.TryCreateSnapshot`.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-catalog-snapshot" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-catalog-snapshot)
+
 ## Constants
 
 ### FingerprintSchemaVersion

@@ -22,6 +22,12 @@ Validated, immutable catalog values for one celestial body. Get it from `Bodies`
 
 Geometric quantities are held as [Scalar](../logical/scalar.md) and mass as [Mass](../units/mass.md); they are never converted to `float` or `double` ([Logical coordinates](../../../../02_UserGuide/logical-transform.md)).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-body-snapshot" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-body-snapshot)
+
 ## Fields
 
 ### Key

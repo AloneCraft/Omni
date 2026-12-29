@@ -43,6 +43,12 @@ if (L.Scalar.TryParse("149597870700", out L.Scalar au) &&
 }
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=logical-transform" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=logical-transform)
+
 ## Inspector の項目
 
 - **Position X** (`m_PositionX`、`ulong[]`、既定値 `new ulong[Omni.Logical.Precision.LimbCount]`)  

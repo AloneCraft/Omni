@@ -57,6 +57,9 @@ const T = {
 		experimental: '> **実験的な API です。** 名前・引数・挙動は変わることがあります。',
 		partial: '> この型は一部のメンバーだけが正式な公開 API です。ここに無い public なメンバーは内部用で、予告なく変わります。',
 		noDescription: '(説明はまだありません)',
+		howItWorks: 'しくみ',
+		figureTitle: 'このページが働く場所の図',
+		openFigure: '図を別のタブで開く',
 		version: (v) => `Omni ${v} のソースから自動で作ったページです。`,
 		kinds: { class: 'クラス', struct: '構造体', interface: 'インターフェース', enum: '列挙型', delegate: 'デリゲート', 'record struct': 'レコード構造体', record: 'レコード' },
 		sections: {
@@ -110,6 +113,9 @@ const T = {
 		experimental: '> **Experimental API.** Names, parameters and behavior may change.',
 		partial: '> Only some members of this type are official public API. Public members not listed here are internal and may change without notice.',
 		noDescription: '(No description yet.)',
+		howItWorks: 'How it works',
+		figureTitle: 'Where this page fits',
+		openFigure: 'Open the figure in a new tab',
 		version: (v) => `This page is generated from the Omni ${v} source.`,
 		kinds: { class: 'Class', struct: 'Struct', interface: 'Interface', enum: 'Enum', delegate: 'Delegate', 'record struct': 'Record struct', record: 'Record' },
 		sections: {
@@ -339,6 +345,15 @@ export function build({ strict = false, verbose = false, scaffoldNotes = false }
 	const fragments = []; // { lang, page(manifest), name, content }
 	const descriptions = { ja: new Map(), en: new Map() }; // 完全名または page.id -> description
 
+	// ページが働く場所の図(Shared/Interactive/api-map)。図に載っていないページは知らせる。
+	const mapFile = 'Shared/Interactive/api-map/index.html';
+	const mapSource = fs.readFileSync(path.join(docsDir, ...mapFile.split('/')), 'utf8');
+	const figure = (lang, rel, area, name) => {
+		const t = T[lang];
+		const src = `${path.posix.relative(path.posix.dirname(`${lang}/${rel}`), mapFile)}?area=${area}&type=${name}`;
+		return [`## ${t.howItWorks}`, '', `<iframe class="omni-interactive" src="${src.replace('&', '&amp;')}" title="${t.figureTitle}" loading="lazy" height="360"></iframe>`, '', `[${t.openFigure}](${src})`, ''];
+	};
+
 	// 2) 型のページ
 	for (const e of entries) {
 		const { entry, type, kept } = e;
@@ -390,6 +405,9 @@ export function build({ strict = false, verbose = false, scaffoldNotes = false }
 			out.push('| | |', '| --- | --- |', ...meta.map(([k, v]) => `| ${k} | ${v} |`), '');
 			out.push('```csharp', type.signature, '```', '');
 			if (notes?.intro) out.push(resolveLinks(notes.intro, e.rel, where), '');
+			const name = posix(e.rel).split('/').pop().replace(/\.md$/, '');
+			if (!mapSource.includes(`'${name}'`)) warnings.push(`しくみの図に載っていない型です: ${name}(${mapFile})`);
+			out.push(...figure(lang, e.rel, e.area.dir.endsWith('Editor') ? 'editor' : e.category.id, name));
 
 			const inspector = kept.filter(isInspectorField);
 			if (inspector.length) {
@@ -509,6 +527,8 @@ export function build({ strict = false, verbose = false, scaffoldNotes = false }
 			out.push('---', `# ${page.title[lang]}`, '', t.generatedNote(`_notes/${page.id}.md`), '');
 			if (page.stability === 'experimental') out.push(t.experimental, '');
 			if (notes?.intro) out.push(resolveLinks(notes.intro, page.rel, where), '');
+			const name = page.out.split('/').pop();
+			if (mapSource.includes(`'${name}'`)) out.push(...figure(lang, page.rel, 'shader', name));
 			if (page.kind === 'hlsl-functions') {
 				out.push(`${t.source}: ${code(page.file)}`, '');
 				for (const f of items) {

@@ -37,6 +37,12 @@ Camera に付けた `RadialCamera` は Scene の変更なので、保存しな�
 
 切替の流れは [標準描画と対数描画を切り替える](../../../../01_QuickStart/switch-to-radial.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-rendering-mode-settings" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-rendering-mode-settings)
+
 ## 静的プロパティ
 
 ### Mode

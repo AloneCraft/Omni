@@ -23,6 +23,12 @@ A signed fixed-point type that holds a time scale factor (dimensionless). It has
 
 Pass it to [Duration.TryScale](./duration.md) or [AngularVelocity.TryScale](./angular-velocity.md) to scale a time or an angular velocity.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=time-scale" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=time-scale)
+
 ## Constants
 
 ### FractionalBits

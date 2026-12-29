@@ -32,6 +32,12 @@ The strings are validated and converted when a [CelestialCatalogSnapshot](./cele
 | Axial tilt | Must parse (no sign restriction) |
 | Orbit (when `HasOrbitRecord` is on) | The center key follows the key rules, exists in the catalog, and is not the body itself. Semi-major axis and period are positive. Eccentricity is at least 0 and less than 1. Inclination must parse |
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-body-authoring" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-body-authoring)
+
 ## Inspector fields
 
 - **Key** (`m_Key`, `string`, default `string.Empty`)  

@@ -25,6 +25,12 @@ public static class OmniLightProbeSpaceAuthoring
 - It does not save the Scene and does not request a BRG rebuild. It leaves updates to the Space's own change notification.
 - Call it on the Editor main thread. For using Light Probes, see [Light Probes](../../../../02_UserGuide/light-probes.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-light-probe-space-authoring" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-light-probe-space-authoring)
+
 ## Static methods
 
 ### TryEnsureContract

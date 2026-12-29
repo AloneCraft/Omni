@@ -20,6 +20,12 @@ public enum ObserverSlotKind
 
 観察の枠（[RadialObserverSlot](./radial-observer-slot.md)）が、周回する枠か、角度を固定した枠かを表します。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=observer-slot-kind" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=observer-slot-kind)
+
 ## 値
 
 | 名前 | 値 | 説明 |

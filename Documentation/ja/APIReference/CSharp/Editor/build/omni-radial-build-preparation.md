@@ -37,6 +37,12 @@ BuildPipeline.BuildPlayer(options);
 
 手順は [ビルドする](../../../../02_UserGuide/build.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-radial-build-preparation" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-radial-build-preparation)
+
 ## 静的メソッド
 
 ### Prepare

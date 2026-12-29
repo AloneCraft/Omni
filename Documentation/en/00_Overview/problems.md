@@ -2,7 +2,7 @@
 id: overview.problems
 status: draft
 description: "This page explains, without equations, the two problems that happen in standard Unity: positions get coarse far from the origin, and near and far objects cannot be drawn together. It also explains how Omni solves each one."
-translationOf: e3d9ba6775414726
+translationOf: f8a5ce57a6dedf97
 ---
 # The problems Omni solves
 
@@ -20,7 +20,7 @@ The Unity Transform stores positions as `float`. A `float` is a number with abou
 Think of a calculator that shows only 8 digits. `1.2345678` shows 7 digits after the decimal point. `12345678` cannot show anything after the decimal point. Positions work the same way. The farther you are from the origin, the wider the **gap between positions that can be represented**.
 
 | Distance from the origin | Gap between representable positions (approximate) |
-| --- | --- |
+| --- | ---: |
 | About 6.4 million m (about the radius of the Earth) | 0.5 m |
 | About 150 million km (from the Earth to the Sun) | About 16 km |
 

@@ -23,6 +23,12 @@ public readonly struct TimeScale : IEquatable<TimeScale>, IComparable<TimeScale>
 
 [Duration.TryScale](./duration.md) と [AngularVelocity.TryScale](./angular-velocity.md) に渡して、時間や角速度に倍率を掛けます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=time-scale" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=time-scale)
+
 ## 定数
 
 ### FractionalBits

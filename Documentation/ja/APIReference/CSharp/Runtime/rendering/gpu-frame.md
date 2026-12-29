@@ -22,6 +22,12 @@ public readonly struct GpuFrame
 
 目の位置は、巨大な絶対座標ではなく、写像の中心からの相対位置を **仮数と 2 の指数** に分けた形で持ちます(`EyeRelative` と `EyeRelativeExponent`)。写像の式は [Radial の写像](../../../../05_TechnicalReference/radial-mapping.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=gpu-frame" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=gpu-frame)
+
 ## フィールド
 
 ### Mode

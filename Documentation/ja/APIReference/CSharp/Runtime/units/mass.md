@@ -23,6 +23,12 @@ public readonly struct Mass : IEquatable<Mass>, IComparable<Mass>
 
 [CelestialBodyAuthoring](../celestial/celestial-body-authoring.md) の質量（kg の文字列）は、カタログの Snapshot を作るときに `TryFromKilograms` でこの型へ変換します。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=mass" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=mass)
+
 ## 静的プロパティ
 
 ### Zero

@@ -26,6 +26,10 @@ Omni Manager の「シェーダー」タブに、状態のアイコンが出る 
 
 ## 依頼から結果までの流れ
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=ai" title="AI に変換を頼む流れ" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=ai)。
+
 1. **Shader を選ぶ。** Omni Manager の「シェーダー」タブで、対象の行を選びます。一覧上の「AI 変換依頼」または「詳細を表示」から依頼欄を開きます。「マテリアル」タブで Material を選んでいるときは、「ShadersタブでAI変換を依頼」を押すと、対象行へ移れます。
 2. **状態を見る。** 欄の上に、状態の見出しと、最初に失敗した理由が出ます。
 3. **プロンプトをコピーする。** 次の 2 つから選びます。

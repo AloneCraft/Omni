@@ -37,6 +37,12 @@ Brains created after the component was enabled are not covered. Remove the obser
 
 It is excluded from compilation when Cinemachine or the Input System is missing. See [Radial Observer Camera](../../../../02_UserGuide/observer-camera.md) for details.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=radial-observer-channel-guard" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=radial-observer-channel-guard)
+
 ## Inspector fields
 
 - **Slot** (`m_Slot`, `RadialObserverSlot`)  

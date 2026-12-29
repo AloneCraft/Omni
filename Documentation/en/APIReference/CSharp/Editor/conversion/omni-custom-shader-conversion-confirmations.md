@@ -27,6 +27,12 @@ public sealed class OmniCustomShaderConversionConfirmations : ScriptableObject
 - Approved detections are kept per original Shader as a list of fingerprints of the detected locations. You can approve before confirming.
 - You can also do these operations from the Shaders tab of Omni Manager. Operations that support Undo are saved to the file right away. It is Editor-only; call it on the Editor main thread. For the flow, see [Convert Shaders with AI](../../../../04_DeveloperGuide/ai-shader-conversion.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-custom-shader-conversion-confirmations" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-custom-shader-conversion-confirmations)
+
 ## Inspector fields
 
 - **Entries** (`entries`, `List<Entry>`, default `new List<Entry>()`)  

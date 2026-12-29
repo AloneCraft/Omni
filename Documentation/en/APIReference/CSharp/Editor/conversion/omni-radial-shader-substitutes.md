@@ -27,6 +27,12 @@ public sealed class OmniRadialShaderSubstitutes : ScriptableObject
 - The replacement Shader must declare every Property of the original Shader with the same name and the same type (Float and Range count as the same type). It must also pass the normal check for URP Shaders (OmniShaderPipelineValidator). If either condition fails, Omni does not convert. A Shader whose name starts with `Hidden/` cannot be used as a replacement.
 - It is Editor-only. For the whole conversion, see [Shader conversion](../../../../02_UserGuide/shader-conversion.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-radial-shader-substitutes" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-radial-shader-substitutes)
+
 ## Inspector fields
 
 - **Entries** (`entries`, `List<Entry>`, default `new List<Entry>()`)  

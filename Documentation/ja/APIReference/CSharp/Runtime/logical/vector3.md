@@ -23,6 +23,12 @@ public readonly struct Vector3 : IEquatable<Omni.Logical.Vector3>
 
 成分ごとの演算は `Scalar` と同じ規則です。範囲を超えると `false` を返し、`out` の値は `Zero` になります。内積・外積は、複数の積を足し合わせてから 1 回だけ丸めます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=vector3" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=vector3)
+
 ## 静的フィールド
 
 ### Zero

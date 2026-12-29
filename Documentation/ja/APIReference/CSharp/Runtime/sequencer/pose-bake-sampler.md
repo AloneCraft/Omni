@@ -40,6 +40,12 @@ if (L.PoseBakeSampler.TryResolveSample(bake, time, out int i, out int next, out 
 
 **2点だけで試す。** 時刻0秒と1秒の位置Xをそれぞれ2 mと6 mにした等間隔の記録なら、0.5秒の位置は4 mです。最後より後を読むと6 mのままです。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-sampler" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-sampler)
+
 ## 静的メソッド
 
 ### TryResolveSample

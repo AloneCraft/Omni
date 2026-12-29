@@ -23,6 +23,12 @@ A non-negative mass in kg. It uses a different format from the fixed point of co
 
 The mass of a [CelestialBodyAuthoring](../celestial/celestial-body-authoring.md) (a string in kg) is converted to this type with `TryFromKilograms` when the catalog snapshot is built.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=mass" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=mass)
+
 ## Static properties
 
 ### Zero

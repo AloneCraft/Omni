@@ -22,6 +22,12 @@ public readonly struct CelestialBodySnapshot
 
 幾何の量は [Scalar](../logical/scalar.md)、質量は [Mass](../units/mass.md) で持ちます。`float` や `double` にはしません（[Logical 座標](../../../../02_UserGuide/logical-transform.md)）。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-body-snapshot" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-body-snapshot)
+
 ## フィールド
 
 ### Key

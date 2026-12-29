@@ -2,7 +2,7 @@
 id: technical.logical-numbers
 status: draft
 description: The range and step of Scalar (Q95.96, 192 bit) for positions and lengths and RotationScalar (Q1.126, 128 bit) for rotations, the policy of never silently rounding an overflow (APIs that start with Try), and a comparison with float32 and float64.
-translationOf: 0534aa94d6019076
+translationOf: f3d6cf9686fa57eb
 ---
 # Logical numbers and precision
 
@@ -37,7 +37,7 @@ $$
 $$
 
 | Item | Value | Public constant |
-| --- | --- | --- |
+| --- | ---: | --- |
 | Total number of bits | 192 (64 bit × 3) | `Precision.TotalBits`, `Precision.LimbCount` |
 | Number of fractional bits | 96 | `Precision.FractionalBits`, `Scalar.FractionalBits` |
 | Number of integer bits (excluding the sign) | 95 | `Precision.IntegerBits` |
@@ -95,7 +95,7 @@ $$
 Values computed with the formulas above.
 
 | Distance from the origin | Landmark | float32 | float64 | Scalar |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | ---: | --- |
 | 1 m | | $1.19\times10^{-7}$ m | $2.22\times10^{-16}$ m | $1.26\times10^{-29}$ m |
 | $10^{4}$ m | The standard safe zone | $9.77\times10^{-4}$ m | $1.82\times10^{-12}$ m | Same |
 | $6.371\times10^{6}$ m | Radius of the Earth | 0.5 m | $9.31\times10^{-10}$ m | Same |

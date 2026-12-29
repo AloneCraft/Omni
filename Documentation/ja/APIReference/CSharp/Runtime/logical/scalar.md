@@ -54,6 +54,12 @@ public static class ScalarExample
 
 3 成分のベクトルは [Vector3](./vector3.md)、位置は [Position3](./position3.md)、Unity の Inspector で保存するには [ScalarField](./scalar-field.md) を使います。絶対値や整数への丸めなどは [Math](./math.md) にあります。仕組みは [Logical 座標と Proxy](../../../../02_UserGuide/logical-transform.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=scalar" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=scalar)
+
 ## 定数
 
 ### FractionalBits

@@ -14,6 +14,10 @@ Omni は、Scene の Renderer、Terrain、BRG(Batch Renderer Group)を集めて�
 - 外部の経路は、比較表示の変形前、Wireframe、対応点の線、Picking、Omni が管理する影を**持ちません**(現時点)。
 - Scene View の比較表示が実物を隠しているときは、描いてはいけません。Omni は外部の経路の描画を止められないので、`ExternalDrawPaths.SuppressesComparisonTargets` を読んで、自分で従います。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=rendering&amp;mode=1" title="独自の描画をカメラの描画へつなぐ" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=rendering&mode=1)。
+
 ## 前提
 
 - 描画は、URP の Forward または Forward+ です。

@@ -2,7 +2,7 @@
 id: developer.external-draw-paths
 status: draft
 description: How to connect drawing paths outside the Renderers that Omni collects (such as your own GPU-driven drawing) with ExternalDrawPaths, and what those paths do not have (Picking, comparison display, shadows).
-translationOf: 6d4e1d776a325830
+translationOf: 47b67091cbcd0795
 ---
 # Connect your own GPU-driven drawing
 
@@ -14,6 +14,10 @@ Omni collects the scene's Renderers, Terrain, and BRG (Batch Renderer Group), ap
 - There are two ways to register. One is to **register only the conditions and queue the drawing yourself**. The other is to **register a drawing function and have Omni call it**.
 - An external path **does not have** (at present) the pre-deformation view of the comparison display, Wireframe, correspondence-point lines, Picking, or the shadows that Omni manages.
 - When the Scene View comparison display is hiding the real object, you must not draw. Omni cannot stop the drawing of an external path, so read `ExternalDrawPaths.SuppressesComparisonTargets` and comply yourself.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=rendering&amp;mode=1" title="Connecting your own draw path" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=rendering&mode=1).
 
 ## Prerequisites
 

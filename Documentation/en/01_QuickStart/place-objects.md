@@ -2,7 +2,7 @@
 id: quickstart.place-objects
 status: draft
 description: Create a sphere, add a Logical Transform, and place it 1 light year away. Shows the ways to enter values and where expressions and units can be used.
-translationOf: df6e96e11cdd33cf
+translationOf: 086d9eaee874aca9
 ---
 # Place objects
 
@@ -44,7 +44,7 @@ Because the object is at the root, no confirmation dialog appears.
 Enter the following in the `Position` fields of `Logical Transform` in the Inspector. Confirm each field with Enter.
 
 | Field | Input |
-| --- | --- |
+| --- | ---: |
 | X | `0` |
 | Y | `0` |
 | Z | `9460730472580800` |

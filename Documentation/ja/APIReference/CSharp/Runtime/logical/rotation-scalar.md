@@ -23,6 +23,12 @@ public readonly struct RotationScalar : IEquatable<Omni.Logical.RotationScalar>,
 
 回転の丸めが位置に与える誤差は、距離のおよそ 2×10⁻³⁸ 倍です。位置の [Scalar](./scalar.md)（192 bit）とは別の型です。この型の公開 API は、変換・符号反転・比較だけです。回転の計算は `Quaternion` のメソッドで行います。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=rotation-scalar" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=rotation-scalar)
+
 ## 定数
 
 ### FractionalBits

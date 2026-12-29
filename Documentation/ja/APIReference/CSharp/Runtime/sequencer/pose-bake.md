@@ -26,6 +26,12 @@ public sealed class PoseBake : ScriptableObject
 
 作り方と再生の規則は [Sequencer と Pose Bake](../../../../02_UserGuide/sequencer.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake)
+
 ## Inspector の項目
 
 - **Format Version** (`m_FormatVersion`、`int`)  

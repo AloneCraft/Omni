@@ -38,6 +38,12 @@ var caster = gameObject.AddComponent<OmniVirtualShadowDynamicCaster>();
 caster.RefreshRenderers();
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-virtual-shadow-dynamic-caster" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-virtual-shadow-dynamic-caster)
+
 ## メソッド
 
 ### MarkChanged

@@ -27,6 +27,12 @@ A component that collects, in one place for the whole sequence, whether baked da
 
 The tracks also work without this component; in that case they do not check the Scene, sequence or content hash, and do not report. See [Sequencer and Pose Bake](../../../../02_UserGuide/sequencer.md) for details.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=bake-playback-controller" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=bake-playback-controller)
+
 ## Inspector fields
 
 - **Expected Scene Guid** (`m_ExpectedSceneGuid`, `string`, default `""`)  

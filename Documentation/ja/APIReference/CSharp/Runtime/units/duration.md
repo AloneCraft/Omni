@@ -23,6 +23,12 @@ public readonly struct Duration : IEquatable<Duration>, IComparable<Duration>
 
 加算・減算・整数倍は丸めずに正確です。`double` を足し続けたときのような誤差がたまりません。範囲を超える演算は `false` を返し、`out` の値は `Zero` になります。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=duration" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=duration)
+
 ## 定数
 
 ### FractionalBits

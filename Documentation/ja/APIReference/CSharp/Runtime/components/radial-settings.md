@@ -41,6 +41,12 @@ if (L.Scalar.TryParse("149597870700", out L.Scalar au) &&
 }
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-settings" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-settings)
+
 ## Inspector の項目
 
 - **Log2 View Scale** (`m_Log2ViewScale`、`float`)  

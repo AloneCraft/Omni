@@ -37,6 +37,12 @@ string text = System.IO.File.ReadAllText(path);
 OmniRadialGraphWarningAcknowledgements.Acknowledge(graph, text);
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-radial-graph-warning-acknowledgements" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-radial-graph-warning-acknowledgements)
+
 ## Inspector fields
 
 - **Entries** (`entries`, `List<Entry>`, default `new List<Entry>()`)  

@@ -2,7 +2,7 @@
 id: technical.vertex-transform
 status: draft
 description: The properties of mapping at the vertices (silhouettes match standard rendering, depth inside a face is off), the error that appears on large triangles, and how it is handled (the face-plane method, logarithmic depth interpolation, near-patch extraction).
-translationOf: 6c682f5a9852fdbe
+translationOf: 595214afb8bab97e
 ---
 # Vertex transform and large triangles
 
@@ -122,7 +122,7 @@ The face-plane method and the converted URP shaders that clip at the logical nea
 Using the same idea as the figure above, these are the values for a long floor (its cross-section is a line $h = 12$ m below the eye, with its two ends $L/2$ in front of and behind the eye), seen at the pixel of a point 30 m ahead (32.31 m from the eye). $M = 1$. Computed with the mapping formula in double precision.
 
 | Triangle length $L$ | True distance | True mapped distance $F(d)$ | Mapped distance with linear depth interpolation | That distance converted back to unmapped | 
-| --- | --- | --- | --- | --- |
+| --- | ---: | ---: | ---: | ---: |
 | 1 km | 32.31 m | 5.058 | 0.579 | 0.494 m |
 | 50 km | 32.31 m | 5.058 | 0.0189 | 0.0132 m |
 | 500 km | 32.31 m | 5.058 | 0.00232 | 0.00161 m |

@@ -2,7 +2,7 @@
 id: developer.ai-shader-conversion
 status: draft
 description: "When your own Shader does not support logarithmic rendering: the flow of asking an AI to convert it from the Omni Manager, what the status icons mean, how to restore from a backup, and what to check when you receive the result."
-translationOf: b3e89411bdd1f001
+translationOf: 259cf9dd6098db9d
 ---
 # Ask an AI to convert a shader
 
@@ -26,6 +26,10 @@ These are the Shaders that show a status icon in the Shaders tab of the Omni Man
 Standard URP Shaders, Shaders that Omni handles in its support table, and generated files in `Assets/Radial` are out of scope.
 
 ## The flow from request to result
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=ai" title="Asking an AI to convert a shader" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=ai).
 
 1. **Select a Shader.** In the Shaders tab of Omni Manager, select the target row. Choose "AI conversion request" or "Show details" above the list to open the request area. From a selected Material in the Materials tab, choose "Ask AI to Convert in Shaders Tab" to go to the target row.
 2. **Look at the state.** Above the area, the state heading and the reason for the first failure are shown.

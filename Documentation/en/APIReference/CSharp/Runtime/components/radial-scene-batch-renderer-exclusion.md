@@ -27,6 +27,12 @@ public sealed class RadialSceneBatchRendererExclusion : MonoBehaviour
 - An excluded Renderer prints a message starting with `[Omni][Scene BRG]` to the Console once.
 - Enabling or disabling it rebuilds Scene BRG.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-scene-batch-renderer-exclusion" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-scene-batch-renderer-exclusion)
+
 ## Static methods
 
 ### RegisterUnmappedSceneMaterial

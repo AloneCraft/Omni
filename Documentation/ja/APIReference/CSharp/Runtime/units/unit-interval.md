@@ -21,6 +21,12 @@ public readonly struct UnitInterval : IEquatable<UnitInterval>, IComparable<Unit
 
 0 以上 1 以下の比率を持つ固定小数点の型です。小数部は 126 bit で、分解能は 2⁻¹²⁶（約 1.18×10⁻³⁸）です。`TryParse` は 0 から 1 の外の値を受け付けません。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=unit-interval" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=unit-interval)
+
 ## 定数
 
 ### FractionalBits

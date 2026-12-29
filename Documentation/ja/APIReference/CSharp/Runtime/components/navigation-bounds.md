@@ -36,6 +36,12 @@ bounds.Center = Vector3.zero;
 bounds.Size = new Vector3(400000f, 20000f, 400000f); // m
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=navigation-bounds" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=navigation-bounds)
+
 ## Inspector の項目
 
 - **Center** (`m_Center`、`UnityEngine.Vector3`、既定値 `UnityEngine.Vector3.zero`)  

@@ -23,6 +23,12 @@ A position in Logical coordinates. It wraps a [Vector3](./vector3.md) whose comp
 
 `SetWorld` and `TryGetWorld` of [Logical Transform](../components/logical-transform.md) exchange world positions as this type.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=position3" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=position3)
+
 ## Static fields
 
 ### Zero

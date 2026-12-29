@@ -25,6 +25,12 @@ public static class OmniLightProbeSpaceAuthoring
 - Scene の保存や BRG の作り直しの要求は行いません。変更は Space 自身の変更通知に任せます。
 - Editor のメインスレッドで呼びます。Light Probe の使い方は [Light Probe](../../../../02_UserGuide/light-probes.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-light-probe-space-authoring" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-light-probe-space-authoring)
+
 ## 静的メソッド
 
 ### TryEnsureContract

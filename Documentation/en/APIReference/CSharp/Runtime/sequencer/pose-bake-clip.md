@@ -27,6 +27,12 @@ A Timeline clip that says which channel of which [PoseBake](./pose-bake.md) driv
 
 See [Sequencer and Pose Bake](../../../../02_UserGuide/sequencer.md) for the playback rules.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-clip" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-clip)
+
 ## Inspector fields
 
 - **Bake** (`m_Bake`, `Omni.Logical.PoseBake`)  

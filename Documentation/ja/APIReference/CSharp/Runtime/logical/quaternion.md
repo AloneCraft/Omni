@@ -23,6 +23,12 @@ public readonly struct Quaternion : IEquatable<Omni.Logical.Quaternion>
 
 コンストラクターと `TryFromFloat4` は正規化しません。回転として使う前に `TryNormalize` で正規化してください。`TryRotate` は、正規化済みの Quaternion を前提にしています。Unity の `Quaternion` と同じ名前なので、`using L = Omni.Logical;` のように別名を付けると区別しやすくなります。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=quaternion" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=quaternion)
+
 ## 静的フィールド
 
 ### Identity

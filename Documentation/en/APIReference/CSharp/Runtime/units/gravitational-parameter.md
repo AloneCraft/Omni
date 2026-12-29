@@ -23,6 +23,12 @@ A type that holds the gravitational parameter μ = GM in m³/s². Like [Mass](./
 
 For orbit calculations, convert it to a [Scalar](../logical/scalar.md) with `TryToLogicalScalar` and pass it to [AngularVelocity.TryFromKepler](./angular-velocity.md) and similar methods.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=gravitational-parameter" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=gravitational-parameter)
+
 ## Properties
 
 ### IsZero

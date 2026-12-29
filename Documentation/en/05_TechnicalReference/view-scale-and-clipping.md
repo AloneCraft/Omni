@@ -2,7 +2,7 @@
 id: technical.view-scale-and-clipping
 status: draft
 description: The meaning of View Scale M = Camera near ÷ logical near, why the logical near plane cannot be one hardware plane, the safe near and the center under-clip, and how the logical far and the actual far are chosen.
-translationOf: 7229c1beab90afde
+translationOf: 5a5d3b5c8692c47b
 ---
 # View Scale, near and far
 
@@ -159,7 +159,7 @@ $$
 Values computed from the formulas above in double precision. For a vertical field of view of 60° and an aspect ratio of 16:9, $\theta_c = 49.66°$ and $\cos\theta_c = 0.64728$.
 
 | $n_c$ | $N$ | $M$ | $n_{hw}$ | $F(N)$ | $F^{-1}(n_{hw})$ | Center under-clip |
-| --- | --- | --- | --- | --- | --- | --- |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.3 | 0.3 m | 1 | 0.35562 | 0.37851 | 0.27953 m | 6.82 % |
 | 0.3 | $10^{-3}$ m | 300 | 0.35562 | 0.37851 | $9.318\times10^{-4}$ m | 6.82 % |
 | 0.1 | $10^{-9}$ m | $10^{8}$ | 0.13415 | 0.13750 | $9.745\times10^{-10}$ m | 2.55 % |
@@ -169,7 +169,7 @@ With the same $n_c = 0.3$ and $N = 0.3$ m, changing only the field of view gives
 The logical far is as follows. $f_{hw}$ assumes $f_c = 1000$, URP shadows enabled, Shadow Distance 50, and no extra requirement from lights or reflection probes.
 
 | $M$ | $L$ | $F(L)$ | $f_{\text{need}}$ | $f_{hw}$ |
-| --- | --- | --- | --- | --- |
+| --- | --- | ---: | ---: | --- |
 | 1 | Default (about $3.96\times10^{28}$ m) | 95.000 | 99.750 | 99.750 |
 | $10^{8}$ | Default | 121.58 | 127.65 | 127.65 |
 | 1 | $10^{4}$ m | 13.288 | 13.952 | 50 (shadow distance) |

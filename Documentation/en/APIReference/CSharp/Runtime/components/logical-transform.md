@@ -43,6 +43,12 @@ if (L.Scalar.TryParse("149597870700", out L.Scalar au) &&
 }
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=logical-transform" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=logical-transform)
+
 ## Inspector fields
 
 - **Position X** (`m_PositionX`, `ulong[]`, default `new ulong[Omni.Logical.Precision.LimbCount]`)  

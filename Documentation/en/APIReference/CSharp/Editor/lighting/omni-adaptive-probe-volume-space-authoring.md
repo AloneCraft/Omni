@@ -25,6 +25,12 @@ public static class OmniAdaptiveProbeVolumeSpaceAuthoring
 - It does not save the Scene. Call it on the Editor main thread.
 - It leaves the Light Probe settings to [OmniLightProbeSpaceAuthoring](./omni-light-probe-space-authoring.md). For usage, see [Light Probes](../../../../02_UserGuide/light-probes.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-adaptive-probe-volume-space-authoring" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-adaptive-probe-volume-space-authoring)
+
 ## Static methods
 
 ### TryEnsureContract

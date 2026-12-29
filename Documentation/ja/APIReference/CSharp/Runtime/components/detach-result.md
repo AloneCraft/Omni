@@ -30,6 +30,12 @@ if (!logical.TryDetach(out L.DetachResult result))
 }
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=detach-result" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=detach-result)
+
 ## フィールド
 
 ### Status

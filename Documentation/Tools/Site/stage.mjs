@@ -7,6 +7,7 @@
 //   - ページどうしの相対リンクと、素材への参照を、サイトの URL へ書き換える
 //   - 準備中・下書きのページへ、その旨の表示を足す
 //   - パンくず(いまいる場所)を本文の先頭へ足す
+//   - 補足の節(根拠にしたソース、実装の式など)は、見出しを残して中身を畳む
 // 出力先は毎回作り直す(手で直さない)。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +35,42 @@ const TEXT = {
 		draftNote: '<small>This page is a draft. Some statements have not yet been checked against the current implementation.</small>',
 	},
 };
+
+// はじめに読まなくてよい補足の節。見出し(目次とリンク先)は残し、中身だけを畳む。元の文章は変えない。
+const SUPPLEMENTS = {
+	ja: { open: '開いて読む', titles: ['根拠にしたソース', '実装の式', '記号', 'ほかの機能との関係', '設定を変えたときの結果'] },
+	en: {
+		open: 'Show',
+		titles: ['Sources', 'Implementation formulas', 'The forms the implementation evaluates', 'Symbols', 'Relationship to other features', 'Relation to other features', 'What happens when you change a setting', 'Result of changing the settings'],
+	},
+};
+
+export function foldSupplements(body, lang) {
+	const { open, titles } = SUPPLEMENTS[lang];
+	const out = [];
+	let folded = false;
+	let fence = null;
+	const close = () => {
+		if (!folded) return;
+		while (out.at(-1) === '') out.pop();
+		out.push('', '</details>', '');
+		folded = false;
+	};
+	for (const line of body.split(/\r?\n/)) {
+		const mark = /^\s*(```+|~~~+)/.exec(line)?.[1];
+		if (mark && !fence) fence = mark;
+		else if (mark && mark.startsWith(fence)) fence = null;
+		// 次の見出し(# か ##)か、末尾の下書きの注の区切りで、畳む範囲を終える。
+		if (!fence && (/^##? /.test(line) || line === '---')) close();
+		out.push(line);
+		if (!fence && line.startsWith('## ') && titles.includes(line.slice(3).trim())) {
+			out.push('', '<details class="omni-fold">', `<summary>${open}</summary>`, '');
+			folded = true;
+		}
+	}
+	close();
+	return out.join('\n');
+}
 
 function walk(dir, out = []) {
 	if (!fs.existsSync(dir)) return out;
@@ -102,6 +139,8 @@ export function run() {
 			if (targetUrl === null) return null;
 			return `${base}${p.lang}/${pre}${targetUrl ? `${targetUrl}/` : ''}${anchor ? `#${anchor}` : ''}`;
 		});
+
+		body = foldSupplements(body, p.lang);
 
 		const status = p.generated ? 'generated' : p.data.status;
 		const frontmatter = { title: titles.get(`${p.lang}:${p.rel}`), editUrl: false };

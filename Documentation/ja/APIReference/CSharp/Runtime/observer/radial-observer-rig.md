@@ -32,6 +32,12 @@ public sealed class RadialObserverRig : MonoBehaviour
 
 [枠の配置を操作する](./observer-layout-preset.md)と、選んだ隅から周回枠と固定枠がどの向きに広がるか確かめられます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=radial-observer-rig" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=radial-observer-rig)
+
 ## Inspector の項目
 
 - **Source** (`m_Source`、`RadialCamera`)  

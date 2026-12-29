@@ -33,6 +33,12 @@ The values a channel holds depend on its kind ([PoseBakeChannelKind](./pose-bake
 
 Create one with `CreateForBake` and write samples with the `Write*` methods. The `Write*` methods do not check the index; writing an out-of-range index, or a value the kind does not hold, throws an exception. To read, use the `TryRead*` methods or [PoseBakeSampler](./pose-bake-sampler.md). See [Sequencer and Pose Bake](../../../../02_UserGuide/sequencer.md) for the steps.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-channel" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-channel)
+
 ## Inspector fields
 
 - **Target Path** (`m_TargetPath`, `string`, default `""`)  

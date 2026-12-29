@@ -37,6 +37,12 @@ BuildPipeline.BuildPlayer(options);
 
 For the steps, see [Build](../../../../02_UserGuide/build.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-radial-build-preparation" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-radial-build-preparation)
+
 ## Static methods
 
 ### Prepare

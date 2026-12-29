@@ -16,6 +16,12 @@ description: "Radial の写像の式を置いた、シェーダーの共通 incl
 
 式の定義と、数値を安定に保つ式の形は [放射対数写像の定義](../../05_TechnicalReference/radial-mapping.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=radial-warp" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/api-map/index.html?area=shader&type=radial-warp)
+
 ソース: `Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl`
 
 ## RadialMapLog2ScaledDistance

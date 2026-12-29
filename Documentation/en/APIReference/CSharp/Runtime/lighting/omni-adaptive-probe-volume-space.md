@@ -40,6 +40,12 @@ To set all of this up at once, use the Editor API `Omni.Editor.BatchRendering.Om
 
 [Move the example room](../../../../02_UserGuide/light-probes.md) to check the sign of an 8 m world offset and try a mismatch between the root orientations.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-adaptive-probe-volume-space" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-adaptive-probe-volume-space)
+
 ## Constants
 
 ### DedicatedVolumePriority

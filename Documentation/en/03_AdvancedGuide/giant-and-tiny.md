@@ -2,7 +2,7 @@
 id: advanced.giant-and-tiny
 status: draft
 description: Steps for showing a 30 nm object and a 1 m object on the same screen. It explains, with the mapping formula and the values of a verification Scene, why you make the logical near small and raise the View Scale.
-translationOf: a81ef8fd6c7cffe0
+translationOf: ec97471fb5d75f68
 ---
 # Mix giant and tiny objects
 
@@ -84,7 +84,7 @@ To try a more familiar pair of sizes (about 1 mm and 1 m), use the values of the
 An object at distance $d$ (logical, m) is drawn at the render-space distance $F(d) = \log_2(1 + d\,M)$ ([Definition of the mapping](../05_TechnicalReference/radial-mapping.md)). With $M = 3 \times 10^8$, the centers of the two spheres map to the following.
 
 | Object | Logical distance $d$ | $d\,M$ | Render distance $F(d)$ |
-| --- | --- | --- | --- |
+| --- | ---: | ---: | ---: |
 | Tiny | about 5.2×10⁻⁸ m | about 15.5 | about 4.0 |
 | Big | about 3.45 m | about 1.03×10⁹ | about 29.9 |
 

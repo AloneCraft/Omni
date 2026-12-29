@@ -23,6 +23,12 @@ An angular velocity in fixed point. Input and output are in rad/s (radians per s
 
 When created from rad/s, the value is divided by 2π (rounded to the resolution 2⁻⁹⁶) and rounded with round-half-to-even. An operation that goes out of range returns `false`, and the `out` value is `Zero`.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=angular-velocity" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=angular-velocity)
+
 ## Constants
 
 ### FractionalBits

@@ -26,6 +26,12 @@ public sealed class OmniMotionBlurFeature : ScriptableRendererFeature
 - When drawing with Radial, Omni's switching (which also covers materials held by Renderer Features) swaps in the converted Graph.
 - Like URP's Motion Blur, it works only for Game cameras that have Post Processing enabled, not for the Scene View and the like.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=omni-motion-blur-feature" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=omni-motion-blur-feature)
+
 ## Inspector fields
 
 - **Blur Material** (`blurMaterial`, `Material`)  

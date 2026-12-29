@@ -37,6 +37,12 @@ Radial の写像は非線形です。頂点ごとに写すと、頂点ごとに�
 
 矢印は目から遠ざかる向き、点は物体の原点です。左の格子の中心を距離8に置きました。中央は各頂点の距離で写像し、右は原点で決めた倍率を全頂点に掛けています。写像後の2図は同じ縮尺で、中心を揃えて拡大しています。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-rigid-anchor" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-rigid-anchor)
+
 ---
 
 <small>Omni 0.1.0 のソースから自動で作ったページです。</small>

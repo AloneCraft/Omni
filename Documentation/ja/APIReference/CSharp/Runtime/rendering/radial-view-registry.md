@@ -22,6 +22,12 @@ public static class RadialViewRegistry
 
 `RadialViewRegistry` は、Omni が描画の準備のときに公開した `ViewSnapshot` を、ビューの ID から引く静的クラスです。外部の描画経路は、ここから描画中のカメラの写像の中心や GPU 用の値を読みます。使い方は [独自の GPU 描画とつなぐ](../../../../04_DeveloperGuide/external-draw-paths.md) を見てください。公開の API は `TryGetCurrent` だけです。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=radial-view-registry" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=radial-view-registry)
+
 ## 静的メソッド
 
 ### TryGetCurrent

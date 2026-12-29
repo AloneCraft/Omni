@@ -2,7 +2,7 @@
 id: developer.runtime-api
 status: draft
 description: How to add a Logical Transform from code (Transform.AddTo), read and write positions, compute with Scalar, and use the APIs whose names start with Try, shown with public-API code examples.
-translationOf: e46d509b99fc8624
+translationOf: d06316998bcd9df7
 ---
 # Using the runtime API
 
@@ -14,6 +14,10 @@ The public APIs for Logical coordinates are in the `Omni.Logical` namespace. Thi
 - Read and write position, rotation, and scale as `Scalar`, `Position3`, and `Quaternion`. Convert to `float` only where you pass values to drawing or to Unity APIs.
 - Every operation that might go out of range is a method whose name starts with `Try`. Receive the result as a `bool` and decide what to do on failure.
 - `Omni.Logical.Transform` has the same name as Unity's `Transform`. Give it an alias such as `using L = Omni.Logical;`.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=runtime" title="Handling positions from code" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=runtime).
 
 ## Add a Logical Transform
 

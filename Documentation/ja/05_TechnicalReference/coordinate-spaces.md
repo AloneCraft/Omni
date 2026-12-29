@@ -151,7 +151,7 @@ Decal Projector と Screen Space Shadows は、深度バッファの写像後の
 原点から 1 天文単位($1.496\times10^{11}$ m)離れた物を、10 m 離れた Camera で見る場合です。`float` の刻みは $2^{\lfloor\log_2 x\rfloor - 23}$ で計算しました。
 
 | 表し方 | 値の大きさ | 刻み |
-| --- | --- | --- |
+| --- | ---: | --- |
 | 絶対座標を `float` で持つ | $1.496\times10^{11}$ m | 16 384 m |
 | 絶対座標を `double` で持つ | $1.496\times10^{11}$ m | $3.05\times10^{-5}$ m |
 | 論理空間の `Scalar` | $1.496\times10^{11}$ m | $1.26\times10^{-29}$ m |

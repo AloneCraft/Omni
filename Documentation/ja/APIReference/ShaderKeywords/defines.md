@@ -6,6 +6,12 @@ generated: true
 
 <!-- 自動生成(Documentation/Tools/ApiGenerator)。手で直さない。説明は _notes/page.ShaderKeywords.defines.md に書く。 -->
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=defines" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/api-map/index.html?area=shader&type=defines)
+
 | 名前 | ソース | 説明 |
 | --- | --- | --- |
 | `OMNI_RADIAL_MODE_SMOOTHLOG` | `Assets/Omni/Core/Runtime/Sharders/RadialWarp.hlsl` | 写像する描画のモードの値（0.0）です。`RadialWarp.hlsl` で定義します。C# の `RadialGlobalRenderSystem` の値と一致します。 |

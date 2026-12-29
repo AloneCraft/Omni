@@ -37,6 +37,12 @@ For all the components that change the mapping, see [The Radial mapping and View
 
 The arrows point away from the eye and the dot is the object origin. The input grid is centred at distance 8. The middle maps each vertex at its own distance. The right uses one scale at the origin for every vertex. The two mapped diagrams share a magnification and are centred for comparison.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-rigid-anchor" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-rigid-anchor)
+
 ---
 
 <small>This page is generated from the Omni 0.1.0 source.</small>

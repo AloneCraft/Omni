@@ -14,6 +14,10 @@ Logical 座標を扱う公開 API は、`Omni.Logical` 名前空間にありま�
 - 範囲を超えるかもしれない演算は、すべて `Try` で始まるメソッドです。結果は `bool` で受け、失敗したときの扱いを決めます。
 - `Omni.Logical.Transform` は Unity の `Transform` と同じ名前です。`using L = Omni.Logical;` のように別名を付けます。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=runtime" title="コードから位置を扱う流れ" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=runtime)。
+
 ## Logical Transform を足す
 
 `Transform.AddTo` は、GameObject に `Omni.Logical.Transform` を足して返します。

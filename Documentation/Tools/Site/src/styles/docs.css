@@ -39,6 +39,10 @@
 	border-radius: 0.5rem;
 	background: #ffffff;
 }
+/* API のしくみの図は背が低い。高さは図の側が中身に合わせる。 */
+.sl-markdown-content iframe.omni-interactive[src*="/api-map/"] {
+	min-height: 260px;
+}
 
 /* 図(SVG)は、色を図の中で決めている。暗い表示にも図の側が合わせる。 */
 .sl-markdown-content img[src$='.svg'] {
@@ -56,4 +60,14 @@
 	overflow-x: auto;
 	overflow-y: hidden;
 	padding: 0.25rem 0;
+}
+
+/* 補足の節は畳んでおく(見出しは残る)。 */
+.sl-markdown-content details.omni-fold > summary {
+	cursor: pointer;
+	color: var(--sl-color-text-accent);
+}
+
+.sl-markdown-content details.omni-fold[open] > summary {
+	margin-bottom: 1rem;
 }

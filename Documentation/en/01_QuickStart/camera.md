@@ -2,7 +2,7 @@
 id: quickstart.camera
 status: draft
 description: Check the RadialCamera Inspector on a Camera, and learn that you only need to set the logical near and logical far values.
-translationOf: 83279341233b52b6
+translationOf: 24aace10e6044bfb
 ---
 # Set up the camera
 
@@ -54,7 +54,7 @@ The `RadialCamera` Inspector shows the following from top to bottom.
 You can enter an expression as well as a number in these fields (for example `1e-3`, `10^15` or `2 * pi`). The expression is evaluated, and only the result is saved. If the evaluation fails, an error appears below the field and the original value stays. Units such as `km` cannot be used in these fields. Enter the value in m.
 
 | Example input | Meaning |
-| --- | --- |
+| --- | ---: |
 | `0.3` | 0.3 m |
 | `1e-9` | 1 nm |
 | `10^3` | 1 km |

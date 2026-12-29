@@ -23,6 +23,12 @@ Logical 座標の位置を表す型です。中身は [Vector3](./vector3.md) �
 
 [Logical Transform](../components/logical-transform.md) の `SetWorld` や `TryGetWorld` が、この型で world の位置をやり取りします。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=position3" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=position3)
+
 ## 静的フィールド
 
 ### Zero

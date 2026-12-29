@@ -40,6 +40,12 @@ else
 
 [直径とRevisionを変えて読む](../../../../02_UserGuide/celestial-catalog.md)例で、成功結果の再利用と、失敗も同じRevisionでは再利用されることを確かめられます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-catalog-runtime" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-catalog-runtime)
+
 ## 定数
 
 ### ResourcePath
