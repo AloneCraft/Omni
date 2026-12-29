@@ -2,7 +2,7 @@
 id: advanced.planet-scale-terrain
 status: draft
 description: Steps for building terrain for a planet with a radius of millions of meters, using the experimental VirtualGeometry. The component that returns heights, how to place the terrain, the settings, capacity limits, and how to investigate when nothing is drawn.
-translationOf: 56b82162cf43c1b2
+translationOf: 74f0faac06ee4bcb
 ---
 # Build planet-scale terrain
 
@@ -145,7 +145,7 @@ A wide flat floor can be made with `PlanarTerrainSource` (a plane). A plane has 
 - The reason nothing is drawn does not appear in the Console. For terrain, read `UnsupportedReason(camera)` and `OmniPlanetPlacement.LastFailure`.
 - On WebGPU, cells and the draw frame must fit in 128 MiB (about 900 cells). In an environment where the GPU resource limits are not enough, nothing is drawn and the reason is recorded.
 - When you use measured elevation, there is a Streaming component that fetches only the heights you need. It is an experimental feature, and its usage is in the Streaming section of [Experimental features](../02_UserGuide/experimental-features.md).
-- The compute shaders and HLSL includes are hard-coded to the location `Assets/Omni/Experimental/Core/VirtualGeometry/`. Do not move the folder.
+- The compute shaders and HLSL includes are hard-coded to the location `Packages/com.alonecraft.omni.experimental/VirtualGeometry/` inside the package. Do not move the package contents to `Assets` or elsewhere.
 - The components that layer celestial body heights (local overrides, detail amplification and so on) are in `Runtime/World` of the VG assembly set.
 
 ## Related

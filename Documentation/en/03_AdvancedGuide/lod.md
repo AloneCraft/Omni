@@ -2,7 +2,7 @@
 id: advanced.lod
 status: draft
 description: Explains, to the extent learned by reading the implementation, at what distance Unity's LODGroup switches in logarithmic rendering. Anything not confirmed on a real device is marked unverified. The experimental VirtualObject is introduced separately.
-translationOf: dbefdb1fa7870cac
+translationOf: 298439b0792afee0
 ---
 # Work with LOD
 
@@ -87,7 +87,7 @@ If you want to check in your own environment, use the following steps. The resul
 3. Place the first one near the origin (inside the safe zone) and the second 100,000 m or more from the origin (outside the safe zone).
 4. Switch to logarithmic rendering ([Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md)), move the camera closer, and record the distance at which the color changes.
 5. Compare with the distance computed with the formula above. If both places switch at the same distance, it agrees with the hypothesis.
-6. Also compare whether you get the same result in a Scene that uses Scene BRG (Forward+) and one that does not (Forward).
+6. Check that you get the same result in a Scene that uses Scene BRG (Forward+). Renderers in a `LODGroup` are excluded from Scene BRG, so normal rendering is used in both cases.
 
 ## Separately: the experimental VirtualObject
 
@@ -101,7 +101,7 @@ VirtualObject (VO) is an experimental feature that switches the way something is
 - The default for the level's anti-flicker margin (`hysteresis`) is 1.25.
 - The entry points of VirtualObject are `VirtualObjectBehaviour`, which builds the list of levels in the Inspector, and `VirtualObjectSelector`, used from code.
 
-How to install and use it is in the VirtualObject section of [Experimental features](../02_UserGuide/experimental-features.md). The VoidMegastructure demo (`Assets/Omni/Experimental/Demos/VoidMegastructure/VoidMegastructure.unity`) uses one VO per cell.
+How to install and use it is in the VirtualObject section of [Experimental features](../02_UserGuide/experimental-features.md). The VoidMegastructure demo (`Assets/Samples/Omni Experimental/<version>/Void Megastructure and Debris/VoidMegastructure/VoidMegastructure.unity`) uses one VO per cell.
 
 ## Why the settings are what they are
 

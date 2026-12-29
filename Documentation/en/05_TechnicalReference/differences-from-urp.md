@@ -2,7 +2,7 @@
 id: technical.differences-from-urp
 status: draft
 description: A single table of the differences between standard URP rendering and Omni's logarithmic rendering in projection, depth, culling, shadows, Motion Vectors, picking, lighting, shaders, post-processing and supported environments, linked to the detailed pages.
-translationOf: 0d972323487f1a03
+translationOf: a8b50c9de1291537
 ---
 # Technical differences from standard Unity rendering
 
@@ -58,7 +58,7 @@ Keep camera and object close to one another far from the origin. Compare roundin
 | Camera Motion Vectors | URP's shared shader | Replaced with Omni's shared shader. A camera that does not map gets the same calculation as standard. The first frame and when there is no history give velocity 0. The XR version is not supported | [Post-processing and motion vectors](../02_UserGuide/post-processing.md) |
 | Motion Blur | URP's Motion Blur | URP's Motion Blur blends without looking at depth. For a Scene that needs a blur that looks at depth, use `OmniMotionBlur` and `OmniMotionBlurFeature` | [Post-processing and motion vectors](../02_UserGuide/post-processing.md) |
 | Picking (Scene View) | Tests hits at the position of the Unity Transform | Draws GPU IDs with the same projection and depth as the display and tests with that. Splits the result into `Hit`, `Miss` and `Unavailable` | [Picking and selection](picking.md) |
-| Shaders | The original URP shaders | Generates Radial versions in the user's environment (`Assets/Radial`). A Material that cannot be converted gets the diagnostic display | [Shader analysis, conversion and injection](shader-conversion.md) |
+| Shaders | The original URP shaders | Radial versions of the standard URP shaders are bundled; versions of your own shaders are generated in the user's environment (both are placed in `Assets/Radial`). A Material that cannot be converted gets the diagnostic display | [Shader analysis, conversion and injection](shader-conversion.md) |
 | Rendering Path | Forward, Forward+, Deferred, Deferred+ | Forward and Forward+ only. Scene BRG is not used while a Forward camera exists | [Forward and Forward+](../02_UserGuide/forward-and-forward-plus.md) |
 | 2D (Sprites and the like) | As usual | Not mapped. 2D under a Logical Transform is not drawn by a mapping camera | [Limitations](../02_UserGuide/limitations.md) |
 | DOTS / Entities Graphics | As usual | Out of scope in 0.1. When detected, the switch and the build stop | [The fail-closed policy](fail-closed.md) |

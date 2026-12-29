@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: 12858c99716b5ed8
+translationOf: e995791d6221af7c
 ---
 # Files Omni creates in your project
 
@@ -42,8 +42,8 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 | `Diagnostics/` | "Export Report" in "Omni Shader Diagnostic" | Shader diagnostic results (`<Shader name>.omni-shader-diagnostic.json`). Created only when needed |
 
 - Generated items that are confirmed to have lost their original file and that nothing refers to are moved to the OS recycle bin when the Editor is idle. In version control, they appear as deletions. Only converted Shaders, sidecars, managed Materials, and diagnostic Materials are removed. Bake records are not removed.
-- When you return to "Standard Rendering", the references are restored to the original Materials. Diagnostic Materials are removed. In the "entire project" scope, only the managed Materials that are copies of Materials in that scope are removed. In the "loaded Scenes" scope, they are kept, because other Scenes may still refer to them.
-- Copies of Materials inside a model (such as FBX), Package Materials, and built-in Materials are not in the "entire project" scope. Open the Scenes that use them and go back in the "loaded Scenes" scope.
+- When you return to "Standard Rendering", the references are restored to the original Materials. Diagnostic Materials are removed. In the "entire project" scope, only the managed Materials that are copies of Materials in that scope are removed. In the "Open Scenes" scope, they are kept, because other Scenes may still refer to them.
+- Copies of Materials inside a model (such as FBX), Package Materials, and built-in Materials are not in the "entire project" scope. Open the Scenes that use them and go back in the "Open Scenes" scope.
 
 ### Version control
 

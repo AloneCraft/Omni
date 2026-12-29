@@ -2,7 +2,7 @@
 id: developer.sequencer-api
 status: draft
 description: How to create, read, and validate a Pose Bake (baked poses of cameras and lights) from code, and how to use Logical paths (ILogicalPath, LogicalPathPlayer), shown with code examples.
-translationOf: 9ab381e2ffe5083f
+translationOf: 95d78010a3240093
 ---
 # Using the Sequencer from code
 
@@ -26,7 +26,7 @@ Set time to the midpoint. Position and clip distances use different interpolatio
 
 ## Prerequisites
 
-- The Pose Bake types are in the assembly Omni.Sequencer.Runtime, in the namespace `Omni.Logical`. The Timeline track uses the package `Unity.Timeline`.
+- The Pose Bake types are in the assembly Omni.Sequencer.Runtime, in the namespace `Omni.Logical`. The Timeline track needs Omni Timeline (`com.alonecraft.omni.timeline`) of the same version as Omni, and Unity's Timeline (`com.unity.timeline`) ([Install](../01_QuickStart/install.md)).
 - Spatial values are saved as `Scalar`, `Position3`, and `Quaternion`. Do not make them `float` or `double`. `double` is used only for time (the time of the first sample and the interval). Field of view, clip, and the intensity and color of light are not spatial quantities, so they are `float`.
 
 ## Read baked poses
@@ -42,7 +42,7 @@ Before playback, check with `PoseBake.TryValidate` that it can be used as it is.
 | `expectedContentHash` | The hash of the sequence's content. If empty, it is not checked |
 | `rejection` (output) | The reason it cannot be used |
 
-The fixed-point configuration (the total number of bits and the number of fractional bits) is always checked. This is so that an old bake is not used after you change the configuration in Project Settings.
+The fixed-point configuration (the total number of bits and the number of fractional bits) is always checked. This is so that a bake made with an Omni version of a different configuration is not used. The configuration is fixed in each Omni version and cannot be changed in settings.
 
 These are the main values of `PoseBakeRejection` (for all of them, see the API reference).
 
@@ -209,7 +209,7 @@ public static class PoseBakeBuilder
 
 ## See the playback state
 
-The Timeline's `PoseBakeTrack` and `LightBakeTrack` play back the bake. On every frame of playback, the track checks the bake with `TryValidate`. When it cannot be used, the design falls back to the real-time path (see the description of `PoseBakeRejection`).
+The Timeline's `PoseBakeTrack` and `LightBakeTrack` play back the bake. On every frame of playback, the track checks the bake with `TryValidate`. When it cannot be used, the track writes nothing to the target and reports the reason. Prepare any alternative motion yourself (see the description of `PoseBakeRejection`).
 
 `BakePlaybackController` (a `MonoBehaviour`) collects the results of the tracks.
 
@@ -315,9 +315,9 @@ public static class PathPlayerExample
 
 ## Notes
 
-- **A Pose Bake is for fixed performances.** When the user operates the camera, the bake may not be applied, with the reason `PoseBakeRejection.UserCameraOverride`.
+- **A Pose Bake is for fixed performances.** It does not stop automatically when the user operates the camera. To stop it, set `ExternalOverride` to `PoseBakeRejection.UserCameraOverride`.
 - **A bake cannot be used when a viewpoint difference of an Observer (the observer camera) is needed.** A bake uses absolute Logical coordinates (`ObserverEyeRequired`).
-- **If you change the fixed-point configuration in Project Settings after baking, the old bake can no longer be used because of `PrecisionMismatch`.** Bake again.
+- **A bake made with an Omni version of a different fixed-point configuration cannot be used because of `PrecisionMismatch`.** Bake again.
 - **The `Write` methods of `PoseBakeChannel` are for bakers.** They are not for rewriting values during playback.
 
 ## Sources

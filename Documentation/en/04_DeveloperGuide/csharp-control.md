@@ -2,7 +2,7 @@
 id: developer.csharp-control
 status: draft
 description: How to add RadialCamera to a Camera, change View Scale and Far, and switch logarithmic rendering at run time, shown with public-API code examples.
-translationOf: 58ff69430d5aefdd
+translationOf: 6e476a2d3f985584
 ---
 # Control Omni from C#
 
@@ -116,7 +116,7 @@ The `Camera near` that `SetViewScale` uses is the current `Camera.nearClipPlane`
 
 ## Change the logical far
 
-`RadialCamera.farClip` is the logical far (m). Objects farther than this are not drawn. The default is the maximum `Scalar` value (about $3.96\times10^{28}$ m), which is effectively unlimited.
+`RadialCamera.farClip` is the logical far (m). Objects farther than this are not drawn. The default is the maximum `Scalar` value (about $3.96\times10^{28}$ m), which is effectively unlimited. When Omni Manager adds the component automatically, it is the Far of the original Camera.
 
 ```csharp
 using Omni;

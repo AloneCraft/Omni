@@ -2,7 +2,7 @@
 id: technical.shader-conversion
 status: draft
 description: How Omni analyzes a shader, chooses rules, injects the mapping, depth and lighting code, checks the result and writes the output; the conversion guarantee verdicts (guaranteed, validated only, unconvertible); per-version converters; and how generated files and GUIDs are managed.
-translationOf: c81770bea0dbc355
+translationOf: 47acc380bbedadfb
 ---
 # Shader analysis, conversion and injection
 
@@ -99,7 +99,7 @@ A verdict is given only to conversions that go through the generator. The target
 - When a package version newer than the rule set range is found, the newest rule set is tried. If all anchors and checks pass, the verdict is "validated only".
 - When the guarantee table is broken, the whole table is not used and not one "guaranteed" is given.
 - For a source that is unconvertible, an old generated file made earlier is not used either.
-- At the time this page was written, the guarantee table covers only one environment: Unity 6000.7.1f1 with the built-in URP configuration (`com.unity.render-pipelines.universal-config`). With other patch versions, some row may not match and the verdict may become "validated only".
+- At the time this page was written, the guarantee table covers only one environment: Unity 6000.7.1f1 with the built-in URP configuration (`com.unity.render-pipelines.universal-config`). On patch versions with no matching converter, the switch stops before any verdict. Even with a matching converter, rows whose contents differ become "validated only".
 
 ### Per-version converters (URP profiles)
 
@@ -140,8 +140,8 @@ Use "For developers: choose an Omni converter manually" under "Compatibility det
 - If a shader used by a Material that was saved in the logarithmic state is missing, switching to logarithmic and the preparation before a build find the original shader with the same computation and create it again.
 - The GUIDs of Material copies and bake data are also computed, from the GUIDs of the original Material and of the Scene. Omni keeps no record of which GUID was given to which file. References from Scenes do not break when the files are regenerated.
 - You can commit the `.mat` and `.unity` files that were rewritten by switching to logarithmic as they are. Another environment creates generated files with the same GUIDs by the same calculation, so it can resolve the references.
-- Generated files are regenerated with the current rule set at every switch preparation. If the contents are the same, nothing is written.
-- The preparation before a Player Build that uses logarithmic rendering requests a regeneration once per Editor domain even if the generated files are already complete, and writes the verdict for each family to the build log. If anything is unconvertible, the build stops. From a build script, call `Prepare` of [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md).
+- At switch preparation, a generated `.shader` is compared with the output of the current rule set and regenerated if it differs. The copy of your own `.shadergraph` is not regenerated while it still exists. Bundled versions are used as they are.
+- The preparation before a Player Build that uses logarithmic rendering requests a check and regeneration once per Editor domain even if the generated files are already complete (bundled versions are checked and used as they are), and writes the verdict for each family to the build log. If anything is unconvertible, the build stops. From a build script, call `Prepare` of [OmniRadialBuildPreparation](../APIReference/CSharp/Editor/build/omni-radial-build-preparation.md).
 - When you return to standard rendering, Omni finds the original shader by a computation from the GUID of the logarithmic shader, and returns only the shader field of the Material. There is no record for each Material, so reverting with Git causes no inconsistency. There is no record for Materials replaced with an Omni copy either. Omni finds the original Material from the original GUID in the file name of the copy.
 
 ### Machine verdict for your own shaders

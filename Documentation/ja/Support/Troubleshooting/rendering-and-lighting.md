@@ -61,7 +61,7 @@ description: "光が当たらない、ビルドが止まる、Light Probe の明
 
 ### とても長い物の限界
 
-DX12 の Scene BRG では、奥行きを面と視線の交点から作り(交点方式)、面までの距離を Mesh の座標で測ります。小さな Mesh を Logical の倍率で伸ばした柱は、長さ 10²¹ m まで正しく描けます。次の物は崩れます(検証 Scene `Fixtures/Depth/D06_FacePlanePrecisionLimit`、2026-11-13 に Edit Mode で確認)。
+DX12 の Scene BRG では、奥行きを面と視線の交点から作り(交点方式)、面までの距離を Mesh の座標で測ります(変換した URP の Lit などの通常の描画も、同じ方式です。次の値は Scene BRG で測った物です)。小さな Mesh を Logical の倍率で伸ばした柱は、長さ 10²¹ m まで正しく描けます。次の物は崩れます(検証 Scene `Fixtures/Depth/D06_FacePlanePrecisionLimit`、2026-11-13 に Edit Mode で確認)。
 
 - 長さ 10²⁴ m 以上の柱。細い線になる、または描かれません。
 - 頂点を Mesh の原点から 10⁸ m 以上ずらした Mesh。float の刻みで太さが潰れます。原点から遠い位置は Mesh に焼き込まず、Logical の位置で置きます。

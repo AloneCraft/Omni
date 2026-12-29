@@ -24,7 +24,7 @@ Omni を使う作業を、順番に迷わず進められるようにします。
 1. **Scene を作る。** 通常の URP の Scene を作ります。物を置く親には、Logical Transform を付けます([Logical Transform](logical-transform.md))。カメラは通常の Unity の Camera のままです。
 2. **対数レンダリングへ切り替える。** Scene View の Omni Overlay から Omni Manager を開きます。「対象」を選び、「切り替え先」で「対数レンダリング」を選んで「適用」を押します。確認の画面で内容を見て、「対数レンダリングを適用」を押します([Omni Manager の全体](omni-manager.md))。
 3. **物を置く。** Logical Transform の「位置」へ、置きたい場所を入力します。遠い場所へ置くときも、Unity の Transform は Omni が合わせます。
-4. **確かめる。** Scene View では、Overlay で標準と対数の見え方を比べます([Scene View の操作](scene-view.md))。Play 中は `RadialCameraToggle` で、同じ視点のまま標準と対数を切り替えられます([カメラの管理](camera.md))。導入先の環境で描画が合っているかは、[Verification Hub](verification-hub.md) で確かめます。
+4. **確かめる。** Scene View では、Overlay で標準と対数の見え方を比べます([Scene View の操作](scene-view.md))。Play 中は `RadialCameraToggle` で、同じ視点のまま標準と対数を切り替えられます([カメラの管理](camera.md))。導入先の環境で描画が合っているかは、[Quick Start の Scene](../01_QuickStart/sample-scene.md)で確かめます。
 5. **ビルドする。** Build Settings からビルドします。対数が要るビルドでは、Omni がビルドの前に対数版の Shader を作り直します。ビルドの対象は [対応環境](platforms.md) を見てください。
 
 標準レンダリングへ戻すときは、手順 2 で「標準レンダリング」を選び、「標準レンダリングを適用」を押します。
@@ -47,7 +47,7 @@ Omni を使う作業を、順番に迷わず進められるようにします。
 
 | 対象 | 保たれるもの |
 | --- | --- |
-| Material のファイル | 複製しません。同じ `.mat` と、Renderer が持つ参照のまま、Shader だけを切り替えます |
+| Material のファイル | `Assets/` の普通の Material は複製しません。同じ `.mat` と、Renderer が持つ参照のまま、Shader だけを切り替えます。Package、組み込み、FBX の中などの Material は、複製を作って参照を替えます([マテリアルの管理](materials.md)) |
 | Material の値 | テクスチャと Scale・Offset、色、数値、Surface、Alpha Clip、Blend、Cull、ZWrite、Local Keyword、Pass、Instancing、GI、既定または明示した Render Queue |
 | 標準へ戻すとき | Material の Shader の欄だけを、元の Shader へ戻します。対数の間に自分で変えた値は残ります |
 | Camera | 対数にすると RadialCamera を足して有効にします。標準へ戻すと無効にします。自分で付けた RadialCamera は、削除しません |

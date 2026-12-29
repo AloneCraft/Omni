@@ -15,7 +15,7 @@ For how the scope is decided, see [How to read the API reference](../../index.md
 
 | Type | Kind | Description |
 | --- | --- | --- |
-| [OmniRadialBuildPreparation](./build/omni-radial-build-preparation.md) | Class | The Editor entry point that regenerates and aligns the logarithmic versions of the standard URP Shaders before a Player build that needs them. |
+| [OmniRadialBuildPreparation](./build/omni-radial-build-preparation.md) | Class | The Editor entry point that checks the logarithmic Shaders and prepares any that are missing before a Player build that needs them. |
 
 ### Settings
 

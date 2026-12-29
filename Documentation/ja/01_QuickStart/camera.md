@@ -9,7 +9,7 @@ description: "Camera に付く RadialCamera の Inspector を見て、論理 Nea
 
 ## 指定した Near がどこで切れるかを見る
 
-Quick Start の設定を変える前に、この図で Near を動かします。青い線が指定した Near、破線が実際に切る位置です。画面の中央では、指定した距離より少し手前まで描かれます。
+Quick Start の設定を変える前に、この図で Near を動かします。青い線が指定した Near、破線が実際に切る位置です。画面の中央では、指定した距離より少し手前まで描かれます。ただし、変換した URP の Lit などは、画素ごとに論理 Near で切るので、残りません。
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="指定した Near がどこで切れるかを見る" loading="lazy" height="820"></iframe>
 
@@ -19,8 +19,8 @@ Quick Start の設定を変える前に、この図で Near を動かします�
 
 | 項目 | 意味 | 既定 |
 | --- | --- | --- |
-| Near(論理 Near) | Camera の Near Clip 面が表す、論理空間の距離。単位は m。小さいほど、近くが大きく拡大される | `0.3` |
-| Far(論理 Far) | 描く論理距離の上限。これより遠い物体は描かれない | 表現できる最大値(約 3.96 × 10^28 m)。実質、無制限 |
+| Near(論理 Near) | Camera の Near Clip 面が表す、論理空間の距離。単位は m。小さいほど、近くが大きく拡大される | 付けた Camera の Near(Unity の既定は `0.3`) |
+| Far(論理 Far) | 描く論理距離の上限。これより遠い物体は描かれない | 表現できる最大値(約 3.96 × 10^28 m)。実質、無制限。Omni Manager が自動で付けたときは、元の Camera の Far |
 
 - どちらも、写像前の論理空間の距離です。Unity の Camera の `Clipping Planes` は、写像後の描画空間の距離で、別の値です。
 - 倍率 M(View Scale)は、`Camera の Near Clip Plane ÷ 論理 Near` で自動で決まります。入力する欄はありません。
@@ -71,7 +71,7 @@ Quick Start では、変更せずに、既定のまま使います。
 
 - `Far は Near より大きくしてください。` と出るときは、`Far` を `Near` より大きくします。描く範囲が空になっています。
 - `Near`、`Far` が 0 以下のときも、警告が出ます。正の値にします。
-- 設定した距離より手前で切れるように見えるときは、`診断情報` の `Camera Near Clip` と `論理 Near` を見ます。透視投影では、論理の Near 面は 1 枚のハードウェアの面で表せないので、画面の中央に Near より近い物体が少し残ります(`中心の under-clip`)。量は `診断情報` に出ます。
+- 設定した距離より手前で切れるように見えるときは、`診断情報` の `Camera Near Clip` と `論理 Near` を見ます。透視投影では、論理の Near 面は 1 枚のハードウェアの面で表せないので、画面の中央に Near より近い物体が少し残ります(`中心の under-clip`)。変換した URP の Lit などは、画素ごとに論理 Near で切るので、残りません。量は `診断情報` に出ます。
 
 ## 関連
 

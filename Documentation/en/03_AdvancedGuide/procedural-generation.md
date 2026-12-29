@@ -2,7 +2,7 @@
 id: advanced.procedural-generation
 status: draft
 description: Using the experimental PcgWfc and the VoidMegastructure demo as teaching material, this page explains how to build a layout that gives the same result every time from a version and a seed. It includes advancing little by little within a per-frame time budget, and a setup that shows each cell with a VirtualObject.
-translationOf: a9b2ca7e7032a321
+translationOf: 7028d949ef847995
 ---
 # Work with procedural generation
 
@@ -125,7 +125,7 @@ Add `PcgWfc Preview` (`PcgWfcPreview`) to an empty GameObject. The cells, the pl
 
 ### 4. See the nested giant structure (VoidMegastructure demo)
 
-1. Open `VoidMegastructure.unity` of the imported demo (it is placed in `Assets/Omni/Experimental/Demos/VoidMegastructure/`).
+1. Open `VoidMegastructure.unity` of the imported demo (it is placed in `Assets/Samples/Omni Experimental/<version>/Void Megastructure and Debris/VoidMegastructure/`).
 2. Press Play. Among the cells around the origin, the structure is built only where there is a box.
 3. As you approach, only the near parts become finer and split into the small cells of the next layer.
 

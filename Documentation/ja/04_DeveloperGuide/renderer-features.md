@@ -17,7 +17,7 @@ description: "独自の Renderer Feature や全画面の Pass が Scene の深�
 
 ## 要点
 
-- Radial のカメラでは、深度バッファに **写像後(描画空間)の深度**が入っています。論理空間(写像前)の物理の深度ではありません。
+- Radial のカメラでは、深度バッファに **写像後(描画空間)の深度**が入っています。論理空間(写像前)の物理の深度ではありません。例外は、H2 が有効なカメラの `activeDepthTexture` です。ここには、論理空間の奥行きを H2 で符号化した値が入っています([深度](../05_TechnicalReference/depth.md))。
 - 標準の書き方(`SampleSceneDepth` → `LinearEyeDepth`)で得た距離は、写像後の距離です。物理の距離と比べたり、物理の位置として使ったりすると、結果がずれます。
 - 物理の位置が要るときは、深度から**写像後の位置**を復元し、カメラごとの値を使って、**物理の位置へ戻します**。
 - Shader Graph の Fullscreen は、この戻しを変換器が自動で入れます([Shader Graph と連携する](shader-graph.md))。手書きの全画面シェーダーと C# の Renderer Feature では、利用者が行います。
@@ -25,7 +25,7 @@ description: "独自の Renderer Feature や全画面の Pass が Scene の深�
 ## 規則
 
 1. 今のカメラが Radial かを確かめる。Radial でなければ、標準の処理をそのまま使う(`OmniRadialScreenEnabled()`)。
-2. 深度(`rawDepth`)から、**写像後のビュー空間の位置**を復元する(`OmniRadialResolveMappedView`)。
+2. 深度(`rawDepth`)から、**写像後のビュー空間の位置**を復元する(`activeDepthTexture` を直接読むときは `OmniRadialResolveMappedViewFromAttachment`、透視深度へ換算済みのコピーを読むときは `OmniRadialResolveMappedView`)。
 3. ビュー空間の位置を、`_OmniRadialCamera_ViewRow0`〜`2` で、カメラからの**写像後の相対位置**へ回す。
 4. 写像後の相対位置を、`OmniRadialScreenToPhysicalCameraRelative` で、カメラ(目)からの**物理(論理)の相対位置**へ戻す。
 5. 絶対のワールド座標へ足し戻さない。巨大な座標を float で引くと、精度が壊れます。相対位置のまま使います。
@@ -52,7 +52,7 @@ float3 VsmCameraRelative(float2 uv, float deviceDepth)
         return mul((float3x3)UNITY_MATRIX_I_V, positionVS.xyz);
     }
     // 写像後のビュー空間の位置
-    float3 mappedView = OmniRadialResolveMappedView(UNITY_MATRIX_I_P,
+    float3 mappedView = OmniRadialResolveMappedViewFromAttachment(UNITY_MATRIX_I_P,
         ComputeClipSpacePosition(uv, deviceDepth),
         OmniRadialRawDepthFromNdc(deviceDepth), OmniRadialMappedProjectionDepthRow(), OmniRadialSplitProjectionEnabled());
     // 写像後の、カメラからの相対位置(ワールドの軸)
@@ -86,7 +86,7 @@ Shader Graph の Fullscreen では、Scene Depth を**物理の基準**の深度
 
 - Radial は論理の Far Clip より遠い物を描かないので、何も描かれていない画素は、いつも「いちばん奥」になります。
 - カメラの描画上の far を基準にすると、far より遠い天体の深度が範囲の外になり、空のほうが手前と読まれます。それを避けるための基準です。
-- 論理の Far Clip の既定は、実質無制限(約 3.96e28 m)です。霧のように距離で決まる効果を、標準のカメラの far に合わせたいときは、RadialCamera の Far Clip を設定します。
+- 論理の Far Clip の既定は、実質無制限(約 3.96e28 m)です。Omni Manager が自動で付けたときは、元の Camera の Far です。霧のように距離で決まる効果を、標準のカメラの far に合わせたいときは、RadialCamera の Far Clip を設定します。
 
 `RadialScenePhysicalDepth.hlsl` の `OmniRadialPhysicalZBufferParams(logicalNear, logicalFar)` は、この基準の `_ZBufferParams` を返します。`OmniRadialEncodePhysicalRawDepth(physicalEyeDepth, params)` は、物理の距離を、その基準の深度の値へ書きます。
 
@@ -108,7 +108,7 @@ Shader Graph の Fullscreen では、Scene Depth を**物理の基準**の深度
 | 内容 | ファイル | 関数・定数 |
 | --- | --- | --- |
 | 写像後の位置から物理の位置へ | `Assets/Omni/Core/Runtime/Sharders/RadialScreenSpace.hlsl` | `OmniRadialScreenToPhysicalCameraRelative`、`OmniRadialScreenToMappedCameraRelative`、`OmniRadialScreenPhysicalLinearEyeDepth` |
-| 深度からビュー空間の位置の復元 | `Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl` | `OmniRadialResolveMappedView`、`OmniRadialRawDepthFromNdc` |
+| 深度からビュー空間の位置の復元 | `Assets/Omni/Core/Runtime/Sharders/RadialDepthEncoding.hlsl` | `OmniRadialResolveMappedView`、`OmniRadialResolveMappedViewFromAttachment`、`OmniRadialRawDepthFromNdc` |
 | 物理の基準の深度 | `Assets/Omni/Core/Runtime/Sharders/RadialScenePhysicalDepth.hlsl` | `OmniRadialPhysicalZBufferParams`、`OmniRadialEncodePhysicalRawDepth` |
 | 実際の使用例 | `Assets/Omni/Core/Runtime/Render/VirtualShadows/OmniVirtualShadows.shader` | `VsmCameraRelative` |
 | SSAO の書き換え | `Assets/Omni/Core/Editor/Manager/Hlsl/HlslSsaoFamilyRewrite.cs` | `OmniRadialScreen*` の呼び出し |

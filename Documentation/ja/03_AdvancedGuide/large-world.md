@@ -80,7 +80,7 @@ public static class HierarchyCheck
 {
     public static void Run()
     {
-        foreach (var logical in Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsSortMode.None))
+        foreach (var logical in Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Exclude))
         {
             if (!TransformHierarchy.IsValid(logical, out Omni.Logical.Transform offending))
             {

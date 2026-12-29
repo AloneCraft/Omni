@@ -39,11 +39,11 @@ description: "保存したら標準に戻る、切替直後の最初の Play が
 
 ## 検証 Hub で「Unsupported」が多い
 
-- **症状**: 検証 Hub を開くと、Passed より「Unsupported」が多く並びます。
+- **症状**: Omni の開発プロジェクトで検証 Hub を開くと、Passed より「Unsupported」が多く並びます。
 - **原因**: 「Unsupported」は、選んだ Renderer や実行経路を、今の環境では確認できない状態です。不具合ではありません。Entities、Cinemachine など、任意の依存が入っていないと増えます。
 - **確かめ方**: Case ごとに、確認できない理由が表示されます。
 - **直し方**: 使う機能の依存だけ入れます。使わない機能の Unsupported は無視して構いません。
-- **標準の Unity では**: 検証 Hub は Omni の検証の道具で、標準にはありません。
+- **標準の Unity では**: 検証 Hub は Omni の開発プロジェクトの道具で、標準の Unity にも、配布するパッケージにもありません。
 
 ## 関連
 

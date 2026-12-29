@@ -92,6 +92,7 @@ Scene BRG は、読み込んだ通常の Scene の Mesh Renderer を自動で集
 | `RadialIdentityWarp` を付けた | Instance ごとに恒等へ切り替える仕組みが無い |
 | Renderer 自身または祖先の `LODGroup` の LOD 一覧に登録されている | Scene BRG の自動登録から除外し、通常の描画で Unity の LOD 選択と CrossFade を維持する |
 | SpeedTree の Material(URP の SpeedTree 7、SpeedTree 7 Billboard、SpeedTree 8 とその対数版) | SRP Batcher の規則から外れ、BatchRendererGroup が描画を拒否する |
+| SpeedTree 8 か 9 の風の HLSL に依存する Shader Graph の Material を使う | 風の履歴と Scene BRG の座標変換が、同じ DOTS の定数バッファーを使う |
 | Mesh の Submesh より多い Material を割り当てた(静的バッチを除く) | Unity は余った Material を最後の Submesh へ重ねて描く。一括描画は、Submesh ごとに 1 つの Material だけを描く |
 | 長い三角形の近くを毎回作り直す patch(`OmniNearPatch`) | 形が変わり続ける |
 | 保存されない隠しの GameObject の下にある | 自動の収集の対象外 |
@@ -182,7 +183,7 @@ Play を始めるとき、同じ検証を編集中のうちに行います。通
 
 ## 設定を変えたときの結果
 
-- Edit Mode で Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。Material のプロパティを書き換えるだけなら、押さなくても反映されます。
+- Edit Mode で Material の値を書き換えたのに見た目が変わらないとき、BRG 用の Material が古いままです。保存されていない変更は、複製に反映されません。「開いているシーンを確かめ、必要なら一括描画用の Material を作り直す」を押してください。Material を保存すれば、押さなくても反映されます。
 - Play 中と Player で変えたときの結果は、上の「実行中に Renderer や Material を変えたとき」を見てください。
 - `RadialSceneBatchRendererExclusion` を付けると、その Renderer だけが通常の描画になります。
 

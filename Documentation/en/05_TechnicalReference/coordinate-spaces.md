@@ -2,7 +2,7 @@
 id: technical.coordinate-spaces
 status: draft
 description: Definitions of logical space (unmapped) and render space (mapped), camera-relative values, the mantissa-and-exponent representation, and which values change when the camera moves. The rule that huge absolute coordinates are never turned into float.
-translationOf: b5537d0fef4cd7e4
+translationOf: e33e9ca577c9fc44
 ---
 # Coordinate spaces
 
@@ -62,7 +62,7 @@ For an egocentric Camera, $\mathbf{e}' = \mathbf{0}$. The view matrix is rotatio
 | What it represents | The true positions and sizes of objects | The positions the GPU uses for rasterization |
 | Unit | m | Unity distance units |
 | Form of the source of truth | `Scalar` (Q95.96), `Position3`, `Quaternion` | `float` |
-| Where it is used | Physics, lighting, shadows, probes, culling tests, Inspector values | Clip coordinates of vertices, depth, positions on the screen |
+| Where it is used | Lighting, shadows, probes, culling tests, Inspector values | Clip coordinates of vertices, depth, positions on the screen |
 | Origin | The world origin (Logical coordinates) | The center of the mapping |
 
 The mapping preserves the direction from the center, so for an egocentric Camera the same point lands on the same pixel of the screen in both spaces. Only the depth differs ([The radial logarithmic mapping](radial-mapping.md)).

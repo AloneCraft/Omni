@@ -115,7 +115,7 @@ public static class ViewScaleExample
 
 ## 論理 Far を変える
 
-`RadialCamera.farClip` は、論理 Far(m)です。ここより遠い物体は描かれません。既定値は `Scalar` の最大値(約 $3.96\times10^{28}$ m)で、実質的に無制限です。
+`RadialCamera.farClip` は、論理 Far(m)です。ここより遠い物体は描かれません。既定値は `Scalar` の最大値(約 $3.96\times10^{28}$ m)で、実質的に無制限です。Omni Manager が自動で付けたときは、元の Camera の Far が初期値になります。
 
 ```csharp
 using Omni;

@@ -99,7 +99,7 @@ M が小さいままだと、曲がり始めの距離 $1/M$ が、Tiny の距離
 
 - 巨大な物と微小な物を共存させるには、Logical Transform で、位置と Scale を Logical 座標で持たせます。Unity の Transform に入れた値は、float なので、30 nm の大きさは表せません。
 - 標準の Transform の子にした物は、ここで言う精度を持ちません。階層の組み方は[大規模なワールドを作る](large-world.md)を見ます。
-- 論理 Near を小さくすると、近くの物の描画の範囲が変わります。論理 Near より近い物が、画面の中央付近で、Near の面より手前まで残ることがあります(中心の under-clip)。詳しくは[View Scale と Near・Far](../05_TechnicalReference/view-scale-and-clipping.md)にあります。
+- 論理 Near を小さくすると、近くの物の描画の範囲が変わります。論理 Near より近い物が、画面の中央付近で、Near の面より手前まで残ることがあります(中心の under-clip)。変換した URP の Lit などは、画素ごとに論理 Near で切るので、残りません。詳しくは[View Scale と Near・Far](../05_TechnicalReference/view-scale-and-clipping.md)にあります。
 - 影、反射、Light Probe などの照明は、Scene によって対応が違います。[ライティング](../02_UserGuide/lighting.md)を見ます。
 - 値は、検証用の Scene から取った例です。実測した性能や、描画の画質の数値は載せていません。
 

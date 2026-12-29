@@ -78,7 +78,7 @@ Depth Fade に、Omni の設定項目はありません。次の設定は、標�
 | --- | --- | --- | --- |
 | Scene Depth ノードの Sampling Mode | Eye（前方への奥行き、m）、Linear01（0～1）、Raw（Graph の深度パラメーターで符号化した値） | Shader Graph の設定のとおり | Eye、Linear01、Raw |
 | Camera の Depth Texture | Scene Depth を読むために要る | Camera の設定のとおり | オン・オフ |
-| RadialCamera の論理 Far Clip(`farClip`) | 全画面の Graph で、Linear01 の基準と、何も描かれていない画素の距離を決める | 約 3.96×10²⁸ m(実質的に無制限) | 論理 Near Clip より大きい値 |
+| RadialCamera の論理 Far Clip(`farClip`) | 全画面の Graph で、Linear01 の基準と、何も描かれていない画素の距離を決める | 約 3.96×10²⁸ m(実質的に無制限)。Omni Manager が自動で付けたときは、元の Camera の Far | 論理 Near Clip より大きい値 |
 
 ## 設定を変えたときの結果
 

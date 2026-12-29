@@ -2,7 +2,7 @@
 id: developer.index
 status: draft
 description: "How to read the developer guide: the scope of the official public API, the conventions used in code examples, how experimental APIs are treated, and a list of the pages."
-translationOf: 66a07302e6d6d7d3
+translationOf: 90b458c8c3398790
 ---
 # How to use this guide
 
@@ -17,7 +17,7 @@ In this guide, the public API means only the types and members listed in the API
 
 ## How to read the code examples
 
-- The code examples use only the public API.
+- The code examples use the public API. An example that uses a type not listed in the API reference says so.
 - Type names are written from the namespace, as in `Omni.Logical.Transform`.
 - To add a Logical Transform from code, do not call `AddComponent` directly. Use `Omni.Logical.Transform.AddTo(gameObject)`. With `AddComponent`, if the parent has no Logical Transform, the Editor can show a confirmation dialog and stop. `AddTo` adds the missing parents in order, starting from the root.
 

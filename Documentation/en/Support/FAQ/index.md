@@ -2,7 +2,7 @@
 id: support.faq
 status: draft
 description: Common questions asked before purchase and right after installing, such as whether HDRP or mobile is supported, what happens to existing Materials, and whether you can go back to standard rendering.
-translationOf: 5b6f552ffc14a95d
+translationOf: 851dfbbb05b38ec7
 ---
 # FAQ
 
@@ -12,7 +12,7 @@ These answers cover the questions that often come up before purchase and right a
 
 ### Can I use it with HDRP?
 
-No. Omni supports URP only. Shaders for HDRP and the Built-in Render Pipeline are not supported, and Omni does not convert them. For details, see the [Compatibility matrix](../Compatibility/index.md).
+No. Omni supports URP only. Shaders for HDRP and the Built-in Render Pipeline are not supported, and Omni does not convert them. The only exception is some of Unity's built-in Particle Materials ([Migrate an existing project](../../03_AdvancedGuide/migrate-existing-project.md)). For details, see the [Compatibility matrix](../Compatibility/index.md).
 
 ### Which Unity and URP versions can I use?
 
@@ -42,7 +42,7 @@ No. In 0.1, neither is a target of the logarithmic conversion. 2D stays in stand
 
 ### What happens to existing Materials?
 
-When you apply "Logarithmic Rendering" in the Omni Manager, Materials that use a Shader in the compatibility table switch to logarithmic versions. The logarithmic version of a standard Shader is created in `Assets/Radial` in your project. A Shader that is not in the compatibility table is not replaced with a guessed similar Shader. Instead, it shows a yellow-and-black striped diagnostic display. You can go back with "Standard Rendering". See [Nothing shows or nothing changes](../Troubleshooting/not-visible.md) and [Shader conversion](../../02_UserGuide/shader-conversion.md).
+When you apply "Logarithmic Rendering" in the Omni Manager, Materials whose Shaders can be converted switch to logarithmic versions. The logarithmic versions of the standard URP Shaders are bundled and placed in `Assets/Radial` when they are used. Your own Shaders are converted. A Shader that cannot be converted is not replaced with a guessed similar Shader. Instead, it shows a yellow-and-black striped diagnostic display. You can go back with "Standard Rendering". See [Nothing shows or nothing changes](../Troubleshooting/not-visible.md) and [Shader conversion](../../02_UserGuide/shader-conversion.md).
 
 ### Can I go back to standard rendering?
 

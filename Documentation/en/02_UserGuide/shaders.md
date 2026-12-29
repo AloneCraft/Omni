@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: Where original Shaders and their logarithmic versions are kept, the list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 578547c8b8c1cd8c
+translationOf: 9405a36e1daa780d
 ---
 # Managing shaders
 
@@ -21,7 +21,7 @@ Omni copies the original shader and adds the logarithmic processing to the copy.
 - **How to tell them apart**: The logarithmic version of a hand-written shader you can select in a Material has a name that starts with `Omni/Radial/`. Example: `Omni/Radial/Art/Rock`.
 - **Match**: The GUID of the logarithmic version is computed from the GUID of the original shader. No list of matches is saved. Material references stay intact when you move the original, or delete and recreate the logarithmic version.
 - **One to one**: Each original shader has one logarithmic version. Materials that use the same shader use the same logarithmic version.
-- **To change it**: Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. If you edit the logarithmic version by hand, Omni stops overwriting it.
+- **To change it**: Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. For a Shader Graph, delete the logarithmic file and then switch again. Do not edit the logarithmic version by hand. Edits to the logarithmic version of your own shader are overwritten at the next update. If you edit a bundled version, it no longer matches and cannot be used.
 - **When it cannot be converted**: No logarithmic version is used, and the Material gets the diagnostic display. Fix the shader, or [register a substitute](shader-conversion.md#settings).
 
 To see how Material references change, use the [figure in Managing materials](materials.md#how-it-works).
@@ -43,7 +43,7 @@ It lets you find out in advance whether the Shader of your Material can be used 
 The `Verification/Examples` scenes listed here belong to the development project. For a scene you can open in the distributed package, use the [Quick Start sample](../01_QuickStart/sample-scene.md).
 
 1. Find the Shader you use in the support list (the table below).
-2. To see a verification Scene, open `Shader_NN_Name.unity` in `Assets/Developer/Verification/Core/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).
+2. The verification Scenes exist only in the Omni development project. To see one, open `Shader_NN_Name.unity` in `Assets/Developer/Verification/Core/Examples`. Each Scene has three columns: the original URP on the left, Radial identity in the center, and Radial logarithmic on the right ([Verify rendering with the Verification Hub](verification-hub.md)).
 3. Check the state in the "Shaders" tab of the Omni Manager ([Shaders tab](omni-manager-shaders.md)).
 
 ## Settings
@@ -135,7 +135,7 @@ The guarantee means that the conversion is reproducible. If the input of the con
 | Cannot convert | It could not be converted to logarithmic | That Material gets the diagnostic display. The old logarithmic version is not used | A build that uses logarithmic rendering stops |
 
 - The environment in which the guarantee table was made is only the pair of Unity 6000.7.1f1 and the built-in `com.unity.render-pipelines.universal-config` (the default of the Unity 6.7 URP template).
-- The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.7.1f1 is "Guaranteed", and if there is a different file it is "Validated only". The URP files that ship with Unity change a little with each patch version, so in versions other than 6000.7.1f1 many items become "Validated only". Rendering and builds do not stop.
+- The judgment is decided by the file contents, not by the Unity version string. A file whose contents are the same as in 6000.7.1f1 is "Guaranteed", and if there is a different file it is "Validated only". "Validated only" does not stop rendering or builds. However, on Unity or URP versions that do not match a bundled converter, the switch and the build do not start in the first place ([Omni Manager overview](omni-manager.md)).
 - If you embed an old template `universal-config` in the project, the ShaderLab Shaders become "Validated only".
 - The guarantee table has a "Guaranteed" record, for the pair of Unity 6000.7.1f1 and URP 17.7.0, for the 17 hand-written Shaders above, the nine Shader Graphs bundled with URP, and one item for VFX templates.
 - The Decal and TMP_SDF-URP Shader Graphs, and the SSAO, screen-space shadow (`ScreenSpaceShadows`) and terrain detail (`TerrainDetailLit`) Shaders, stop at "Validated only" in the current guarantee table.
@@ -150,14 +150,14 @@ The guarantee display is attached only to the standard URP Shaders, the Graphs b
 | URP standard 2D Shaders (Lit and Unlit for Sprite and Mesh2D, Sprite Mask), and the internal Light and Shadow Shaders of Renderer2D | Not converted, and not given the diagnostic display either. They stay standard. In the Omni Manager they are "Conversion not required / Excluded" |
 | Hand-written full-screen (Fullscreen, Blit) Shaders that do not depend on the position of objects, and Skybox | Not included as targets of conversion |
 | TextMesh Pro Overlay, Bitmap, Surface and Sprite Shaders (default text [switches automatically](shader-graph.md#textmesh-pro-text)) | Not converted; refused. The Mobile versions stay standard. Use the TMP_SDF-URP Lit or Unlit Shader Graph, or register a substitute Shader in `OmniRadialShaderSubstitutes` |
-| Deferred-only Shaders, HDRP, and Built-in Render Pipeline Shaders | Not targets |
+| Deferred-only Shaders, HDRP, and Built-in Render Pipeline Shaders | Not targets (the only exception is some of Unity's built-in Particle Materials; see [Migrate an existing project](../03_AdvancedGuide/migrate-existing-project.md)) |
 | Built-in-style Shaders that are CGPROGRAM only | Conversion is refused. Move them to Shader Graph, or register a substitute Shader |
 
 Omni also converts Fullscreen Shader Graphs that use depth to calculate distance, such as fog. With H2 active, Scene Depth reads the perspective copy for screen effects and recovers physical eye depth. Skipping conversion can make distant fog look too thin.
 
 ## What happens when you change a setting
 
-- When you change the Unity or URP version, the guarantee level may change from "Guaranteed" to "Validated only". Conversion and rendering can still be used as they are.
+- When you change the Unity or URP version, the switch to logarithmic rendering and builds that use it do not start if there is no matching converter. Even with a matching converter, items whose contents differ change to "Validated only". In that case, conversion and rendering can still be used as they are.
 - When Unity or URP becomes newer than the range Omni has verified (17.7.x for URP, Shader Graph and VFX Graph, and the Unity 6000.7 series for Unity), conversion may stop. This is because Omni rewrites the source of URP Shaders as strings. Unity 7.0 is not supported.
 
 ## Relationship to other features

@@ -124,7 +124,7 @@ public sealed class PcgBudgeted : MonoBehaviour
 
 ### 4. 入れ子の巨大構造物を見る(VoidMegastructure デモ)
 
-1. 取り込んだデモの `VoidMegastructure.unity` を開きます(置き場所は `Assets/Omni/Experimental/Demos/VoidMegastructure/`)。
+1. 取り込んだデモの `VoidMegastructure.unity` を開きます(置き場所は `Assets/Samples/Omni Experimental/<版>/Void Megastructure and Debris/VoidMegastructure/`)。
 2. Play します。原点のまわりの区画のうち、箱がある所にだけ、構造物が作られます。
 3. 近づくと、近い所だけが細かくなり、次の層の小さな区画に分かれます。
 

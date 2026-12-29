@@ -144,7 +144,7 @@ public sealed class PlanetBuilder : MonoBehaviour
 - 描けない理由は、Console には出ません。地形は `UnsupportedReason(camera)` と `OmniPlanetPlacement.LastFailure` を読みます。
 - WebGPU では、区画と描画の枠を 128 MiB に収める必要があります(区画はおよそ 900 まで)。GPU の資源の上限が足りない環境では、描かずに理由を残します。
 - 実測の標高を使うときは、高さを必要な分だけ取り寄せる Streaming の部品があります。実験的機能で、使い方は[実験的機能](../02_UserGuide/experimental-features.md)の Streaming の節にあります。
-- compute shader と HLSL の include は、`Assets/Omni/Experimental/Core/VirtualGeometry/` の場所に決め打ちです。フォルダを動かしません。
+- compute shader と HLSL の include は、パッケージの中の場所(`Packages/com.alonecraft.omni.experimental/VirtualGeometry/`)に決め打ちです。パッケージの中身を `Assets` などへ移しません。
 - 天体の高さを重ねる部品(局所の上書き、細部の増幅など)は、VG の組の `Runtime/World` にあります。
 
 ## 関連

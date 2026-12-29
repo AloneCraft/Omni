@@ -2,7 +2,7 @@
 id: guide.logical-transform
 status: draft
 description: "How to use Logical Transform: editing position, rotation and scale, the rules for entering numbers, the rules for parent and child, the fact that the Unity Transform is a display copy (proxy), and how to add it from code."
-translationOf: c59b133787a64c86
+translationOf: 0753b00e497efc05
 ---
 # Logical Transform
 
@@ -21,7 +21,7 @@ Logical Transform keeps position as a 192-bit fixed-point number. The resolution
 | Value | Format | Range and resolution |
 | --- | --- | --- |
 | Position and Scale | Q95.96 (192-bit fixed point) | About ±3.96×10²⁸ m. The resolution is 2⁻⁹⁶ m (about 1.26×10⁻²⁹ m) |
-| Rotation | A Quaternion in Q1.126 (128-bit fixed point) | The error that rotation rounding adds to position is about 2×10⁻³⁸ times the distance |
+| Rotation | A Quaternion in Q1.126 (128-bit fixed point) | The error that rotation rounding adds to position is about 2×10⁻³⁸ times the distance for storage rounding alone, and about 10⁻²⁸ times or less after normalization or interpolation |
 
 The format is fixed and does not change with settings.
 

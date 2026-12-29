@@ -14,7 +14,7 @@ Omni には、購入の前に試せる**デモ**が付いています。公開�
 デモは、**標準レンダリングの状態**で配ります。標準から対数へ切り替える手順を、デモで試せるようにするためです。Scene を開くと、Scene View に案内が出ます。
 
 1. Scene View の Omni の Overlay から、Omni Manager を開きます。
-2. 上部の「対数レンダリングへ切り替える」を押します。
+2. 上部の「切り替え先」で「対数レンダリング」を選び、「適用」を押します。
 3. 対象を確かめて「対数レンダリングを適用」を押します。
 4. 元に戻すときは「標準レンダリング」を選び、同じ手順で適用します。
 
@@ -85,7 +85,7 @@ VoidDebris と DOTS のデモは、Entities などの Unity パッケージが�
 | VoidMegastructure、VoidDebris、DOTS Radial | Omni Experimental(Package Manager の Samples タブ) |
 | Quick Start(小さな見本) | Core Samples / Omni Samples |
 
-デモのプロジェクトには、Moon の Scene も入っています。公開しているデモには数えていません。
+デモのプロジェクトには、Moon と Earth2 の Scene も入っています。公開しているデモには数えていません。
 
 配布物の詳しい構成は [配布物の構成](packages.md) にあります。デモは、非商用のライセンスで配ります。ライセンスの全文は、デモに同梱の文書を読んでください。
 

@@ -73,7 +73,7 @@ public sealed class MyMaterialSource : Omni.Converter.IOmniExternalMaterialSourc
 | --- | --- | --- |
 | URP 同梱の SpeedTree の Graph(`SpeedTree8_PBRLit`、`SpeedTree9_URP`) | 対応(変換保証表で「保証済み」) | Unity 6000.7.1f1 と組み込みの universal-config の 1 環境で保証表を作った。Sub Graph の中の視線の警告は別に出る |
 | URP 同梱の SpeedTree 7、SpeedTree 8 の ShaderLab | 変換の対象(物理照明の書き換えが入る) | 保証表の判定は、Manager の表示で確かめる。Scene BRG の一括描画には載らず、通常の描画で描く |
-| TMP_SDF-URP の Lit / Unlit の Shader Graph | 対応(検査のみ合格) | ugui 2.6.0 の原本と本文が一致する写しだけが対象。編集した写しや別の版は、自作と同じ扱い |
+| TMP_SDF-URP の Lit / Unlit の Shader Graph | 対応(検査のみ合格) | ugui 2.7.0 の原本と本文が一致する写しだけが対象。編集した写しや別の版は、自作と同じ扱い |
 | TextMesh Pro の既定の 3D の文字 | 対応 | Omni の対数用の文字の Shader を使う材質の写しへ替える。元の材質と画面の文字は変えない |
 | TextMesh Pro のほかの ShaderLab(Overlay、Bitmap など) | 未対応 | 変換せず拒否する |
 | Asset Store の個別のアセット | **未検証** | Omni の検証用 Scene に、個別のアセットを使ったものはありません。個別のアセットの対応は確かめていません |

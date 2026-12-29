@@ -11,7 +11,7 @@ description: "HDRP やモバイルで使えるか、既存の Material はどう
 
 ### HDRP で使えますか
 
-使えません。Omni の対象は URP です。HDRP と Built-in Render Pipeline の Shader は対象外で、変換もしません。詳しくは[対応表](../Compatibility/index.md)を見てください。
+使えません。Omni の対象は URP です。HDRP と Built-in Render Pipeline の Shader は対象外で、変換もしません(例外は、Unity 組み込みの一部の Particle の Material だけです。[既存のプロジェクトを移す](../../03_AdvancedGuide/migrate-existing-project.md))。詳しくは[対応表](../Compatibility/index.md)を見てください。
 
 ### どの Unity と URP で使えますか
 
@@ -41,7 +41,7 @@ WebGL 2 では動きません。WebGPU だけに対応します(デモで受入�
 
 ### 既存の Material はどうなりますか
 
-Omni Manager で「対数レンダリング」を適用すると、対応表にある Shader の Material が対数版へ切り替わります。標準の Shader の対数版は、利用者の環境で `Assets/Radial` へ作られます。対応表にない Shader は、似た Shader へ推測で置き換えず、黄色と黒の斜線の診断表示になります。「標準レンダリング」で戻せます。[表示されない・変わらない](../Troubleshooting/not-visible.md)と[シェーダー変換](../../02_UserGuide/shader-conversion.md)を見てください。
+Omni Manager で「対数レンダリング」を適用すると、変換できる Shader の Material が対数版へ切り替わります。標準の URP の Shader の対数版は同梱していて、使うときに `Assets/Radial` へ入れます。自作の Shader は変換して作ります。変換できない Shader は、似た Shader へ推測で置き換えず、黄色と黒の斜線の診断表示になります。「標準レンダリング」で戻せます。[表示されない・変わらない](../Troubleshooting/not-visible.md)と[シェーダー変換](../../02_UserGuide/shader-conversion.md)を見てください。
 
 ### 標準の描画へ戻せますか
 

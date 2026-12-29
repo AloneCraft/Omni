@@ -106,7 +106,7 @@ Rig の Prefab を、手で作り直さないでください。
 | 3 | Top | 固定 | 0 | 89 |
 | 4 | Iso | 固定 | 45 | 35.264 |
 
-枠の Camera の画角(Field Of View)は、既定 50 度です(5 から 120)。
+枠の Camera の画角(Field Of View)は、Prefab では、周回の枠が 50 度、固定の 4 つの枠が 35 度です(5 から 120)。
 
 ### 周回の枠の操作(RadialObserverOrbit)
 

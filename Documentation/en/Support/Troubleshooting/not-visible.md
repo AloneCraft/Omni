@@ -2,7 +2,7 @@
 id: support.troubleshooting-not-visible
 status: draft
 description: The causes and fixes for when the demo shows nothing, yellow-and-black stripes appear, a SpeedTree does not join batch rendering, or changing a Material has no effect.
-translationOf: 9fd3bd5516ef9008
+translationOf: e175e99d206bac49
 ---
 # Nothing shows or nothing changes
 
@@ -14,12 +14,14 @@ Select the affected material first. A diagnostic state leads to conversion detai
 
 ![Find the material of an invisible object](../../../Shared/Images/materials-tab.png)
 
+This image shows an earlier version. The number and layout of the columns differ in the current version.
+
 ## I opened the demo, but nothing appears
 
 - **Symptom**: When you open the demo Scene, nothing appears in the Game View or during Play.
 - **Cause**: The demo is distributed in the standard rendering state. The Scene is saved with RadialCamera still enabled. While the Material is still standard, objects under a Logical Transform are not displayed in the Radial view. Objects with unsupported Materials are hidden for safety.
 - **How to check**: When you open the Scene, a guide appears in the Scene View.
-- **Fix**: Open the Omni Manager from the Omni Overlay in the Scene View. Press "Switch to Logarithmic Rendering", then press "Apply Logarithmic Rendering" in the confirmation window. The Materials switch to logarithmic versions. To go back, use "Restore Standard Rendering" in the same way.
+- **Fix**: Open the Omni Manager from the Omni Overlay in the Scene View. In "Switch to", choose "Logarithmic Rendering" and press "Apply". Then press "Apply Logarithmic Rendering" in the confirmation window. The Materials switch to logarithmic versions. To go back, choose "Standard Rendering" in "Switch to" in the same way.
 - **In standard Unity**: This is specific to Omni and does not occur in standard Unity.
 
 ## Materials that cannot be converted show yellow-and-black stripes with a red X

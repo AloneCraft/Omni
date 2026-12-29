@@ -2,7 +2,7 @@
 id: developer.third-party-assets
 status: draft
 description: How to make the shaders and Materials of other assets work with logarithmic rendering (substitute shaders, registering a source of external Materials), and the combinations that have been confirmed. An asset that has not been confirmed is not described as supported.
-translationOf: e9bcbda7dc8acb16
+translationOf: 29bc8ecf2a23d141
 ---
 # Working with third-party assets
 
@@ -74,7 +74,7 @@ What has been confirmed is limited to what has a basis in Omni's verification Sc
 | --- | --- | --- |
 | The SpeedTree Graphs bundled with URP (`SpeedTree8_PBRLit`, `SpeedTree9_URP`) | Supported ("guaranteed" in the conversion-guarantee table) | The guarantee table was made in one environment: Unity 6000.7.1f1 and the built-in universal-config. A view-direction warning inside a Sub Graph appears separately |
 | The ShaderLab shaders of SpeedTree 7 and SpeedTree 8 bundled with URP | A target of conversion (the physical-lighting rewrite is applied) | Check the guarantee-table verdict in the Manager's display. They do not go into Scene BRG's batched drawing, and are drawn by normal drawing |
-| TMP_SDF-URP's Lit / Unlit Shader Graphs | Supported (validated only) | Only copies whose body matches the original of ugui 2.6.0 qualify. Edited copies or other versions are treated like your own shaders |
+| TMP_SDF-URP's Lit / Unlit Shader Graphs | Supported (validated only) | Only copies whose body matches the original of ugui 2.7.0 qualify. Edited copies or other versions are treated like your own shaders |
 | Default TextMesh Pro 3D text | Supported | Replaced with a copy of the material that uses Omni's logarithmic text shader. The original material and UI text do not change |
 | Other TextMesh Pro ShaderLab (Overlay, Bitmap and so on) | Not supported | Not converted; rejected |
 | Individual Asset Store assets | **Not verified** | None of Omni's verification Scenes use individual assets. Support for individual assets has not been confirmed |

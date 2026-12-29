@@ -4,7 +4,7 @@ description: "A Q1.126 (128-bit) fixed-point number used for each component of a
 
 A 128-bit fixed-point number used for each component of a [Quaternion](api:Omni.Logical.Quaternion). The format is fixed at Q1.126 (1 integer bit, 126 fractional bits, signed two's complement). The range is from −2 up to but not including 2, and the resolution is 2⁻¹²⁶ (about 1.18×10⁻³⁸). The components of a unit quaternion lie between −1 and 1, so one integer bit is enough.
 
-The position error caused by rotation rounding is about 2×10⁻³⁸ times the distance. This is a separate type from the position type [Scalar](api:Omni.Logical.Scalar) (192 bits). Its public API covers only conversion, negation and comparison; rotation math uses the methods of `Quaternion`.
+The position error caused by rotation rounding is about 2×10⁻³⁸ times the distance for storage rounding alone. For a rotation that has been normalized or interpolated, it is on the order of 10⁻²⁸ times the distance or less. This is a separate type from the position type [Scalar](api:Omni.Logical.Scalar) (192 bits). Its public API covers only conversion, negation and comparison; rotation math uses the methods of `Quaternion`.
 
 <!-- members -->
 

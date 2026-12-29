@@ -2,7 +2,7 @@
 id: guide.materials
 status: draft
 description: "How Material references change when you switch between Standard and Logarithmic: how copies are matched to originals, the folder structure, and what you manage."
-translationOf: 093dd0bc8ef573dd
+translationOf: 0ab6d9cbae0434d3
 ---
 # Managing materials
 
@@ -22,7 +22,7 @@ If the figure does not appear, [open the interactive figure on its own](../../Sh
 | --- | --- | --- |
 | An ordinary Material under `Assets/` | The same `.mat` stays in use. Only its Shader field changes | That `.mat` |
 | A Unity built-in or Package Material, a Material inside a model (such as FBX) or a Shader Graph, a Material of 3D text (TextMesh Pro), a Material Variant, or a Material whose shader has a [registered substitute](shader-conversion.md#settings) | Omni makes a copy in `ManagedBuiltInMaterials` and replaces the references | Scenes and Prefabs that use the Material |
-| A Material that has no usable logarithmic version | Omni makes a diagnostic copy (yellow-and-black stripes with a red X) in `DiagnosticMaterials` and replaces the references | Scenes and Prefabs that use the Material |
+| A Material that has no usable logarithmic version | Omni makes a diagnostic copy (yellow-and-black stripes with a red X) in `DiagnosticMaterials` and replaces the references (Decals are an exception: one that cannot be converted stops the switch itself) | Scenes and Prefabs that use the Material |
 | A Material that needs no conversion (full-screen shaders that do not depend on object positions, Skybox, the standard URP 2D shaders) | Nothing is done | None |
 | A Material embedded in a Scene ("(Instance)") | The switch stops, because there is no original Asset. Assign a Material under `Assets/` to the Renderer | None |
 
@@ -48,16 +48,18 @@ This means the following.
 | Situation | Do | Do not |
 | --- | --- | --- |
 | Changing colors or textures | Edit the original Material. An ordinary Material under `Assets/` can be edited while it is logarithmic | Edit a copy whose original is under `Assets/` (the next switch restores the original values) |
-| Changing a shader | Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again | Edit a shader in `Assets/Radial` (Omni stops overwriting it) |
+| Changing a shader | Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. For a Shader Graph, delete the logarithmic file and then switch again | Edit a shader in `Assets/Radial` (the next update overwrites it) |
 | Moving or renaming files | Move the original in the Project window of Unity | Rearrange the contents of `Assets/Radial` |
 | Sharing with a team | Put `Assets/Radial`, including `.meta` files, under version control together with `ProjectSettings/Omni/RenderingMode.json` | Leave out the `.meta` files of the originals |
 | You received the project without `Assets/Radial` | Switch once in the Omni Manager. The logarithmic shaders and copies are made again | Reassign the broken references by hand |
 
 ## Match a source material to its current shader
 
-Select one material and match its current state to the original shader in the detail panel. Inspect the same row after restoring standard rendering.
+Select one material and compare its current state with the shader in use in the same row. Inspect the same row after restoring standard rendering.
 
 ![Match a source material to its current shader](../../Shared/Images/materials-tab.png)
+
+This image shows an earlier version. The number and layout of the columns differ in the current version.
 
 ## Purpose
 
@@ -74,7 +76,7 @@ It lets you move between Standard and Logarithmic without breaking your own Mate
 
 The only operation is the switch at the top of the Omni Manager ([Omni Manager overview](omni-manager.md)).
 
-1. Choose "Target", then press "Switch to Logarithmic Rendering" (or "Restore Standard Rendering" to go back).
+1. Choose "Target scope". In "Switch to", choose "Logarithmic Rendering" (or "Standard Rendering" to go back) and press "Apply".
 2. In the confirmation window, check the number of target Materials and the effect on shared Materials.
 3. Press "Apply Logarithmic Rendering" or "Apply Standard Rendering".
 
@@ -114,7 +116,7 @@ Omni touches nothing but the Shader field. What is preserved: textures with Scal
 - You can go back even if the logarithmic Shader is gone, for example after you deleted `Assets/Radial` or opened the project on another PC. For Materials that were replaced with an Omni copy, Omni recreates the copy with the same GUID first, and then returns the references.
 - If a switch stops partway, press the button again. It continues with the remaining Materials.
 - If the original Shader is gone from the project, Omni shows the name of the Material and stops before the change. Assign a Shader to that Material, and then switch again.
-- For your own Shader that supports logarithmic rendering but whose mapping to a Standard Shader cannot be determined, the details show "Cannot restore to Standard" with a reason.
+- For your own Shader that supports logarithmic rendering but whose mapping to a Standard Shader cannot be determined, hover over "Logarithmic version status" to see the reason.
 
 ### Recreating and removing Omni copies
 
@@ -140,7 +142,7 @@ When you delete or move an original Shader or Material, Omni inspects the relate
 - Before you update Omni, put `Assets/Radial` under version control or backup.
 - Before you delete `Assets/Radial`, go back to Standard Rendering in the Omni Manager and check that the target Materials have returned to their standard Shaders.
 - `Assets/Radial` is a place separate from the purchased package itself. Even when you update the package, your generated assets are not overwritten.
-- A Material that became inconsistent because of a switch during Play, or because of manual edits to a generated asset, is outside the range of the automatic switch. A generated asset that was edited by hand stops being overwritten, because its output hash does not match.
+- A Material that became inconsistent because of a switch during Play is outside the range of the automatic switch. Manual edits to shaders in `Assets/Radial` are not kept. The logarithmic version of your own shader is overwritten at the next update.
 - A switch failure, and a Material that got the diagnostic display, keep the reference to the original Material, so you can return them with "Standard Rendering".
 - URP Water System 3.0.0 creates its water Material at runtime. When you open the scene containing the water surface and switch to Logarithmic Rendering, Omni generates a water Shader for Play Mode and the Player. Switching back to Standard Rendering restores the original water Shader.
 - If a Material with the diagnostic display remains in a Scene you build, a logarithmic build stops.

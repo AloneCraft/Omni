@@ -85,7 +85,7 @@ Custom Function(Type = File)は、重い処理に使います。入口は `Asset
 | 関数 | 入力(空間) | 出力(空間) | 誰が置くか |
 | --- | --- | --- | --- |
 | `RadialKeepObjectPosition` | `PositionOS`: Object 空間(写像前)。ほか 10 個は宣言を維持するための引数 | Object 空間の位置をそのまま通す。実際の写像は頂点フックが行う | 変換器(Lit / Unlit) |
-| `RadialGetLogicalViewDirection` | `PositionOS`: Object 空間(写像前) | 正規化前の論理視線(論理空間) | 変換器(Emission を持つ Lit) |
+| `RadialGetLogicalViewDirection` | `PositionOS`: Object 空間(写像前) | 正規化した論理視線(表面からカメラへ向く) | 変換器(Emission を持つ Lit) |
 | `RadialPreserveEmission` | 論理視線と元の Emission | Emission をそのまま通す。論理視線を fragment へ保存する | 変換器(Emission を持つ Lit) |
 | `RadialPreserveDecalAlpha` | 元の Alpha | そのまま通す。Projector の深度の復元を有効にする | 変換器(Decal) |
 | `RadialPreserveFullscreenColor` | 元の色 | そのまま通す。Scene Depth の物理への置き換えを有効にする | 変換器(Fullscreen) |

@@ -2,7 +2,7 @@
 id: guide.fog
 status: draft
 description: "At what distance URP Fog is computed under logarithmic rendering: converted Shaders put the physical position into the same formula as standard, what has been checked, and how to use full-screen fog."
-translationOf: 15376f5c17fd1f08
+translationOf: 3a24272855a19859
 ---
 # Fog
 
@@ -63,7 +63,7 @@ The fog fields are the standard URP settings. Omni adds no settings of its own. 
 | Field | Meaning | Default | Range |
 | --- | --- | --- | --- |
 | Fog (Lighting window) | Whether fog is on, Mode, Color, Start and End, Density | As set in Unity | As set in Unity |
-| Logical Far Clip of RadialCamera (`farClip`) | The distance of the far plane (m, logical space) when full-screen fog and similar read Scene Depth. Pixels where nothing is drawn (the sky, for example) are read as being at this distance | About 3.96×10²⁸ m (the largest representable value, practically unlimited) | A value larger than the logical Near Clip |
+| Logical Far Clip of RadialCamera (`farClip`) | The distance of the far plane (m, logical space) when full-screen fog and similar read Scene Depth. Pixels where nothing is drawn (the sky, for example) are read as being at this distance | About 3.96×10²⁸ m (the largest representable value, practically unlimited). When Omni Manager adds the component automatically, it is the Far of the original Camera | A value larger than the logical Near Clip |
 
 ## Result of changing the settings
 

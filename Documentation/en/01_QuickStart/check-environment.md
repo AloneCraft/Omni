@@ -2,7 +2,7 @@
 id: quickstart.check-environment
 status: draft
 description: Where to check the Unity version, the URP version and the Render Pipeline Asset in the Editor before you install Omni.
-translationOf: 87a6dc20baf16ae3
+translationOf: c4a3560f1674999a
 ---
 # Check your environment
 
@@ -19,7 +19,7 @@ Before you install Omni, check the Unity, URP and Input System versions and the 
 
 - Core depends on Visual Effect Graph. Install Timeline or Cinemachine when using the corresponding integration.
 - Entities and Entities Graphics are optional. DOTS checks are enabled only when they are installed.
-- With a newer Unity or URP than the versions above, the place where Omni rewrites URP Shaders may not match, and conversion may stop. Unity 6.6 or earlier and Unity 7.0 are not supported.
+- With a newer Unity or URP than the versions above, the place where Omni rewrites URP Shaders may not match, and conversion may stop. To switch to logarithmic rendering, the versions must match a bundled converter. The only converter now is for `6000.7.1f1` with `17.7.0`. Unity 6.6 or earlier and Unity 7.0 are not supported.
 
 ## Steps
 
@@ -58,7 +58,7 @@ Android, iOS, WebGL 2 and OpenGL ES 3.0 do not support Omni's logarithmic render
 
 ## If something goes wrong
 
-- If you install Omni on a newer version than the verified versions, a warning that starts with `[Omni]` is printed once to the Console when the Editor starts. Warnings also keep appearing in the Omni Manager notifications. The warnings do not stop conversion. To check that rendering is correct, use the [Verification Hub](../02_UserGuide/verification-hub.md).
+- If you install Omni on a newer version than the verified versions, a warning that starts with `[Omni]` is printed once to the Console when the Editor starts. Warnings also keep appearing in the Omni Manager notifications. On a version with no matching converter, the switch to logarithmic rendering does not start. Use the verified versions of Unity and URP ([Omni Manager overview](../02_UserGuide/omni-manager.md)).
 - For where to change the rendering settings, see [Initial setup](initial-setup.md).
 
 ## Related

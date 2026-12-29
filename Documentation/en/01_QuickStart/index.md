@@ -2,7 +2,7 @@
 id: quickstart.index
 status: draft
 description: The steps to install Omni, compare standard and logarithmic rendering in the same Scene, and place your own object.
-translationOf: be28e226848140b0
+translationOf: 8bc0100fbe40634f
 ---
 # Quick Start at a glance
 
@@ -23,7 +23,7 @@ In this Quick Start, you install Omni, switch the sample Scene to logarithmic re
 | 9 | [Place objects](place-objects.md) | Add a Logical Transform to a sphere and place it 1 light year away |
 | 10 | [Check the result](check-result.md) | Press Play and check that near and distant objects are visible at the same time |
 
-The time it takes depends on your computer and on the number of Shaders that need converting. The first switch takes longer than later ones, because Omni creates the logarithmic versions of the project's URP Shaders. This page does not promise a specific time.
+The time it takes depends on your computer and on the number of Shaders that need converting. The first switch takes longer than later ones, because Omni imports the bundled logarithmic versions and converts any Shaders they do not cover. This page does not promise a specific time.
 
 ## What you see at the end
 

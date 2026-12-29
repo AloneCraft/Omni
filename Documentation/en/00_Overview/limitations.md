@@ -2,7 +2,7 @@
 id: overview.limitations
 status: draft
 description: A short list of what Omni 0.1 cannot do and its limits, which you should know before you buy. The details are in Known issues and the Compatibility table.
-translationOf: 2c0b0f122d81f5fc
+translationOf: 6152c281b12dd11a
 ---
 # Limitations
 
@@ -43,13 +43,13 @@ For the list of supported environments, see [Requirements](requirements.md) and 
 ## What has not been verified yet
 
 - **Integration with the physics engine (PhysX).** Under verification in 0.1.
-- **Drawing cost.** No measured values compared with standard rendering have been published. Measure in your own work.
+- **Drawing cost.** Measured values compared with standard rendering have been published only for an overdraw test ([Performance characteristics and benchmarks](../05_TechnicalReference/performance.md)), not for ordinary Scenes. Measure in your own work.
 - **Direct3D 11 on Windows.** Not supported. The build is not stopped.
 - **macOS, Linux, and consoles.** Not verified. The build is not stopped.
 
 ## Track record
 
-Omni 0.1.0 is the first public release. It can be checked with the included demos and verification Scenes, but this document cannot yet present results from third-party works.
+Omni 0.1.0 is the first formal public release. It replaces the 0.1.0 released earlier on GitHub ([Migration](../Support/Migration/index.md)). It can be checked with the included demos and verification Scenes, but this document cannot yet present results from third-party works.
 
 ## More information
 

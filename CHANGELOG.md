@@ -4,12 +4,12 @@ All notable changes to Omni are listed here. The release workflow copies the sec
 
 ## [0.1.0]
 
-First public release.
+First formal public release. It replaces the 0.1.0 released on GitHub on 2026-10-08 (`com.omni.rendering`).
 
-- Omni Core (`com.alonecraft.omni`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, the Omni Manager, and the Verification Hub.
+- Omni Core (`com.alonecraft.omni`): Logical coordinates (fixed-point position, rotation and scale), the Radial (logarithmic) projection for the Scene View, Game View and Player, Scene BRG batching, the shader and material converter, and the Omni Manager.
 - Quick Start is available on the Samples tab of the Asset Store Core package. GitHub Releases can also provide it as Omni Samples (`com.alonecraft.omni.samples`).
-- The demo download (`.unitypackage`, distributed separately from the Asset Store package under a non-commercial license) adds EarthToMoon, SolarSystem and CosmicScale to an existing project. Install Core and the matching Omni Experimental UPM package (`com.alonecraft.omni.experimental`) before importing it.
-- The package declares Unity 6000.7.1f1 as its minimum installation version and depends on URP 17.7, Input System 6.7, Timeline, VFX Graph, Cinemachine, and Unity.Mathematics. The editor Console and Omni Manager warn when the installed Unity and URP combination has no matching formal acceptance record.
+- The demo download (`.unitypackage`, distributed separately from the Asset Store package under a non-commercial license) adds EarthToMoon, SolarSystem and CosmicScale to an existing project. Before importing it, install Core, the matching Omni Timeline (`com.alonecraft.omni.timeline`) and Omni Experimental (`com.alonecraft.omni.experimental`) packages, and Cinemachine.
+- The package declares Unity 6000.7.1f1 as its minimum installation version and depends on URP 17.7, Input System 6.7, VFX Graph, and Unity.Mathematics. Timeline and Cinemachine are optional integrations. The editor Console and Omni Manager warn when the installed Unity and URP combination has no matching formal acceptance record.
 - Newer Unity or URP / Shader Graph / VFX Graph versions than the conversion rules were verified for (for example Unity 7.0) are not supported yet. Omni warns about them at editor start (once per version combination), in the Omni Manager notice panel, and before a switch to Radial; when a conversion fails on such a version, the failure detail now says the installed version is newer than the verified range.
 - License: Omni is proprietary software under the Omni Commercial License (`LICENSE.md`, included in each package).
 

@@ -68,7 +68,7 @@ description: "Omni Manager の「マテリアル」タブ。使用中の Shader�
 | 診断・対数 | 変換エラー・診断表示中 |
 | 変換不要・対象外 | 物の位置に関わらない全画面の Shader(Fullscreen、Blit)と Skybox |
 
-ほかに、状態として、更新が必要、使用中・更新が必要、生成中…、生成失敗、変換非対応、参照切れ、手編集あり・確認が必要 が出ることがあります。「使用中」は、Material に対数の Shader が割り当てられているという意味です。
+ほかに、状態として、更新が必要、使用中・更新が必要、生成中…、生成失敗、変換非対応、参照切れ が出ることがあります。「使用中」は、Material に対数の Shader が割り当てられているという意味です。
 
 自作の Shader を使う Material を選ぶと、一覧の見出しに「ShadersタブでAI変換を依頼」のボタンが出ます。押すと、[Shaders タブ](omni-manager-shaders.md)の、その Shader の行へ移ります。
 
@@ -82,7 +82,7 @@ description: "Omni Manager の「マテリアル」タブ。使用中の Shader�
 
 ## ほかの機能との関係
 
-- 「現在のShader状態」が全部そろったとき、上部の、対象の範囲の行が「標準」か「対数」になります。診断表示の Material が 1 件以上あれば、「対数(警告 N件)」です。
+- 「現在のShader状態」が全部そろったとき、上部の「切り替え先」の欄が「標準レンダリング」か「対数レンダリング」になります。診断表示の Material が 1 件以上あれば、「対数(警告 N件)」です。
 - Camera、VFX、Renderer の準備の状態は、切り替えの確認と警告に出ます。このタブの上部の表示が表すのは、選んだ範囲の Material の Shader の状態だけです。
 - Material をどう書き換え、どう戻すかは [マテリアルの管理](materials.md) に書いています。
 
@@ -95,6 +95,8 @@ description: "Omni Manager の「マテリアル」タブ。使用中の Shader�
 ## 関連
 
 ![マテリアル一覧。使用中のシェーダー名と現在の状態が1行に収まり、右端に「問題」列があります。](../../Shared/Images/materials-tab.png)
+
+この画像は、以前の版の画面です。今の版では、列の数と配置が違います。
 
 - [Omni Manager の全体](omni-manager.md)
 - [マテリアルの管理](materials.md)

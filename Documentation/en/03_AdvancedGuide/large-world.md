@@ -2,7 +2,7 @@
 id: advanced.large-world
 status: draft
 description: How to build a large world in which the shape of objects and the precision of their positions do not degrade even far from the origin. It explains how to build the Logical Transform hierarchy, how to write positions, where to bake, and the setups to avoid, using values from a verification Scene.
-translationOf: 22947bb1d3f2474e
+translationOf: 96c81ba11575f64e
 ---
 # Build a large world
 
@@ -81,7 +81,7 @@ public static class HierarchyCheck
 {
     public static void Run()
     {
-        foreach (var logical in Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsSortMode.None))
+        foreach (var logical in Object.FindObjectsByType<Omni.Logical.Transform>(FindObjectsInactive.Exclude))
         {
             if (!TransformHierarchy.IsValid(logical, out Omni.Logical.Transform offending))
             {

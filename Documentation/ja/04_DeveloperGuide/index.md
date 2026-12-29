@@ -16,7 +16,7 @@ description: "開発者ガイドの読み方。正式な公開 API の範囲、�
 
 ## コード例の読み方
 
-- コード例は、公開 API だけを使います。
+- コード例は、公開 API を使います。API リファレンスに載っていない型を使う例には、その旨を書きます。
 - 型の名前は `Omni.Logical.Transform` のように、名前空間から書きます。
 - Logical Transform をコードから足すときは、`AddComponent` を直接呼ばず、`Omni.Logical.Transform.AddTo(gameObject)` を使います。`AddComponent` では、親に Logical Transform が無いとき、Editor が確認の画面を出して止まることがあるためです。`AddTo` は、足りない親を根から順に付けます。
 

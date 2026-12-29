@@ -2,7 +2,7 @@
 id: guide.observer-camera
 status: draft
 description: What RadialObserverRig is for, how to place it, its layouts and settings, and what to keep in mind. It pulls back from the logarithmically compressed world with another camera. Needs Cinemachine and the Input System.
-translationOf: cf9254963690faaf
+translationOf: 5fb55a0c67c4e24d
 ---
 # Observer camera
 
@@ -107,7 +107,7 @@ There are five frames in the Prefab.
 | 3 | Top | Fixed | 0 | 89 |
 | 4 | Iso | Fixed | 45 | 35.264 |
 
-The Camera field of view (Field Of View) of a frame is 50 degrees by default (5 to 120).
+The Camera field of view (Field Of View) of a frame is 50 degrees for the orbit frame and 35 degrees for the four fixed frames in the Prefab (5 to 120).
 
 ### Controls of the orbit frame (RadialObserverOrbit)
 

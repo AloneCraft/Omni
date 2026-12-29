@@ -23,7 +23,7 @@ description: "自分で書いたシェーダー(手書きの ShaderLab / HLSL)�
 
 | 自作シェーダーの種類 | 選ぶ方法 | 理由・注意 |
 | --- | --- | --- |
-| URP の HLSL(Unlit、エフェクト系)で、頂点を `TransformObjectToHClip` か `GetVertexPositionInputs` で作る | 自動変換に任せ、確認だけ行う | 頂点の写像と Scene View の選択用 Pass が付く。画素ごとの深度は付かない |
+| URP の HLSL(Unlit、エフェクト系)で、頂点を `TransformObjectToHClip` か `GetVertexPositionInputs` で作る | 自動変換に任せ、確認だけ行う | 頂点の写像と Scene View の選択用 Pass が付く。普通の書き方の Pass には、画素ごとの深度も付く(頂点を動かす、ジオメトリシェーダーを使う、自分で `SV_Depth` を書く、などの Pass には付かない) |
 | URP の HLSL で、頂点を自前の行列(`mul(UNITY_MATRIX_VP, …)` など)で作る | 書き方を直す | 自前の行列で作ったクリップ座標は写像されない。警告が出ないことも多い |
 | 照明を自分で計算する自作 Lit(`.shader` の本文でも、自作 `.hlsl` でも) | URP の Pass ファイルを include する形へ直す、Shader Graph の Lit へ移す、または Unlit で書く | `UniversalFragmentPBR`、点光源、影など、位置を使う照明を自分で呼ぶと拒否される。影なしの `GetMainLight()` だけなら変換できる |
 | CGPROGRAM、Surface Shader、`UnityCG.cginc` だけの Built-in 形式 | Shader Graph へ移す。重ければ別名の URP HLSL を書き、代わりのシェーダーとして登録する | 拒否される。元のシェーダーは変わらない |
@@ -110,7 +110,7 @@ Unlit の頂点を Far 面の奥まで動かし、標準と Omni を切り替え
 
 ### 静的な確認
 
-1. **Console を見る。** 生成の直後に、`[OmniShaderGen]` と `[RadialConverter]` の行に、自分のシェーダーの Warning / Error が 0 件であること。生成をやり直すには、`Assets/Radial/User/` の下の該当ファイルを消してから、Omni Manager 上部で対数レンダリングへの切替をやり直します(シェーダーを編集しただけでは再生成されません)。
+1. **Console を見る。** 生成の直後に、`[OmniShaderGen]` と `[RadialConverter]` の行に、自分のシェーダーの Warning / Error が 0 件であること。`.shader` を直したときは、Shaders タブの「対数版を更新」を押すか、切替をやり直します。`.shadergraph` を直したときは、`Assets/Radial/User/` の下の該当ファイルを消してから、切替をやり直します(どちらも、編集しただけでは作り直されません)。
 2. **生成物を開く。** `Assets/Radial/User/` の下の、元の Assets からの相対パスの `.shader` を開き、次を見ます。
    - 頂点関数を呼ぶ各 Pass(`ShadowCaster` と `Meta` を除く)に、`#define OMNI_RADIAL_EXPECT_ACTIVE 1` と `RadialVertexInject.hlsl` の include が 1 つずつあること。
    - Properties に `_RadialGlobal_UseRadialTransform` があること(無ければ、注入された Pass が 1 つも無いことを示します)。

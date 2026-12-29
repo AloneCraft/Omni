@@ -22,7 +22,7 @@ description: "Packages/com.alonecraft.omni/Runtime/Sharders の公開の include
 // この後に Pass の実装を include する
 ```
 
-Omni がその Shader を Radial に対応していると判定するには、Properties で `_RadialGlobal_UseRadialTransform` を宣言する必要があります（[グローバルのプロパティと define](../ShaderProperties/globals.md)）。同梱の Radial 版の Shader（例: `Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`）が、Properties の宣言と include の順の実例です。
+Omni がその Shader を Radial に対応していると判定するには、Properties で `_RadialGlobal_UseRadialTransform` を宣言する必要があります（[グローバルのプロパティと define](../ShaderProperties/globals.md)）。Radial 版の Shader（例: `Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader`。対数へ切り替えると入ります）が、Properties の宣言と include の順の実例です。
 
 ## しくみ
 

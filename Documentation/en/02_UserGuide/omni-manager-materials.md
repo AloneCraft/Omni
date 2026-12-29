@@ -2,7 +2,7 @@
 id: guide.omni-manager-materials
 status: draft
 description: "The Omni Manager Materials tab: the shader in use, logarithmic version readiness, scene usage, and list filters."
-translationOf: af48bce19796cecd
+translationOf: b2fad4c893a6bb45
 ---
 # Materials tab
 
@@ -52,7 +52,7 @@ The list has one row for each reference to a Material. Materials with the same n
 | --- | --- |
 | Material | Click the name to select the asset in the Project window |
 | Shader in use | The current Shader name. Bundled and custom Shaders have different icons. Hover to read the full name and generation source |
-| Current Shader state | Standard, Radial, or Conversion error / Diagnostic display. Materials that need no conversion, and broken references, are also distinguished |
+| Current Shader state | Standard, Logarithmic, or Conversion error / Diagnostic display. Materials that need no conversion, and broken references, are also distinguished |
 | Logarithmic version status | Whether the logarithmic version is ready to use. See the table below |
 | Usage | The number of Renderer slots that use it. Click the count to see the objects and slots in loaded Scenes |
 | Problem | A short reason when a row needs attention, such as a failed conversion, a missing reference, or an outdated logarithmic Shader in use |
@@ -69,7 +69,7 @@ The value of "Logarithmic version status" is decided by the combination with the
 | Diagnostic / Logarithmic | Conversion error / Diagnostic display |
 | Conversion not required / Excluded | Full-screen Shaders that do not depend on the position of objects (Fullscreen, Blit) and Skybox |
 
-Other states you may see are: Needs update, In use / Needs update, Generating..., Generation failed, Conversion not supported, Broken reference, and Hand-edited / Needs confirmation. "In use" means that a logarithmic Shader is assigned to the Material.
+Other states you may see are: Update required, In use / Update required, Generating..., Generation failed, Conversion unsupported, and Missing reference. "In use" means that a logarithmic Shader is assigned to the Material.
 
 Select a Material that uses your own Shader to see "Ask AI to Convert in Shaders Tab" in the list header. The button opens the corresponding row in the [Shaders tab](omni-manager-shaders.md).
 
@@ -83,7 +83,7 @@ Select a Material that uses your own Shader to see "Ask AI to Convert in Shaders
 
 ## Relationship to other features
 
-- When all the "Current Shader state" values are in place, the row for the target scope at the top becomes "Standard" or "Logarithmic". If there is at least one Material with the diagnostic display, it is "Logarithmic (warnings N)".
+- When all the "Current Shader state" values are in place, the "Switch to" field at the top shows "Standard Rendering" or "Logarithmic Rendering". If there is at least one Material with the diagnostic display, it is "Logarithmic (warnings N)".
 - The preparation state of Cameras, VFX and Renderers appears in the confirmation and the warnings of a switch. What the display at the top of this tab shows is only the Shader state of the Materials in the range you chose.
 - How Materials are rewritten and restored is described in [Managing materials](materials.md).
 
@@ -96,6 +96,8 @@ Select a Material that uses your own Shader to see "Ask AI to Convert in Shaders
 ## Related
 
 ![The Materials tab shows each Material and its current Shader on a single row, with a Problem column on the right.](../../Shared/Images/materials-tab.png)
+
+This image shows an earlier version. The number and layout of the columns differ in the current version.
 
 - [Omni Manager overview](omni-manager.md)
 - [Managing materials](materials.md)

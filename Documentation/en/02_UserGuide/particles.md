@@ -2,7 +2,7 @@
 id: guide.particles
 status: draft
 description: Support status for drawing the URP shaders used by Particle System (Particles Lit, Simple Lit, Unlit) with Logarithmic Rendering, the verification Scenes (Shader_07 to 09), and how Simulation Space is handled.
-translationOf: 1420c10b223ef49f
+translationOf: b406a25bf8f78c76
 ---
 # Particles
 
@@ -28,7 +28,7 @@ When you switch the Materials of URP's Particle shaders to Logarithmic Rendering
 ## Steps
 
 1. Assign a URP Particle Material to the Renderer of the Particle System (Particles/Lit, Particles/Simple Lit, Particles/Unlit).
-2. In the Omni Manager, press "Switch to Logarithmic Rendering" and apply it from the confirmation window. The Materials switch to the logarithmic shader variants ([Materials in the Omni Manager](omni-manager-materials.md)).
+2. In "Switch to" of the Omni Manager, choose "Logarithmic Rendering" and press "Apply". Then apply it from the confirmation window. The Materials switch to the logarithmic shader variants ([Materials in the Omni Manager](omni-manager-materials.md)).
 3. Enter Play mode with a camera that has `RadialCamera` and check.
 
 ## Support status
@@ -69,13 +69,13 @@ A Particle System has no Omni-specific settings. The related fields are as follo
 ## Result of changing the settings
 
 - When you switch a Material to the logarithmic variant, the particles are drawn with the logarithmic mapping. When you return it to standard, the original shader comes back.
-- A Particle shader that cannot be converted (your own, for example) is drawn with yellow-and-black stripes (the diagnostic display). For how to make one compatible, see [Making your own shaders work with logarithmic rendering](shader-conversion.md).
+- A Particle shader that cannot be converted (your own, for example) is drawn with yellow-and-black stripes (the diagnostic display). For how to make one compatible, see [Making your own shaders work with logarithmic rendering](../04_DeveloperGuide/custom-shaders.md).
 
 ## Relation to other features
 
 - A Particle System is not a Mesh Renderer, so it does not go into batched rendering (Scene BRG). It is drawn with normal rendering ([Scene BRG](scene-brg.md)).
 - For Soft Particles, which soften the intersection with the ground and similar surfaces, see [Soft particles](soft-particles.md).
-- Motion Vectors: the standard Particle shaders of URP 17.5 have no MotionVectors Pass, so the converter does not add one either.
+- Motion Vectors: the standard Particle shaders of URP 17.7 have no MotionVectors Pass, so the converter does not add one either.
 
 ## Notes
 
