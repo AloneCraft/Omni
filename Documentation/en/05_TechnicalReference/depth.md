@@ -2,7 +2,7 @@
 id: technical.depth
 status: draft
 description: One step of the depth buffer and the distance at which two surfaces can be told apart. Compare standard Unity with H2 D16, D24 and D32, check when H2 applies, and learn how passes write and recover the same depth.
-translationOf: b4e6971f0be014e7
+translationOf: 68d1b8296903e3fc
 ---
 # Depth buffer and depth precision
 
@@ -109,7 +109,7 @@ Other distances and the test conditions are under â€œCompare with measurementsâ€
 
 ### Sky and background
 
-With a skybox and H2 D32, Omni draws the sky before opaque objects, so that the projected depth of the sky does not hide objects in front. If a custom Renderer Feature draws the sky, check its draw order and depth encoding.
+As in standard URP, the sky is drawn after opaque objects. With H2 D32, Omni pushes the depth of the sky to the far end while the sky is drawn, so that the projected depth of the sky does not hide objects in front. If a custom Renderer Feature draws the sky, check its depth encoding.
 
 ## Symbols
 

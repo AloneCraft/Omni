@@ -191,6 +191,55 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        // 標準は、背景色の上に不透明の列を描き、最後に空を描きます。不透明の列で半透明に混ぜる物（Unity Toon の輪郭線など）は、
+        // 空の色でなく背景色と混ざります。深度を書かない物の画素は、後から描く空で隠れます。
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D32_SFloat_S8_UInt, false)]
+        [TestCase(GraphicsFormat.D24_UNorm_S8_UInt, true)]
+        [TestCase(GraphicsFormat.D16_UNorm, true)]
+        public void BlendedOpaqueQueueMixesWithTheClearColorLikeStandardSky(GraphicsFormat format, bool writeDepth)
+        {
+            UsePipeline(format);
+            var main = CreateCamera("Base", BaseLayer, true);
+            main.clearFlags = CameraClearFlags.Skybox;
+            main.backgroundColor = Color.red;
+            main.gameObject.AddComponent<Skybox>().material = Track(new Material(Shader.Find("Skybox/Procedural")));
+            // 遠い板は右へ寄せ、中央の板の後ろには何も置きません。
+            CreatePlate(BaseLayer, 1000, 350, Color.white);
+            var plate = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            plate.layer = BaseLayer;
+            plate.transform.position = new Vector3(0, 0, 15);
+            plate.transform.localScale = Vector3.one * 4;
+            var material = Track(new Material(Track(ShaderUtil.CreateShaderAsset(BlendedOpaqueShader))));
+            material.SetFloat("_ZWrite", writeDepth ? 1 : 0);
+            plate.GetComponent<Renderer>().sharedMaterial = material;
+
+            var h2 = Render(main);
+            AssertEncoding(main, format, true);
+            OmniCameraDepthSampling.ForcePerspectiveDepthForTests = true;
+            Color[] standard;
+            try { standard = Render(main); }
+            finally { OmniCameraDepthSampling.ForcePerspectiveDepthForTests = false; }
+
+            // 深度を書く板は「背景色 × 0.5」、書かない板は空だけが見えます。
+            plate.SetActive(false);
+            var expected = writeDepth ? new Color(.5f, 0, 0) : Render(main)[64 * Size + 64];
+            Assert.That(Difference(h2[64 * Size + 64], expected), Is.LessThan(.01f), $"{h2[64 * Size + 64]} {expected}");
+            Assert.That(Difference(h2[64 * Size + 64], standard[64 * Size + 64]), Is.LessThan(.01f), "blended plate");
+            Assert.That(Difference(h2[0], standard[0]), Is.LessThan(.01f), "sky");
+        }
+
+        private const string BlendedOpaqueShader = @"Shader ""Hidden/Omni/Tests/BlendedOpaque"" { Properties { _ZWrite (""ZWrite"", Float) = 1 }
+            SubShader { Tags { ""RenderPipeline"" = ""UniversalPipeline"" ""Queue"" = ""AlphaTest"" }
+            Pass { ZTest Always ZWrite [_ZWrite] Cull Off Blend SrcAlpha OneMinusSrcAlpha
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+            float4 Vert(float3 p : POSITION) : SV_Position { return TransformObjectToHClip(p); }
+            float4 Frag() : SV_Target { return float4(0, 0, 0, 0.5); }
+            ENDHLSL } } }";
+
         // Renderer が1つもなく、地形だけがある場面でも、カメラ共通の設定を作って H2 で描きます。
         // Unity は空を描く前に、空のための平行光の値を全体へ設定します。空を先に描いた後に残ると、不透明の物の色が標準と変わります。
         [Test]
@@ -341,9 +390,9 @@ namespace Omni.Editor.Manager.Tests
                 }
         }
 
-        // 空を先に描く間は clearFlags を一時的に変えます。記録の途中で例外が出ても、設定と次の絵が元へ戻ることを確かめます。
+        // 空の深度を奥へ押し出す設定は、空の直後に戻します。その間の記録で例外が出ても、次の絵が変わらないことを確かめます。
         [Test]
-        public void ExceptionWhileRecording_RestoresClearFlagsAndTheNextImage()
+        public void ExceptionWhileRecordingTheSky_DoesNotChangeTheNextImage()
         {
             const GraphicsFormat format = GraphicsFormat.D32_SFloat_S8_UInt;
             UsePipeline(format);
@@ -353,7 +402,7 @@ namespace Omni.Editor.Manager.Tests
             CreateClosePlates();
             var before = Render(main);
 
-            var pass = new ThrowingPass { Camera = main };
+            var pass = new ThrowingPass();
             var messages = new List<string>();
             void Enqueue(ScriptableRenderContext _, Camera camera)
             {
@@ -375,7 +424,7 @@ namespace Omni.Editor.Manager.Tests
                 RenderPipelineManager.beginCameraRendering -= Enqueue;
                 Application.logMessageReceived -= Collect;
             }
-            Assert.That(pass.SawSolidColor, Is.True, "The sky was not already drawn when the exception was raised.");
+            Assert.That(pass.Recorded, Is.True, "The exception was not raised while the sky was being recorded.");
             Assert.That(messages.Any(m => m.Contains(ThrowingPass.Message)), Is.True, string.Join(" | ", messages));
 
             Assert.That(main.clearFlags, Is.EqualTo(CameraClearFlags.Skybox));
@@ -532,12 +581,12 @@ namespace Omni.Editor.Manager.Tests
         private sealed class ThrowingPass : ScriptableRenderPass
         {
             internal const string Message = "Omni H2 recording test";
-            internal Camera Camera;
-            internal bool SawSolidColor;
-            internal ThrowingPass() => renderPassEvent = RenderPassEvent.AfterRenderingOpaques;
+            internal bool Recorded;
+            // 空の深度を押し出した後、戻す前に例外を出します。
+            internal ThrowingPass() => renderPassEvent = RenderPassEvent.BeforeRenderingSkybox + 1;
             public override void RecordRenderGraph(UnityEngine.Rendering.RenderGraphModule.RenderGraph graph, ContextContainer frame)
             {
-                SawSolidColor = Camera.clearFlags == CameraClearFlags.SolidColor;
+                Recorded = true;
                 throw new System.InvalidOperationException(Message);
             }
         }

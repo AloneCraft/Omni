@@ -68,4 +68,5 @@ The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` a
 - Omni Core: The shader variant limits of Player builds are higher: 65,536 (was 8,192) for one shader, pass and stage, and 500,000 (was 100,000) for the whole build. Previously, builds with common URP settings could stop.
 - Omni Core: In Forward rendering, distant opaque objects no longer disappear when the camera far clip plane is much farther than the shadow distance and Logarithmic Rendering is on.
 - Omni Core: In Forward rendering with Logarithmic Rendering, the lights and probes chosen for an object no longer change with the distance between the camera and the world origin.
+- Omni Core: Semi-transparent blending in the opaque queue (for example the clipped outlines of Unity Toon Shader) now matches standard rendering where only the sky is behind the object. Omni draws the sky after opaque objects again, as URP does.
 <!-- END GENERATED:changelog -->
