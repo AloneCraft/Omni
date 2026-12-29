@@ -80,7 +80,7 @@ C9 の追加修正 `8cd37cc2c` は、常駐中にスケールの符号が反転�
 
 | 区分 | 内容 | 影響と扱い |
 | --- | --- | --- |
-| **公式原本の素材欠落（C8）** | `VFXTestScene.unity` の `Plane` が参照する材質 GUID `17b0187c8b12d474fb6aeb1aa150a790`（Local File ID `239378781582670930`）が公式アーカイブに存在しない | `Hidden/InternalErrorShader`（未変換）となり Editor `97,494 px` / Player `390,916 px` / `Loader` `20,794 px` のマゼンタ差を生む。**素材欠落のため判定不能（`Unavailable`）**。 |
+| **公式原本の素材欠落（C8）** | `VFXTestScene.unity` の `Plane` が参照する材質 GUID `17b0187c8b12d474fb6aeb1aa150a790`（Local File ID `239378781582670930`）が公式アーカイブに存在しない | `Hidden/InternalErrorShader`（未変換）となり Editor `97,494 px` / Player `390,916 px` / `Loader` `20,794 px` のマゼンタ差を生む。**未補修の原本では、素材欠落のため判定不能（`Unavailable`）**。サンプル集の `6.7.1` は、同じ GUID の URP `Lit` 材質（既定値）を足し、場面の参照 1 行を直して補った。Unity 6000.7.1f1・D3D12・640×360 では、Omni 未導入で床が描け（隠すと 108,987 画素が変わる）、標準と対数の差は 0 画素。Player での確認は受入で行う。元の場面は `source/_archive/6.7.1-fantasy-missing-floor` にある。 |
 | **Unity GRD と Omni MPB の構造非対称（C2）** | `Desktop.asset` の `GPUResidentDrawerMode=InstancedDrawing` は標準 Unity 同士でも `GRD=OFF` と 21,000〜34,000 px 異なる。Omni は `_RadialGlobal_UseRadialTransform=-1` の MPB を付与するため Unity GRD 対象外となり CPU 経路（`GRD=OFF` 相当）へ退避する | 未改修の標準 Player（GRD=ON）と対数 Player を直接比較すると 21k〜34k px の差が構造的に残る。また `GPU Occlusion Culling` は Radial 写像と非併用（既知ログ通知）。 |
 | **Editor 残差 7 画素の `max ΔE00` 超過** | Editor Demo 34 画素のうち 7 画素（`0.003%`、噴水広場周辺の花草・葉と Terrain 交差部）で `max ΔE00 = 17.741`（上限 12.788）が残る | 24-bit 対数深度（`SV_Depth`）と標準 24-bit 線形深度の 1-ULP 境界反転による数値限界（物理透視ラスタ全展開でも不変）。RGB および CIEDE2000 他 4 指標は合格。 |
 | **Player 遠方 Terrain の LOD 差** | Player の Gameplay Camera は `camFar = 500m < Terrain 最遠 916.75m` のため、宇宙・遠方 Terrain 可視性の不変条件を守り `RadialTerrainPatchRegistry` (LOD0) を維持する | 標準（Native Terrain `heightmapPixelError=8`）との間で画面上端に約 9,000 px の輪郭差が残る。 |
