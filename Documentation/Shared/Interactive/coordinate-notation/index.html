@@ -88,7 +88,7 @@ function drawLeaders(){
 }
 new ResizeObserver(()=>{
   drawLeaders();
-  try { if(frameElement)frameElement.style.height=Math.ceil(main.getBoundingClientRect().height+3)+'px'; } catch {}
+  try { if(frameElement){document.documentElement.style.overflowY='hidden';frameElement.style.height=Math.ceil(main.getBoundingClientRect().height+3)+'px';} } catch {}
 }).observe(main);
 (async()=>{
   try{
