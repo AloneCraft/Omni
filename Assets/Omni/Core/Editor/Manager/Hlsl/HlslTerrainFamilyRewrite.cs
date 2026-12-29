@@ -79,6 +79,11 @@ namespace Omni.Editor.Manager.Hlsl
                     "    o.omniLogicalViewDirectionWS =\n" +
                     "        OmniRadialObjectToLogicalViewDirection(v.positionOS.xyz);", ref matches))
                 return Fail("TerrainLit vertex position anchor changed.");
+            string dynamicLightmap = modern ? "USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR" : "defined(DYNAMICLIGHTMAP_ON)";
+            if (!ReplaceOne(ref text,
+                    "    o.clipPos = Attributes.positionCS;",
+                    "    o.clipPos = Attributes.positionCS;" + WeightUvs(dynamicLightmap), ref matches))
+                return Fail("TerrainLit vertex texture coordinate anchor changed.");
             ReplaceAllOptional(ref text,
                 "GetWorldSpaceNormalizeViewDir(Attributes.positionWS)",
                 "o.omniLogicalViewDirectionWS", ref matches);
@@ -118,7 +123,7 @@ namespace Omni.Editor.Manager.Hlsl
             if (!InsertAfter(ref text, "SplatmapFragment(",
                     "UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);",
                     "\n    outputDepth = OmniRadialResolveFragmentDepth(\n" +
-                    "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
+                    "        IN.omniDepthPositionOS, IN.clipPos.z);" + UnweightUvs(dynamicLightmap), ref matches))
                 return Fail("TerrainLit forward fragment setup changed.");
 
             // ShadowCasterはRadial写像を掛けず、caster位置だけを影受けと同じ物理world位置へ揃えます。
@@ -142,7 +147,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "    o.texcoord = v.texcoord;",
                     "    o.clipPos = TransformObjectToHClip(v.position.xyz);\n" +
                     "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.position.xyz);\n" +
-                    "    o.texcoord = v.texcoord;", ref matches))
+                    "    o.texcoord = v.texcoord * o.omniDepthPositionOS.w;", ref matches))
                 return Fail("TerrainLit depth vertex anchor changed.");
             if (!ReplaceOne(ref text,
                     "half4 DepthOnlyFragment(VaryingsLean IN) : SV_TARGET",
@@ -150,7 +155,8 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("TerrainLit depth fragment signature changed.");
             if (!InsertAfter(ref text, "DepthOnlyFragment(", "{",
                     "\n    outputDepth = OmniRadialResolveFragmentDepth(\n" +
-                    "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
+                    "        IN.omniDepthPositionOS, IN.clipPos.z);\n" +
+                    "    IN.texcoord /= max(IN.omniDepthPositionOS.w, 1.0e-30f);", ref matches))
                 return Fail("TerrainLit depth fragment setup changed.");
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
@@ -179,8 +185,8 @@ namespace Omni.Editor.Manager.Hlsl
             if (!ReplaceOne(ref text,
                     "    o.clipPos = attributes.positionCS;\n    return o;",
                     "    o.clipPos = attributes.positionCS;\n" +
-                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);\n" +
-                    "    return o;", ref matches))
+                    "    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);" +
+                    WeightUvs(null) + "\n    return o;", ref matches))
                 return Fail("TerrainLit depth-normals vertex anchor changed.");
             if (!ReplaceOne(ref text,
                     "void DepthNormalOnlyFragment(\n    VaryingsDepthNormal IN\n",
@@ -189,7 +195,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return Fail("TerrainLit depth-normals fragment signature changed.");
             if (!InsertAfter(ref text, "DepthNormalOnlyFragment(", "{",
                     "\n    outputDepth = OmniRadialResolveFragmentDepth(\n" +
-                    "        IN.omniDepthPositionOS, IN.clipPos.z);", ref matches))
+                    "        IN.omniDepthPositionOS, IN.clipPos.z);" + UnweightUvs(null), ref matches))
                 return Fail("TerrainLit depth-normals fragment setup changed.");
 
             text = "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" + text;
@@ -223,6 +229,24 @@ namespace Omni.Editor.Manager.Hlsl
                     assignment + "OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, " + normal + ");", ref matches))
                 return Fail("TerrainLit patch normal anchors changed.");
             return new HlslRewriteRules.RuleResult { Text = text, MatchCount = matches };
+        }
+
+        // 写像した頂点では、三角形の途中のテクスチャ座標が元の透視とずれます。Lit と同じ重みを掛けて補間し、画素で割り戻します。
+        private static string WeightUvs(string dynamicLightmap) => ScaleUvs("o", "*= o.omniDepthPositionOS.w;", dynamicLightmap);
+
+        private static string UnweightUvs(string dynamicLightmap) =>
+            ScaleUvs("IN", "/= max(IN.omniDepthPositionOS.w, 1.0e-30f);", dynamicLightmap);
+
+        private static string ScaleUvs(string varyings, string operation, string dynamicLightmap)
+        {
+            string text = "\n    " + varyings + ".uvMainAndLM " + operation +
+                "\n#ifndef TERRAIN_SPLAT_BASEPASS" +
+                "\n    " + varyings + ".uvSplat01 " + operation +
+                "\n    " + varyings + ".uvSplat23 " + operation +
+                "\n#endif";
+            return dynamicLightmap == null
+                ? text
+                : text + "\n#if " + dynamicLightmap + "\n    " + varyings + ".dynamicLightmapUV " + operation + "\n#endif";
         }
 
         private static bool RewriteModernFragment(ref string text, ref int matches)

@@ -244,6 +244,11 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(", out float outputDepth : SV_Depth",result.Text);
             StringAssert.Contains("o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz);",result.Text);
             StringAssert.Contains("outputDepth = OmniRadialResolveFragmentDepth(\n        IN.omniDepthPositionOS, IN.clipPos.z);",result.Text);
+            foreach (string uv in new[] { "uvMainAndLM", "uvSplat01", "uvSplat23" })
+            {
+                StringAssert.Contains("o." + uv + " *= o.omniDepthPositionOS.w;", result.Text);
+                StringAssert.Contains("IN." + uv + " /= max(IN.omniDepthPositionOS.w, 1.0e-30f);", result.Text);
+            }
             string sourceNormal = source.Contains("half3 normalWS = IN.normal.xyz;") ? "IN.normal.xyz" : "IN.normal";
             StringAssert.Contains(
                 $"half3 normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, {sourceNormal});", result.Text);

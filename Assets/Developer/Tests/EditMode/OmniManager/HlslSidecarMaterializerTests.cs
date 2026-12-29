@@ -542,6 +542,16 @@ namespace Omni.Editor.Manager.Tests
                 result.Text);
             StringAssert.Contains("Runtime/Sharders/RadialTerrainPatchNormals.hlsl", result.Text);
             StringAssert.Contains("OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy,", result.Text);
+            // 三角形の途中で模様がずれないよう、頂点で掛けた重みを、どの座標も画素で割り戻す。
+            foreach (string uv in new[] { "uvMainAndLM", "uvSplat01", "uvSplat23", "dynamicLightmapUV" })
+            {
+                Assert.That(CountOccurrences(result.Text, "o." + uv + " *= o.omniDepthPositionOS.w;"), Is.EqualTo(1), uv);
+                Assert.That(CountOccurrences(result.Text, "IN." + uv + " /= max(IN.omniDepthPositionOS.w, 1.0e-30f);"), Is.EqualTo(1), uv);
+            }
+            Assert.That(result.Text.IndexOf("IN.uvMainAndLM /=", System.StringComparison.Ordinal),
+                Is.LessThan(result.Text.LastIndexOf("ClipHoles(IN.uvMainAndLM.xy);", System.StringComparison.Ordinal)), "穴の判定より前に割り戻す");
+            StringAssert.Contains("o.texcoord = v.texcoord * o.omniDepthPositionOS.w;", result.Text);
+            StringAssert.Contains("IN.texcoord /= max(IN.omniDepthPositionOS.w, 1.0e-30f);", result.Text);
             string sourceNormal = source.Contains("inputData.normalWS = IN.normal.xyz;") ? "IN.normal.xyz" : "IN.normal";
             StringAssert.Contains(
                 $"inputData.normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, {sourceNormal});", result.Text);
