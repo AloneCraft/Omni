@@ -80,7 +80,7 @@ public static class MyBuild
 | BatchRendererGroup Variants が Keep All にならない | 「BatchRendererGroup Variants が … BRG の variant が Player から除かれます」 | Project Settings > Graphics で Keep All にする |
 | Shader variant が上限を超える | 「Shader variant上限超過」(1 つの Pass・stage で 65,536、累計で 500,000) | [レンダリングパイプラインの設定](rendering-pipeline.md)の「品質レベルの間でそろえる設定」 |
 | Render Objects の上書き Pass が Scene BRG の契約を満たさない | 「Omni stopped the Player build: … Render Objects」 | その feature を無効にするか、Layer Mask を Nothing にする |
-| BRG 用の Material が足りない、または古い | 「Open Omni Manager > Scene BRG, press "Generate Scene BRG sidecars" …」(日本語表示では「Scene BRG用Materialの全体生成」を押す案内) | Omni Manager の「一括描画(BRG)」タブで「Build SettingsのSceneを含めて全体生成…」を押してから、もう一度ビルドする |
+| BRG 用の Material が足りない、または古い | 「In Omni Manager, open the "Batched rendering (BRG)" tab …」 | Omni Manager の「一括描画(BRG)」タブで「Build SettingsのSceneを含めて全体生成…」を押してから、もう一度ビルドする |
 | 対数の Scene と DOTS の SubScene が同じビルドにある | 「cannot build logarithmic rendering together with DOTS SubScenes」 | Scene を分けるか、対象外として扱う([制限事項](limitations.md)) |
 
 メッセージは [Omni の表示言語](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay)で出ます。上の手がかりの英語は、英語表示のときの文面です。

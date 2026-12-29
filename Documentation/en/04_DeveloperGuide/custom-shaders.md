@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 5641ca8897a9fe6c
+translationOf: 971f7e78636d747a
 ---
 # Make your own shaders work
 
@@ -111,7 +111,7 @@ A conversion-guarantee verdict is not given to your own shaders, so you confirm 
 
 ### Static checks
 
-1. **Look at the Console.** Right after generation, there must be 0 Warnings / Errors for your shader in the `[OmniShaderGen]` and `[RadialConverter]` lines. After you change a `.shader`, press "Update logarithmic Shader" in the Shaders tab or switch again. After you change a `.shadergraph`, delete the matching file under `Assets/Radial/User/` and then switch again (in both cases, editing alone does not regenerate it).
+1. **Look at the Console.** Right after generation, there must be 0 Warnings / Errors for your shader in the `[OmniShaderGen]` and `[RadialConverter]` lines. After you change a `.shader` or `.shadergraph`, press "Update logarithmic Shader" in the Shaders tab or switch again (editing alone does not regenerate it).
 2. **Open the generated file.** Open the `.shader` under `Assets/Radial/User/` at the path relative to the original Assets, and check the following.
    - Each Pass that calls the vertex function (except `ShadowCaster` and `Meta`) has one `#define OMNI_RADIAL_EXPECT_ACTIVE 1` and one include of `RadialVertexInject.hlsl`.
    - Properties has `_RadialGlobal_UseRadialTransform` (if it is missing, no Pass at all was injected).

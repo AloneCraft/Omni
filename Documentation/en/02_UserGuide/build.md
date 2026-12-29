@@ -2,7 +2,7 @@
 id: guide.build
 status: draft
 description: The preparation done automatically before a Player build that uses Logarithmic Rendering, the preparation needed when you call BuildPipeline.BuildPlayer directly, the conditions under which a build stops, and how to read the messages.
-translationOf: c46db2b9cf639f62
+translationOf: 300e3e6e523b67e7
 ---
 # Building a player
 
@@ -81,7 +81,7 @@ If you start a build without calling the preparation, the build stops at its sta
 | BatchRendererGroup Variants does not become Keep All | "BatchRendererGroup Variants is ... the BRG variants will be removed from the Player" (this message is shown in Japanese) | Set it to Keep All in Project Settings > Graphics |
 | Shader variants exceed the limit | "Shader variant limit exceeded" (this message is shown in Japanese; 65,536 per Pass and stage, 500,000 in total) | "Settings to keep the same across quality levels" in [Render pipeline settings](rendering-pipeline.md) |
 | The override Pass of Render Objects does not meet the Scene BRG contract | "Omni stopped the Player build: ... Render Objects" | Disable that feature, or set Layer Mask to Nothing |
-| BRG Materials are missing or outdated | "Open Omni Manager > Scene BRG, press "Generate Scene BRG sidecars" ..." | In the "Batched rendering (BRG)" tab of the Omni Manager, press "Generate for Build Settings Scenes…", then build again |
+| BRG Materials are missing or outdated | "In Omni Manager, open the "Batched rendering (BRG)" tab ..." | In the "Batched rendering (BRG)" tab of the Omni Manager, press "Generate for Build Settings Scenes…", then build again |
 | A logarithmic Scene and a DOTS SubScene are in the same build | "cannot build logarithmic rendering together with DOTS SubScenes" | Separate the Scenes, or treat it as out of scope ([Limitations](limitations.md)) |
 
 Messages appear in [the display language of Omni](../APIReference/Configuration/editor-menus-and-shortcuts.md#omni-overlay). The English clues above are the wording shown when the display language is English.

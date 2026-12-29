@@ -2,7 +2,7 @@
 id: guide.decals
 status: draft
 description: How to use the URP Decal Projector with Logarithmic Rendering, the supported uses (verification Scenes Decal_*), the conditions for your own Decal Shader Graph, and how to check when nothing is drawn.
-translationOf: 8a7c389d1c8bc921
+translationOf: 94a7a3f784cf281b
 ---
 # Decals
 
@@ -78,7 +78,7 @@ For details, see [Making your own shaders work with logarithmic rendering](../04
 
 ## Result of changing the settings
 
-- Your own Decal Graph is not rebuilt just because you edited it. To rebuild it, delete the file with the same relative path under `Assets/Radial/User/` and then do the switch again.
+- Your own Decal Graph is not rebuilt just because you edited it. To rebuild it, press "Update logarithmic Shader" in the Shaders tab or do the switch again.
 - When you change the position or size of a Decal Projector, the projection region moves by the same rules as standard. One of the verification Scenes is set up to check that the pattern position does not change when you change View Scale.
 
 ## Relation to other features

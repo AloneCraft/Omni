@@ -2,7 +2,7 @@
 id: guide.materials
 status: draft
 description: "How Material references change when you switch between Standard and Logarithmic: how copies are matched to originals, the folder structure, and what you manage."
-translationOf: 0ab6d9cbae0434d3
+translationOf: 33ac10c68a9723b8
 ---
 # Managing materials
 
@@ -48,7 +48,7 @@ This means the following.
 | Situation | Do | Do not |
 | --- | --- | --- |
 | Changing colors or textures | Edit the original Material. An ordinary Material under `Assets/` can be edited while it is logarithmic | Edit a copy whose original is under `Assets/` (the next switch restores the original values) |
-| Changing a shader | Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. For a Shader Graph, delete the logarithmic file and then switch again | Edit a shader in `Assets/Radial` (the next update overwrites it) |
+| Changing a shader | Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. The same applies to a Shader Graph | Edit a shader in `Assets/Radial` (the next update overwrites it) |
 | Moving or renaming files | Move the original in the Project window of Unity | Rearrange the contents of `Assets/Radial` |
 | Sharing with a team | Put `Assets/Radial`, including `.meta` files, under version control together with `ProjectSettings/Omni/RenderingMode.json` | Leave out the `.meta` files of the originals |
 | You received the project without `Assets/Radial` | Switch once in the Omni Manager. The logarithmic shaders and copies are made again | Reassign the broken references by hand |

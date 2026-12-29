@@ -30,6 +30,7 @@ The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` a
 - Omni Core: Terrain detail meshes with "Use GPU Instancing" off and the Vertex Lit render mode are now drawn like standard URP: per-vertex lighting from the main texture only, and no shadow casting. This changes how they look. Turn on "Use GPU Instancing" to keep using the Prefab's Material. Switch the Scene to Logarithmic Rendering again to apply it.
 - Omni Core: Omni now stops the shader switch and Player builds when the active bundled shader copies were made for a different Unity or package version, instead of using them silently.
 - Omni Core: Converting a custom shader no longer overwrites files that belong to the active bundled shader copies.
+- Omni Core: After you edit a custom Shader Graph, Omni now shows that its logarithmic version needs updating and recreates it at the next switch to Logarithmic Rendering. Previously, the old version stayed in use until you deleted it.
 - Omni Core: Ambient occlusion with the GTAO method now reconstructs distances correctly in Logarithmic Rendering.
 - Omni Core: The `Omni/RadialGlobalLit` shader is no longer included in the package.
 - Omni Core: The terrain grass shader no longer has the planet albedo array options (`_PLANET_ALBEDO_ARRAY`).

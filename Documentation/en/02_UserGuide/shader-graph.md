@@ -2,7 +2,7 @@
 id: guide.shader-graph
 status: draft
 description: "How to use Materials made with Shader Graph in Logarithmic Rendering: the kinds of Graph that can be converted, the sample Scenes, the limits on depth, and the meaning of view-direction warnings and Marked as Handled."
-translationOf: 8d6e7739875ba8d0
+translationOf: a0ad5a923f08b787
 ---
 # Shader Graph
 
@@ -30,7 +30,7 @@ It lets Materials made with Shader Graph be drawn correctly in Logarithmic Rende
 
 1. **Make a Graph.** Set the Target to `Universal` and make a Lit or Unlit. Use Fullscreen for full-screen effects, and Decal for projection.
 2. **Make a Material.** Make a Material that uses the Graph and assign it to an object.
-3. **Switch to logarithmic.** In the Omni Manager, switch to Logarithmic Rendering. Conversion runs automatically and a copy is created in `Assets/Radial/User`. The original Graph does not change. If you change the original Graph later, delete the copy in `Assets/Radial/User` and then switch again (editing alone does not rebuild it).
+3. **Switch to logarithmic.** In the Omni Manager, switch to Logarithmic Rendering. Conversion runs automatically and a copy is created in `Assets/Radial/User`. The original Graph does not change. If you change the original Graph later, press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again (editing alone does not rebuild it). Do not edit the copy by hand. An update overwrites it.
 4. **Check.** Check the appearance on the actual screen at far distances. In the "Shaders" tab of the Omni Manager, check things such as view-direction warnings ([Shaders tab](omni-manager-shaders.md)).
 
 ### Graphs that can be converted

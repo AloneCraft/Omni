@@ -2,7 +2,7 @@
 id: guide.shaders
 status: draft
 description: Where original Shaders and their logarithmic versions are kept, the list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 9405a36e1daa780d
+translationOf: db890cd92fed59de
 ---
 # Managing shaders
 
@@ -21,7 +21,7 @@ Omni copies the original shader and adds the logarithmic processing to the copy.
 - **How to tell them apart**: The logarithmic version of a hand-written shader you can select in a Material has a name that starts with `Omni/Radial/`. Example: `Omni/Radial/Art/Rock`.
 - **Match**: The GUID of the logarithmic version is computed from the GUID of the original shader. No list of matches is saved. Material references stay intact when you move the original, or delete and recreate the logarithmic version.
 - **One to one**: Each original shader has one logarithmic version. Materials that use the same shader use the same logarithmic version.
-- **To change it**: Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. For a Shader Graph, delete the logarithmic file and then switch again. Do not edit the logarithmic version by hand. Edits to the logarithmic version of your own shader are overwritten at the next update. If you edit a bundled version, it no longer matches and cannot be used.
+- **To change it**: Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. The same applies to a Shader Graph. Do not edit the logarithmic version by hand. Edits to the logarithmic version of your own shader are overwritten at the next update. If you edit a bundled version, it no longer matches and cannot be used.
 - **When it cannot be converted**: No logarithmic version is used, and the Material gets the diagnostic display. Fix the shader, or [register a substitute](shader-conversion.md#settings).
 
 To see how Material references change, use the [figure in Managing materials](materials.md#how-it-works).

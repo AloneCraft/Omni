@@ -349,6 +349,74 @@ ENDHLSL
         }
 
         /// <summary>
+        /// 変換の直後の写しは、どの種類の Graph でも「古い」と判定しません。改行の違い（Git の取り出しで変わる）も数えません。
+        /// 判定がいつも「古い」になると、切替の確認に更新の予定が残り続けます。
+        /// </summary>
+        [TestCase(CosmicGraphs + "/CosmicEarth.shadergraph")]
+        [TestCase(DepthFixtures + "/OmniGraphDepthFixtureLit.shadergraph")]
+        public void FreshGraphCopy_IsNotStale(string fixturePath)
+        {
+            string sourcePath = DepthFixtures + "/Fresh_" + Guid.NewGuid().ToString("N") + ".shadergraph";
+            string generatedPath = RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            try
+            {
+                Assert.That(AssetDatabase.CopyAsset(fixturePath, sourcePath), Is.True);
+                Assert.That(OmniShaderGenerator.Generate(sourcePath), Is.EqualTo(generatedPath));
+                Assert.That(OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out string reason), Is.False, reason);
+
+                string graph = File.ReadAllText(generatedPath).Replace("\r\n", "\n");
+                File.WriteAllText(generatedPath, graph.Replace("\n", "\r\n"));
+                Assert.That(OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out reason), Is.False, reason);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(generatedPath);
+                AssetDatabase.DeleteAsset(sourcePath);
+            }
+        }
+
+        /// <summary>
+        /// 元の Graph を直すと、写しは「古い」と判定され、切替の前の更新で、同じ GUID のまま作り直されます。
+        /// 判定は写しを書き換えません（一覧の表示で資産が変わらないため）。
+        /// </summary>
+        [Test]
+        public void EditedSourceGraph_MarksCopyStaleAndUpdatesItInPlace()
+        {
+            string sourcePath = DepthFixtures + "/Edited_" + Guid.NewGuid().ToString("N") + ".shadergraph";
+            string generatedPath = RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+            try
+            {
+                Assert.That(AssetDatabase.CopyAsset(
+                    DepthFixtures + "/OmniGraphDepthFixtureLit.shadergraph", sourcePath), Is.True);
+                Assert.That(OmniShaderGenerator.Generate(sourcePath), Is.EqualTo(generatedPath));
+                string guid = AssetDatabase.AssetPathToGUID(generatedPath);
+                string before = File.ReadAllText(generatedPath);
+
+                // Graph の分類（m_Path）は写しへそのまま渡り、Shader の名前に出ます。
+                const string editedCategory = "OmniTests/EditedGraph";
+                string source = File.ReadAllText(sourcePath);
+                string edited = Regex.Replace(source, "\"m_Path\"\\s*:\\s*\"[^\"]*\"", "\"m_Path\": \"" + editedCategory + "\"");
+                Assert.That(edited, Is.Not.EqualTo(source));
+                File.WriteAllText(sourcePath, edited);
+                AssetDatabase.ImportAsset(sourcePath, ImportAssetOptions.ForceSynchronousImport);
+
+                Assert.That(OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out string reason), Is.True);
+                Assert.That(reason, Is.Not.Empty);
+                Assert.That(File.ReadAllText(generatedPath), Is.EqualTo(before));
+
+                Assert.That(OmniShaderGenerator.TryUpdateGeneratedShader(sourcePath, out reason), Is.True, reason);
+                Assert.That(AssetDatabase.AssetPathToGUID(generatedPath), Is.EqualTo(guid));
+                Assert.That(AssetDatabase.LoadAssetAtPath<Shader>(generatedPath).name, Does.StartWith(editedCategory + "/"));
+                Assert.That(OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out reason), Is.False, reason);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(generatedPath);
+                AssetDatabase.DeleteAsset(sourcePath);
+            }
+        }
+
+        /// <summary>
         /// 変換した Graph は、標準のバリアントと Scene BRG（DOTS_INSTANCING_ON）のバリアントの両方で、描画に使う Pass が D3D でコンパイルできます。
         /// DOTS のバリアントは、変換器の include が OMNI_BRG_SIDECAR を定義して camera packet と object 値を instance data から読むためのものです
         /// （無いと、遠い Logical 物体が BRG で描かれない。契約テスト GraphInclude_DefinesBrgSidecarContractForDotsVariants）。

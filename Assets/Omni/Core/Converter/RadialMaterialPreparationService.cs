@@ -23,7 +23,7 @@ namespace Omni.Converter
             s_ShaderPatchExclusion = exclusion;
         }
 
-        /// <summary>元の.shaderのパスを受け、対数版が今の元と合っていなければtrueを返す判定を登録します。</summary>
+        /// <summary>元の.shaderか.shadergraphのパスを受け、対数版が今の元と合っていなければtrueを返す判定を登録します。</summary>
         public static void RegisterShaderStaleness(Func<string, bool> staleness)
         {
             s_ShaderStaleness = staleness;
@@ -226,7 +226,7 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// <see cref="TryResolveRadialShader"/> と同じ解決ですが、利用者の.shaderの対数版が古ければ使いません。<paramref name="allowGeneration"/>
+        /// <see cref="TryResolveRadialShader"/> と同じ解決ですが、利用者のShader（.shaderと.shadergraph）の対数版が古ければ使いません。<paramref name="allowGeneration"/>
         /// なら作り直し、そうでなければfalseを返します（何も書きません）。標準URPのShaderと保証表の対象は、上の解決が作り直すので調べません。
         /// </summary>
         internal static bool TryResolveCurrentRadialShader(
@@ -268,9 +268,9 @@ namespace Omni.Converter
                 return false;
             }
 
-            // 標準URP Shaderの生成物は、利用者の環境で作った追跡しないファイルなので、Omniの更新（変換規則の変更）の後に
-            // 古いまま残ります。対数への切替の準備の段では、現在の変換規則で作り直します（内容が同じなら書き込みません）。
-            // 作り直しに失敗したら、古い生成物では描かずに止めます（Fail Closed）。
+            // 標準URP Shaderの対数版は、対数への切替の準備の段で、ドメインに1回、生成の入口を通します。同梱の物は中身を照合して
+            // 使い、同梱に無い物は現在の変換規則で作り直します（内容が同じなら書き込みません）。
+            // 照合か作り直しに失敗したら、古い生成物では描かずに止めます（Fail Closed）。
             if(allowUserGeneration&&s_ShaderGenerator!=null&&
                OmniShaderCatalogResolver.TryGetRegisteredSourcePath(source,out string registeredSourcePath)&&
                NeedsRefresh(registeredSourcePath))

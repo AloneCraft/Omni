@@ -425,12 +425,12 @@ namespace Omni.Editor.Manager
         /// <see cref="NormalizeLineEndings"/> ＋ 完全一致で、書き込み判定と食い違いません。
         /// </para>
         /// <para>
-        /// <c>.shadergraph</c> は対象外です（<see cref="CopyShaderGraph"/> が毎回ファイルを
-        /// 上書きコピーするため陳腐化しません）。呼び出し側はソース1本ぶんの再パッチを行うので、
-        /// 数百本を一度に問い合わせる用途には向きません。
+        /// <c>.shadergraph</c> も同じ方式です。元の Graph を今の変換器で変換した結果と、写しを比べます
+        /// （<see cref="Omni.Converter.RadialMaterialConverter.IsShaderGraphCopyCurrent"/>）。
+        /// 呼び出し側はソース1本ぶんの変換を行うので、数百本を一度に問い合わせる用途には向きません。
         /// </para>
         /// </remarks>
-        /// <param name="shaderPath">元シェーダーの論理パス（<c>.shader</c>）。</param>
+        /// <param name="shaderPath">元シェーダーの論理パス（<c>.shader</c> か <c>.shadergraph</c>）。</param>
         /// <param name="reason">陳腐化の理由（人間向け）。最新なら null。</param>
         /// <returns>作り直しが必要なら true。</returns>
         public static bool IsGeneratedShaderStale(string shaderPath, out string reason)
@@ -439,6 +439,8 @@ namespace Omni.Editor.Manager
 
             if (string.IsNullOrEmpty(shaderPath)) return false;
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return false;
+            if (shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                return IsShaderGraphCopyStale(shaderPath, out reason);
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return false;
 
             // 生成器が生成しない対象を「更新が必要」に数えると、一覧に永久に居座り、
@@ -490,6 +492,36 @@ namespace Omni.Editor.Manager
             catch (Exception ex)
             {
                 // 読めない・壊れている場合は「作り直すべき」に倒します。
+                reason = OmniL10n.Tr("Could not inspect the generated output: {0}", ex.GetType().Name);
+                return true;
+            }
+        }
+
+        private static bool IsShaderGraphCopyStale(string shaderGraphPath, out string reason)
+        {
+            reason = null;
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderGraphPath);
+            // 同梱の対数版は変換器で作り直さないので、中身を比べません（Generate と同じ順序）。
+            if (UrpProfileActivation.TryUseOwnedShader(dstPath, out _, out _)) return false;
+            try
+            {
+                if (!File.Exists(Path.GetFullPath(dstPath)))
+                {
+                    reason = OmniL10n.Tr("No generated output.");
+                    return true;
+                }
+
+                if (Omni.Converter.RadialMaterialConverter.IsShaderGraphCopyCurrent(
+                        shaderGraphPath, dstPath, GetShaderGraphCopyCategory(shaderGraphPath)))
+                    return false;
+
+                reason = OmniL10n.Tr(
+                    "Does not match the logarithmic version made from the current Shader Graph (the original or the converter has changed).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // 読めない・変換できない場合は「作り直すべき」に倒します。作り直しが、断る理由を出します。
                 reason = OmniL10n.Tr("Could not inspect the generated output: {0}", ex.GetType().Name);
                 return true;
             }
@@ -576,12 +608,7 @@ namespace Omni.Editor.Manager
             string dstPath = string.IsNullOrEmpty(destinationPath)
                 ? Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath)
                 : destinationPath;
-            // URP既定のDecal Graphだけは、URP原本（Shader Graphs/Decal）と別名の分類へ置きます
-            // （同名のShaderが並ぶと、名前で探す経路がURP原本を拾い得るため）。
-            string category = string.Equals(
-                    srcPath, Omni.Converter.OmniStandardUrpSources.DecalGraph, StringComparison.OrdinalIgnoreCase)
-                ? GetStandardShaderGraphCategory(srcPath)
-                : null;
+            string category = GetShaderGraphCopyCategory(srcPath);
             // ManagerとMaterial変換で、import成功判定と失敗時のGUID復旧を二重実装しません。
             string converted = Omni.Converter.RadialMaterialConverter.ConvertShaderGraphToPath(
                 srcPath, dstPath, out string failureReason, graphCategory: category);
@@ -594,6 +621,18 @@ namespace Omni.Editor.Manager
             }
 
             return converted;
+        }
+
+        /// <summary>
+        /// 写しのShader名の分類です。nullなら元のGraphの分類のままです。URP既定のDecal Graphだけは、URP原本
+        /// （Shader Graphs/Decal）と別名の分類へ置きます（同名のShaderが並ぶと、名前で探す経路がURP原本を拾い得るため）。
+        /// </summary>
+        private static string GetShaderGraphCopyCategory(string srcPath)
+        {
+            return string.Equals(
+                    srcPath, Omni.Converter.OmniStandardUrpSources.DecalGraph, StringComparison.OrdinalIgnoreCase)
+                ? GetStandardShaderGraphCategory(srcPath)
+                : null;
         }
 
         /// <summary>標準URP Graphの生成物の分類です。Shader名は「分類/ファイル名」になります。</summary>

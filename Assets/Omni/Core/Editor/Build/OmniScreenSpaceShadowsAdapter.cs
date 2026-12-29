@@ -11,7 +11,7 @@ namespace Omni.Editor.Build
     /// 元の Shader は深度バッファからワールド位置を復元して物理座標のシャドウマップを引きますが、Radial の深度は歪めた位置の深度なので、
     /// 接続しないと対数の描画で影が消えます。SSAO と違い、この Feature の Shader は共有 resource ではなく、Renderer の資産の中の
     /// Feature ごとの保存済み参照（<c>m_Shader</c>）です。Feature の型は公開されていないので、型名と保存された項目名で見分け、
-    /// 形が違えば何も変えず Fail Closed します。生成物（<c>Assets/Radial</c>）は追跡しないため、無い環境では URP 原本のまま使い、
+    /// 形が違えば何も変えず Fail Closed します。<c>Assets/Radial</c> に生成物が無い環境では URP 原本のまま使い、
     /// 対数への切替で生成して接続します。別の所有者が設定した Shader は上書きしません。
     /// </summary>
     internal static class OmniScreenSpaceShadowsAdapter

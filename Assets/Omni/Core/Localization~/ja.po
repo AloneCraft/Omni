@@ -1316,6 +1316,9 @@ msgstr "[Omni] Orthographicシーンプレビュー用シェーダーのコン�
 msgid "No generated output."
 msgstr "生成物がありません"
 
+msgid "Does not match the logarithmic version made from the current Shader Graph (the original or the converter has changed)."
+msgstr "今の Shader Graph から作る対数版と一致しません（元の Shader Graph か変換器が変わりました）。"
+
 msgid "Does not match the patcher's current output (the generation template has been updated)."
 msgstr "パッチャの現在の出力と一致しません（生成テンプレート側が更新されています）"
 
@@ -4326,8 +4329,8 @@ msgstr "この Shader は Omni の変換の対象外です（Omni が生成し�
 msgid "Omni does not convert Hidden/ Shaders (internal utility Shaders). Path={0}"
 msgstr "Hidden/ の Shader（内部のユーティリティ）は Omni で変換しません。Path={0}"
 
-msgid "Open Omni Manager > Scene BRG, press \"Generate Scene BRG sidecars\" to rebuild the sidecars, then build again."
-msgstr "Omni Manager の Scene BRG タブで「Scene BRG用Materialの全体生成」を押して BRG用Material を作り直してから、もう一度ビルドしてください。"
+msgid "In Omni Manager, open the \"Batched rendering (BRG)\" tab and press \"Generate for Build Settings Scenes…\", then build again."
+msgstr "Omni Manager の「一括描画（BRG）」タブで「Build SettingsのSceneを含めて全体生成…」を押してから、もう一度ビルドしてください。"
 
 msgid "Validated only: {0}. Some files differ from the verified record of this Unity ({1}), so the guarantee does not apply. Rendering is available. Differing files: {2}"
 msgstr "検査のみ合格: {0}。この Unity（{1}）の検証済みの記録と、ファイルの中身が違うため、保証は適用されません。表示は使えます。違うファイル: {2}"

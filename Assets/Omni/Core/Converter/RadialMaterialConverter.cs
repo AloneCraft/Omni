@@ -54,8 +54,41 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 変換器が書き込むGraphのバイト列です。生成物の陳腐化判定も同じ関数で期待値を作ります。
+        /// 写しのGraphへ書き込む、完成したバイト列です。書き込み（<see cref="ConvertShaderGraphToPath(string,string,out string,Action{string},string)"/>）と、
+        /// 古さの判定（<see cref="IsShaderGraphCopyCurrent"/>）が、同じ関数で作ります。
         /// </summary>
+        /// <param name="writeFunctions">
+        /// trueなら、写しがGUIDで参照する、Custom Functionを包むファイルも書きます。判定だけのときはfalseにします。
+        /// </param>
+        private static byte[] CreateShaderGraphCopyBytes(
+            byte[] sourceBytes, string dstPath, string graphCategory, bool writeFunctions)
+        {
+            byte[] bytes = CreateShaderGraphBytes(sourceBytes, dstPath, graphCategory);
+            if (writeFunctions)
+            {
+                var graphConverter = ReadGraphConverter();
+                if (graphConverter != null) graphConverter.WriteGraphFunctions(sourceBytes);
+                else OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
+            }
+            bytes = OmniShaderGraphInjector.WrapInverseProjectionDepthReaders(bytes, writeFunctions);
+            return OmniShaderGraphInjector.AddTerrainPatchNormalVariant(bytes, dstPath);
+        }
+
+        /// <summary>
+        /// 今ある写しが、元のGraphを今の変換器で変換した結果と同じかを返します。何も書きません。
+        /// 改行の違いは数えません（写しはバージョン管理に入り、取り出しで改行が変わることがあるため）。
+        /// </summary>
+        internal static bool IsShaderGraphCopyCurrent(string shaderGraphPath, string dstPath, string graphCategory)
+        {
+            byte[] sourceBytes = File.ReadAllBytes(UnityAssetPathResolver.GetFullPath(shaderGraphPath));
+            byte[] expected = CreateShaderGraphCopyBytes(sourceBytes, dstPath, graphCategory, false);
+            return string.Equals(
+                Encoding.UTF8.GetString(expected).Replace("\r\n", "\n"),
+                Encoding.UTF8.GetString(File.ReadAllBytes(Path.GetFullPath(dstPath))).Replace("\r\n", "\n"),
+                StringComparison.Ordinal);
+        }
+
+        /// <summary>元のGraphへ、対数の投影と分類を入れたバイト列です。写しの完成形は<see cref="CreateShaderGraphCopyBytes"/>が作ります。</summary>
         internal static byte[] CreateShaderGraphBytes(
             byte[] sourceBytes,string dstPath,string graphCategory)
         {
@@ -164,13 +197,8 @@ namespace Omni.Converter
                 // IDは生成先asset pathから導出されるため、そのパスを使って完成形を先に計算します。
                 // 同一内容の再生成でShaderを破棄・再importすると、同一Editor描画中のBRGが
                 // 古いnative Shader状態を参照し得るため、検証済みのno-opだけを省きます。
-                byte[] generatedBytes = CreateShaderGraphBytes(sourceBytes, dstPath, graphCategory);
-                // Fullscreen Graph の Custom Function を包むファイル(生成した Graph が GUID で参照する)を先に用意します。
-                var graphConverter = ReadGraphConverter();
-                if (graphConverter != null) graphConverter.WriteGraphFunctions(sourceBytes);
-                else OmniShaderGraphInjector.WriteFullscreenFunctionWrappers(sourceBytes);
-                generatedBytes = OmniShaderGraphInjector.WrapInverseProjectionDepthReaders(generatedBytes);
-                generatedBytes = OmniShaderGraphInjector.AddTerrainPatchNormalVariant(generatedBytes, dstPath);
+                // Custom Function を包むファイル(生成した Graph が GUID で参照する)も、Graph の取り込みより先に書きます。
+                byte[] generatedBytes = CreateShaderGraphCopyBytes(sourceBytes, dstPath, graphCategory, true);
                 // 変換器が直せない視線の使い方は、確認済みでなければ変換のたびに知らせます（写しは作ります）。
                 OmniGraphViewWarnings.Result viewWarning = OmniGraphViewWarnings.Inspect(shaderGraphPath, sourceText);
                 if (viewWarning.ShouldWarn)
