@@ -16,7 +16,7 @@
         },
         {
             "path": "Graph/OmniShaderGraphInjector.FullscreenFunctions.cs",
-            "hash": "c1e23dc281c2e4cfb2976813f786da077907f1821b28fafaa6137d8b74d131ec"
+            "hash": "700f49f3b03dd06e8d93d45de7f8fd326328ed08bae663fd9229d98076c0e371"
         },
         {
             "path": "Graph/OmniShaderGraphInjector.FullscreenFunctions.cs.meta",
@@ -240,7 +240,7 @@
         },
         {
             "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs",
-            "hash": "c1903e9419724e466e2c8a5e25d5e906ae5ae52bcfe7e0ef3727064b6f9d984f"
+            "hash": "ed5c07a6c199dfadcdd2a0e7c773f7fbb1e400fed344a49347165607e5918a70"
         },
         {
             "path": "Radial/6.6.8f1/OmniFixedFunctionShaderConversion.cs.meta",
@@ -296,5 +296,5 @@
         }
     ],
     "deletes": [],
-    "resolvedHash": "bc2b6571643f4238d5515182f3d404b890235cc5b2651d9d7d55f4284128ba0f"
+    "resolvedHash": "da1e6ee3f3cfe472bcda211e8b3c08e0bda769d183a3d36186c2d953e5b3414a"
 }
