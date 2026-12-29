@@ -17,6 +17,8 @@
 	try { if (window.frameElement) { frame = window.frameElement; outer = window.parent; } } catch { /* 別の出どころのページへ埋め込まれた場合。枠の終わりに置く。 */ }
 	const foreign = window.parent !== window && !frame;
 	const root = document.documentElement;
+	// 枠の高さは中身に合わせて伸ばす(下の place)。高さが合った後もブラウザーが縦の棒を残すことがあるので、初めから出さない。
+	if (frame) root.style.overflowY = 'hidden';
 	const host = document.querySelector('[data-dock-host]') ?? document.querySelector('main') ?? document.body;
 	const heading = document.querySelector('h1, h2');
 
