@@ -121,6 +121,7 @@ namespace Omni.Converter
             }
 
             bool saveObjects = false;
+            var written = new List<string>();
             AssetDatabase.StartAssetEditing();
             try
             {
@@ -135,6 +136,7 @@ namespace Omni.Converter
                         if (!AssetDatabase.MakeEditable(path)) throw new IOException("Material is not open for edit: " + path);
                         Write(path, next);
                         AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+                        written.Add(path);
                         continue;
                     }
 
@@ -148,10 +150,32 @@ namespace Omni.Converter
                 AssetDatabase.StopAssetEditing();
             }
 
+            ImportAgain(written);
             if (saveObjects) AssetDatabase.SaveAssets();
             foreach (KeyValuePair<Material, Shader> target in targets)
                 if (target.Key.shader != target.Value)
                     throw new InvalidOperationException("Material did not take the Shader " + target.Value.name + ": " + AssetDatabase.GetAssetPath(target.Key));
+        }
+
+        /// <summary>
+        /// 書き換えた .mat だけを、もう一度取り込みます。1 回目の取り込みでは、その Material に依存する資産も同じまとまりで取り込み直されます。
+        /// SpeedTree の .st9 が一緒に取り込み直されると、その Material は、欄は新しいシェーダーなのに描けない状態で残り、木がすべて消えます。
+        /// Scene を開き直しても戻りません（Unity 6000.7.1f1 で確認）。中身が同じ 2 回目では .st9 が動かず、Material が正しく読み直されます。
+        /// シェーダーの入れ直し（material.shader への代入）でも戻りますが、Material に値が増えて未保存になるので使いません。
+        /// </summary>
+        private static void ImportAgain(List<string> paths)
+        {
+            if (paths.Count == 0) return;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                foreach (string path in paths)
+                    AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
         }
 
         /// <summary>メモリの上の Material の欄だけを替えます。保存は呼び出し側が行います。</summary>

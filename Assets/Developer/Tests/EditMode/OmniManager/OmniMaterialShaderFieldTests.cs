@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Converter;
 using UnityEditor;
+using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -322,6 +323,87 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void 材質に依存する資産を取り込み直した後に_材質だけをもう一度取り込む()
+        {
+            // SpeedTree の .st9 は、取り込みの途中で自分の材質を読みます。同じことをする資産を用意します。
+            // 木が消える現象そのものは、この小さな資産では起きません(実物の .st9 で確かめます)。ここでは取り込みの順番と、材質を変えないことを確かめます。
+            // 試験用の A_CleanUnlit は DepthOnly の Pass が無く、深度を先に描く設定では見えないので、URP の Unlit を使います。
+            Material material = CreateMaterial(AssetDatabase.LoadAssetAtPath<Shader>("Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader"));
+            string path = AssetDatabase.GetAssetPath(material), user = Folder + "/User." + MaterialUserImporter.Extension;
+            File.WriteAllText(user, AssetDatabase.AssetPathToGUID(path));
+            AssetDatabase.ImportAsset(user, ImportAssetOptions.ForceSynchronousImport);
+            string sourceName = material.shader.name;
+            // 準備中のシェーダーは仮の色で描かれるので、準備を待って描かせます。
+            bool previousAsync = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            Assert.That(AssetDatabase.LoadAssetAtPath<TextAsset>(user).text, Is.EqualTo(sourceName), "前提: 取り込みの途中で材質を読んでいる");
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube), eye = new GameObject("Eye");
+            RenderTexture target = RenderTexture.GetTemporary(64, 64, 16);
+            try
+            {
+                cube.transform.position = new Vector3(0f, 0f, 5f);
+                cube.transform.localScale = Vector3.one * 3f;
+                cube.GetComponent<Renderer>().sharedMaterial = material;
+                Camera camera = eye.AddComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                camera.targetTexture = target;
+                Assert.That(CenterRed(camera, target), Is.GreaterThan(0.5f), "前提: 標準で箱が見える");
+
+                ImportBatches.Recorded = new List<string[]>();
+                Apply(material);
+                AssertMaterialIsImportedLast(path, user);
+
+                Assert.That(AssetDatabase.LoadAssetAtPath<TextAsset>(user).text, Is.EqualTo(material.shader.name).And.Not.EqualTo(sourceName),
+                    "前提: 切り替えで、依存する資産も取り込み直された");
+                Assert.That(EditorUtility.IsDirty(material), Is.False, "材質を未保存にしない");
+                Assert.That(CenterRed(camera, target), Is.GreaterThan(0.5f), "対数へ切り替えた後");
+                ImportBatches.Recorded = new List<string[]>();
+                Revert(material);
+                AssertMaterialIsImportedLast(path, user);
+                Assert.That(CenterRed(camera, target), Is.GreaterThan(0.5f), "標準へ戻した後");
+                camera.targetTexture = null;
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = previousAsync;
+                ImportBatches.Recorded = null;
+                UnityEngine.Object.DestroyImmediate(cube);
+                UnityEngine.Object.DestroyImmediate(eye);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+
+        private static void AssertMaterialIsImportedLast(string material, string user)
+        {
+            List<string[]> batches = ImportBatches.Recorded.FindAll(batch => Array.IndexOf(batch, material) >= 0);
+            Assert.That(batches.Exists(batch => Array.IndexOf(batch, user) >= 0), Is.True, "前提: 依存する資産が、材質と同じまとまりで取り込み直された");
+            Assert.That(batches[batches.Count - 1], Has.No.Member(user), "最後は、依存する資産を動かさずに材質だけを取り込む");
+        }
+
+        private static float CenterRed(Camera camera, RenderTexture target)
+        {
+            // 新しい Camera の 1 枚目は、背景だけになることがあります。
+            camera.Render();
+            camera.Render();
+            RenderTexture previous = RenderTexture.active;
+            var pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            try
+            {
+                RenderTexture.active = target;
+                pixel.ReadPixels(new Rect(32, 32, 1, 1), 0, 0);
+                Color color = pixel.GetPixel(0, 0);
+                TestContext.WriteLine("画面の中央の色: " + color);
+                return color.r;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(pixel);
+            }
+        }
+
         private static Shader CreateSource(out Shader copy)
         {
             string path = Folder + "/Source.shader";
@@ -373,5 +455,31 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(result.Changed, Is.EqualTo(1));
             Assert.That(OmniMaterialShaderSwitchService.IsApplied(material), Is.False);
         }
+    }
+
+    /// <summary>中に書いた番号の材質に依存し、取り込みの途中でその材質を読む、試験用の資産です。</summary>
+    [ScriptedImporter(1, Extension)]
+    internal sealed class MaterialUserImporter : ScriptedImporter
+    {
+        internal const string Extension = "omnimaterialuser";
+
+        public override void OnImportAsset(AssetImportContext ctx)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(File.ReadAllText(ctx.assetPath));
+            ctx.DependsOnSourceAsset(path);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var text = new TextAsset(material == null ? string.Empty : material.shader.name);
+            ctx.AddObjectToAsset("name", text);
+            ctx.SetMainObject(text);
+        }
+    }
+
+    /// <summary>試験の間だけ、一緒に取り込まれた資産のまとまりを控えます。</summary>
+    internal sealed class ImportBatches : AssetPostprocessor
+    {
+        internal static List<string[]> Recorded;
+
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom) =>
+            Recorded?.Add(imported);
     }
 }
