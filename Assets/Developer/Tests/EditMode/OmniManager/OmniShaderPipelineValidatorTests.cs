@@ -170,6 +170,9 @@ fragdata frag(v2f i) {
             foreach (var diagnostic in result.Diagnostics)
                 Assert.IsFalse(diagnostic.IsNoteworthy, diagnostic.ToString());
             StringAssert.Contains("OmniRadialResolveFragmentDepth(input.omniCustomDepthOS", result.Text);
+            // 鏡の絵を貼る位置は、元と同じ補間値から求める。画素の位置から求めると、映った物の輪郭がずれる。
+            StringAssert.Contains("output.reflectionPosition = vertexPosition.positionNDC;", result.Text);
+            Assert.IsFalse(result.Text.Contains("GetNormalizedScreenSpaceUV(input.positionCS)"));
             Assert.IsTrue(OmniShaderPipelineValidator.TryValidateContract(ToonMirrorSource, path, result, out string error), error);
         }
 

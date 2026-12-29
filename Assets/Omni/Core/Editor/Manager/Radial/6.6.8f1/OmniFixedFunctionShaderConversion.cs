@@ -133,6 +133,7 @@ namespace Omni.Editor.Manager.Radial
                 "            {\n" +
                 "                float4 positionCS : SV_POSITION;\n" +
                 "                float2 uv : TEXCOORD0;\n" +
+                "                float4 reflectionPosition : TEXCOORD1;\n" +
                 "                UNITY_VERTEX_OUTPUT_STEREO\n" +
                 "            };\n" +
                 "\n" +
@@ -141,7 +142,9 @@ namespace Omni.Editor.Manager.Radial
                 "                MirrorVaryings output = (MirrorVaryings)0;\n" +
                 "                UNITY_SETUP_INSTANCE_ID(input);\n" +
                 "                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);\n" +
-                "                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);\n" +
+                "                VertexPositionInputs vertexPosition = GetVertexPositionInputs(input.positionOS.xyz);\n" +
+                "                output.positionCS = vertexPosition.positionCS;\n" +
+                "                output.reflectionPosition = vertexPosition.positionNDC;\n" +
                 "                output.uv = TRANSFORM_TEX(input.uv, _MainTex);\n" +
                 "                return output;\n" +
                 "            }\n" +
@@ -149,8 +152,8 @@ namespace Omni.Editor.Manager.Radial
                 "            half4 MirrorFragment(MirrorVaryings input) : SV_Target\n" +
                 "            {\n" +
                 "                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\n" +
-                "                // The pixel position gives the projected UV without a second use of the clip position.\n" +
-                "                float2 reflectionUv = GetNormalizedScreenSpaceUV(input.positionCS);\n" +
+                "                // Interpolate like the original. The pixel position differs slightly and moves the reflected edges.\n" +
+                "                float2 reflectionUv = input.reflectionPosition.xy / input.reflectionPosition.w;\n" +
                 "                half4 baseColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);\n" +
                 "                half4 reflection = SAMPLE_TEXTURE2D(_ReflectionTex, sampler_ReflectionTex, reflectionUv);\n" +
                 "                return baseColor * reflection;\n" +
