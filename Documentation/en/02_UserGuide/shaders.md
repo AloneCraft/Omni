@@ -1,12 +1,30 @@
 ---
 id: guide.shaders
 status: draft
-description: The list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
-translationOf: 1c367ce419557286
+description: Where original Shaders and their logarithmic versions are kept, the list of standard URP Shaders that support Logarithmic Rendering (with the matching verification Scenes), the three levels of conversion guarantee (guaranteed, validated only, cannot convert), and the Shaders that are not converted.
+translationOf: 578547c8b8c1cd8c
 ---
 # Managing shaders
 
-To draw in Logarithmic Rendering, the Shader of a Material has to support the logarithmic mapping. This page explains the list of standard URP Shaders for which Omni creates logarithmic versions, and the three levels of conversion guarantee.
+To draw in Logarithmic Rendering, the Shader of a Material has to support the logarithmic mapping. This page explains how original shaders and their logarithmic versions correspond, the list of standard URP Shaders for which Omni creates logarithmic versions, and the three levels of conversion guarantee.
+
+## Original shaders and their logarithmic versions
+
+Omni copies the original shader and adds the logarithmic processing to the copy. The original file is not changed. The copy is placed under `Assets/Radial`, at the same relative path as the original.
+
+| Original location | Location of the logarithmic version | Example |
+| --- | --- | --- |
+| Shaders and Shader Graphs in `Assets/` | `Assets/Radial/User/` | `Assets/Art/Rock.shader` → `Assets/Radial/User/Art/Rock.shader` |
+| Shaders and Shader Graphs in `Packages/` | `Assets/Radial/Packages/` | `Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader` → `Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader` |
+| HLSL that has to be rewritten | `Assets/Radial/Hlsl/` | `Assets/Art/Rock.hlsl` → `Assets/Radial/Hlsl/Assets/Art/Rock.hlsl` |
+
+- **How to tell them apart**: The logarithmic version of a hand-written shader you can select in a Material has a name that starts with `Omni/Radial/`. Example: `Omni/Radial/Art/Rock`.
+- **Match**: The GUID of the logarithmic version is computed from the GUID of the original shader. No list of matches is saved. Material references stay intact when you move the original, or delete and recreate the logarithmic version.
+- **One to one**: Each original shader has one logarithmic version. Materials that use the same shader use the same logarithmic version.
+- **To change it**: Edit the original shader, then press "Update logarithmic Shader" in the [Shaders tab](omni-manager-shaders.md) or switch again. If you edit the logarithmic version by hand, Omni stops overwriting it.
+- **When it cannot be converted**: No logarithmic version is used, and the Material gets the diagnostic display. Fix the shader, or [register a substitute](shader-conversion.md#settings).
+
+To see how Material references change, use the [figure in Managing materials](materials.md#how-it-works).
 
 **Trace one Lit shader.** [Open the conversion comparison](../../Shared/Interactive/shader-conversion/index.html), choose Lit, and switch between ForwardLit and ShadowCaster. As you read the table, identify whether a pass supplies the raster position, lighting inputs, or the position used to draw a shadow.
 
@@ -65,7 +83,7 @@ Omni provides logarithmic versions of 17 hand-written standard URP Shaders (incl
 | `Decal_*` (such as Decal_ProjectedChecker) | `Decal.shadergraph` (the URP default Decal. Used by the URP default `Decal.mat`) | Shader Graph (Decal) |
 
 - The name of the logarithmic Shader made from the Decal Graph is `Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` (a different name from the URP original `Shader Graphs/Decal`).
-- The correspondence between an original Shader and its logarithmic version is decided by the path of the original URP Shader Asset and the rules for the output location. Similar names alone do not make a match.
+- Similar names alone do not make a match.
 - A standard URP Shader that is not in the conversion list is not replaced with a similar Shader. Materials that use it get the diagnostic display.
 
 ### What each shader is for, and how it was made logarithmic
