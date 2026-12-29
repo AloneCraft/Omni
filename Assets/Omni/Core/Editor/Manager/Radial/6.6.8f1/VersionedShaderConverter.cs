@@ -26,7 +26,7 @@ namespace Omni.Editor.Manager.Radial
             var fileSystem = new SourceAdapter(sources);
             var annotations = new ShaderConversionAnnotations(source);
             source = annotations.Track(OmniFixedFunctionShaderConversion.TranslateKnownUrpSample(annotations.Source),
-                ShaderConversionAnnotations.Unreleased, "Translate the fixed-function sample into a programmable URP shader.");
+                "0.1.0", "Translate the fixed-function sample into a programmable URP shader.");
             OmniShaderPatcher.PatchResult original = OmniShaderPatcher.Patch(
                 source, sourcePath, uniqueShaderName, fileSystem, RadialPipelineProfile.Universal, annotations);
             if (original == null) return null;

@@ -7,6 +7,7 @@ namespace Omni.Editor.Manager.Hlsl
     /// <summary>書き換えには手を加えず、出力行と元の削除行の由来を生成の終端まで保持します。</summary>
     internal sealed class ShaderConversionAnnotations
     {
+        /// <summary>まだ配布していない変更の版です。配布する版が決まったら、使う側を版の番号へ替えて作り直します。</summary>
         internal const string Unreleased = "Unreleased";
         internal const string RelativeIncludes = "Resolve includes from the converted asset's location.";
         private const string AddedMarker = " // Added in Omni ";

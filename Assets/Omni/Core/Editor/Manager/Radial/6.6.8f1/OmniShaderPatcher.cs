@@ -302,7 +302,7 @@ namespace Omni.Editor.Manager.Radial
                 result.LightingContractFailed = true;
                 result.LightingContractFailureReason = lightingContractError;
             }
-            DescribeEdits(ShaderConversionAnnotations.Unreleased, "Route the converted passes through the supported forward lighting path.");
+            DescribeEdits("0.1.0", "Route the converted passes through the supported forward lighting path.");
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, profile, edits);
             DescribeEdits("0.1.0", ShaderConversionAnnotations.RelativeIncludes);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
@@ -312,7 +312,7 @@ namespace Omni.Editor.Manager.Radial
             AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
             DescribeEdits("0.1.0", "Generate motion vectors in the same projected space as the color pass.");
             AddInjectedShadowCasterIncludeEdits(source, doc, edits, result);
-            DescribeEdits(ShaderConversionAnnotations.Unreleased, "Keep shadow-caster coordinates consistent with radial rendering.");
+            DescribeEdits("0.1.0", "Keep shadow-caster coordinates consistent with radial rendering.");
             AddPropertiesEdit(source, doc, edits, result.InjectedCount > 0);
             DescribeEdits("0.1.0", "Expose the converted shader's radial material properties.");
             AddScenePickingPassEdits(sourcePath, doc, profile, edits, result);
@@ -328,7 +328,7 @@ namespace Omni.Editor.Manager.Radial
                  MatchesShaderSource(source, "D72F78F60386690F5D5627C6339B03429D43678C2F9D0A486BBF3D3BA1B60C96")))
             {
                 result.Text = ProjectIndirectGrass(result.Text);
-                annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased,
+                annotations?.Track(result.Text, "0.1.0",
                     "Use physical interpolation and per-fragment radial depth for indirect grass.");
             }
             HlslRewriteRules.RuleResult spatialMapping =
@@ -345,7 +345,7 @@ namespace Omni.Editor.Manager.Radial
             }
             // 交点方式(面と視線の交点)の SubShader を、奥行き対数補間の SubShader の前に足す(読めない環境は奥行き対数補間に戻る)。
             result.Text = HlslRadialFacePlaneRewrite.AddFacePlaneSubShaders(result.Text);
-            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Supply the Face Plane depth path before the interpolation fallback.");
+            annotations?.Track(result.Text, "0.1.0", "Supply the Face Plane depth path before the interpolation fallback.");
             string beforeInlineDepth = result.Text;
             result.Text = HlslInlineDepthRewrite.Apply(beforeInlineDepth, out string withInlineFacePlane);
             foreach (HlslInlineDepthRewrite.DepthDiagnostic d in
@@ -359,7 +359,7 @@ namespace Omni.Editor.Manager.Radial
                 });
             }
             result.Text = withInlineFacePlane;
-            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Keep fragment depth consistent with the pass's radial projection.");
+            annotations?.Track(result.Text, "0.1.0", "Keep fragment depth consistent with the pass's radial projection.");
             result.Parsed = true;
             return result;
         }

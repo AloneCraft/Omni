@@ -1,9 +1,9 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 #ifndef UNIVERSAL_TERRAIN_LIT_PASSES_INCLUDED
 #define UNIVERSAL_TERRAIN_LIT_PASSES_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutput.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DBuffer.hlsl"
@@ -58,38 +58,38 @@ struct Varyings
     float4 probeOcclusion           : PROBEOCCLUSION;
 #endif
 
-    // float4 clipPos                  : SV_POSITION; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    half3 omniLogicalViewDirectionWS : TEXCOORD11; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float4 omniDepthPositionOS        : TEXCOORD13; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float4 clipPos                    : SV_POSITION; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // float4 clipPos                  : SV_POSITION; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    half3 omniLogicalViewDirectionWS : TEXCOORD11; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float4 omniDepthPositionOS        : TEXCOORD13; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float4 clipPos                    : SV_POSITION; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialTerrainPatchNormals.hlsl" // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
 void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
 {
     inputData = (InputData)0;
     inputData.preExposureMultiplier = GetPreExposureMultiplier();
 
-    // inputData.positionWS = IN.positionWS; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float3 omniFragmentPositionWSTrue = // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        OmniRadialReconstructPhysicalWorldPosition(IN.omniDepthPositionOS); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    inputData.positionWS = omniFragmentPositionWSTrue; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // inputData.positionWS = IN.positionWS; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float3 omniFragmentPositionWSTrue = // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        OmniRadialReconstructPhysicalWorldPosition(IN.omniDepthPositionOS); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    inputData.positionWS = omniFragmentPositionWSTrue; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     inputData.positionCS = IN.clipPos;
 
-    // inputData.normalWS = IN.normal.xyz; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    inputData.normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    half3 viewDirWS = IN.omniLogicalViewDirectionWS; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // inputData.normalWS = IN.normal.xyz; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    inputData.normalWS = OmniTerrainPatchBaseNormal(IN.uvMainAndLM.xy, IN.normal.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    half3 viewDirWS = IN.omniLogicalViewDirectionWS; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     half3 SH = 0;
 
     #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
         if (UseNormalMap())
         {
             viewDirWS = half3(IN.normal.w, IN.tangent.w, IN.bitangent.w);
-            // half3x3 tangentToWorld = half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-            half3x3 tangentToWorld = OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+            // half3x3 tangentToWorld = half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+            half3x3 tangentToWorld = OmniTerrainPatchTangentToWorld(IN.uvMainAndLM.xy, half3x3(-IN.tangent.xyz, IN.bitangent.xyz, IN.normal.xyz)); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
             inputData.tangentToWorld = tangentToWorld;
             inputData.normalWS = TransformTangentToWorld(normalTS, tangentToWorld);
         }
@@ -113,11 +113,11 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
     inputData.viewDirectionWS = viewDirWS;
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-        // inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? IN.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, IN.clipPos, IsSurfaceTypeTransparent()); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? IN.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, IN.clipPos, IsSurfaceTypeTransparent()); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #else
-        // inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        inputData.shadowCoord = MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, IN.clipPos, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        inputData.shadowCoord = MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, IN.clipPos, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #endif
 
     #ifdef _ADDITIONAL_LIGHTS_VERTEX
@@ -279,19 +279,19 @@ void HeightBasedSplatModify(inout half4 splatControl, in half4 masks[4])
 #endif
 
 
-// void SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float4 positionCS) // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-void SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float linearEyeDepth) // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+// void SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float4 positionCS) // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+void SplatmapFinalColor(inout URP_LIGHT_ACCUM4 color, float linearEyeDepth) // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 {
     color.rgb *= color.a;
 
     #ifndef TERRAIN_GBUFFER // Technically we don't need fogCoord, but it is still passed from the vertex shader.
 
     #ifdef TERRAIN_SPLAT_ADDPASS
-        // color.rgb = BlendDistanceFogColor(color.rgb, positionCS, half3(0,0,0)); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        color.rgb = BlendDistanceFogColorFromEyeDepth(color.rgb, linearEyeDepth, half3(0,0,0)); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // color.rgb = BlendDistanceFogColor(color.rgb, positionCS, half3(0,0,0)); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        color.rgb = BlendDistanceFogColorFromEyeDepth(color.rgb, linearEyeDepth, half3(0,0,0)); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #else
-        // color.rgb = BlendDistanceFog(color.rgb, positionCS); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        color.rgb = BlendDistanceFogFromEyeDepth(color.rgb, linearEyeDepth); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // color.rgb = BlendDistanceFog(color.rgb, positionCS); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        color.rgb = BlendDistanceFogFromEyeDepth(color.rgb, linearEyeDepth); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #endif
 
     #endif
@@ -348,9 +348,9 @@ Varyings SplatmapVert(Attributes v)
     TerrainInstancing(v.positionOS, v.normalOS, v.texcoord);
 
     VertexPositionInputs Attributes = GetVertexPositionInputs(v.positionOS.xyz);
-    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    o.omniLogicalViewDirectionWS = // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        OmniRadialObjectToLogicalViewDirection(v.positionOS.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.positionOS.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.omniLogicalViewDirectionWS = // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        OmniRadialObjectToLogicalViewDirection(v.positionOS.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
     o.uvMainAndLM.xy = v.texcoord;
     o.uvMainAndLM.zw = v.texcoord * unity_LightmapST.xy + unity_LightmapST.zw;
@@ -367,8 +367,8 @@ Varyings SplatmapVert(Attributes v)
 #endif
 
     #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
-        // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(Attributes.positionWS); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        half3 viewDirWS = o.omniLogicalViewDirectionWS; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(Attributes.positionWS); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        half3 viewDirWS = o.omniLogicalViewDirectionWS; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
         float4 vertexTangent = float4(cross(float3(0, 0, 1), v.normalOS), 1.0);
         VertexNormalInputs normalInput = GetVertexNormalInputs(v.normalOS, vertexTangent);
 
@@ -377,27 +377,35 @@ Varyings SplatmapVert(Attributes v)
         o.bitangent = half4(normalInput.bitangentWS, viewDirWS.z);
     #else
         o.normal = TransformObjectToWorldNormal(v.normalOS);
-        // OUTPUT_SH4(Attributes.positionWS, o.normal.xyz, GetWorldSpaceNormalizeViewDir(Attributes.positionWS), o.vertexSH, o.probeOcclusion); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        OUTPUT_SH4(_OmniRadialTrueWS, o.normal.xyz, o.omniLogicalViewDirectionWS, o.vertexSH, o.probeOcclusion); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // OUTPUT_SH4(Attributes.positionWS, o.normal.xyz, GetWorldSpaceNormalizeViewDir(Attributes.positionWS), o.vertexSH, o.probeOcclusion); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        OUTPUT_SH4(_OmniRadialTrueWS, o.normal.xyz, o.omniLogicalViewDirectionWS, o.vertexSH, o.probeOcclusion); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #endif
 
     half fogFactor = 0;
 
     #ifdef _ADDITIONAL_LIGHTS_VERTEX
         o.fogFactorAndVertexLight.x = fogFactor;
-        // o.fogFactorAndVertexLight.yzw = VertexLighting(Attributes.positionWS, o.normal.xyz); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        o.fogFactorAndVertexLight.yzw = VertexLighting(_OmniRadialTrueWS, o.normal.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // o.fogFactorAndVertexLight.yzw = VertexLighting(Attributes.positionWS, o.normal.xyz); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        o.fogFactorAndVertexLight.yzw = VertexLighting(_OmniRadialTrueWS, o.normal.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #else
         o.fogFactor = fogFactor;
     #endif
 
-    // o.positionWS = Attributes.positionWS; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    o.positionWS = _OmniRadialTrueWS; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // o.positionWS = Attributes.positionWS; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.positionWS = _OmniRadialTrueWS; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     o.clipPos = Attributes.positionCS;
+    o.uvMainAndLM *= o.omniDepthPositionOS.w; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#ifndef TERRAIN_SPLAT_BASEPASS // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.uvSplat01 *= o.omniDepthPositionOS.w; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.uvSplat23 *= o.omniDepthPositionOS.w; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#endif // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.dynamicLightmapUV *= o.omniDepthPositionOS.w; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#endif // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-        // o.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(Attributes, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        o.shadowCoord = ShadowCoordInterpolatorAvailable() ? OmniGetShadowCoordTrue(Attributes, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+        // o.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(Attributes, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        o.shadowCoord = ShadowCoordInterpolatorAvailable() ? OmniGetShadowCoordTrue(Attributes, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     #endif
 
     return o;
@@ -429,8 +437,8 @@ void ComputeMasks(out half4 masks[4], half4 hasMask, float4 uvSplat01, float4 uv
 
 // Used in Standard Terrain shader
 #ifdef TERRAIN_GBUFFER
-// GBufferFragOutput SplatmapFragment(Varyings IN) // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-GBufferFragOutput SplatmapFragment(Varyings IN, out float outputDepth : SV_Depth) // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+// GBufferFragOutput SplatmapFragment(Varyings IN) // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+GBufferFragOutput SplatmapFragment(Varyings IN, out float outputDepth : SV_Depth) // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 #else
 void SplatmapFragment(
     Varyings IN
@@ -438,13 +446,21 @@ void SplatmapFragment(
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
 #endif
-    , out float outputDepth : SV_Depth // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    , out float outputDepth : SV_Depth // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     )
 #endif
 {
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
-    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        IN.omniDepthPositionOS, IN.clipPos.z); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        IN.omniDepthPositionOS, IN.clipPos.z); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    IN.uvMainAndLM /= max(IN.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#ifndef TERRAIN_SPLAT_BASEPASS // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    IN.uvSplat01 /= max(IN.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    IN.uvSplat23 /= max(IN.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#endif // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    IN.dynamicLightmapUV /= max(IN.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+#endif // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 #ifdef _ALPHATEST_ON
     ClipHoles(IN.uvMainAndLM.xy);
 #endif
@@ -522,8 +538,8 @@ void SplatmapFragment(
                                    inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV,
                                    UseClearCoat() || UseClearCoatMap(), UseEnvironmentReflections());
     color.a = alpha;
-    // SplatmapFinalColor(color, IN.clipPos); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    SplatmapFinalColor(color, -TransformWorldToView(inputData.positionWS).z); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // SplatmapFinalColor(color, IN.clipPos); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    SplatmapFinalColor(color, -TransformWorldToView(inputData.positionWS).z); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
     // Dynamic lighting: emulate SplatmapFinalColor() by scaling gbuffer material properties. This will not give the same results
     // as forward renderer because we apply blending pre-lighting instead of post-lighting.
@@ -540,8 +556,8 @@ void SplatmapFragment(
 
     URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, albedo, metallic, /* specular */ half3(0.0h, 0.0h, 0.0h), smoothness, occlusion, /* emission */ half3(0, 0, 0), alpha);
 
-    // SplatmapFinalColor(color, IN.clipPos); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    SplatmapFinalColor(color, -TransformWorldToView(inputData.positionWS).z); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // SplatmapFinalColor(color, IN.clipPos); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    SplatmapFinalColor(color, -TransformWorldToView(inputData.positionWS).z); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
     outColor = half4(ClampExposed(inputData.preExposureMultiplier * color.rgb), 1.0h);
 
@@ -569,11 +585,11 @@ struct AttributesLean
 
 struct VaryingsLean
 {
-    // float4 clipPos      : SV_POSITION; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    // float2 texcoord     : TEXCOORD0; // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float4 clipPos             : SV_POSITION; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float2 texcoord            : TEXCOORD0; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // float4 clipPos      : SV_POSITION; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    // float2 texcoord     : TEXCOORD0; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float4 clipPos             : SV_POSITION; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float2 texcoord            : TEXCOORD0; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
@@ -583,12 +599,12 @@ VaryingsLean ShadowPassVertex(AttributesLean v)
     UNITY_SETUP_INSTANCE_ID(v);
     TerrainInstancing(v.position, v.normalOS, v.texcoord);
 
-    // float3 positionWS = TransformObjectToWorld(v.position.xyz); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    // float3 normalWS = TransformObjectToWorldNormal(v.normalOS); // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float3 positionWS = OmniRadialShadowPhysicalPosition(v.position.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    float3 normalWS = OmniRadialUsesAnyTransform() // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        ? OmniRadialObjectToLogicalNormal(v.normalOS) // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        : TransformObjectToWorldNormal(v.normalOS); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    // float3 positionWS = TransformObjectToWorld(v.position.xyz); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    // float3 normalWS = TransformObjectToWorldNormal(v.normalOS); // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float3 positionWS = OmniRadialShadowPhysicalPosition(v.position.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    float3 normalWS = OmniRadialUsesAnyTransform() // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        ? OmniRadialObjectToLogicalNormal(v.normalOS) // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        : TransformObjectToWorldNormal(v.normalOS); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
     float3 lightDirectionWS = normalize(_LightPosition - positionWS);
@@ -605,7 +621,7 @@ VaryingsLean ShadowPassVertex(AttributesLean v)
 #endif
 
     o.clipPos = clipPos;
-    o.omniDepthPositionOS = float4(v.position.xyz, 1.0f); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    o.omniDepthPositionOS = float4(v.position.xyz, 1.0f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 
     o.texcoord = v.texcoord;
 
@@ -629,16 +645,18 @@ VaryingsLean DepthOnlyVertex(AttributesLean v)
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     TerrainInstancing(v.position, v.normalOS);
     o.clipPos = TransformObjectToHClip(v.position.xyz);
-    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.position.xyz); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-    o.texcoord = v.texcoord;
+    // o.texcoord = v.texcoord; // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.omniDepthPositionOS = OmniRadialInvariantDepthPosition(v.position.xyz); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    o.texcoord = v.texcoord * o.omniDepthPositionOS.w; // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
     return o;
 }
 
-// half4 DepthOnlyFragment(VaryingsLean IN) : SV_TARGET // Removed in Omni Unreleased: Use physical terrain lighting data and radial depth.
-half4 DepthOnlyFragment(VaryingsLean IN, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+// half4 DepthOnlyFragment(VaryingsLean IN) : SV_TARGET // Removed in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+half4 DepthOnlyFragment(VaryingsLean IN, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 {
-    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
-        IN.omniDepthPositionOS, IN.clipPos.z); // Added in Omni Unreleased: Use physical terrain lighting data and radial depth.
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+        IN.omniDepthPositionOS, IN.clipPos.z); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
+    IN.texcoord /= max(IN.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Use physical terrain lighting data and radial depth.
 #ifdef _ALPHATEST_ON
     ClipHoles(IN.texcoord);
 #endif

@@ -1,11 +1,11 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #ifndef UNIVERSAL_PARTICLES_FORWARD_LIT_PASS_INCLUDED
 #define UNIVERSAL_PARTICLES_FORWARD_LIT_PASS_INCLUDED
 
 // #include "ParticlesLitInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowSpace.hlsl" // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLitFeatures.hlsl"
 
@@ -49,11 +49,11 @@ void InitializeInputData(VaryingsParticle input, half3 normalTS, out InputData i
     inputData.viewDirectionWS = viewDirWS;
 
 #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-    // inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.clipPos, IsSurfaceTypeTransparent()); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? input.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    inputData.shadowCoord = OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.clipPos, IsSurfaceTypeTransparent()); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #else
-    // inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    inputData.shadowCoord = MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.clipPos, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    inputData.shadowCoord = MainLightShadowsAvailable() ? OmniGetFragmentShadowCoordTrue(omniFragmentPositionWSTrue, input.clipPos, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #endif
 
     inputData.vertexLighting = half3(0.0h, 0.0h, 0.0h);
@@ -93,16 +93,16 @@ VaryingsParticle ParticlesLitVertex(AttributesParticle input)
     UNITY_TRANSFER_INSTANCE_ID(input, output);
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-    // VertexPositionInputs vertexInput = GetParticleVertexPositionInputs(input.positionOS.xyz); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    // VertexNormalInputs normalInput = GetParticleVertexNormalInputs(input.normalOS, input.tangentOS); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs( // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-        input.normalOS, input.tangentOS); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // VertexPositionInputs vertexInput = GetParticleVertexPositionInputs(input.positionOS.xyz); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    // VertexNormalInputs normalInput = GetParticleVertexNormalInputs(input.normalOS, input.tangentOS); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs( // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+        input.normalOS, input.tangentOS); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 
-    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    // URP_LIGHT_ACCUM3 vertexLight = VertexLighting(vertexInput.positionWS, half3(normalInput.normalWS)); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    half3 viewDirWS = OmniGetLogicalViewDirection(input.positionOS.xyz); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    URP_LIGHT_ACCUM3 vertexLight = VertexLighting(_OmniRadialTrueWS, half3(normalInput.normalWS)); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    // URP_LIGHT_ACCUM3 vertexLight = VertexLighting(vertexInput.positionWS, half3(normalInput.normalWS)); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    half3 viewDirWS = OmniGetLogicalViewDirection(input.positionOS.xyz); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    URP_LIGHT_ACCUM3 vertexLight = VertexLighting(_OmniRadialTrueWS, half3(normalInput.normalWS)); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
     half fogFactor = 0.0;
 
 #if FEATURES_NORMALMAP
@@ -114,11 +114,11 @@ VaryingsParticle ParticlesLitVertex(AttributesParticle input)
     output.viewDirWS = viewDirWS;
 #endif
 
-    // OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS), output.vertexSH, output.probeOcclusion); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    OUTPUT_SH4(_OmniRadialTrueWS, output.normalWS.xyz, viewDirWS, output.vertexSH, output.probeOcclusion); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS), output.vertexSH, output.probeOcclusion); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    OUTPUT_SH4(_OmniRadialTrueWS, output.normalWS.xyz, viewDirWS, output.vertexSH, output.probeOcclusion); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 
-    // output.positionWS.xyz = vertexInput.positionWS; // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    output.positionWS.xyz = _OmniRadialTrueWS; // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // output.positionWS.xyz = vertexInput.positionWS; // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    output.positionWS.xyz = _OmniRadialTrueWS; // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
     output.positionWS.w = fogFactor;
     output.clipPos = vertexInput.positionCS;
     output.color = GetParticleColor(input.color);
@@ -138,20 +138,20 @@ VaryingsParticle ParticlesLitVertex(AttributesParticle input)
 #endif
 
 #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-    // output.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(vertexInput, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    output.shadowCoord = ShadowCoordInterpolatorAvailable() ? OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // output.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(vertexInput, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    output.shadowCoord = ShadowCoordInterpolatorAvailable() ? OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Carry the position needed to reconstruct fragment depth.
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni 0.1.0: Carry the position needed to reconstruct fragment depth.
     return output;
 }
 
-// half4 ParticlesLitFragment(VaryingsParticle input) : SV_Target // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-half4 ParticlesLitFragment(VaryingsParticle input, out float outputDepth : SV_Depth) : SV_Target // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+// half4 ParticlesLitFragment(VaryingsParticle input) : SV_Target // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+half4 ParticlesLitFragment(VaryingsParticle input, out float outputDepth : SV_Depth) : SV_Target // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    outputDepth = OmniRadialResolveFragmentDepth( // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+        input.omniDepthPositionOS, input.clipPos.z); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     ParticleParams particleParams;
@@ -172,8 +172,8 @@ half4 ParticlesLitFragment(VaryingsParticle input, out float outputDepth : SV_De
     URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, surfaceData,
         IsSpecularSetup(), UseSpecularHighlights(), UseAlphaPremultiply(),
         UseClearCoat() || UseClearCoatMap(), ReceiveShadows(), IsSurfaceTypeTransparent(), UseEnvironmentReflections());
-    // color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.clipPos)); // Removed in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
-    color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFogFromEyeDepth(color.rgb, -TransformWorldToView(inputData.positionWS).z)); // Added in Omni Unreleased: Use physical particle positions for shading, fog, and radial depth.
+    // color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.clipPos)); // Removed in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
+    color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFogFromEyeDepth(color.rgb, -TransformWorldToView(inputData.positionWS).z)); // Added in Omni 0.1.0: Use physical particle positions for shading, fog, and radial depth.
 #if defined(_TRANSPARENT_RECEIVE_FOG)
     if (IsSurfaceTypeTransparent())
         color.rgb = MixVolumetricFog(color.rgb, color.a, _Blend, UseAlphaPremultiply(), input.clipPos);

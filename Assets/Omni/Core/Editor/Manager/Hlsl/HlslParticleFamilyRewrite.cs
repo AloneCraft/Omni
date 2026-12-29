@@ -339,7 +339,7 @@ namespace Omni.Editor.Manager.Hlsl
 
             if (annotations != null)
             {
-                const string version = ShaderConversionAnnotations.Unreleased;
+                const string version = "0.1.0";
                 const string uvReason = "Preserve perspective-correct UV interpolation after radial projection.";
                 const string physicalReason = "Supply the reconstructed physical position to particle shading.";
                 const string fogReason = "Calculate particle fog from the reconstructed physical position.";

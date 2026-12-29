@@ -163,7 +163,7 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, particle.FailureReason),
                 };
             }
-            annotations?.Track(particle.Text, ShaderConversionAnnotations.Unreleased,
+            annotations?.Track(particle.Text, "0.1.0",
                 "Use physical lighting inputs and projection-consistent depth for particles.");
 
             HlslRewriteRules.RuleResult speedTree =
@@ -192,23 +192,23 @@ namespace Omni.Editor.Manager.Hlsl
                         logicalPath, terrain.FailureReason),
                 };
             }
-            annotations?.Track(terrain.Text, ShaderConversionAnnotations.Unreleased,
+            annotations?.Track(terrain.Text, "0.1.0",
                 "Use physical terrain lighting data and radial depth.");
 
             MaterializeResult depth = HlslRadialDepthRewrite.Apply(terrain.Text, normalized);
             if (depth.Failed)
                 return depth;
-            annotations?.Track(depth.Text, ShaderConversionAnnotations.Unreleased,
+            annotations?.Track(depth.Text, "0.1.0",
                 "Write fragment depth in the same radial space as the pass.");
 
             MaterializeResult surface = HlslRadialSurfaceUvRewrite.Apply(depth.Text, normalized);
             if (surface.Failed)
                 return surface;
-            annotations?.Track(surface.Text, ShaderConversionAnnotations.Unreleased,
+            annotations?.Track(surface.Text, "0.1.0",
                 "Reconstruct surface UVs in physical space after projection.");
             MaterializeResult normal = HlslRadialSurfaceNormalRewrite.Apply(surface.Text, normalized);
             if (normal.Failed) return normal;
-            annotations?.Track(normal.Text, ShaderConversionAnnotations.Unreleased,
+            annotations?.Track(normal.Text, "0.1.0",
                 "Compute surface normals from the physical surface.");
             normal.Annotations = annotations;
             return normal;
@@ -261,7 +261,7 @@ namespace Omni.Editor.Manager.Hlsl
                 // このfragmentだけが物理空間の共通実装を使う。パッケージ原本は保持する。
                 output = output.Replace(include, gtao.Text);
             }
-            materialized.Annotations?.Track(output, ShaderConversionAnnotations.Unreleased,
+            materialized.Annotations?.Track(output, "0.1.0",
                 "Reconstruct physical scene positions for screen-space ambient occlusion.");
             return new MaterializeResult { Text = output, Annotations = materialized.Annotations };
         }

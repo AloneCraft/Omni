@@ -1,4 +1,4 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_FORWARD_LIT_PASS_INCLUDED
 #define UNIVERSAL_FORWARD_LIT_PASS_INCLUDED
 
@@ -82,9 +82,9 @@ struct Varyings
     float4 probeOcclusion           : PROBEOCCLUSION;
 #endif
 
-    // float4 positionCS               : SV_POSITION; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // float4 positionCS               : SV_POSITION; // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 positionCS : SV_POSITION; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
@@ -274,22 +274,22 @@ half3 viewDirWS = (half3)OmniGetLogicalViewDirection(input.positionOS.xyz); // A
 
     output.positionCS = vertexInput.positionCS;
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    output.uv *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#if defined(LIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    output.staticLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    output.dynamicLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    output.uv *= output.omniDepthPositionOS.w; // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#if defined(LIGHTMAP_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    output.staticLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    output.dynamicLightmapUV *= output.omniDepthPositionOS.w; // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
 // Used in Standard (Physically Based) shader
 void LitPassFragment(
-    // Varyings input // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    Varyings input, out float outputDepth : SV_Depth // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // Varyings input // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    Varyings input, out float outputDepth : SV_Depth // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     , out half4 outColor : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -297,14 +297,14 @@ void LitPassFragment(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#if defined(LIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#if defined(LIGHTMAP_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    input.staticLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#if defined(DYNAMICLIGHTMAP_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    input.dynamicLightmapUV /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
 #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)

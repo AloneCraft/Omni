@@ -128,10 +128,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
 
             #pragma shader_feature_local_fragment _TERRAIN_BLEND_HEIGHT
-            // #pragma shader_feature_local _NORMALMAP // Removed in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            // #pragma shader_feature_local_fragment _MASKMAP // Removed in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            #pragma multi_compile_local _ _NORMALMAP // Added in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            #pragma multi_compile_local_fragment _ _MASKMAP // Added in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
+            // #pragma shader_feature_local _NORMALMAP // Removed in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            // #pragma shader_feature_local_fragment _MASKMAP // Removed in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            #pragma multi_compile_local _ _NORMALMAP // Added in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            #pragma multi_compile_local_fragment _ _MASKMAP // Added in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
             // Sample normal in pixel shader when doing instancing
             #pragma shader_feature_local _TERRAIN_INSTANCED_PERPIXEL_NORMAL
 
@@ -184,8 +184,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         Pass
         {
             Name "GBuffer"
-            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -232,10 +232,10 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap
 
             #pragma shader_feature_local _TERRAIN_BLEND_HEIGHT
-            // #pragma shader_feature_local _NORMALMAP // Removed in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            // #pragma shader_feature_local _MASKMAP // Removed in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            #pragma multi_compile_local _ _NORMALMAP // Added in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            #pragma multi_compile_local _ _MASKMAP // Added in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
+            // #pragma shader_feature_local _NORMALMAP // Removed in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            // #pragma shader_feature_local _MASKMAP // Removed in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            #pragma multi_compile_local _ _NORMALMAP // Added in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            #pragma multi_compile_local _ _MASKMAP // Added in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
             // Sample normal in pixel shader when doing instancing
             #pragma shader_feature_local _TERRAIN_INSTANCED_PERPIXEL_NORMAL
             #define TERRAIN_GBUFFER 1
@@ -297,8 +297,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             #pragma vertex DepthNormalOnlyVertex
             #pragma fragment DepthNormalOnlyFragment
 
-            // #pragma shader_feature_local _NORMALMAP // Removed in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
-            #pragma multi_compile_local _ _NORMALMAP // Added in Omni Unreleased: Keep variants selected by TerrainLayer assets available in player builds.
+            // #pragma shader_feature_local _NORMALMAP // Removed in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
+            #pragma multi_compile_local _ _NORMALMAP // Added in Omni 0.1.0: Keep variants selected by TerrainLayer assets available in player builds.
             #pragma multi_compile _ _WRITE_SMOOTHNESS
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
@@ -366,67 +366,67 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ENDHLSL
         }
 
-        // UsePass "Hidden/Nature/Terrain/Utilities/PICKING" // Removed in Omni Unreleased: Avoid a self-referencing picking pass when TerrainLit already supplies a local pass.
+        // UsePass "Hidden/Nature/Terrain/Utilities/PICKING" // Removed in Omni 0.1.0: Avoid a self-referencing picking pass when TerrainLit already supplies a local pass.
         
-    // } // Removed in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+    // } // Removed in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
     
-        Pass // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-        { // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            Name "ScenePickingPass" // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            Tags { "LightMode" = "Picking" } // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            ZWrite On // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            ZTest LEqual // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            Cull Off // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+        Pass // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+        { // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            Name "ScenePickingPass" // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            Tags { "LightMode" = "Picking" } // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            ZWrite On // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            ZTest LEqual // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            Cull Off // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #pragma target 2.0 // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #pragma vertex OmniTerrainPickingVert // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #pragma fragment OmniTerrainPickingPickFrag // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #pragma target 2.0 // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #pragma vertex OmniTerrainPickingVert // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #pragma fragment OmniTerrainPickingPickFrag // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            float4 _SelectionID; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+            float4 _SelectionID; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            struct OmniTerrainPickingAttributes // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            { // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                float4 positionOS : POSITION; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                float2 texcoord : TEXCOORD0; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            }; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+            struct OmniTerrainPickingAttributes // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            { // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                float4 positionOS : POSITION; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                float2 texcoord : TEXCOORD0; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            }; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            struct OmniTerrainPickingVaryings // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            { // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                float2 uv : TEXCOORD0; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            }; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+            struct OmniTerrainPickingVaryings // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            { // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                float4 positionCS : SV_POSITION; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                float2 uv : TEXCOORD0; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            }; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input) // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            { // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                output.positionCS = OmniRadialUsesLogicalTransform() // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                    ? OmniRadialCameraRelativeToHClip( // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                        OmniRadialObjectToCameraRelative(input.positionOS.xyz)) // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                    : TransformObjectToHClip(input.positionOS.xyz); // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                output.uv = input.texcoord; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                return output; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            } // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
+            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input) // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            { // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                output.positionCS = OmniRadialUsesLogicalTransform() // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                    ? OmniRadialCameraRelativeToHClip( // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz)) // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                    : TransformObjectToHClip(input.positionOS.xyz); // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                output.uv = input.texcoord; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                return output; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            } // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
 
-            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            { // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #ifdef _ALPHATEST_ON // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                ClipHoles(input.uv); // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            #endif // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-                return _SelectionID; // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            } // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-            ENDHLSL // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-        } // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-} // Added in Omni Unreleased: Supply the terrain picking and selection passes for the Scene View.
-    // Dependency "AddPassShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)" // Removed in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
-    // Dependency "BaseMapShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)" // Removed in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
-    // Dependency "BaseMapGenShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)" // Removed in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
-    Dependency "AddPassShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd" // Added in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
-    Dependency "BaseMapShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase" // Added in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
-    Dependency "BaseMapGenShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen" // Added in Omni Unreleased: Resolve terrain dependencies to their converted shaders.
+            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            { // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #ifdef _ALPHATEST_ON // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                ClipHoles(input.uv); // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            #endif // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+                return _SelectionID; // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            } // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+            ENDHLSL // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+        } // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+} // Added in Omni 0.1.0: Supply the terrain picking and selection passes for the Scene View.
+    // Dependency "AddPassShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)" // Removed in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
+    // Dependency "BaseMapShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)" // Removed in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
+    // Dependency "BaseMapGenShader" = "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)" // Removed in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
+    Dependency "AddPassShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd" // Added in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
+    Dependency "BaseMapShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase" // Added in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
+    Dependency "BaseMapGenShader" = "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen" // Added in Omni 0.1.0: Resolve terrain dependencies to their converted shaders.
 
     CustomEditor "UnityEditor.Rendering.Universal.TerrainLitShaderGUI"
 

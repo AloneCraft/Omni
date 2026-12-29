@@ -55,361 +55,361 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit" // Added
 
     // Omni face plane: 3 頂点の値を読める環境(DX12)では、奥行き・照明の位置・模様を面と視線の交点から作る。
     // 読めない環境では、この SubShader は使えないので、次の SubShader(奥行き対数補間)が選ばれる。
-    SubShader // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-    { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        Tags // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        "OmniRadialDepth" = "FacePlane" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            "RenderType" = "Opaque" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            "IgnoreProjector" = "True" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            "UniversalMaterialType" = "Unlit" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            "RenderPipeline" = "UniversalPipeline" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-         "OmniRadial" = "True" } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        LOD 100 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+    SubShader // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+    { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        Tags // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        "OmniRadialDepth" = "FacePlane" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            "RenderType" = "Opaque" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            "IgnoreProjector" = "True" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            "UniversalMaterialType" = "Unlit" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            "RenderPipeline" = "UniversalPipeline" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+         "OmniRadial" = "True" } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        LOD 100 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
         // -------------------------------------
         // Render State Commands
-        Blend [_SrcBlend][_DstBlend], [_SrcBlendAlpha][_DstBlendAlpha] // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        ZWrite [_ZWrite] // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        Cull [_Cull] // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Blend [_SrcBlend][_DstBlend], [_SrcBlendAlpha][_DstBlendAlpha] // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        ZWrite [_ZWrite] // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        Cull [_Cull] // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "Unlit" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "Unlit" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Render State Commands
-            AlphaToMask[_AlphaToMask] // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            AlphaToMask[_AlphaToMask] // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex UnlitPassVertex // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment UnlitPassFragment // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex UnlitPassVertex // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment UnlitPassFragment // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Material Keywords
-            #pragma shader_feature_local_fragment _SURFACE_TYPE_TRANSPARENT // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_fragment _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _SURFACE_TYPE_TRANSPARENT // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Unity defined keywords
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ DEBUG_DISPLAY // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _ _EXPOSURE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ DEBUG_DISPLAY // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _EXPOSURE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_instancing // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma use_dxc // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitForwardPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
         // Fill GBuffer data to prevent "holes", just in case someone wants to reuse GBuffer for non-lighting effects.
         // Deferred lighting is stenciled out.
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "GBuffer" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "GBuffer" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // Deferred Rendering Path does not support the OpenGL-based graphics API:
             // Desktop OpenGL, OpenGL ES 3.0, WebGL 2.0.
-            #pragma exclude_renderers gles3 glcore // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma exclude_renderers gles3 glcore // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex UnlitPassVertex // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment UnlitPassFragment // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex UnlitPassVertex // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment UnlitPassFragment // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Material Keywords
-            #pragma shader_feature_local_fragment _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_fragment _ALPHAMODULATE_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Universal Pipeline keywords
-            #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Unity defined keywords
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile_fragment _ SHADOWS_SHADOWMASK // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ SHADOWS_SHADOWMASK // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_instancing // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitGBufferPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitGBufferPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GBufferOutputFormat.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "DepthOnly" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                "LightMode" = "DepthOnly" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "DepthOnly" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                "LightMode" = "DepthOnly" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Render State Commands
-            ZWrite On // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ColorMask R // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            ZWrite On // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ColorMask R // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex DepthOnlyVertex // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment DepthOnlyFragment // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex DepthOnlyVertex // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment DepthOnlyFragment // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Material Keywords
-            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Unity defined keywords
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_instancing // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma use_dxc // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "DepthNormalsOnly" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                "LightMode" = "DepthNormalsOnly" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "DepthNormalsOnly" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                "LightMode" = "DepthNormalsOnly" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Render State Commands
-            ZWrite On // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            ZWrite On // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex DepthNormalsVertex // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment DepthNormalsFragment // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex DepthNormalsVertex // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment DepthNormalsFragment // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Material Keywords
-            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Universal Pipeline keywords
-            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // forward-only variant // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT // forward-only variant // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             //--------------------------------------
             // GPU Instancing
-            #pragma multi_compile_instancing // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile_instancing // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma use_dxc // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Assets/Radial/Hlsl/FacePlane/Packages/com.unity.render-pipelines.universal/Shaders/UnlitDepthNormalsPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
         // This pass it not used during regular rendering, only for lightmap baking.
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "Meta" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                "LightMode" = "Meta" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "Meta" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                "LightMode" = "Meta" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Render State Commands
-            Cull Off // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            Cull Off // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Shader Stages
-            #pragma vertex UniversalVertexMeta // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment UniversalFragmentMetaUnlit // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex UniversalVertexMeta // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment UniversalFragmentMetaUnlit // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Unity defined keywords
-            #pragma shader_feature EDITOR_VISUALIZATION // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature EDITOR_VISUALIZATION // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // -------------------------------------
             // Includes
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitMetaPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitMetaPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "MotionVectors" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags { "LightMode" = "MotionVectors" } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ColorMask RG // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "MotionVectors" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags { "LightMode" = "MotionVectors" } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ColorMask RG // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "XRMotionVectors" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags { "LightMode" = "XRMotionVectors" } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ColorMask RGBA // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "XRMotionVectors" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags { "LightMode" = "XRMotionVectors" } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ColorMask RGBA // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
             // Stencil write for obj motion pixels
-            Stencil // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                WriteMask 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                Ref 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                Comp Always // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                Pass Replace // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            Stencil // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                WriteMask 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                Ref 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                Comp Always // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                Pass Replace // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma multi_compile _ APPLICATION_SPACE_WARP_MOTION_TRANSPARENT // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #define APPLICATION_SPACE_WARP_MOTION 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local _ALPHATEST_ON // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ LOD_FADE_CROSSFADE // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma shader_feature_local_vertex _ADD_PRECOMPUTED_VELOCITY // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma multi_compile _ APPLICATION_SPACE_WARP_MOTION_TRANSPARENT // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #define APPLICATION_SPACE_WARP_MOTION 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/UnlitInput.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.alonecraft.omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "ScenePickingPass" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags { "LightMode" = "Picking" } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ZWrite On // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ZTest LEqual // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Cull Off // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "ScenePickingPass" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags { "LightMode" = "Picking" } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ZWrite On // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ZTest LEqual // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Cull Off // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                #pragma target 3.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #else // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #endif // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma vertex OmniPickingVert // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment OmniPickingPickFrag // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                #pragma target 3.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #else // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #endif // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment OmniPickingPickFrag // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma use_dxc // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-        Pass // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        { // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Name "SceneSelectionPass" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Tags { "LightMode" = "SceneSelectionPass" } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ZWrite On // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ZTest LEqual // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            Cull Off // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+        Pass // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        { // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Name "SceneSelectionPass" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Tags { "LightMode" = "SceneSelectionPass" } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ZWrite On // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ZTest LEqual // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            Cull Off // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                #pragma target 3.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #else // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-                #pragma target 4.5 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #endif // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma vertex OmniPickingVert // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma fragment OmniPickingSelectionFrag // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma use_dxc // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #pragma require barycentrics // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-            ENDHLSL // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-        } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
-    } // Added in Omni Unreleased: Supply the Face Plane depth path before the interpolation fallback.
+            HLSLPROGRAM // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #if UNITY_PLATFORM_ANDROID || (UNITY_PLATFORM_WEBGL && !SHADER_API_WEBGPU) || UNITY_PLATFORM_UWP // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                #pragma target 3.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #else // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+                #pragma target 4.5 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #endif // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma vertex OmniPickingVert // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma fragment OmniPickingSelectionFrag // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #define OMNI_FACE_PLANE_PICKING 1 // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma use_dxc // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #pragma require barycentrics // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialPickingPass.hlsl" // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+            ENDHLSL // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+        } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
+    } // Added in Omni 0.1.0: Supply the Face Plane depth path before the interpolation fallback.
 
     SubShader
     {
@@ -488,8 +488,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Unlit" // Added
             Name "GBuffer"
             Tags
             {
-                // "LightMode" = "UniversalGBuffer" // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+                // "LightMode" = "UniversalGBuffer" // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
             }
 
             HLSLPROGRAM

@@ -96,7 +96,7 @@
         },
         {
             "path": "Hlsl/HlslParticleFamilyRewrite.cs",
-            "hash": "97c12e4a81c2ed0f6437d0d0aaac88e092c097834f8f98db43fb6f9f5675173c"
+            "hash": "d4a9ca79f5eec4668bb89d22007af7fdc185a756bd8e26a6ff34f3f85f8be4fb"
         },
         {
             "path": "Hlsl/HlslParticleFamilyRewrite.cs.meta",
@@ -144,7 +144,7 @@
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs",
-            "hash": "96811316b2f5a56a00b759d17ce9f463e4d8c94476e957cd1ba2b75989d48115"
+            "hash": "4e4fe9c93398edac7c17bd4a256c6cdd150bd93df1b2863bb65af41eecd97239"
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs.meta",
@@ -152,7 +152,7 @@
         },
         {
             "path": "Hlsl/HlslSidecarMaterializer.cs",
-            "hash": "1896dfc00d8e275fc33591d22654e7bb09f7a36854cf10baed0ee0c55799c741"
+            "hash": "a037861eda260b744e31fe4c7d8547df6a7ca4700236b1358b7c032a9e56ca6c"
         },
         {
             "path": "Hlsl/HlslSidecarMaterializer.cs.meta",
@@ -200,7 +200,7 @@
         },
         {
             "path": "Hlsl/HlslTerrainFamilyRewrite.cs",
-            "hash": "507c5f24495fc8a81dceaa5dcc5113b46b09fb4c9632ed0750f1d10abfa0beec"
+            "hash": "d8a79cc27da74b987931ae36fab260fd5071cd92fd45c643c8aba5ca1c058ade"
         },
         {
             "path": "Hlsl/HlslTerrainFamilyRewrite.cs.meta",
@@ -216,7 +216,7 @@
         },
         {
             "path": "Hlsl/ShaderConversionAnnotations.cs",
-            "hash": "a0c44d08d6d1cbff955ecdf9aab936bf6cca7f6c99c7841e08ea66808f3b9f22"
+            "hash": "382d6d44b92876d73c515754e2c6853d3b38be9460021f6dcef1a4542de52fe2"
         },
         {
             "path": "Hlsl/ShaderConversionAnnotations.cs.meta",
@@ -248,7 +248,7 @@
         },
         {
             "path": "Radial/6.6.8f1/OmniShaderPatcher.cs",
-            "hash": "97beaa56d9b7d81f7aebfd0034d01c7bf53c865ede309dac72866c365cdcae5a"
+            "hash": "145f04eecbdf6c6dc71c94aaa0bc1461861e766432c4575cfc03b0264f717f8c"
         },
         {
             "path": "Radial/6.6.8f1/OmniShaderPatcher.cs.meta",
@@ -264,7 +264,7 @@
         },
         {
             "path": "Radial/6.6.8f1/VersionedShaderConverter.cs",
-            "hash": "ea195696ef2375689e7cc8d422b08825d255f08231738dc4c59d562efc6b9879"
+            "hash": "8c51a7350bbbbe493f271147a683ab8c8ec67e28ef3173703d01c683a5cdc075"
         },
         {
             "path": "Radial/6.6.8f1/VersionedShaderConverter.cs.meta",
@@ -296,5 +296,5 @@
         }
     ],
     "deletes": [],
-    "resolvedHash": "5adc78ad8bec580b4bc4e7a74047c80e5fe88c3c26eb6c162a8bdb2092d8dce1"
+    "resolvedHash": "d8b664d69711009e54d79a8bbd1d539ebc1a38b0159580ed53bdb7e8bf0f438c"
 }

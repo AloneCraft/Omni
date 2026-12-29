@@ -110,7 +110,7 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
 
             // #include "SpeedTree7BillboardInput.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardInput.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowCasterHooks.hlsl" // Added in Omni Unreleased: Keep shadow-caster coordinates consistent with radial rendering.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialShadowCasterHooks.hlsl" // Added in Omni 0.1.0: Keep shadow-caster coordinates consistent with radial rendering.
             // #include "SpeedTree7BillboardPasses.hlsl" // Removed in Omni 0.1.0: Resolve includes from the converted asset's location.
             #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7BillboardPasses.hlsl" // Added in Omni 0.1.0: Resolve includes from the converted asset's location.
 
@@ -120,8 +120,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTre
         Pass
         {
             Name "GBuffer"
-            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
 
             HLSLPROGRAM
             #pragma target 4.5

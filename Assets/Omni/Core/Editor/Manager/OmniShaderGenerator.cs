@@ -388,7 +388,7 @@ namespace Omni.Editor.Manager
 
                 EnsureDir(ScreenSpaceShadowsShaderOutputPath);
                 var annotations = new ShaderConversionAnnotations(source);
-                annotations.Track(shaderText, ShaderConversionAnnotations.Unreleased,
+                annotations.Track(shaderText, "0.1.0",
                     "Reconstruct the physical position used to sample screen-space shadows.");
                 if (WriteGeneratedText(ScreenSpaceShadowsShaderOutputPath, annotations.Render()))
                 {
@@ -902,7 +902,7 @@ namespace Omni.Editor.Manager
         {
             var annotations = source.Annotations;
             if (annotations == null) return face;
-            annotations.Track(face, ShaderConversionAnnotations.Unreleased,
+            annotations.Track(face, "0.1.0",
                 "Reconstruct physical fragment data at the intersection with the face plane.");
             return annotations.Render();
         }

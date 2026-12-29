@@ -141,8 +141,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         Pass
         {
             Name "GBuffer"
-            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
 
             ZWrite Off
             Blend 0 One One

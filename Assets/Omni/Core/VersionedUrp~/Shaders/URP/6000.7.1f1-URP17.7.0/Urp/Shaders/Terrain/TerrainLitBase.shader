@@ -149,8 +149,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
         Pass
         {
             Name "GBuffer"
-            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+            // Tags{"LightMode" = "UniversalGBuffer"} // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+            Tags{"LightMode" = "OmniRadialUnsupportedGBuffer"} // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -293,81 +293,81 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Terrain/Terrain
             ENDHLSL
         }
 
-        // UsePass "Hidden/Nature/Terrain/Utilities/PICKING" // Removed in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        // UsePass "Universal Render Pipeline/Terrain/Lit/SceneSelectionPass" // Removed in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        Pass // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            Name "ScenePickingPass" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            Tags { "LightMode" = "Picking" } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            ZWrite On // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            ZTest LEqual // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            Cull Off // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        // UsePass "Hidden/Nature/Terrain/Utilities/PICKING" // Removed in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        // UsePass "Universal Render Pipeline/Terrain/Lit/SceneSelectionPass" // Removed in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        Pass // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Name "ScenePickingPass" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Tags { "LightMode" = "Picking" } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ZWrite On // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ZTest LEqual // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Cull Off // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma target 2.0 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma vertex OmniTerrainPickingVert // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma fragment OmniTerrainPickingPickFrag // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            HLSLPROGRAM // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma target 2.0 // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma vertex OmniTerrainPickingVert // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma fragment OmniTerrainPickingPickFrag // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            float4 _SelectionID; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            float4 _SelectionID; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            struct OmniTerrainPickingAttributes // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                float4 positionOS : POSITION; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                float2 texcoord : TEXCOORD0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            }; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            struct OmniTerrainPickingAttributes // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float4 positionOS : POSITION; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float2 texcoord : TEXCOORD0; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            }; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            struct OmniTerrainPickingVaryings // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                float2 uv : TEXCOORD0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            }; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            struct OmniTerrainPickingVaryings // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float4 positionCS : SV_POSITION; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                float2 uv : TEXCOORD0; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            }; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input) // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                output.positionCS = OmniRadialUsesLogicalTransform() // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                    ? OmniRadialCameraRelativeToHClip( // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                        OmniRadialObjectToCameraRelative(input.positionOS.xyz)) // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                    : TransformObjectToHClip(input.positionOS.xyz); // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                output.uv = input.texcoord; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                return output; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            OmniTerrainPickingVaryings OmniTerrainPickingVert(OmniTerrainPickingAttributes input) // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                OmniTerrainPickingVaryings output = (OmniTerrainPickingVaryings)0; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                output.positionCS = OmniRadialUsesLogicalTransform() // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                    ? OmniRadialCameraRelativeToHClip( // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                        OmniRadialObjectToCameraRelative(input.positionOS.xyz)) // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                    : TransformObjectToHClip(input.positionOS.xyz); // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                output.uv = input.texcoord; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                return output; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #ifdef _ALPHATEST_ON // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                ClipHoles(input.uv); // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #endif // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-                return _SelectionID; // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            ENDHLSL // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        Pass // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        { // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            Name "SceneSelectionPass" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            Tags { "LightMode" = "SceneSelectionPass" } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            half4 OmniTerrainPickingPickFrag(OmniTerrainPickingVaryings input) : SV_Target // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #ifdef _ALPHATEST_ON // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                ClipHoles(input.uv); // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #endif // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+                return _SelectionID; // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ENDHLSL // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        Pass // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        { // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Name "SceneSelectionPass" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            Tags { "LightMode" = "SceneSelectionPass" } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            HLSLPROGRAM // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma target 4.5 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            HLSLPROGRAM // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma target 4.5 // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #pragma vertex DepthOnlyVertex // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma fragment DepthOnlyFragment // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma vertex DepthOnlyVertex // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma fragment DepthOnlyFragment // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #pragma multi_compile_instancing // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma multi_compile_instancing // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #pragma instancing_options assumeuniformscaling nomatrices nolightprobe nolightmap // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            #define SCENESELECTIONPASS // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-#pragma target 4.5 // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #define SCENESELECTIONPASS // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitInput.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#define OMNI_RADIAL_EXPECT_ACTIVE 1 // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialVertexInject.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            #include "Assets/Radial/Hlsl/Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitPasses.hlsl" // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+#pragma target 4.5 // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
 
-            ENDHLSL // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
-        } // Added in Omni Unreleased: Inline the picking and selection passes to avoid a terrain dependency cycle.
+            ENDHLSL // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
+        } // Added in Omni 0.1.0: Inline the picking and selection passes to avoid a terrain dependency cycle.
     }
     FallBack "Hidden/Universal Render Pipeline/FallbackError"
     //CustomEditor "LitShaderGUI"

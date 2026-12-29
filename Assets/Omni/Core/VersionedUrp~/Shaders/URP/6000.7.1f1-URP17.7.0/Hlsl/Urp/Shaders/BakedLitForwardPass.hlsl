@@ -1,4 +1,4 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_BAKEDLIT_FORWARD_PASS_INCLUDED
 #define UNIVERSAL_BAKEDLIT_FORWARD_PASS_INCLUDED
 
@@ -27,7 +27,7 @@ struct Attributes
 struct Varyings
 {
     float4 positionCS : SV_POSITION;
-    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     float3 uv0AndFogCoord : TEXCOORD0; // xy: uv0, z: fogCoord
 #if USE_LIGHTMAP_UV_INTERPOLATOR
     float2 staticLightmapUV         : LIGHTMAPUV;
@@ -178,14 +178,14 @@ Varyings BakedLitForwardPassVertex(Attributes input)
     output.viewDirWS = output.omniLogicalViewDirectionWS; // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
     #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
 void BakedLitForwardPassFragment(
-    // Varyings input // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    Varyings input, out float outputDepth : SV_Depth // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // Varyings input // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    Varyings input, out float outputDepth : SV_Depth // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     , out half4 outColor : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -193,7 +193,7 @@ void BakedLitForwardPassFragment(
     )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     half2 uv = input.uv0AndFogCoord.xy;

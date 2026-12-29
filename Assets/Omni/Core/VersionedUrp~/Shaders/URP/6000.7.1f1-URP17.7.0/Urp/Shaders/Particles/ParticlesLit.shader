@@ -209,8 +209,8 @@ Shader "Omni/Radial/com.unity.render-pipelines.universal/Shaders/Particles/Parti
             Name "GBuffer"
             Tags
             {
-                // "LightMode" = "UniversalGBuffer" // Removed in Omni Unreleased: Route the converted passes through the supported forward lighting path.
-                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni Unreleased: Route the converted passes through the supported forward lighting path.
+                // "LightMode" = "UniversalGBuffer" // Removed in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
+                "LightMode" = "OmniRadialUnsupportedGBuffer" // Added in Omni 0.1.0: Route the converted passes through the supported forward lighting path.
             }
 
             // -------------------------------------

@@ -1,4 +1,4 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_SIMPLE_LIT_PASS_INCLUDED
 #define UNIVERSAL_SIMPLE_LIT_PASS_INCLUDED
 
@@ -70,9 +70,9 @@ struct Varyings
     float4 probeOcclusion           : PROBEOCCLUSION;
 #endif
 
-    // float4 positionCS                  : SV_POSITION; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // float4 positionCS                  : SV_POSITION; // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 positionCS : SV_POSITION; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -234,15 +234,15 @@ Varyings LitPassVertexSimple(Attributes input)
         output.shadowCoord = ShadowCoordInterpolatorAvailable() ? OmniGetShadowCoordTrue(vertexInput, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0); // Added in Omni 0.1.0: Keep forward lighting and shadow coordinates in physical space.
     #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
 // Used for StandardSimpleLighting shader
 void LitPassFragmentSimple(
-    // Varyings input // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    Varyings input, out float outputDepth : SV_Depth // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // Varyings input // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    Varyings input, out float outputDepth : SV_Depth // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     , out half4 outColor : SV_Target0
 #ifdef _WRITE_RENDERING_LAYERS
     , out uint outRenderingLayers : SV_Target1
@@ -250,7 +250,7 @@ void LitPassFragmentSimple(
 )
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
     SurfaceData surfaceData;

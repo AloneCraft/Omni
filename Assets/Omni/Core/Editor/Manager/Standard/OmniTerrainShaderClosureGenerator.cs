@@ -421,7 +421,7 @@ namespace Omni.Editor.Manager
 
                 var annotations = new ShaderConversionAnnotations(patch.Text);
                 string patched = annotations.Source;
-                const string unreleased = ShaderConversionAnnotations.Unreleased;
+                const string version = "0.1.0";
                 if (string.Equals(spec.SourcePath, TerrainLitSourcePath, StringComparison.Ordinal))
                 {
                     if (!TryEnsureTerrainSceneViewPasses(patched, out patched, out string passError))
@@ -430,7 +430,7 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
-                    annotations.Track(patched, unreleased, "Supply the terrain picking and selection passes for the Scene View.");
+                    annotations.Track(patched, version, "Supply the terrain picking and selection passes for the Scene View.");
 
                     // TerrainLit 自身が生成済み ScenePickingPass を持つため、自分自身への
                     // UsePass は Unity の FallBack chain エラーになります。Native の UsePass を
@@ -445,7 +445,7 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
-                    annotations.Track(withoutNativePicking, unreleased,
+                    annotations.Track(withoutNativePicking, version,
                         "Avoid a self-referencing picking pass when TerrainLit already supplies a local pass.");
 
                     // 地表パッチは描画時に TerrainLayer からキーワードを選びます。
@@ -454,7 +454,7 @@ namespace Omni.Editor.Manager
                         withoutNativePicking,
                         @"(?m)^([ \t]*#pragma[ \t]+)shader_feature_local(_fragment)?[ \t]+(_NORMALMAP|_MASKMAP)(?=[ \t]*(?://[^\r\n]*)?\r?$)",
                         "$1multi_compile_local$2 _ $3");
-                    annotations.Track(patched, unreleased, "Keep variants selected by TerrainLayer assets available in player builds.");
+                    annotations.Track(patched, version, "Keep variants selected by TerrainLayer assets available in player builds.");
                 }
                 else if (string.Equals(spec.SourcePath, TerrainLitBaseSourcePath, StringComparison.Ordinal))
                 {
@@ -466,7 +466,7 @@ namespace Omni.Editor.Manager
                         result = CreateFailure(TerrainShaderClosureStatus.PatchFailed, fingerprint, missing, diagnostics);
                         return false;
                     }
-                    annotations.Track(patched, unreleased, "Inline the picking and selection passes to avoid a terrain dependency cycle.");
+                    annotations.Track(patched, version, "Inline the picking and selection passes to avoid a terrain dependency cycle.");
                 }
                 IReadOnlyCollection<string> requiredReferences = GetRequiredReferences(spec.SourcePath);
                 if (!TryRewriteReferences(patched, rewrites, requiredReferences, out string rewritten, out string[] missingReferences))
@@ -477,7 +477,7 @@ namespace Omni.Editor.Manager
                     result = CreateFailure(TerrainShaderClosureStatus.MissingDependency, fingerprint, missing, diagnostics);
                     return false;
                 }
-                annotations.Track(rewritten, unreleased, "Resolve terrain dependencies to their converted shaders.");
+                annotations.Track(rewritten, version, "Resolve terrain dependencies to their converted shaders.");
 
                 if (string.Equals(spec.SourcePath, TerrainLitSourcePath, StringComparison.Ordinal))
                 {
@@ -487,7 +487,7 @@ namespace Omni.Editor.Manager
                 if (spec.SourcePath == TerrainLitSourcePath || spec.SourcePath == TerrainLitBaseSourcePath)
                 {
                     rewritten = RemoveRedundantTerrainPickingAlphaTestPragma(rewritten);
-                    annotations.Track(rewritten, unreleased, "Use the terrain picking pass's existing alpha-test setup.");
+                    annotations.Track(rewritten, version, "Use the terrain picking pass's existing alpha-test setup.");
                 }
 
                 artifacts.Add(new StagedArtifact(

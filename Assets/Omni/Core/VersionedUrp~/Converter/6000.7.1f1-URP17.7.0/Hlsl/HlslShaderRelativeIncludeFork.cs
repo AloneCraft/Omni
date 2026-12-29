@@ -63,7 +63,7 @@ namespace Omni.Editor.Manager.Hlsl
             }
 
             result.Text = ApplyEdits(patchedText, edits);
-            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, ShaderConversionAnnotations.RelativeIncludes);
+            annotations?.Track(result.Text, "0.1.0", ShaderConversionAnnotations.RelativeIncludes);
             ApplyUnityToonDxc(result, sourcePath, fs, annotations);
             if (result.Text != null && sourcePath == UnityToonRoot + "UnityToon.shader")
                 ApplyUnityToonOutline(result, fs, annotations);
@@ -130,8 +130,11 @@ namespace Omni.Editor.Manager.Hlsl
                     // 同次座標をまとめて拡縮し、UV に加えて法線や接線の補間にも元の透視重みを使う。
                     "    if (OmniRadialUsesSharedUnityTransform() && unity_OrthoParams.w < 0.5 &&\n" +
                     "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 &&\n" +
-                    "        authoredW > 1e-6 && o.pos.w > 1e-6)\n" +
-                    "        o.pos *= authoredW / o.pos.w;\n" +
+                    "        authoredW > 1e-6 && o.pos.w > 1e-6)\n    {\n" +
+                    // 影と光の位置も同じ倍率にする。画面座標だけを拡縮すると、三角形の途中で位置がずれ、影の縁が動く。
+                    "        float omniScale = authoredW / o.pos.w;\n" +
+                    "        o.pos *= omniScale;\n" +
+                    "        o.omniToonDepthPositionOS *= omniScale;\n    }\n" +
                     "    o.omniUvWeight = abs(authoredW) > 1e-6 ? o.pos.w / authoredW : 1.0;\n" +
                     "    o.uv0 *= o.omniUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    o.uv1 *= o.omniUvWeight;\n#endif\n"))
             {
@@ -184,7 +187,7 @@ namespace Omni.Editor.Manager.Hlsl
                 body = AnnotateFork(originalBody, body, "Project the Toon mesh and pass its lighting position to the DXC fragments.");
             result.Sidecars.Add(new KeyValuePair<string, string>(bodySidecar, body));
             result.Text = ApplyEdits(result.Text, edits);
-            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, "Select the Unity Toon include that compiles with DXC.");
+            annotations?.Track(result.Text, "0.1.0", "Select the Unity Toon include that compiles with DXC.");
         }
 
         // 標準の描画では Forward でも Forward+ でも、2灯目以降の境界値に
@@ -305,7 +308,7 @@ namespace Omni.Editor.Manager.Hlsl
             const string reason = "Project the expanded Toon outline vertices in the same space as the mesh.";
             result.Sidecars.Add(new KeyValuePair<string, string>(output, annotations == null ? text : AnnotateFork(original, text, reason)));
             result.Text = ApplyEdits(result.Text, edits);
-            annotations?.Track(result.Text, ShaderConversionAnnotations.Unreleased, reason);
+            annotations?.Track(result.Text, "0.1.0", reason);
         }
 
         /// <summary>DepthNormals と同じ交点から画素の深度を求める部分です。色と輪郭で共有します。</summary>
@@ -405,13 +408,13 @@ namespace Omni.Editor.Manager.Hlsl
                 {
                     string content = ApplyEdits(text, edits);
                     var annotations = annotate ? new ShaderConversionAnnotations(text) : null;
-                    annotations?.Track(content, ShaderConversionAnnotations.Unreleased, ShaderConversionAnnotations.RelativeIncludes);
+                    annotations?.Track(content, "0.1.0", ShaderConversionAnnotations.RelativeIncludes);
                     if (legacyClearCoat && !TryRewriteLegacyClearCoatLighting(ref content))
                     {
                         output.FailureReason = $"The ClearCoat forward lighting contract changed in {file}.";
                         return file;
                     }
-                    annotations?.Track(content, ShaderConversionAnnotations.Unreleased,
+                    annotations?.Track(content, "0.1.0",
                         "Reconstruct physical lighting coordinates for the legacy Clear Coat pass.");
                     result = HlslSidecarMaterializer.DestinationPathFor(file);
                     output.Sidecars.Add(new KeyValuePair<string, string>(result, annotations?.Render() ?? content));
@@ -429,7 +432,7 @@ namespace Omni.Editor.Manager.Hlsl
         private static string AnnotateFork(string source, string output, string reason)
         {
             var annotations = new ShaderConversionAnnotations(source);
-            annotations.Track(output, ShaderConversionAnnotations.Unreleased, reason);
+            annotations.Track(output, "0.1.0", reason);
             return annotations.Render();
         }
 

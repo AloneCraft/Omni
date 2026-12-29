@@ -1,5 +1,5 @@
-// Shader "Hidden/Universal Render Pipeline/ScreenSpaceShadows" // Removed in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
-Shader "Hidden/Omni/Radial Screen Space Shadows" // Added in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
+// Shader "Hidden/Universal Render Pipeline/ScreenSpaceShadows" // Removed in Omni 0.1.0: Reconstruct the physical position used to sample screen-space shadows.
+Shader "Hidden/Omni/Radial Screen Space Shadows" // Added in Omni 0.1.0: Reconstruct the physical position used to sample screen-space shadows.
 {
     SubShader
     {
@@ -16,7 +16,7 @@ Shader "Hidden/Omni/Radial Screen Space Shadows" // Added in Omni Unreleased: Re
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-        #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpaceShadows.hlsl" // Added in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
+        #include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialScreenSpaceShadows.hlsl" // Added in Omni 0.1.0: Reconstruct the physical position used to sample screen-space shadows.
 
         half4 Fragment(Varyings input) : SV_Target
         {
@@ -28,8 +28,8 @@ Shader "Hidden/Omni/Radial Screen Space Shadows" // Added in Omni Unreleased: Re
 #endif
 
             //Fetch shadow coordinates for cascade.
-            // float3 wpos = ComputeWorldSpacePosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP); // Removed in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
-            float3 wpos = OmniRadialScreenShadowsWorldPosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP); // Added in Omni Unreleased: Reconstruct the physical position used to sample screen-space shadows.
+            // float3 wpos = ComputeWorldSpacePosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP); // Removed in Omni 0.1.0: Reconstruct the physical position used to sample screen-space shadows.
+            float3 wpos = OmniRadialScreenShadowsWorldPosition(input.texcoord.xy, deviceDepth, unity_MatrixInvVP); // Added in Omni 0.1.0: Reconstruct the physical position used to sample screen-space shadows.
             float4 coords = TransformWorldToShadowCoord(wpos, false);
 
             // Screenspace shadowmap is only used for directional lights which use orthogonal projection.

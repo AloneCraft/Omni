@@ -1,4 +1,4 @@
-#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+#include "Packages/com.alonecraft.omni/Runtime/Sharders/RadialInject.hlsl" // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 #ifndef UNIVERSAL_DEPTH_ONLY_PASS_INCLUDED
 #define UNIVERSAL_DEPTH_ONLY_PASS_INCLUDED
 
@@ -30,9 +30,9 @@ struct Varyings
 #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
     half3 viewDirTS     : TEXCOORD1;
 #endif
-    // float4 positionCS   : SV_POSITION; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 positionCS : SV_POSITION; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // float4 positionCS   : SV_POSITION; // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 positionCS : SV_POSITION; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    float4 omniDepthPositionOS : TEXCOORD13; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };
@@ -59,22 +59,22 @@ Varyings DepthOnlyVertex(Attributes input)
     output.viewDirTS = GetViewDirectionTangentSpace(tangentWS, half3(normalInput.normalWS), viewDirWS);
 #endif
 
-    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.position.xyz); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-#if defined(_ALPHATEST_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    output.uv *= output.omniDepthPositionOS.w; // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.position.xyz); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+#if defined(_ALPHATEST_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    output.uv *= output.omniDepthPositionOS.w; // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
     return output;
 }
 
-// half DepthOnlyFragment(Varyings input) : SV_TARGET // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+// half DepthOnlyFragment(Varyings input) : SV_TARGET // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TARGET // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 {
     UNITY_SETUP_INSTANCE_ID(input);
-    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-#if defined(_ALPHATEST_ON) // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
-#endif // Added in Omni Unreleased: Reconstruct surface UVs in physical space after projection.
+    outputDepth = OmniRadialResolveFragmentDepth(input.omniDepthPositionOS, input.positionCS.z, 1.0f, true); // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+#if defined(_ALPHATEST_ON) // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+    input.uv /= max(input.omniDepthPositionOS.w, 1.0e-30f); // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
+#endif // Added in Omni 0.1.0: Reconstruct surface UVs in physical space after projection.
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
 #if FEATURES_PARALLAXMAP && defined(_ALPHATEST_ON)
@@ -91,7 +91,7 @@ half DepthOnlyFragment(Varyings input, out float outputDepth : SV_Depth) : SV_TA
 
     LODFadeCrossFade(input.positionCS);
 
-    // return input.positionCS.z; // Removed in Omni Unreleased: Write fragment depth in the same radial space as the pass.
-    return outputDepth; // Added in Omni Unreleased: Write fragment depth in the same radial space as the pass.
+    // return input.positionCS.z; // Removed in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
+    return outputDepth; // Added in Omni 0.1.0: Write fragment depth in the same radial space as the pass.
 }
 #endif
