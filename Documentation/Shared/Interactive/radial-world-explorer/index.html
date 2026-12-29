@@ -13,10 +13,12 @@
 <script src="../figure-kit.js"></script>
 <style>
 .stage { position: relative; border-radius: 8px; overflow: hidden; background: #0e1420; touch-action: pan-y; } .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; } .stage canvas:active { cursor: grabbing; }
+/* 外から見た絵の側だけ、指の動きをすべて図で受け取る(2本指で寄るため)。目から見た絵の側では、指でページを送れる。 */
+#obsPad { position: absolute; left: 50%; top: 0; right: 0; bottom: 0; touch-action: none; cursor: grab; } #obsPad:active { cursor: grabbing; } body.embed #obsPad { display: none; }
 .divider { position: absolute; background: #fff; opacity: .55; pointer-events: none; } .fallback { padding: 24px; color: #eaf0f6; }
 .cap { position: absolute; top: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; background: rgb(14 20 32 / .78); color: #eaf0f6; font-size: 12px; font-weight: 600; pointer-events: none; } .cap::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #eaf0f6); }
 #stage { aspect-ratio: 2 / 1; } #capEye { left: 8px; } #capObs { left: calc(50% + 8px); } #capTruth { display: none; top: auto; right: calc(50% + 10px); bottom: 8px; } .divider { left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; }
-@media (max-width: 640px) { #stage { aspect-ratio: 1 / 1.7; } #capObs { left: 8px; top: calc(50% + 8px); } #capTruth { right: 8px; bottom: calc(50% + 8px); } .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
+@media (max-width: 640px) { #stage { aspect-ratio: 1 / 1.7; } #obsPad { left: 0; top: 50%; } #capObs { left: 8px; top: calc(50% + 8px); } #capTruth { right: 8px; bottom: calc(50% + 8px); } .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
 /* 埋め込みでは、左右に並べるか上下に並べるかを、枠の縦横の比で決める(描画の側と同じ決め方)。 */
 body.embed { padding: 0; } body.embed main { max-width: none; } body.embed main > :not(.stage) { display: none; } body.embed #stage { border-radius: 0; aspect-ratio: auto; height: 100vh; } body.embed #capObs { left: calc(50% + 8px); top: 8px; } body.embed #capTruth { right: calc(50% + 10px); bottom: 8px; } body.embed .divider { left: calc(50% - 1px); top: 0; right: auto; bottom: 0; width: 2px; height: auto; }
 @media (max-aspect-ratio: 1/1) { body.embed #capObs { left: 8px; top: calc(50% + 8px); } body.embed #capTruth { right: 8px; bottom: calc(50% + 8px); } body.embed .divider { left: 0; right: 0; top: 50%; bottom: auto; width: auto; height: 2px; } }
@@ -24,7 +26,7 @@ body.embed { padding: 0; } body.embed main { max-width: none; } body.embed main 
 </head>
 <body>
 <main>
-<div class="stage" id="stage"><canvas id="gl"></canvas><div class="divider"></div><div class="cap" id="capEye"></div><div class="cap" id="capObs"></div><div class="cap" id="capTruth"></div></div>
+<div class="stage" id="stage"><canvas id="gl"></canvas><div id="obsPad"></div><div class="divider"></div><div class="cap" id="capEye"></div><div class="cap" id="capObs"></div><div class="cap" id="capTruth"></div></div>
 <div id="table"></div>
 <div id="dock" class="k-row" data-dock></div>
 </main>
@@ -158,7 +160,7 @@ const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl', { antialias: true });
 const VS = `
 attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
-uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform float uShape; uniform vec3 uCenter;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform vec3 uCenter;
 varying vec3 vColor; varying vec3 vNormal;
 float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
 float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
@@ -167,17 +169,9 @@ void main() {
 	vec3 p = aPos - uCenter;
 	float d = length(p);
 	// 向きは変えず、距離だけを F(d) = log2(1 + d M) へ写す。
+	// 法線は写像しない。Omni と同じく、明るさは左右の絵のどちらも写像の前の形で決める。
 	vColor = aColor; vNormal = aNormal;
-	if (uMapped > 0.5 && d > 0.0) {
-		float x = log2(d) + uLog2M, f = mapLog2(x);
-		// 縮んだ形の法線。放射方向の成分へ、接線と放射の倍率の比 (F/d) / F' を掛ける。
-		if (uShape > 0.5) {
-			vec3 u = p / d;
-			float r = dot(aNormal, u);
-			vNormal = normalize(aNormal + u * r * (f * 0.6931471805599453 * (1.0 + exp2(-x)) - 1.0));
-		}
-		p *= f / d;
-	}
+	if (uMapped > 0.5 && d > 0.0) p *= mapLog2(log2(d) + uLog2M) / d;
 	gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 const FS = `
@@ -198,7 +192,7 @@ function setup() {
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
 	gl.useProgram(program);
-	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uShape', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
+	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
 	sceneBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
 	lineBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
 	gizmoBuffer = gl.createBuffer();
@@ -214,14 +208,13 @@ function bind(buffer) {
 
 // ───────────────────────── 状態と描画
 
-const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 }, state = { ...DEFAULTS, mapped: true, spin: false, eyeX: 0, recenter: true }, stage = document.getElementById('stage');
-stage.before(K.header(['目からは同じ、外から見ると縮んでいる', 'The same from the eye, compressed from outside'], ['目からの向きは変えず、距離だけを縮めます。左の絵は変わらず、右の世界だけが形を変えます。\n左をドラッグすると見回し、右をドラッグすると外から眺める向きが変わります。\n白い輪は、目から 10 m、100 m、1 km、10 km、100 km です。縮めた世界では、ほぼ同じ間隔に並びます。黄色い線は、目の位置と視野です。\n巨大な球は、外から見ると目の側がへこんだ皿になります。球の表側の点が、目からほぼ同じ距離に並ぶからです。\n説明用の小さな描画です。深度・影・照明の扱いは含みません。', 'The direction from the eye is kept; only the distance shrinks. The left picture stays the same while the world on the right changes shape.\nDrag the left side to look around, or the right side to orbit.\nWhite rings are 10 m, 100 m, 1 km, 10 km and 100 km from the eye, almost evenly spaced once mapped. Yellow lines show the eye and its field of view.\nSeen from outside, the giant sphere becomes a dish, because the points on its near side end up at almost the same distance.\nA small renderer for explanation, without depth, shadow or lighting handling.']));
+const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52, obsZoom: 1 }, state = { ...DEFAULTS, mapped: true, spin: false, eyeX: 0, recenter: true }, stage = document.getElementById('stage');
+stage.before(K.header(['目からは同じ、外から見ると縮んでいる', 'The same from the eye, compressed from outside'], ['目からの向きは変えず、距離だけを縮めます。左の絵は変わらず、右の世界だけが形を変えます。\n左をドラッグすると見回し、右をドラッグすると外から眺める向きが変わります。\n右の絵は、ホイール(タッチでは2本指の開閉)で目の位置まで寄れます。左と同じ向きに回すと、左と同じ形が見えます。\n白い輪は、目から 10 m、100 m、1 km、10 km、100 km です。縮めた世界では、ほぼ同じ間隔に並びます。黄色い線は、目の位置と視野です。\n巨大な球は、外から見ると目の側がへこんだ皿になります。球の表側の点が、目からほぼ同じ距離に並ぶからです。\n説明用の小さな描画です。明るさは、左右の絵のどちらも縮める前の形で決めています。深度・影・照明の扱いは含みません。', 'The direction from the eye is kept; only the distance shrinks. The left picture stays the same while the world on the right changes shape.\nDrag the left side to look around, or the right side to orbit.\nUse the wheel on the right picture (pinch on touch screens) to move all the way in to the eye position. Turn it the same way as the left one to see the same shapes.\nWhite rings are 10 m, 100 m, 1 km, 10 km and 100 km from the eye, almost evenly spaced once mapped. Yellow lines show the eye and its field of view.\nSeen from outside, the giant sphere becomes a dish, because the points on its near side end up at almost the same distance.\nA small renderer for explanation. Both pictures are shaded from the shapes before the mapping. It does not include depth, shadow or lighting handling.']));
 document.getElementById('capEye').textContent = K.t(['目から見た絵', 'From the eye']); document.getElementById('capObs').textContent = K.t(['外から見た同じ世界', 'The same world from outside']); document.getElementById('capTruth').textContent = K.t(['縮めない場合', 'Without mapping']);
 document.getElementById('capEye').style.setProperty('--dot', '#ffd94d'); document.getElementById('capObs').style.setProperty('--dot', '#3aa3d6');
 const EYE_FOV = 56 * Math.PI / 180;
 
-function drawScene(viewProj, mapped, log2M, center = 0, shape = false) {
-	gl.uniform1f(uniforms.uShape, shape ? 1 : 0);
+function drawScene(viewProj, mapped, log2M, center = 0) {
 	gl.uniform3f(uniforms.uCenter, center, 0, 0);
 	gl.uniformMatrix4fv(uniforms.uViewProj, false, viewProj);
 	gl.uniform1f(uniforms.uLog2M, log2M);
@@ -271,13 +264,19 @@ function render() {
 
 	// 客観カメラ: 写像後(または写像なし)の世界の外から、世界の全体が入るように見る。
 	gl.viewport(...obsRect); gl.scissor(...obsRect);
-	gl.clearColor(0.055, 0.078, 0.125, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	// 背景は、目の位置では左と同じ空の色、離れるほど暗い色。
+	const zoom = state.obsZoom, k = Math.min(zoom, 1);
+	gl.clearColor(0.62 + (0.055 - 0.62) * k, 0.78 + (0.078 - 0.78) * k, 0.93 + (0.125 - 0.93) * k, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 	const R = scale(FAR);
+	// obsZoom が 1 なら世界の全体が入る位置、0 なら目の位置。間は、位置と画角を続けて変える。
+	// 向きは obsYaw と obsPitch だけで決まるので、目の位置で主観カメラと同じ向きにすれば、同じ絵になる。
 	const target = [0, R * 0.12, -R * 0.35];
-	const dist = R * 2.5;
-	const obsEye = [target[0] + dist * Math.cos(state.obsPitch) * Math.sin(state.obsYaw), target[1] + dist * Math.sin(state.obsPitch), target[2] + dist * Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
-	const obsViewProj = mul(perspective(38 * Math.PI / 180, vw / vh, R * 0.02, R * 12), lookAt(obsEye, target, [0, 1, 0]));
-	drawScene(obsViewProj, mapped, log2M, center, true);
+	const off = [Math.cos(state.obsPitch) * Math.sin(state.obsYaw), Math.sin(state.obsPitch), Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
+	const obsEye = [0, 1, 2].map((i) => eyeAt[i] + (target[i] - eyeAt[i]) * k + R * 2.5 * zoom * off[i]);
+	const obsFov = EYE_FOV + (38 * Math.PI / 180 - EYE_FOV) * k;
+	const obsNear = (scale(0.8) * 0.5) ** (1 - k) * (R * 0.02) ** k;
+	const obsViewProj = mul(perspective(obsFov, vw / vh, obsNear, R * 12), lookAt(obsEye, [obsEye[0] - off[0] * R, obsEye[1] - off[1] * R, obsEye[2] - off[2] * R], [0, 1, 0]));
+	drawScene(obsViewProj, mapped, log2M, center);
 
 	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
 	const g = [];
@@ -307,28 +306,45 @@ function update() {
 if (!gl) stage.innerHTML = `<p class="fallback">${K.t(['この図は WebGL を使います。お使いのブラウザーでは表示できません。', 'This figure uses WebGL, which your browser cannot display.'])}</p>`;
 else {
 	setup();
-	let drag = null;
-	canvas.addEventListener('pointerdown', (e) => {
+	// 押している指(またはマウス)。主観の側で始めたものは見回し、客観の側は回転と寄り引き。
+	const pointers = new Map();
+	const inEyeHalf = (e) => {
 		const rect = canvas.getBoundingClientRect();
-		const stacked = rect.height > rect.width;
-		const inEye = stacked ? e.clientY - rect.top < rect.height / 2 : e.clientX - rect.left < rect.width / 2;
-		drag = { x: e.clientX, y: e.clientY, eye: inEye };
-		canvas.setPointerCapture(e.pointerId);
+		return rect.height > rect.width ? e.clientY - rect.top < rect.height / 2 : e.clientX - rect.left < rect.width / 2;
+	};
+	const zoomBy = (amount) => { state.obsZoom = Math.max(0, Math.min(2, state.obsZoom + amount)); };
+	const spread = () => { const [a, b] = [...pointers.values()].filter((q) => !q.eye); return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+	stage.addEventListener('pointerdown', (e) => {
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, eye: inEyeHalf(e) });
+		stage.setPointerCapture(e.pointerId);
 	});
-	canvas.addEventListener('pointermove', (e) => {
+	stage.addEventListener('pointermove', (e) => {
+		const drag = pointers.get(e.pointerId);
 		if (!drag) return;
 		const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+		const before = drag.eye ? 0 : spread();
 		drag.x = e.clientX; drag.y = e.clientY;
 		if (drag.eye) {
 			state.eyeYaw = Math.max(-1.2, Math.min(1.2, state.eyeYaw - dx * 0.004));
 			state.eyePitch = Math.max(-0.5, Math.min(0.6, state.eyePitch + dy * 0.004));
+		} else if (before) {
+			zoomBy((before - spread()) * 0.005);
 		} else {
-			state.obsYaw -= dx * 0.008;
-			state.obsPitch = Math.max(0.06, Math.min(1.45, state.obsPitch + dy * 0.006));
+			// 目の近くでは、絵が同じ速さで動くように回転を遅くする。
+			const speed = 0.5 + 0.5 * Math.min(state.obsZoom, 1);
+			state.obsYaw -= dx * 0.008 * speed;
+			state.obsPitch = Math.max(-1.5, Math.min(1.5, state.obsPitch + dy * 0.006 * speed));
 		}
 		render();
 	});
-	for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = null; });
+	for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, (e) => { pointers.delete(e.pointerId); });
+	// ホイールは客観の側でだけ使う。主観の側では、ページがそのまま送られる。
+	stage.addEventListener('wheel', (e) => {
+		if (inEyeHalf(e)) return;
+		e.preventDefault();
+		zoomBy(e.deltaY * (e.deltaMode === 1 ? 0.03 : 0.001));
+		render();
+	}, { passive: false });
 	let last = 0;
 	const tick = (now) => { if (!state.spin) return; state.obsYaw += Math.min(now - last, 50) * 0.00025; last = now; render(); requestAnimationFrame(tick); };
 	document.getElementById('dock').append(K.seg(['距離の扱い', 'Distance'], [{ value: 1, label: ['縮める(Omni)', 'Mapped (Omni)'] }, { value: 0, label: ['縮めない(標準)', 'Unmapped (standard)'] }], 1, (v) => { state.mapped = v === 1; update(); }),
