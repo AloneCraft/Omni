@@ -130,8 +130,11 @@ namespace Omni.Editor.Manager.Hlsl
                     // 同次座標をまとめて拡縮し、UV に加えて法線や接線の補間にも元の透視重みを使う。
                     "    if (OmniRadialUsesSharedUnityTransform() && unity_OrthoParams.w < 0.5 &&\n" +
                     "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 &&\n" +
-                    "        authoredW > 1e-6 && o.pos.w > 1e-6)\n" +
-                    "        o.pos *= authoredW / o.pos.w;\n" +
+                    "        authoredW > 1e-6 && o.pos.w > 1e-6)\n    {\n" +
+                    // 影と光の位置も同じ倍率にする。画面座標だけを拡縮すると、三角形の途中で位置がずれ、影の縁が動く。
+                    "        float omniScale = authoredW / o.pos.w;\n" +
+                    "        o.pos *= omniScale;\n" +
+                    "        o.omniToonDepthPositionOS *= omniScale;\n    }\n" +
                     "    o.omniUvWeight = abs(authoredW) > 1e-6 ? o.pos.w / authoredW : 1.0;\n" +
                     "    o.uv0 *= o.omniUvWeight;\n#if defined(_IS_ANGELRING_ON)\n    o.uv1 *= o.omniUvWeight;\n#endif\n"))
             {

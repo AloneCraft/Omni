@@ -147,6 +147,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Value, Does.Contain("nointerpolation float4 omniFacePosition : TEXCOORD13;"));
             Assert.That(root.Value, Does.Contain("o.uv0 *= o.omniUvWeight;"));
             Assert.That(root.Value, Does.Contain("o.omniToonDepthPositionOS = OmniRadialInvariantDepthPosition(v.vertex.xyz);"));
+            // 画面座標と位置の補間の重みがずれると、影の縁が動く。
+            Assert.That(root.Value, Does.Contain("o.pos *= omniScale;"));
+            Assert.That(root.Value, Does.Contain("o.omniToonDepthPositionOS *= omniScale;"));
             foreach (var variant in result.Sidecars.Where(x => x.Key != root.Key))
             {
                 Assert.That(root.Value, Does.Contain(variant.Key));
