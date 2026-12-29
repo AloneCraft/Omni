@@ -27,9 +27,9 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 
 | フォルダーとファイル | 作る場面 | 内容 |
 | --- | --- | --- |
-| `User/` | 対数への切り替え(Shader の生成) | 変換した、自作の Shader と Shader Graph。元の `Assets/` か `Packages/` の下のパスを保つ |
+| `User/` | 対数への切り替え(Shader の生成) | 変換した、自作の Shader と Shader Graph。元の `Assets/` の下のパスを保つ |
 | `Hlsl/` | 対数への切り替え | 変換が必要だった、自作の include(HLSL) |
-| `Project/`、`Packages/` | Scene BRG の準備、対数への切り替えなど | 元の Material から作った対数版の Material と、元の VFX から作った対数用の写し(`.vfx`)。元が `Assets/` なら `Project/` に、`Packages/` なら `Packages/` の下に、元のパスを保って置く。VFX の写しだけは、パスの中の `Resources` を `Resources_Omni` に変える(Unity の Resources として扱われないようにするため) |
+| `Project/`、`Packages/` | Scene BRG の準備、対数への切り替えなど | `Packages/` には、URP など Package の Shader と Shader Graph の対数版。どちらにも、元の Material から作った対数版の Material と、元の VFX から作った対数用の写し(`.vfx`)。元が `Assets/` なら `Project/` に、`Packages/` なら `Packages/` の下に、元のパスを保って置く。VFX の写しだけは、パスの中の `Resources` を `Resources_Omni` に変える(Unity の Resources として扱われないようにするため) |
 | `VfxGraphs/` | 対数への切り替え | VFX の写しが使う Shader Graph の写し。画面の奥行きを読むものだけ作る |
 | `ManagedBuiltInMaterials/` | 切り替え(適用) | 管理 Material。書き換えられない Material(Unity 組み込み、パッケージの中、モデルや Shader Graph の中、3D の文字、Material Variant)の写し。名前は `<元の GUID>_<元のファイルの中の番号>.mat` |
 | `DiagnosticMaterials/` | 切り替え(適用) | 変換できない Material の代わりに使う診断用の Material。名前の付け方は、管理 Material と同じ |

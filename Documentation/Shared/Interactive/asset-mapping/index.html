@@ -1,0 +1,157 @@
+<!doctype html>
+<!--
+  Material と Shader の対応の図。描画方式と Material の種類を選ぶと、参照の道筋、書き換わる所、置き場の対応を示す。
+  根拠: OmniMaterialShaderSwitchService.Analyze(種類ごとの扱い)、RadialMaterialConverter.GetOmniOutputPath(Shader の置き場)、
+  OmniMaterialCopies(Material の複製の置き場と名前)。実装を変えたら、ここの CASES も直す。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
+<style>
+.map { position: relative; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 34px clamp(18px, 6vw, 56px); padding: 4px 0; }
+.map > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.map .lane { position: relative; z-index: 1; grid-column: 1 / -1; justify-self: start; padding-right: 6px; background: var(--k-bg); display: flex; align-items: center; gap: 6px; margin-bottom: -26px; font-size: 13px; font-weight: 700; }
+.map .lane::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
+.node { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; min-height: 92px; padding: 8px 6px; border: 1.5px solid var(--k-line); border-radius: 10px; background: var(--k-panel); text-align: center; line-height: 1.35; }
+.node small { color: var(--k-muted); font-size: 12px; }
+.node b { max-width: 100%; font-size: 13px; overflow-wrap: anywhere; }
+.node[data-on=standard] { border-color: var(--k-standard); background: var(--k-bg); box-shadow: 0 0 0 1px var(--k-standard); }
+.node[data-on=omni] { border-color: var(--k-omni); background: var(--k-bg); box-shadow: 0 0 0 1px var(--k-omni); }
+.node[data-on=bad] { border-color: var(--k-bad); background: var(--k-bg); box-shadow: 0 0 0 1px var(--k-bad); }
+.node[data-on=off] > * { opacity: .55; }
+.node[data-on=none] { visibility: hidden; }
+.node .edit { padding: 0 7px; border-radius: 999px; background: var(--k-ink); color: var(--k-bg); font-size: 12px; font-weight: 700; }
+.paths { display: grid; gap: 10px; }
+.path { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 2px 10px; padding: 9px 12px; border: 1px solid var(--k-line); border-radius: 8px; font-size: 13px; }
+.path h2 { grid-row: span 2; align-self: center; }
+.path code { font: 13px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; color: var(--k-muted); }
+.path code::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
+.path mark { padding: 1px 3px; border-radius: 3px; background: var(--k-soft); color: var(--k-ink); font-weight: 700; }
+.now { display: grid; gap: 4px; }
+@media (max-width: 560px) { .path { grid-template-columns: minmax(0, 1fr); } .path h2 { grid-row: auto; } .map { gap: 34px 16px; } .node { min-height: 104px; } }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+(() => {
+'use strict';
+const K = OmniFigure, { t, make, node, icon } = K;
+const LIT = 'com.unity.render-pipelines.universal/Shaders/Lit.shader', ID = ['<元の GUID>_<番号>', '<source GUID>_<ID>'];
+// mode: field = 同じ .mat の Shader の欄を替える、copy = 複製を作って参照を差し替える、fail = 診断表示の複製へ替える
+const CASES = [
+	{
+		label: ['自作の Shader', 'Your own shader'], mark: 'paper', mode: 'field',
+		material: 'Rock.mat', shader: 'Rock.shader', materialPath: ['Assets/', 'Art/Rock.mat'],
+		shaderPath: ['Assets/', 'Art/Rock.shader'], radialPath: ['Assets/Radial/User/', 'Art/Rock.shader'],
+	},
+	{
+		label: ['URP の Shader', 'URP shader'], mark: 'layers', mode: 'field',
+		material: 'Wall.mat', shader: 'Lit.shader', materialPath: ['Assets/', 'Art/Wall.mat'],
+		shaderPath: ['Packages/', LIT], radialPath: ['Assets/Radial/Packages/', LIT],
+	},
+	{
+		label: ['書き換えられない Material', 'Material that cannot be edited'], mark: 'building', mode: 'copy',
+		material: ['Tower.fbx の中', 'inside Tower.fbx'], shader: 'Lit.shader', materialPath: ['Assets/Art/Tower.fbx', ''],
+		copyPath: 'Assets/Radial/ManagedBuiltInMaterials/',
+		shaderPath: ['Packages/', LIT], radialPath: ['Assets/Radial/Packages/', LIT],
+	},
+	{
+		label: ['変換できない Shader', 'Shader that cannot convert'], mark: 'outside', mode: 'fail',
+		material: 'Old.mat', shader: 'Old.shader', materialPath: ['Assets/', 'Art/Old.mat'],
+		copyPath: 'Assets/Radial/DiagnosticMaterials/', shaderPath: ['Assets/', 'Art/Old.shader'],
+	},
+];
+let at = CASES[0], radial = true;
+
+const main = document.querySelector('main');
+main.append(K.header(['Material と Shader の参照の切り替わり', 'How Material and Shader references switch'],
+	['ファイル名は例です。標準へ戻しても、対数版の Shader は Assets/Radial に残り、次の切り替えで使います。',
+		'File names are examples. Returning to Standard keeps the logarithmic shaders in Assets/Radial for the next switch.']));
+main.append(make('div', 'k-row', K.seg(['描画方式', 'Rendering mode'], [
+	{ value: 'standard', label: ['標準', 'Standard'] }, { value: 'radial', label: ['対数', 'Logarithmic'] },
+], 'radial', (v) => { radial = v === 'radial'; draw(); })));
+main.lastChild.dataset.dock = '';
+main.append(make('div', 'k-row', K.seg(['Material の種類', 'Kind of Material'],
+	CASES.map((c, i) => ({ value: i, label: c.label, icon: c.mark })), 0, (v) => { at = CASES[v]; draw(); })));
+main.lastChild.dataset.dock = '';
+
+const lane = (text, color) => { const e = make('div', 'lane', t(text)); e.style.setProperty('--dot', color); return e; };
+// 絵は 1 度だけ作り、中の文字だけを替える。
+const box = (mark) => make('div', 'node', ...(mark ? [icon(mark), make('small'), make('b'), make('span', 'edit')] : []));
+const lines = node('svg', { 'aria-hidden': 'true' });
+const user = box('globe'), material = box('sun'), shader = box('code'), copy = box('sun'), radialShader = box('code'), gap = box();
+gap.dataset.on = 'none';
+const map = make('div', 'map', lane(['元(Omni はファイルを移さない)', 'Originals (Omni never moves them)'], 'var(--k-standard)'), user, material, shader,
+	lane(['Omni が作る物(Assets/Radial)', 'Made by Omni (Assets/Radial)'], 'var(--k-omni)'), gap, copy, radialShader, lines);
+const said = K.verdict(), back = make('p', 'k-muted'), now = make('div', 'now', said, back), paths = make('div', 'paths');
+now.setAttribute('aria-live', 'polite');
+main.append(map, now, paths);
+
+const fill = (e, on, kind, name, edit) => {
+	e.dataset.on = on;
+	const [, small, b, tag] = e.children;
+	small.textContent = t(kind);
+	b.textContent = t(name);
+	tag.hidden = !edit;
+	tag.textContent = edit ? t(edit) : '';
+};
+const pathRow = (name, from, to) => {
+	const line = ([head, tail], color) => { const c = make('code', '', head, ...(tail ? [make('mark', '', tail)] : [])); c.style.setProperty('--dot', color); return c; };
+	return make('div', 'path', make('h2', '', name), line(from, 'var(--k-standard)'), ...(to ? [line(to, 'var(--k-omni)')] : [make('span', 'k-muted', t(['作る物はありません', 'Nothing is created']))]));
+};
+
+const draw = () => {
+	const copied = at.mode !== 'field', failed = at.mode === 'fail';
+	const live = failed ? 'bad' : 'omni';
+	fill(user, radial && copied ? live : radial ? 'omni' : 'standard', 'Renderer', ['Scene・Prefab の物', 'Object in a Scene or Prefab'], radial && copied && ['参照を差し替え', 'Reference replaced']);
+	fill(material, !radial ? 'standard' : copied ? 'off' : 'omni', 'Material', at.material, radial && !copied && ['Shader の欄を書き換え', 'Shader field changed']);
+	fill(shader, radial ? 'off' : 'standard', 'Shader', at.shader);
+	fill(copy, !copied ? 'none' : radial ? live : 'off', 'Material', failed ? ['診断表示の複製', 'Diagnostic copy'] : ['Omni の複製', 'Omni copy']);
+	fill(radialShader, radial ? live : 'off', failed ? ['Omni に同梱', 'Ships with Omni'] : ['Shader(対数版)', 'Shader (logarithmic)'], failed ? ['診断表示の Shader', 'Diagnostic shader'] : at.shader);
+
+	const what = !radial ? ['check', ['元の Material と元の Shader で描きます', 'Drawn with the original Material and shader']]
+		: failed ? ['cross', ['変わるのは Scene・Prefab の参照だけ。黄色と黒の診断表示で描きます', 'Only the reference in the Scene or Prefab changes. Drawn as the yellow and black Diagnostic Display']]
+		: copied ? ['check', ['変わるのは Scene・Prefab の参照だけ。元の Material は変わりません', 'Only the reference in the Scene or Prefab changes. The original Material does not']]
+		: ['check', ['変わるのは .mat の Shader の欄だけ。色やテクスチャの値は変わりません', 'Only the Shader field of the .mat changes. Colors, textures and values do not']];
+	said.say(...what);
+	back.textContent = t(copied
+		? ['標準へ戻すときの手がかり: 複製のファイル名にある、元の Material の GUID', 'How Omni finds the way back: the source Material GUID in the file name of the copy']
+		: ['標準へ戻すときの手がかり: 対数版の Shader の GUID(元の Shader の GUID から計算した値)', 'How Omni finds the way back: the GUID of the logarithmic shader, computed from the source shader GUID']);
+	paths.replaceChildren(
+		pathRow('Material', at.materialPath, copied ? [at.copyPath + t(ID) + '.mat', ''] : null),
+		pathRow('Shader', at.shaderPath, at.radialPath));
+	link();
+};
+
+// 箱の実際の位置から線を引く。実線 = 今の参照、点線 = 作った元。
+const link = () => {
+	const base = map.getBoundingClientRect();
+	const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left - base.left, r: b.right - base.left, t: b.top - base.top, b: b.bottom - base.top, x: (b.left + b.right) / 2 - base.left, y: (b.top + b.bottom) / 2 - base.top }; };
+	const [U, M, S, C, R] = [user, material, shader, copy, radialShader].map(r), copied = at.mode !== 'field', failed = at.mode === 'fail';
+	lines.replaceChildren();
+	const arrow = (points, color, dash) => {
+		const [x, y] = points.at(-1), [px, py] = points.at(-2), a = Math.atan2(y - py, x - px), w = (s) => `${x - 9 * Math.cos(a + s)} ${y - 9 * Math.sin(a + s)}`;
+		lines.append(node('path', { d: `M${points.map((p) => p.join(' ')).join('L')}`, fill: 'none', stroke: color, 'stroke-width': dash ? 1.6 : 2.6, 'stroke-dasharray': dash || 'none', 'stroke-linejoin': 'round' }),
+			node('path', { d: `M${w(0.45)}L${x} ${y}L${w(-0.45)}`, fill: 'none', stroke: color, 'stroke-width': dash ? 1.6 : 2.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+	};
+	const across = (a, b, color) => arrow([[a.r + 1, a.y], [b.l - 2, b.y]], color);
+	const down = (a, b, color) => { const mid = (a.r + b.l) / 2; arrow([[a.r + 1, a.y], [mid, a.y], [mid, b.y], [b.l - 2, b.y]], color); };
+	const live = failed ? 'var(--k-bad)' : 'var(--k-omni)', made = 'var(--k-muted)';
+	if (!failed) arrow([[S.x, S.b + 1], [S.x, R.t - 2]], made, '3 4');
+	if (copied && !failed) arrow([[M.x, M.b + 1], [M.x, C.t - 2]], made, '3 4');
+	if (!radial) { across(U, M, 'var(--k-standard)'); across(M, S, 'var(--k-standard)'); }
+	else if (copied) { down(U, C, live); across(C, R, live); }
+	else { across(U, M, live); down(M, R, live); }
+};
+draw();
+K.onWidth(map, link);
+new ResizeObserver(link).observe(map);
+})();
+</script>
+<script src="../figure-dock.js"></script>
+</body>
+</html>

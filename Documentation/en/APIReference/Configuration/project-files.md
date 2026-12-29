@@ -2,7 +2,7 @@
 id: api.configuration-project-files
 status: draft
 description: A list of the files that Omni creates in your project. It explains the role of each file in Assets/Radial and ProjectSettings/Omni, whether to put it under version control, and what happens if you delete it.
-translationOf: aac807eec1721494
+translationOf: 12858c99716b5ed8
 ---
 # Files Omni creates in your project
 
@@ -28,9 +28,9 @@ This is the root where Omni puts generated items. Materials under `Assets/Radial
 
 | Folder or file | Created when | Contents |
 | --- | --- | --- |
-| `User/` | Switching to logarithmic rendering (Shader generation) | Converted versions of your own Shaders and Shader Graphs. The path under the original `Assets/` or `Packages/` is kept |
+| `User/` | Switching to logarithmic rendering (Shader generation) | Converted versions of your own Shaders and Shader Graphs. The path under the original `Assets/` is kept |
 | `Hlsl/` | Switching to logarithmic rendering | Your own includes (HLSL) that needed conversion |
-| `Project/`, `Packages/` | Preparing Scene BRG, switching to logarithmic rendering, and similar | Logarithmic Materials made from the original Materials, and logarithmic copies (`.vfx`) made from the original VFX. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path. Only for VFX copies, `Resources` in the path becomes `Resources_Omni`, so that Unity does not treat it as a Resources folder |
+| `Project/`, `Packages/` | Preparing Scene BRG, switching to logarithmic rendering, and similar | `Packages/` holds the logarithmic versions of Shaders and Shader Graphs from URP and other Packages. Both also hold logarithmic Materials made from the original Materials, and logarithmic copies (`.vfx`) made from the original VFX. If the original is in `Assets/`, it is placed under `Project/`; if it is in `Packages/`, it is placed under `Packages/`, keeping the original path. Only for VFX copies, `Resources` in the path becomes `Resources_Omni`, so that Unity does not treat it as a Resources folder |
 | `VfxGraphs/` | Switching to logarithmic rendering | Copies of the Shader Graphs that VFX copies use. Made only for those that read scene depth |
 | `ManagedBuiltInMaterials/` | Switching (applying) | Managed Materials. Copies of Materials that cannot be rewritten (built into Unity, inside a package, inside a model or a Shader Graph, used by 3D text, or Material Variants). Named `<original GUID>_<number inside the original file>.mat` |
 | `DiagnosticMaterials/` | Switching (applying) | Diagnostic Materials used in place of Materials that cannot be converted. Named in the same way as managed Materials |

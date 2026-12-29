@@ -1,11 +1,29 @@
 ---
 id: guide.shaders
 status: draft
-description: "対数レンダリングに対応する標準の URP の Shader の一覧(検証用 Scene との対応)、変換の保証の 3 段階(保証済み、検査のみ合格、変換不能)、変換の対象外の Shader。"
+description: "元の Shader と対数版の置き場の対応、対数レンダリングに対応する標準の URP の Shader の一覧(検証用 Scene との対応)、変換の保証の 3 段階(保証済み、検査のみ合格、変換不能)、変換の対象外の Shader。"
 ---
 # シェーダーの管理
 
-対数レンダリングで描くには、Material の Shader が、対数の写像に対応している必要があります。このページは、標準の URP の Shader のうち、Omni が対数版を作る物の一覧と、変換の保証の 3 段階を説明します。
+対数レンダリングで描くには、Material の Shader が、対数の写像に対応している必要があります。このページは、元の Shader と対数版の対応、標準の URP の Shader のうち Omni が対数版を作る物の一覧、変換の保証の 3 段階を説明します。
+
+## 元の Shader と対数版の対応
+
+Omni は、元の Shader をコピーし、コピーのほうへ対数の処理を足します。元のファイルは変えません。コピーは `Assets/Radial` の下の、元と同じ相対パスに置きます。
+
+| 元の場所 | 対数版の場所 | 例 |
+| --- | --- | --- |
+| `Assets/` の Shader と Shader Graph | `Assets/Radial/User/` | `Assets/Art/Rock.shader` → `Assets/Radial/User/Art/Rock.shader` |
+| `Packages/` の Shader と Shader Graph | `Assets/Radial/Packages/` | `Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader` → `Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader` |
+| 書き換えが要る HLSL | `Assets/Radial/Hlsl/` | `Assets/Art/Rock.hlsl` → `Assets/Radial/Hlsl/Assets/Art/Rock.hlsl` |
+
+- **見分け方**: Material で選べる手書きの Shader の対数版は、Shader の名前が `Omni/Radial/` で始まります。例: `Omni/Radial/Art/Rock`。
+- **対応**: 対数版の GUID は、元の Shader の GUID から計算します。対応の一覧は保存しません。元を移動しても、対数版を消して作り直しても、Material の参照は切れません。
+- **1 対 1**: 元の Shader 1 つに、対数版は 1 つです。同じ Shader を使う Material は、同じ対数版を使います。
+- **直すとき**: 元の Shader を直し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直します。対数版を手で編集すると、上書きが止まります。
+- **変換できないとき**: 対数版は使わず、Material は診断表示になります。直すか、[代わりの Shader を登録](shader-conversion.md#設定項目)します。
+
+Material の参照がどう替わるかは、[マテリアルの管理の図](materials.md#しくみ)で確かめられます。
 
 **Litを1つ追ってみる。** [変換前後を操作する](../../Shared/Interactive/shader-conversion/index.html)でLitを選び、ForwardLitとShadowCasterを切り替えます。表を読むときは「画面に描く位置」「照明の入力」「影に描く位置」のどれを扱うPassかを確かめてください。
 
@@ -64,7 +82,7 @@ Omni が対数版を用意する、標準の URP の手書きの Shader は 17 �
 | `Decal_*`(Decal_ProjectedChecker など) | `Decal.shadergraph`(URP 既定の Decal。URP 既定の `Decal.mat` が使う) | Shader Graph(Decal) |
 
 - Decal の Graph から作る対数版の Shader の名前は、`Omni/Radial/com.unity.render-pipelines.universal/Shaders/Decal` です(URP 原本の `Shader Graphs/Decal` とは別の名前です)。
-- 元の Shader と対数版の対応は、元の URP の Shader の Asset のパスと、出力先の規則で決まります。名前が似ているだけでは、対応させません。
+- 名前が似ているだけの Shader は、対応させません。
 - 変換の一覧にない標準の URP の Shader は、似た Shader へ置き換えません。使っている Material は、診断表示になります。
 
 ### 各 Shader の役目と、対数化の工夫

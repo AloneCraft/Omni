@@ -456,7 +456,7 @@ sections:
           - "website:src/content/docs/ja/omni/docs/guides/observer-camera.md"
         brief: "対数で縮めた世界を外から見下ろす RadialObserverRig の用途、作り方、レイアウト、Cinemachine と Input System が要ることを書く。"
       - id: guide.materials
-        media: [shot.materials-tab]
+        media: [interactive.asset-mapping, shot.materials-tab]
         file: materials
         group: materials
         title: { ja: "マテリアルの管理", en: "Managing materials" }
@@ -465,8 +465,10 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Converter/OmniMaterialCopies.cs
+          - Assets/Omni/Core/Converter/OmniMaterialShaderSwitchService.cs
+          - Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs
           - Assets/Omni/Core/Documentation/README.md
-        brief: "切替で Material に何が起きるか、記録を持たずに元へ戻す仕組み、生成物の置き場とバージョン管理に入れるべきファイルを書く。"
+        brief: "切替で Material の参照がどう替わるか(欄の書き換えと複製)を図で示す。記録を持たずに元へ戻す仕組み、フォルダーの構成、利用者が管理することを書く。"
       - id: guide.shaders
         file: shaders
         group: materials
@@ -476,8 +478,10 @@ sections:
         sources:
           - Assets/Omni/Core/Documentation/ShaderAndMaterialWorkflow.md
           - Assets/Omni/Core/Converter/Guarantees
+          - Assets/Omni/Core/Converter/OmniGeneratedAssetPaths.cs
+          - Assets/Omni/Core/Converter/OmniGeneratedShaderGuid.cs
           - Assets/Developer/Verification/Core/Examples
-        brief: "標準の URP シェーダーの対応状況(検証用 Scene の Shader_01〜17 と対応)と、保証の 3 段階(保証済み、検査のみ合格、変換不能)を表にする。"
+        brief: "元の Shader と対数版の置き場と GUID の対応を表にする。標準の URP シェーダーの対応状況(検証用 Scene の Shader_01〜17 と対応)と、保証の 3 段階(保証済み、検査のみ合格、変換不能)を表にする。"
       - id: guide.shader-conversion
         file: shader-conversion
         group: materials
@@ -1574,6 +1578,7 @@ media:
   - { id: interactive.far-small-object, kind: interactive, file: "Shared/Interactive/far-small-object/index.html", method: html, tier: A, status: done, purpose: "原点からの距離と物体の大きさを動かして、遠くの小さな物が Unity の float では崩れ・震え、Omni の Logical では保たれる様子を並べて見せる。頂点は Math.fround で単精度へ丸める。" }
   - { id: interactive.fog-space, kind: interactive, file: "Shared/Interactive/fog-space/index.html", method: html, tier: A, status: done, purpose: "山の景色(WebGL の光線の行進)の左右で、霧を物理の奥行きと写像後の奥行き(F(d) = log2(1 + d·M))で計算して見比べる。境目はドラッグで動く。式は URP の ComputeFogFactorZ0ToFar・ComputeFogIntensity と同じ形。" }
   - { id: interactive.camera-relative, kind: interactive, file: "Shared/Interactive/camera-relative/index.html", method: html, tier: A, status: done, purpose: "原点から遠い場所で、カメラの近くの家を、world の座標を float で引く方式と、カメラからの差を先に作る方式で描き比べる。" }
+  - { id: interactive.asset-mapping, kind: interactive, file: "Shared/Interactive/asset-mapping/index.html", method: html, tier: A, status: done, purpose: "描画方式と Material の種類を選ぶと、Renderer・Material・Shader の参照の行き先、書き換わる所、元と Assets/Radial のパスの対応を示す。" }
   - { id: interactive.shader-conversion, kind: interactive, file: "Shared/Interactive/shader-conversion/index.html", method: html, tier: A, status: done, purpose: "シェーダー名と Pass から元と生成結果を引き、頂点、照明、深度、影、Graph の入力を同じ条件で比較する。Lit と Decal は固定条件の実撮影付き。" }
   - { id: interactive.lighting-space, kind: interactive, file: "Shared/Interactive/lighting-space/index.html", method: html, tier: A, status: done, purpose: "照明を写像前の位置で計算する場合と、写像後の位置で計算した場合(誤り)の違いを、光源を動かして見る。" }
   - { id: interactive.radial-ruler, kind: interactive, file: "Shared/Interactive/radial-ruler/index.html", method: html, tier: B, status: done, purpose: "数式なしの版。身近な物から天体までを物差しに並べ、縮み方を目で見る。" }
