@@ -199,7 +199,6 @@ namespace Omni
 
         public override void Reset()
         {
-            RestoreSkybox();
             this.m_Source = TextureHandle.nullHandle;
             this.m_Perspective = TextureHandle.nullHandle;
             this.m_LinearRange = default;
@@ -369,71 +368,41 @@ namespace Omni
             return s_CopyMaterial != null && s_CopyMaterial.shader.isSupported;
         }
 
-        // A projected sky can be closer than valid H2 float codes. Draw it into color
-        // before opaques, without comparing two different depth encodings.
-        private Camera m_SkyCamera;
-        // Unity は空を描く時に、空のための平行光の値を全体へ設定します。標準では不透明の後に設定されます。
-        private static readonly int s_SkyLightColor = Shader.PropertyToID("_LightColor0");
-        private static readonly int s_SkyLightPosition = Shader.PropertyToID("_WorldSpaceLightPos0");
-        private static readonly H2SkyPass s_DrawSky = new(false);
-        private static readonly H2SkyPass s_RestoreSky = new(true);
+        // 空は透視投影の深度で描かれるので、H2 の遠い面より手前と判定されることがあります。標準と同じ順番（不透明の後）のまま、
+        // 空の深度だけを一番奥へ押し出し、何も描かれていない画素にだけ空が残るようにします。
+        // 空を先に描くと、不透明の列で半透明に混ぜる物（Toon の輪郭線など）の下の色が、標準の背景色でなく空の色になります。
+        private static readonly H2SkyDepthPass s_PushSky = new(true);
+        private static readonly H2SkyDepthPass s_RestoreSky = new(false);
 
-        private void RestoreSkybox()
+        private sealed class H2SkyDepthPass : ScriptableRenderPass
         {
-            if (m_SkyCamera && m_SkyCamera.clearFlags == CameraClearFlags.SolidColor)
-                m_SkyCamera.clearFlags = CameraClearFlags.Skybox;
-            m_SkyCamera = null;
-        }
+            // D32 の深度の偏りは「値 × 2^(最大の深度の指数 - 23)」です。2^24 なら必ず深度以上になり、0（一番奥）で止まります。
+            private const float FarthestBias = 1 << 24;
+            private sealed class SkyData { internal float Bias; }
+            private readonly bool m_Push;
 
-        private sealed class H2SkyPass : ScriptableRenderPass
-        {
-            private sealed class SkyData { internal RendererListHandle List; }
-            private readonly bool restore;
-            internal H2SkyPass(bool restore)
+            internal H2SkyDepthPass(bool push)
             {
-                this.restore = restore;
-                renderPassEvent = restore ? RenderPassEvent.AfterRenderingSkybox : RenderPassEvent.BeforeRenderingOpaques;
+                this.m_Push = push;
+                this.renderPassEvent = push ? RenderPassEvent.BeforeRenderingSkybox : RenderPassEvent.AfterRenderingSkybox;
             }
 
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
             {
-                var state = frame.Get<OmniCameraDepthSampling>();
-                var camera = frame.Get<UniversalCameraData>().camera;
-                if (restore)
-                {
-                    if (!state.m_SkyCamera) return;
-                    state.RestoreSkybox();
-                }
-                else if (!state.m_LinearAttachment || camera.clearFlags != CameraClearFlags.Skybox) return;
-                var material = camera.TryGetComponent<Skybox>(out var sky) ? sky.material : RenderSettings.skybox;
-                if (!material) return;
-                using var builder = graph.AddRasterRenderPass<SkyData>(
-                    restore ? "Omni H2 Sky Light" : "Omni H2 Sky Background", out var data);
-                data.List = graph.CreateSkyboxRendererList(camera);
-                builder.UseRendererList(data.List);
-                builder.SetRenderAttachment(frame.Get<UniversalResourceData>().activeColorTexture, 0, AccessFlags.Write);
-                builder.AllowGlobalStateModification(true);
-                if (restore)
-                {
-                    // 透明の物には標準と同じ値が届くよう、画素を描かずに空の光だけを設定し直します。
-                    builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) =>
-                    {
-                        ctx.cmd.EnableScissorRect(Rect.zero);
-                        ctx.cmd.DrawRendererList(skyData.List);
-                        ctx.cmd.DisableScissorRect();
-                    });
+                if (!frame.Get<OmniCameraDepthSampling>().m_LinearAttachment)
                     return;
-                }
-                builder.SetRenderFunc(static (SkyData skyData, RasterGraphContext ctx) =>
-                {
-                    ctx.cmd.DrawRendererList(skyData.List);
-                    ctx.cmd.SetGlobalVector(s_SkyLightColor, Vector4.zero);
-                    ctx.cmd.SetGlobalVector(s_SkyLightPosition, Vector4.zero);
-                });
-                // URP checks clearFlags while recording its own sky pass. Restore on
-                // the same graph and also on context reset if recording is interrupted.
-                state.m_SkyCamera = camera;
-                camera.clearFlags = CameraClearFlags.SolidColor;
+
+                var resources = frame.Get<UniversalResourceData>();
+                using var builder = graph.AddRasterRenderPass<SkyData>(
+                    this.m_Push ? "Omni H2 Sky Depth" : "Omni H2 Sky Depth Restore", out var data);
+                data.Bias = this.m_Push ? FarthestBias : 0f;
+                // 空と同じ描画先にして、URP の描画をここで分けないようにします。
+                builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.Write);
+                builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.ReadWrite);
+                builder.AllowPassCulling(false);
+                builder.AllowGlobalStateModification(true);
+                builder.SetRenderFunc(static (SkyData sky, RasterGraphContext context) =>
+                    context.cmd.SetGlobalDepthBias(sky.Bias, 0f));
             }
         }
 
@@ -445,7 +414,7 @@ namespace Omni
                 data.renderType == CameraRenderType.Overlay;
             if (encoding == -2f && !overlay && camera.clearFlags == CameraClearFlags.Skybox)
             {
-                renderer.EnqueuePass(s_DrawSky);
+                renderer.EnqueuePass(s_PushSky);
                 renderer.EnqueuePass(s_RestoreSky);
             }
             renderer.EnqueuePass(s_PrepassCopy);

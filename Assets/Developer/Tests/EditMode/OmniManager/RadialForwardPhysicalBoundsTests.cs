@@ -61,6 +61,68 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(expanded, renderer.bounds);
         }
 
+        // 影用に Camera Far だけを戻しても、カリングは短い距離のままです。その奥の箱を物理範囲へ戻すと、
+        // 写像で手前に描かれる物を Unity が捨てます（cinemachine の RunningRace で奥の台が消えた不具合）。
+        // Unity が返す層の距離はワールドの原点が基準なので、カメラを原点から前後へ離しても同じ結果になることも確かめます。
+        [TestCase(20f, 1f, true, 0f)]
+        [TestCase(50f, 30f, true, 0f)]
+        [TestCase(80f, 1f, false, 0f)]
+        [TestCase(20f, 1f, true, -60f)]
+        [TestCase(50f, 30f, true, -60f)]
+        [TestCase(80f, 1f, false, -60f)]
+        [TestCase(50f, 30f, true, 5000f)]
+        [TestCase(80f, 1f, false, 5000f)]
+        public void MeshBeyondShortenedCullingFarKeepsCoverage(float distance, float depth, bool expectPhysical, float origin)
+        {
+            const float cullingFar = 50f;
+            camera.aspect = 16f / 9f;
+            camera.farClipPlane = 1000f;
+            camera.transform.position = Vector3.forward * origin;
+            renderer.transform.position = Vector3.forward * (origin + distance);
+            renderer.transform.localScale = new Vector3(1f, 1f, depth);
+            physical = renderer.bounds;
+            Assert.IsTrue(RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in coverage));
+            var expanded = renderer.bounds;
+            try
+            {
+                RadialCameraProjectionOverrides.ApplySynchronized(camera, camera.nearClipPlane, cullingFar,
+                    Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, camera.nearClipPlane, cullingFar));
+                Assert.IsTrue(RadialCameraProjectionOverrides.TryUsePhysicalShadowProjection(camera, out _, cullingFar));
+                Assert.AreEqual(1000f, camera.farClipPlane);
+                Assert.AreEqual(cullingFar, RadialCameraProjectionOverrides.GetCullingFar(camera));
+
+                RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+                Assert.AreEqual(expectPhysical ? physical : expanded, renderer.bounds);
+                Assert.IsTrue(GeometryUtility.TestPlanesAABB(
+                    GeometryUtility.CalculateFrustumPlanes(camera.cullingMatrix), renderer.bounds));
+            }
+            finally
+            {
+                RadialCameraProjectionOverrides.Restore(camera);
+            }
+        }
+
+        [TestCase(-60f)]
+        [TestCase(0f)]
+        [TestCase(60f)]
+        public void MeshBeyondItsLayerDistanceKeepsCoverage(float origin)
+        {
+            camera.transform.position = Vector3.forward * origin;
+            renderer.transform.position = Vector3.forward * (origin + 20f);
+            physical = renderer.bounds;
+            Assert.IsTrue(RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in coverage));
+            var expanded = renderer.bounds;
+            var distances = new float[32];
+            foreach (float layerDistance in new[] { 10f, 40f, 0f })
+            {
+                distances[renderer.gameObject.layer] = layerDistance;
+                camera.layerCullDistances = distances;
+                RadialRendererBoundsRegistry.ApplyForwardPhysicalBounds(camera);
+                Assert.AreEqual(layerDistance == 10f ? expanded : physical, renderer.bounds, $"layer distance {layerDistance}");
+                RadialRendererBoundsRegistry.RestoreForwardPhysicalBounds();
+            }
+        }
+
         [Test]
         public void RemovingSharedRecordDuringCameraDoesNotReapplyCoverage()
         {

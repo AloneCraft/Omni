@@ -20,7 +20,11 @@ namespace Omni.Converter
         /// を基準にした資産パス（<c>Assets/...</c>、<c>Packages/...</c>）へ直します。既に <c>Assets/</c>、<c>Packages/</c> で
         /// 始まる include は変えません。解決できない（根を越える）相対パスは、そのまま残します。
         /// </summary>
-        public static string AbsolutizeRelativeIncludes(string text, string sourceAssetPath)
+        /// <param name="exists">
+        /// 直した先に実体があるかを返します。無い include（Unity が持つ <c>UnityCG.cginc</c> など）は変えません。null なら確かめません。
+        /// </param>
+        public static string AbsolutizeRelativeIncludes(
+            string text, string sourceAssetPath, Func<string, bool> exists = null)
         {
             if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(sourceAssetPath))
             {
@@ -42,7 +46,7 @@ namespace Omni.Converter
                 }
 
                 string resolved = Resolve(sourceDirectory, path);
-                return resolved == null
+                return resolved == null || (exists != null && !exists(resolved))
                     ? match.Value
                     : match.Groups["head"].Value + resolved + match.Groups["tail"].Value;
             });
