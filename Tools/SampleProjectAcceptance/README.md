@@ -18,7 +18,7 @@ Python 3.11以降を使用する。標準との画像一致の計測（sample_vi
 
 `unittest discover -s Tools/SampleProjectAcceptance` では、実コーパスの変換ランナーを使う回帰も実行する。コーパスがリポジトリの隣の `SampleProjects` 以外にある環境では、受入設定の `corpus` と同じ場所を環境変数 `OMNI_ACCEPT_CORPUS` に指定する。この回帰は Unity を起動せず、実行時に凍結されるハーネスが対象外判定、シーン固有の観測、状態復元の規約を保持することを確認する。
 
-標準と対数の画像一致（変換・再変換・対数再適用）は、`visual-policy.json` の RGB 画素数と `perceptualLimits` の両方で判定する。Unity の SDR sRGB 撮影を画素ごとに CIEDE2000 で比較し、ΔE₀₀ が 1・2・5 以上の画素割合、全画面平均、最大値をそれぞれ集計する。2026-12-08 に確認した6組の各指標の最大値が共通上限で、上限と同じ値は範囲内とする。標準の再現性と標準復元は RGB で確認する。確認済みの Cinemachine、SSAO、LargeWorld、MixedFOV、PaintSplat、Agora の境界差は、指定の撮影枠・解像度・座標・標準と対数の RGB 値が一致する画素に限り、ΔE₀₀ の最大値から除く。適用座標と補正前の最大値は `maximumAllowance` に記録する。
+標準と対数の画像一致（変換・再変換・対数再適用）は、`visual-policy.json` の RGB 画素数と `perceptualLimits` の両方で判定する。Unity の SDR sRGB 撮影を画素ごとに CIEDE2000 で比較し、ΔE₀₀ が 1・2・5 以上の画素割合、全画面平均、最大値をそれぞれ集計する。2026-12-08 に確認した6組の各指標の最大値が共通上限で、上限と同じ値は範囲内とする。標準の再現性と標準復元は RGB で確認する。利用者が許容した境界差は `visual-policy.json` の `perceptualMaximumAllowances` に記録し、指定のサンプル・撮影枠・解像度・座標・標準と対数の RGB 値が一致する画素に限り、ΔE₀₀ の最大値から除く。`editorEnvironment` がある記録は、その Unity と URP の版だけに使う。標準が起動ごとに揺れる画素は、同じ座標に確認した色の組を複数書ける。適用座標と補正前の最大値は `maximumAllowance` に記録する。
 
 許容設定の `editorEnvironment` は、導入直後と比較工程の両方で Unity と URP の版が一致した場合にだけ適用する。6000.7.0f1／URP 17.7.0 の `convdecal` の Lit は確認済みの7画素に限る。6000.6.12f1／URP 17.6.0 の `Universal3Dsample` の TerminalScene は、両工程に `PC_High` と `MainCamera` の記録があるときの (271, 203) に限る。どちらも 640×360 の Editor 撮影で、座標と標準・対数の RGB の組が一致した画素だけを対象とする。RGB の集計、ΔE₀₀ の平均と割合、標準復元、Player の判定は変更しない。
 

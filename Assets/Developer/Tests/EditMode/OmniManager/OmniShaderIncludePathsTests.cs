@@ -67,6 +67,16 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void AbsolutizeRelativeIncludes_LeavesUnityBuiltInIncludesAlone()
+        {
+            // 同じ名前の実体が隣に無い include は、Unity が自分の置き場所から読む（Unity Toon の UnityCG.cginc）。
+            string text = OmniShaderIncludePaths.AbsolutizeRelativeIncludes(
+                "#include \"UnityCG.cginc\"\n#include \"Mine.hlsl\"\n", "Assets/Radial/Toon.shader",
+                path => path == "Assets/Radial/Mine.hlsl");
+            Assert.That(text, Is.EqualTo("#include \"UnityCG.cginc\"\n#include \"Assets/Radial/Mine.hlsl\"\n"));
+        }
+
+        [Test]
         public void AbsolutizeRelativeIncludes_DoesNotTouchCommentedOrInlineText()
         {
             const string source = "// #include \"Not.hlsl\"\nfloat x = 1; // see #include \"Other.hlsl\"\n";

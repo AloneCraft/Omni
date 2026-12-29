@@ -228,6 +228,29 @@ class ParityTests(unittest.TestCase):
         for changed in (bytes((254, 255, 255)) + expected[3:], scene_image(changed=2)):
             self.assertEqual(self.judge({"convert": {"A-0": changed}}, policy)["outcome"], "Failed")
 
+    def test_reviewed_pixel_may_list_several_colours_but_not_the_same_pair_twice(self):
+        policy = json.loads(visual.POLICY.read_text(encoding="utf-8-sig"))
+        approval = policy["perceptualMaximumAllowances"][0]
+        pixels = approval["captures"][0]["pixels"]
+        path = self.sample.root / "policy.json"
+
+        def load():
+            path.write_text(json.dumps(policy), encoding="utf-8")
+            return visual.load_policy(path)
+
+        pixels.append({**pixels[0], "logRgb": [1, 2, 3]})
+        load()
+        pixels.append(dict(pixels[0]))
+        with self.assertRaisesRegex(ValueError, "Duplicate perceptual maximum allowance pixel"):
+            load()
+        pixels.pop()
+        policy["perceptualMaximumAllowances"].append(
+            {**approval, "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"}})
+        load()
+        policy["perceptualMaximumAllowances"].append(approval)
+        with self.assertRaisesRegex(ValueError, "Duplicate perceptual maximum allowance capture"):
+            load()
+
     def test_lit_177_requires_matching_editor_receipts_and_exact_colors(self):
         policy = visual.load_policy()
         scene = "Assets/Samples/Universal RP/17.7.0/URP Package Samples/Shaders/Lit/Lit.unity"
