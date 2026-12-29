@@ -2,7 +2,7 @@
 id: guide.basic-operations
 status: draft
 description: Omni's everyday workflow (create a Scene, switch to Logarithmic Rendering, place objects, check, build), and what is preserved when you move between Standard and Logarithmic Rendering.
-translationOf: 416c8be364039e36
+translationOf: 0973ad3a21a9ed7b
 ---
 # Basic workflow
 
@@ -25,7 +25,7 @@ This page lets you work with Omni in order without getting lost. Detailed settin
 1. **Create a Scene.** Create an ordinary URP Scene. Add a Logical Transform to the parent that holds your objects ([Logical Transform](logical-transform.md)). The camera stays an ordinary Unity Camera.
 2. **Switch to Logarithmic Rendering.** Open the Omni Manager from the Omni Overlay in the Scene View. Choose the target scope. In "Switch to", choose "Logarithmic Rendering" and press "Apply". Review the changes, then press "Apply Logarithmic Rendering" ([Omni Manager overview](omni-manager.md)).
 3. **Place objects.** Enter the place you want in the Logical Transform "Position". Even when you place an object far away, Omni keeps the Unity Transform in step.
-4. **Check.** In the Scene View, compare how things look under Standard and Logarithmic Rendering with the Overlay ([Working in the Scene View](scene-view.md)). During Play, `RadialCameraToggle` switches between Standard and Logarithmic from the same viewpoint ([Managing cameras](camera.md)). To check that rendering is correct in your environment, use the [Verification Hub](verification-hub.md).
+4. **Check.** In the Scene View, compare how things look under Standard and Logarithmic Rendering with the Overlay ([Working in the Scene View](scene-view.md)). During Play, `RadialCameraToggle` switches between Standard and Logarithmic from the same viewpoint ([Managing cameras](camera.md)). To check that rendering is correct in your environment, use the [Quick Start Scene](../01_QuickStart/sample-scene.md).
 5. **Build.** Build from Build Settings. For a build that needs Logarithmic Rendering, Omni regenerates the logarithmic Shaders before the build. For the supported build targets, see [Platform compatibility](platforms.md).
 
 To go back to Standard Rendering, choose "Standard Rendering" in step 2 and press "Apply Standard Rendering".
@@ -48,7 +48,7 @@ When you move between Standard and Logarithmic, Omni handles things as follows.
 
 | What | What is preserved |
 | --- | --- |
-| Material files | Not duplicated. Only the Shader is switched, keeping the same `.mat` and the references the Renderer holds |
+| Material files | Ordinary Materials under `Assets/` are not duplicated. Only the Shader is switched, keeping the same `.mat` and the references the Renderer holds. For Materials in Packages, built-in Materials and Materials inside an FBX, Omni makes a copy and replaces the references ([Managing Materials](materials.md)) |
 | Material values | Textures with Scale and Offset, colors, numbers, Surface, Alpha Clip, Blend, Cull, ZWrite, Local Keywords, Passes, Instancing, GI, and the default or explicitly set Render Queue |
 | When returning to Standard | Only the Shader field of the Material goes back to the original Shader. Values you changed while logarithmic rendering was active are kept |
 | Camera | Logarithmic Rendering adds RadialCamera and enables it. Returning to Standard disables it. A RadialCamera you added yourself is not deleted |

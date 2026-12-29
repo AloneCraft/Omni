@@ -57,7 +57,7 @@ Omni の写像は、カメラからの**向きを変えず、距離だけを対�
 | Camera Motion Vectors | URP の共有シェーダー | Omni 版の共有シェーダーへ差し替える。写像しないカメラでは標準と同じ計算をする。最初のフレームと履歴が無いときは速度 0。XR 用は対象外 | [ポストプロセス](../02_UserGuide/post-processing.md) |
 | Motion Blur | URP の Motion Blur | URP の Motion Blur は奥行きを見ずに混ぜる。奥行きを見るブラーが要る Scene には `OmniMotionBlur` と `OmniMotionBlurFeature` を使う | [ポストプロセス](../02_UserGuide/post-processing.md) |
 | Picking(Scene View) | Unity の Transform の位置で当たりを判定する | 表示と同じ投影と深度で GPU の ID を描いて判定する。結果を `Hit`・`Miss`・`Unavailable` に分ける | [Picking と選択](picking.md) |
-| シェーダー | URP の元のシェーダー | 利用者の環境で Radial 版を生成する(`Assets/Radial`)。変換できない Material は診断表示にする | [シェーダーの解析・変換・注入](shader-conversion.md) |
+| シェーダー | URP の元のシェーダー | 標準の URP の Radial 版は同梱し、自作などは利用者の環境で生成する(どちらも `Assets/Radial` に置く)。変換できない Material は診断表示にする | [シェーダーの解析・変換・注入](shader-conversion.md) |
 | Rendering Path | Forward、Forward+、Deferred、Deferred+ | Forward と Forward+ だけ。Forward のカメラがある間は Scene BRG を使わない | [Forward と Forward+](../02_UserGuide/forward-and-forward-plus.md) |
 | 2D(Sprite など) | 通常どおり | 写像しない。Logical Transform の下の 2D は、写像するカメラでは描かない | [制限事項](../02_UserGuide/limitations.md) |
 | DOTS／Entities Graphics | 通常どおり | 0.1 では対象外。検出すると切替とビルドを止める | [Fail Closed の方針](fail-closed.md) |

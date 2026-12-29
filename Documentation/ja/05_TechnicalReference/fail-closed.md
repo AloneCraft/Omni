@@ -27,7 +27,7 @@ Omni は、**正しく描けると確かめられない経路では、もっと�
 | --- | --- |
 | Fail Closed | 確かめられないときに、止める・描かない・成功にしない側へ倒すこと |
 | Fail Open | 確かめられないときに、すべて通す側へ倒すこと。Omni では描く量を減らす処理(カリング)と、ハードウェアの Near だけで使う |
-| 対数を使うビルド | ビルドする Scene のどれかが、有効な RadialCamera、RadialCameraToggle、RadialCamera を含む Prefab などの参照、`Assets/Radial` の生成物の参照を持つビルド |
+| 対数を使うビルド | Omni Manager が対数を記録しているビルド、または、ビルドする Scene のどれかが、有効な RadialCamera、RadialCameraToggle、RadialCamera を含む Prefab などの参照、`Assets/Radial` の生成物の参照を持つビルド |
 
 ## 定義
 
@@ -58,7 +58,7 @@ Radial のシェーダーは Shader Model 4.5(OpenGL ES 3.1 相当)を必要と�
 | RadialCamera のカメラの Renderer を解決できない、2D Renderer である、Universal Renderer でない | Forward か Forward+ の Universal Renderer を使う。2D は RadialCamera の無い別のカメラで描く |
 | 有効な SSAO があり、Omni 版の SSAO につながっていない | Omni Manager で対数レンダリングを適用する。対応が必要なら上部の通知を確認する |
 | Screen Space Shadows の Renderer Feature が有効で、Omni 版につながっていない | 同じく接続する |
-| Camera MotionVectors の共有シェーダーが Omni 版でない | 同じタブの Camera MotionVectors の欄で Omni のシェーダーを導入する |
+| Camera MotionVectors の共有シェーダーが Omni 版でない | Omni Manager で対数レンダリングを適用する。対応が必要なら上部の通知を確認する |
 | Render Objects の上書きの Material やシェーダーが Scene BRG と両立しない | エラーの理由に従って上書きを直す |
 | URP Global Settings の Strip Unused Variants が無効 | 有効にする |
 | BatchRendererGroup Variants を Keep All にできない(Omni はScene BRG を含むビルドの間だけ Keep All にして、後で戻す) | Project Settings > Graphics の BatchRendererGroup Variants を Keep All にする |
@@ -137,7 +137,7 @@ Scene View の Picking は、結果を `Hit`、`Miss`、`Unavailable` の 3 つ�
 | --- | --- | --- |
 | ビルド対象と Graphics API の検査 | `Assets/Omni/Core/Editor/Build/OmniBuildTargetCapabilityValidator.cs` | `TryValidate` |
 | URP の必須、Deferred、開発用 Renderer、2D Renderer、SSAO、Screen Space Shadows、Camera MotionVectors、Render Objects の検査 | `Assets/Omni/Core/Editor/Build/OmniForwardRenderingPathValidator.cs` | `OnProcessScene`、`TryValidateBuildTargetRenderers`、`DescribeDevelopmentRenderers`、`ValidateCamera` |
-| Strip Unused Variants、診断表示、BatchRendererGroup Variants、variant の上限 | `Assets/Omni/Core/Editor/Build/OmniShaderBuildPolicy.cs` | `TryValidateStripSetting`、`TryValidateNoDiagnosticState`、`TryValidateBrgStrippingSetting`、`PerStageLimit`(8192)、`TotalLimit`(100000) |
+| Strip Unused Variants、診断表示、BatchRendererGroup Variants、variant の上限 | `Assets/Omni/Core/Editor/Build/OmniShaderBuildPolicy.cs` | `TryValidateStripSetting`、`TryValidateNoDiagnosticState`、`TryValidateBrgStrippingSetting`、`PerStageLimit`(65536)、`TotalLimit`(500000) |
 | 対数を使うビルドの判定 | `Assets/Omni/Core/Converter/OmniBuildRadialScope.cs` | `IsStandardPlayerBuild` |
 | ビルド前の準備と「変換不能」での停止 | `Assets/Omni/Core/Editor/Build/OmniRadialBuildPreparation.cs` | `Prepare` |
 | DOTS の検査 | `Assets/Omni/Core/Editor/Build/OmniDotsRadialGuard.cs` | `TryValidateLoadedScenesForRadial` |

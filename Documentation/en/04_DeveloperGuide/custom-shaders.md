@@ -2,7 +2,7 @@
 id: developer.custom-shaders
 status: draft
 description: The rules for making your own shaders (hand-written ShaderLab / HLSL) work with Omni's logarithmic rendering, how to choose a method, what to do when a shader cannot be converted, and how to confirm that it works.
-translationOf: 0cf3244fb53fd0de
+translationOf: 5641ca8897a9fe6c
 ---
 # Make your own shaders work
 
@@ -24,7 +24,7 @@ This is a guide to drawing your own shaders correctly with logarithmic rendering
 
 | Kind of shader you wrote | Method to choose | Reason and notes |
 | --- | --- | --- |
-| URP HLSL (Unlit, effects) that builds vertices with `TransformObjectToHClip` or `GetVertexPositionInputs` | Leave it to automatic conversion, and only check | The vertex mapping and the Pass for Scene View selection are added. Per-pixel depth is not added |
+| URP HLSL (Unlit, effects) that builds vertices with `TransformObjectToHClip` or `GetVertexPositionInputs` | Leave it to automatic conversion, and only check | The vertex mapping and the Pass for Scene View selection are added. Per-pixel depth is also added to Passes written in the usual form (not to Passes that move vertices, use a geometry shader, or write `SV_Depth` themselves) |
 | URP HLSL that builds vertices with its own matrix (such as `mul(UNITY_MATRIX_VP, …)`) | Fix how it is written | Clip coordinates built with your own matrix are not mapped. Often no warning appears |
 | A custom Lit that computes lighting itself (in the `.shader` or in your own `.hlsl`) | Change it to include URP's Pass files, move it to Shader Graph's Lit, or write it as Unlit | Calling lighting that uses a position, such as `UniversalFragmentPBR`, point lights or shadows, is rejected. A Pass that uses only `GetMainLight()` without shadows can be converted |
 | Built-in style with only CGPROGRAM, Surface Shader, or `UnityCG.cginc` | Move to Shader Graph. If that is too heavy, write a URP HLSL shader under another name and register it as a substitute shader | Rejected. The original shader does not change |
@@ -111,7 +111,7 @@ A conversion-guarantee verdict is not given to your own shaders, so you confirm 
 
 ### Static checks
 
-1. **Look at the Console.** Right after generation, there must be 0 Warnings / Errors for your shader in the `[OmniShaderGen]` and `[RadialConverter]` lines. To redo generation, delete the matching file under `Assets/Radial/User/`, and then switch to logarithmic rendering again at the top of the Omni Manager (editing the shader alone does not regenerate it).
+1. **Look at the Console.** Right after generation, there must be 0 Warnings / Errors for your shader in the `[OmniShaderGen]` and `[RadialConverter]` lines. After you change a `.shader`, press "Update logarithmic Shader" in the Shaders tab or switch again. After you change a `.shadergraph`, delete the matching file under `Assets/Radial/User/` and then switch again (in both cases, editing alone does not regenerate it).
 2. **Open the generated file.** Open the `.shader` under `Assets/Radial/User/` at the path relative to the original Assets, and check the following.
    - Each Pass that calls the vertex function (except `ShadowCaster` and `Meta`) has one `#define OMNI_RADIAL_EXPECT_ACTIVE 1` and one include of `RadialVertexInject.hlsl`.
    - Properties has `_RadialGlobal_UseRadialTransform` (if it is missing, no Pass at all was injected).

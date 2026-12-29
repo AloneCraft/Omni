@@ -62,7 +62,7 @@ URP 17.7 の標準のシェーダーは、霧を画素ごとに、画素の深�
 | 項目 | 意味 | 既定値 | 範囲 |
 | --- | --- | --- | --- |
 | Fog(Lighting ウィンドウ) | 霧の有無、Mode、Color、Start・End、Density | Unity の設定のとおり | Unity の設定のとおり |
-| RadialCamera の論理 Far Clip(`farClip`) | 全画面の霧などが Scene Depth を読むときの、遠くの面の距離(m、論理空間)。何も描かれていない画素(空など)は、この距離にあるものとして読まれる | 約 3.96×10²⁸ m(表せる最大の値で、実質的に無制限) | 論理 Near Clip より大きい値 |
+| RadialCamera の論理 Far Clip(`farClip`) | 全画面の霧などが Scene Depth を読むときの、遠くの面の距離(m、論理空間)。何も描かれていない画素(空など)は、この距離にあるものとして読まれる | 約 3.96×10²⁸ m(表せる最大の値で、実質的に無制限)。Omni Manager が自動で付けたときは、元の Camera の Far | 論理 Near Clip より大きい値 |
 
 ## 設定を変えたときの結果
 

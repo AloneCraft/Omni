@@ -2,7 +2,7 @@
 id: quickstart.omni-manager
 status: draft
 description: How to open the Omni Manager from the Omni Overlay in the Scene View, and how to show the Overlay when it is hidden.
-translationOf: 60f61a5ec40d6b6d
+translationOf: d760a1608a33c56b
 ---
 # Open the Omni Manager
 
@@ -37,7 +37,9 @@ After you close the guide box, you can still show `Omni` from the same `Overlays
 
 ## What you see when the window opens
 
-![Omni Manager with QuickStart loaded. The buttons to switch to logarithmic rendering and restore standard rendering are at the upper left. Notifications are at the upper right. The Materials tab lists four standard Materials.](../../Shared/Images/omni-manager-first-open.png)
+![Omni Manager with QuickStart loaded (screen of an earlier version). The rendering mode switch panel is at the upper left. Notifications are at the upper right. The Materials tab lists four standard Materials.](../../Shared/Images/omni-manager-first-open.png)
+
+This image shows an earlier version. The current version has a "Switch to" list and an "Apply" button in place of the two switch buttons.
 
 Captured in Unity 6000.6.8f1 with URP 17.6.0. The capture environment lacked a validation record, so the switch button is disabled in the image. Check Available now and Notifications for the status in your own project.
 

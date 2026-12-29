@@ -2,7 +2,7 @@
 id: developer.shader-injection
 status: draft
 description: "The entry points of Omni's conversion and injection system that you can use: registering substitute shaders, the confirmation records, the messages that reject a conversion, and where generated files go and how their GUIDs are managed."
-translationOf: 4fbe45e4b28de780
+translationOf: 78d0b53f342cb18e
 ---
 # Using the shader conversion and injection system
 
@@ -30,15 +30,15 @@ Trace a failed shader from input analysis through pass processing to generated-o
 - The references to the original shaders, Shader Graphs, Materials, and Scenes are the **source of truth**.
 - Generated shaders, duplicated Pass files, and generated Materials are **derived files**. Do not fix only the derived files directly. Fix the original and regenerate.
 - A copy does not rewrite the original. If you return to standard rendering, the original shader is used again.
-- If you edit a generated file by hand, the fingerprint of the output no longer matches, and Omni stops overwriting it.
+- Do not edit generated files by hand. Edits to copies of your own shaders are overwritten at the next update. If you edit a bundled version, it no longer matches and cannot be used.
 - After regeneration, GUIDs, Scene and Prefab references, and the Material's RenderQueue, Keywords, Passes, and Properties are kept. A conversion that cannot keep them is not treated as a success.
 
 ### Where generated files go
 
 | Content | Location |
 | --- | --- |
-| Copies of your own shaders and Shader Graphs | `Assets/Radial/User/` (the relative path with the original `Assets/` or `Packages/` removed) |
-| Copies of Shader Graphs from Packages | `Assets/Radial/Packages/<package name>/` |
+| Copies of your own shaders and Shader Graphs | `Assets/Radial/User/` (the relative path with the original `Assets/` removed) |
+| Copies of shaders and Shader Graphs from Packages | `Assets/Radial/Packages/<package name>/` |
 | Duplicated URP Pass files | `Assets/Radial/Hlsl/` (the original logical path is kept) |
 
 The GUIDs of converted Shaders, and of the copies under `Assets/Radial/Hlsl`, are computed only from the GUID of the original Asset and the kind of copy. Omni writes the `.meta` file with that GUID before it writes the file, so even if you commit Materials saved in the logarithmic state, the references do not break in another clone. Missing Shaders are created again when you switch to logarithmic and before a build.

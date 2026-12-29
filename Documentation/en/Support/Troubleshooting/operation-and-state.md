@@ -2,7 +2,7 @@
 id: support.troubleshooting-operation
 status: draft
 description: The causes and fixes for when the Scene returns to standard after saving, the first Play after switching stops, keys do not work without Play, or the Verification Hub shows many Unsupported results.
-translationOf: 9f7c2a9c533580c4
+translationOf: 910df2b72a04f602
 ---
 # Operation and state symptoms
 
@@ -40,11 +40,11 @@ Check the active scene and rendering mode before choosing a symptom below. Compa
 
 ## The Verification Hub shows many "Unsupported" results
 
-- **Symptom**: When you open the Verification Hub, more "Unsupported" items are listed than "Passed".
+- **Symptom**: When you open the Verification Hub in the Omni development project, more "Unsupported" items are listed than "Passed".
 - **Cause**: "Unsupported" means the selected Renderer or execution path cannot be checked in the current environment. It is not a bug. The count increases when optional dependencies are not installed, such as Entities and Cinemachine.
 - **How to check**: For each Case, the reason it cannot be checked is shown.
 - **Fix**: Install only the dependencies of the features you use. You can ignore the Unsupported results for features you do not use.
-- **In standard Unity**: The Verification Hub is a verification tool of Omni. It does not exist in standard Unity.
+- **In standard Unity**: The Verification Hub is a tool of the Omni development project. It is not in standard Unity or in the distributed packages.
 
 ## Related
 

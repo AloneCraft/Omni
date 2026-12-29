@@ -2,7 +2,7 @@
 id: guide.depth-fade
 status: draft
 description: How effects that use the Scene Depth node of Shader Graph (transparent water edges, highlighted intersections and so on) are handled under logarithmic rendering. The difference between an object's Graph and a full-screen Graph, how to use them, and the range that has not been checked.
-translationOf: e13f0b5b2fdd2a22
+translationOf: 8d8f7444ef08c0ec
 ---
 # Depth fade (effects that read scene depth)
 
@@ -79,7 +79,7 @@ Depth Fade has no Omni settings. The following are standard URP settings.
 | --- | --- | --- | --- |
 | Sampling Mode of the Scene Depth node | Eye (forward depth in metres), Linear01 (0 to 1), Raw (encoded with the Graph’s depth parameters) | As set in Shader Graph | Eye, Linear01, Raw |
 | Depth Texture of the Camera | Needed to read Scene Depth | As set in the Camera | On or off |
-| Logical Far Clip of RadialCamera (`farClip`) | In a full-screen Graph, decides the basis of Linear01 and the distance of pixels where nothing is drawn | About 3.96×10²⁸ m (practically unlimited) | A value larger than the logical Near Clip |
+| Logical Far Clip of RadialCamera (`farClip`) | In a full-screen Graph, decides the basis of Linear01 and the distance of pixels where nothing is drawn | About 3.96×10²⁸ m (practically unlimited). When Omni Manager adds the component automatically, it is the Far of the original Camera | A value larger than the logical Near Clip |
 
 ## Result of changing the settings
 

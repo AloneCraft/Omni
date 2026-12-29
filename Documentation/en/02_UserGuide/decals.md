@@ -2,7 +2,7 @@
 id: guide.decals
 status: draft
 description: How to use the URP Decal Projector with Logarithmic Rendering, the supported uses (verification Scenes Decal_*), the conditions for your own Decal Shader Graph, and how to check when nothing is drawn.
-translationOf: 3499e28cc9af1bc0
+translationOf: 8a7c389d1c8bc921
 ---
 # Decals
 
@@ -74,7 +74,7 @@ Conversion stops unless your own Decal Graph meets these conditions.
 - Either Affect Base Color or Affect Emission is enabled.
 - There is only one Alpha block.
 
-For details, see [Making your own shaders work with logarithmic rendering](shader-conversion.md) and [Shader Graph](shader-graph.md).
+For details, see [Making your own shaders work with logarithmic rendering](../04_DeveloperGuide/custom-shaders.md) and [Shader Graph](shader-graph.md).
 
 ## Result of changing the settings
 
@@ -91,7 +91,7 @@ For details, see [Making your own shaders work with logarithmic rendering](shade
 
 Check in this order.
 
-1. In the Material list of the Omni Manager, check whether the Decal Material shows the diagnostic display (yellow-and-black stripes). If it does, it could not be converted.
+1. Check that the switch to logarithmic rendering did not stop. If a Decal cannot be converted, Omni stops the switch without changing anything and shows the reason in the Omni Manager notifications and the Console.
 2. Check that the URP Renderer contains the Decal Renderer Feature (a precondition of standard URP).
 3. Check that the Rendering Path is Forward or Forward+. Deferred / Deferred+ is not supported ([Forward and Forward+](forward-and-forward-plus.md)).
 4. Open a verification Scene (such as `Decal_ProjectedChecker`) and see whether the projection appears in the standard and logarithmic columns. If it does not appear there either, the cause may be your environment.

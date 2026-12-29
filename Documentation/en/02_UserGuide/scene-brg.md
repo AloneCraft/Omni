@@ -2,7 +2,7 @@
 id: guide.scene-brg
 status: draft
 description: What Scene BRG (batched rendering) draws in batches, which Renderers are included and which are not, how to prepare BRG Materials, and how to tell whether it is on or off.
-translationOf: b34bbc553ad946fd
+translationOf: db36c95e94138868
 ---
 # Scene BRG (batched rendering)
 
@@ -93,6 +93,7 @@ Scene BRG automatically collects the Mesh Renderers of the loaded normal Scenes.
 | `RadialIdentityWarp` is attached | There is no mechanism to switch to the identity for each Instance |
 | Listed in a `LODGroup` on the same GameObject or one of its ancestors | Excluded from automatic Scene BRG registration so regular rendering preserves Unity's LOD selection and CrossFade |
 | A SpeedTree Material (URP's SpeedTree 7, SpeedTree 7 Billboard, SpeedTree 8 and their logarithmic variants) | It falls outside the rules of the SRP Batcher, and BatchRendererGroup refuses to draw it |
+| Uses a Shader Graph Material that depends on the SpeedTree 8 or 9 wind HLSL | Wind history and the Scene BRG transforms use the same DOTS constant buffer |
 | It has more Materials than its Mesh has Submeshes (except in a static batch) | Unity draws the extra Materials on top of the last Submesh. Batched rendering draws only one Material for each Submesh |
 | A patch that is rebuilt every time near a long triangle (`OmniNearPatch`) | Its shape keeps changing |
 | It is under a hidden GameObject that is not saved | Not a target of automatic collection |
@@ -183,7 +184,7 @@ When Play starts, the same verification is done while still in edit mode. If it 
 
 ## Result of changing the settings
 
-- When the look does not change although you rewrote a Material value in Edit Mode, the BRG Material is still old. Changes that are not saved are not reflected in the copy. Press "Re-check and regenerate". If you only rewrite Material properties, they are reflected without pressing it.
+- When the look does not change although you rewrote a Material value in Edit Mode, the BRG Material is still old. Changes that are not saved are not reflected in the copy. Press "Check open Scenes and rebuild batched-rendering Materials when needed". If you save the Material, the changes are reflected without pressing it.
 - For changes made during Play and in a Player, see "Changing Renderers and Materials at run time" above.
 - When you attach `RadialSceneBatchRendererExclusion`, only that Renderer uses normal rendering.
 

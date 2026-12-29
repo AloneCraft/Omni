@@ -2,7 +2,7 @@
 id: advanced.giant-and-tiny
 status: draft
 description: Steps for showing a 30 nm object and a 1 m object on the same screen. It explains, with the mapping formula and the values of a verification Scene, why you make the logical near small and raise the View Scale.
-translationOf: ec97471fb5d75f68
+translationOf: 4426482dcd81e1c6
 ---
 # Mix giant and tiny objects
 
@@ -100,7 +100,7 @@ If M stays small, the bend distance $1/M$ becomes larger than the distance to Ti
 
 - To make giant and tiny objects coexist, have the Logical Transform hold position and scale in Logical coordinates. Values put into the Unity Transform are floats, so a size of 30 nm cannot be represented.
 - An object made a child of a standard Transform does not have the precision described here. For how to build the hierarchy, see [Build a large world](large-world.md).
-- Making the logical near small changes the draw range of nearby objects. Objects closer than the logical near may remain, near the center of the screen, in front of the near plane (the center under-clip). Details are in [View Scale, near and far](../05_TechnicalReference/view-scale-and-clipping.md).
+- Making the logical near small changes the draw range of nearby objects. Objects closer than the logical near may remain, near the center of the screen, in front of the near plane (the center under-clip). Converted URP Lit and similar shaders clip at the logical near per pixel, so nothing remains with them. Details are in [View Scale, near and far](../05_TechnicalReference/view-scale-and-clipping.md).
 - Support for lighting such as shadows, reflections and Light Probes differs by Scene. See [Lighting](../02_UserGuide/lighting.md).
 - The values are examples taken from the verification Scene. Measured performance and rendering quality figures are not listed.
 

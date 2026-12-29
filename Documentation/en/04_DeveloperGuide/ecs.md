@@ -2,7 +2,7 @@
 id: developer.ecs
 status: draft
 description: ECS (DOTS) and Entities Graphics are not supported by logarithmic rendering in Omni 0.1, and both the switch and the Player Build stop. This page separates what is implemented, the research demos, and the 0.2.0 plan.
-translationOf: d3636f0d49ea58d7
+translationOf: 22f33e0f18564507
 ---
 # Working with ECS (DOTS)
 
@@ -20,7 +20,7 @@ In standard Unity, DOTS and Entities Graphics work normally. Only Omni's logarit
 
 What you do: put DOTS objects in a separate Scene, or treat them as outside the scope of 0.1. In an environment where the Entities package is not installed, this check always passes.
 
-The state is also described in [Known issues](../Support/KnownIssues/index.md).
+The state is also described in [Limitations](../02_UserGuide/limitations.md).
 
 ## Paths you can use with DOTS in 0.1
 

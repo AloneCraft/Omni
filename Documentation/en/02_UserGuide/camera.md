@@ -2,7 +2,7 @@
 id: guide.camera
 status: draft
 description: RadialCamera's logical near, logical far and View Scale, how to read the Inspector diagnostics, switching between Standard and Logarithmic with RadialCameraToggle, cameras to exclude from the switch, and how multiple cameras are handled.
-translationOf: 2de3d47f93370e4b
+translationOf: 23e21a11dc1cfc90
 ---
 # Managing cameras
 
@@ -69,8 +69,8 @@ When you want to keep a Camera that draws as standard Unity, attach `Omni/Radial
 
 | Setting | Meaning | Default | Range |
 | --- | --- | --- | --- |
-| Near | The logical near. How many meters in logical space the near plane of the Camera stands for | 0.3 m (the same as the default Near of a Unity Camera) | A positive value. 0 or less is rounded to the default |
-| Far | The logical far. Objects farther than this are not drawn | The Logical upper limit (about 3.96×10²⁸ m) | A positive value greater than Near. 0 or less is rounded to the default |
+| Near | The logical near. How many meters in logical space the near plane of the Camera stands for | The Near of the Camera it is added to (0.3 m by Unity's default) | A positive value. 0 is treated as the Camera's Near, and a negative value as 0.3 m |
+| Far | The logical far. Objects farther than this are not drawn | The Logical upper limit (about 3.96×10²⁸ m). When Omni Manager adds the component automatically, it is the Far of the original Camera | A positive value greater than Near. 0 or less is rounded to the default |
 
 - Near and Far are distances in logical space, in m. They are separate values from the Unity Camera's "Clipping Planes" (render space).
 - If Far is Near or less, the range to draw is empty. A warning "Far must be greater than Near." appears in the Inspector.
@@ -116,7 +116,7 @@ The "Diagnostics" of the RadialCamera Inspector is read-only. It shows the value
 
 #### Center Under-clip
 
-The logarithmic mapping also compresses the very near range, so a single hardware near plane cannot represent the logical near plane exactly. Omni places the hardware near on the safe side so that the corners are not over-clipped. For this reason drawing is never over-clipped, but at the center of the screen the shape slightly in front of the logical near remains. That proportion is the "Center Under-clip". With orthographic projection no mapping is applied, so the planes match.
+The logarithmic mapping also compresses the very near range, so a single hardware near plane cannot represent the logical near plane exactly. Omni places the hardware near on the safe side so that the corners are not over-clipped. For this reason drawing is never over-clipped, but at the center of the screen the shape slightly in front of the logical near remains. That proportion is the "Center Under-clip". Converted URP Lit and similar shaders clip at the logical near per pixel, so nothing remains with them. With orthographic projection no mapping is applied, so the planes match.
 
 ### RadialCameraToggle
 
@@ -150,7 +150,7 @@ The button shows "Logarithmic Rendering: ON" or "Logarithmic Rendering: OFF". Wh
 - An object with a Standard Material placed under a Logical Transform is not shown on the screen of a Camera whose RadialCamera is enabled. Switch to Logarithmic first.
 - Whether you reopen the Scene without saving, open another Scene, or build, a RadialCamera that the Omni Manager added automatically is not saved in the Scene. While Logarithmic Rendering is recorded, Omni adds it again when you open, when you play, and when you build.
 - Cameras that are not targets of the switch are hidden Cameras that are not saved (such as the internal Camera of the Scene View), the frame Camera of an observer Rig, and Cameras with `RadialSwitchExcludedCamera` attached.
-- If the logical near is 0 or less, the mapping does not hold, so it is rounded to the default and drawn.
+- If the logical near is 0 or less, the mapping does not hold. 0 is drawn as the Camera's Near, and a negative value as 0.3 m.
 
 ## Related
 

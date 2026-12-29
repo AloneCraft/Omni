@@ -2,7 +2,7 @@
 id: quickstart.switch-to-radial
 status: draft
 description: How to choose logarithmic rendering in the Omni Manager, review the changes and apply them, what gets created, and how to return to standard rendering.
-translationOf: 4f9623e76cbb1fe0
+translationOf: ca84c500116e8839
 ---
 # Switch to logarithmic rendering (convert materials)
 
@@ -50,7 +50,7 @@ To close the review window, press `Back`.
 
 1. Review the changes and press `Apply Logarithmic Rendering`. If the selected targets include Shaders that need conversion and the converter is not yet ready for this environment, the button reads `Apply converter and switch`.
 2. Wait until the process finishes. During the process, the Omni Manager shows `Processing...`.
-3. When it finishes, the `Open Scenes` row changes to `Logarithmic`. If some Materials cannot be converted, it shows `Logarithmic (warnings N)`.
+3. When it finishes, the `Switch to` field shows `Logarithmic Rendering`. If some Materials cannot be converted, it shows `Logarithmic (warnings N)`.
 
 Omni checks Unity and the URP and related packages resolved for the project. When bundled Shaders cover the selected targets, switching needs no converter C# compilation. If both the converter and Grass need preparation, Unity compiles them together and the switch continues automatically after reload. If the scope, scenes or converter changes, review the updated changes.
 
@@ -93,7 +93,7 @@ To check how it looks, see [Check the result](check-result.md). To check for Mat
 
 ## If something goes wrong
 
-- A `RadialCamera` is a change to the Scene. If you reopen the Scene without saving, it is lost. After the switch completes, Omni records the chosen mode. When a Scene is opened, when Play starts, and when you build, Omni adds `RadialCamera` automatically. A `RadialCamera` added automatically is not written out even if you save the Scene. To keep it, add it by hand and save. For details, see [Materials tab](../02_UserGuide/omni-manager-materials.md).
+- A `RadialCamera` is a change to the Scene. If you reopen the Scene without saving, it is lost. After the switch completes, Omni records the chosen mode. When a Scene is opened, when Play starts, and when you build, Omni adds `RadialCamera` automatically. A `RadialCamera` added automatically is not written out even if you save the Scene. To keep it, add it by hand and save. For details, see [Omni Manager overview](../02_UserGuide/omni-manager.md).
 - If the switch stops before it applies, the reason appears in the Omni Manager notifications.
 - If conversion does not finish, or nothing appears on screen, see [Troubleshooting](../Support/Troubleshooting/index.md).
 

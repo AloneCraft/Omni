@@ -2,13 +2,13 @@
 id: technical.performance
 status: draft
 description: The work Omni's logarithmic rendering adds compared with standard URP rendering (CPU, vertices, pixels, build), measured results for overdraw, and how to measure performance.
-translationOf: 80d1ef12ead40112
+translationOf: 70888e38ea49f4f0
 ---
 # Performance characteristics and benchmarks
 
 This page explains **where Omni's logarithmic rendering adds work** compared with standard URP rendering, and shows how to measure it in your own Scene.
 
-**About numbers**: Only the load of overdraw (drawing many layers on the same pixel) has been measured. The results are in [Measured overdraw](#measured-overdraw). For the other items, only how the cost grows is described.
+**About numbers**: This page gives measured values only for the load of overdraw (drawing many layers on the same pixel). The CPU load of Scene BRG has also been measured ([Performance](../02_UserGuide/performance.md)). The overdraw results are in [Measured overdraw](#measured-overdraw). For the other items, only how the cost grows is described.
 
 ## Key points
 

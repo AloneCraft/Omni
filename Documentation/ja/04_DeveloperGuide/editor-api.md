@@ -21,14 +21,14 @@ description: "ビルドスクリプトから対数版を準備する、描画方
 ## 前提
 
 - 3 つとも、Editor のアセンブリにあります。`OmniRadialBuildPreparation` は Omni.Editor アセンブリ(名前空間は Omni.Editor.Build)、`OmniRenderingModeSettings` と `OmniIssueReport` は Omni.Manager アセンブリ(名前空間は Omni.Editor.Manager と Omni.Editor.Manager.Issues)にあります。独自の asmdef から呼ぶときは、その asmdef に参照を足してください。
-- 標準の URP Shader の対数版は、版の組ごとに配布物へ同梱しています。使う時は、利用者の環境の `Assets/Radial`(Git で追跡しない)へ入れます。そのため、新しく取得したプロジェクトや CI の作業ツリーでは、ビルドの前に用意する必要があります。
+- 標準の URP Shader の対数版は、版の組ごとに配布物へ同梱しています。使う時は、利用者の環境の `Assets/Radial` へ入れます。`Assets/Radial` はバージョン管理に入れてください([プロジェクトに作られるファイル](../APIReference/Configuration/project-files.md))。入れずに取得したプロジェクトや CI の作業ツリーでは、ビルドの前に用意する必要があります。
 
 ## ビルドスクリプトから対数版を準備する
 
 `OmniRadialBuildPreparation.Prepare(scenePaths)` は、対数描画が要るビルドの前に、次のことをします。
 
 1. Material、Scene、Prefab が参照しているのに無くなった、対数版の Shader と、Omni が作る Material の複製を、同じ GUID で作り直す。
-2. 標準の URP Shader の対数版を、いまの変換器で作り直す。
+2. 標準の URP Shader の対数版を確かめ、足りない物を用意する。同梱の対数版は、作り直さずに使う。
 3. 変換保証の判定(保証済み、検査のみ合格、変換不能)を、ビルドのログに系統ごとに 1 行で出す。
 4. 作れない、または「変換不能」の判定があるときは、`BuildFailedException` を投げる。ビルドを始めてはいけない状態です。
 

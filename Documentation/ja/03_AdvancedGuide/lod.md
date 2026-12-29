@@ -86,7 +86,7 @@ Terrain の木(LODGroup を持つもの)は、Omni が描画の準備で作る L
 3. 1 つ目は原点の近く(安全域の内側)、2 つ目は原点から 10 万 m 以上離れた場所(安全域の外側)に置きます。
 4. 対数レンダリングへ切り替え([対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md))、カメラを近づけながら、色が変わる距離を記録します。
 5. 上の式で求めた距離と、比べます。2 つの置き場所で、同じ距離で切り替わるなら、仮説と合います。
-6. Scene BRG を使う Scene(Forward+)と、使わない Scene(Forward)で、同じ結果になるかも比べます。
+6. Scene BRG を使う Scene(Forward+)でも、同じ結果になることを確かめます。`LODGroup` の Renderer は Scene BRG から外れ、どちらの Scene でも通常の描画になるためです。
 
 ## 別枠: 実験的機能の VirtualObject
 
@@ -100,7 +100,7 @@ VirtualObject(VO)は、物体が画面の上で何画素に見えるかで、描
 - 段の揺れ止め(`hysteresis`)の既定は 1.25 です。
 - VirtualObject は、Inspector で段の一覧を作る `VirtualObjectBehaviour` と、コードで使う `VirtualObjectSelector` が入口です。
 
-入れ方と使い方は[実験的機能](../02_UserGuide/experimental-features.md)の VirtualObject の節にあります。VoidMegastructure デモ(`Assets/Omni/Experimental/Demos/VoidMegastructure/VoidMegastructure.unity`)が、区画ごとに VO を 1 つ使っています。
+入れ方と使い方は[実験的機能](../02_UserGuide/experimental-features.md)の VirtualObject の節にあります。VoidMegastructure デモ(`Assets/Samples/Omni Experimental/<版>/Void Megastructure and Debris/VoidMegastructure/VoidMegastructure.unity`)が、区画ごとに VO を 1 つ使っています。
 
 ## 設定の理由
 

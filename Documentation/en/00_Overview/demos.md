@@ -2,7 +2,7 @@
 id: overview.demos
 status: draft
 description: This page introduces the demos included with Omni (EarthToMoon, SolarSystem, CosmicScale, CosmicHierarchy, CosmicEvents) and the experimental demos. It explains what you can see, which package each one is in, and where to start.
-translationOf: 968c5693ab099898
+translationOf: d8ba908f13aaa4bc
 ---
 # Demo scenes
 
@@ -15,7 +15,7 @@ To explore the demos in an existing project, [install the required packages](../
 The demos are distributed in the **standard rendering state**. This lets you try the steps for switching from standard to logarithmic rendering in the demo. When you open a Scene, guidance appears in the Scene View.
 
 1. Open the Omni Manager from the Omni Overlay in the Scene View.
-2. Press "Switch to Logarithmic Rendering" at the top.
+2. At the top, in "Switch to", choose "Logarithmic Rendering" and press "Apply".
 3. Check the targets, and press "Apply Logarithmic Rendering".
 4. To go back, select "Standard Rendering" and apply it using the same steps.
 
@@ -86,7 +86,7 @@ The VoidDebris and DOTS demos need Unity packages such as Entities. If they are 
 | VoidMegastructure, VoidDebris, DOTS Radial | Omni Experimental (Samples tab in the Package Manager) |
 | Quick Start (a small example) | Core Samples / Omni Samples |
 
-The demo project also includes a Moon Scene. It is not counted as one of the public demos.
+The demo project also includes Moon and Earth2 Scenes. They are not counted among the public demos.
 
 For the detailed structure of the packages, see [What is in the box](packages.md). The demos are distributed under a non-commercial license. Read the document included with the demo for the full license text.
 

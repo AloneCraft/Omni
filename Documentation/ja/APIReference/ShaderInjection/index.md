@@ -124,7 +124,7 @@ Create メニューから作る資産です。型の詳しい項目は、生成�
 | Packages 由来の Shader Graph の写し | `Assets/Radial/Packages/<パッケージ名>/` |
 | 複製した URP の Pass ファイル | `Assets/Radial/Hlsl/` |
 
-変換した Shader と HLSL の写しの GUID は、元の Asset の GUID から計算し、書き出す前に `.meta` へ書きます。生成物を手で編集すると、出力の指紋が合わなくなり、上書きが止まります。
+変換した Shader と HLSL の写しの GUID は、元の Asset の GUID から計算し、書き出す前に `.meta` へ書きます。生成物は手で編集しません。自作の Shader の写しへの編集は、次の更新で上書きされます。
 
 ## 根拠にしたソース
 

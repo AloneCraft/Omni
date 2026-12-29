@@ -29,15 +29,15 @@ Omni は、対数描画へ切り替えるときに、シェーダーと Shader G
 - 元のシェーダー、Shader Graph、Material、Scene の参照が、**正本**です。
 - 生成されたシェーダー、複製した Pass ファイル、生成 Material は**派生物**です。派生物だけを直接直さず、元を直して再生成します。
 - 写しは元を書き換えません。標準レンダリングへ戻すと、元のシェーダーへ戻ります。
-- 生成物を手で編集すると、出力の指紋が合わなくなり、Omni は上書きを止めます。
+- 生成物は手で編集しません。自作のシェーダーの写しへの編集は、次の更新で上書きされます。同梱の対数版を編集すると、中身が合わないとして使えなくなります。
 - 再生成のあとも、GUID、Scene と Prefab の参照、Material の RenderQueue、Keywords、Pass、Properties は保たれます。保てない変換は成功として扱われません。
 
 ### 生成物の置き場
 
 | 内容 | 場所 |
 | --- | --- |
-| 自作のシェーダー・Shader Graph の写し | `Assets/Radial/User/`(元の `Assets/` か `Packages/` を外した相対パス) |
-| Packages 由来の Shader Graph の写し | `Assets/Radial/Packages/<パッケージ名>/` |
+| 自作のシェーダー・Shader Graph の写し | `Assets/Radial/User/`(元の `Assets/` を外した相対パス) |
+| Packages 由来のシェーダー・Shader Graph の写し | `Assets/Radial/Packages/<パッケージ名>/` |
 | 複製した URP の Pass ファイル | `Assets/Radial/Hlsl/`(元の論理パスを保つ) |
 
 変換した Shader と、`Assets/Radial/Hlsl` の写しの GUID は、元の Asset の GUID と、写しの種類だけから計算します。書き出す前に、その GUID で `.meta` を書くので、対数の状態で保存した Material をコミットしても、別のクローンで参照が切れません。足りない Shader は、対数へ切り替えるときと、ビルドの前に、作り直します。

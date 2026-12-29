@@ -2,7 +2,7 @@
 id: overview.standard-vs-omni
 status: draft
 description: This page compares standard Unity rendering (URP) and Omni's logarithmic rendering in a table, showing what changes and what stays the same. It also explains how to view the same Scene side by side.
-translationOf: ecd65842441eae78
+translationOf: 303de12f3942734e
 ---
 # How Omni differs from standard Unity rendering
 
@@ -35,7 +35,7 @@ Even when you use Omni's logarithmic rendering, **the way things look up close d
 
 ## How heavy the drawing is
 
-Logarithmic rendering adds the calculation that compresses objects to the vertex and pixel processing. This page does not include measured values compared with standard rendering, because the conditions (machine, Scene, resolution) differ for each work. Switch between standard and logarithmic rendering in your own work to check.
+Logarithmic rendering adds the calculation that compresses objects to the vertex and pixel processing. Measured values compared with standard rendering are published only for an overdraw test, in [Performance characteristics and benchmarks](../05_TechnicalReference/performance.md). There are none for ordinary Scenes, because the conditions (machine, Scene, resolution) differ for each work. Switch between standard and logarithmic rendering in your own work to check.
 
 ## See the difference yourself
 
@@ -43,7 +43,7 @@ You can compare the same Scene in standard and logarithmic rendering by using th
 
 1. In the Package Manager, import Quick Start from `In Project > Omni > Samples` and open `QuickStart.unity`.
 2. Press "Show the Omni Overlay location" in the guidance in the Scene View, and open the Omni Manager shown in the frame.
-3. Press "Switch to Logarithmic Rendering" at the top and apply it from the confirmation window.
+3. At the top, in "Switch to", choose "Logarithmic Rendering" and press "Apply". Then apply it from the confirmation window.
 4. Compare a nearby object with a distant star. When you are done, select "Standard Rendering" and go back using the same steps.
 
 For detailed steps, see [Quick Start](../01_QuickStart/index.md).

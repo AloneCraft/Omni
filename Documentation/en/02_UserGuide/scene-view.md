@@ -2,7 +2,7 @@
 id: guide.scene-view
 status: draft
 description: "The Omni Overlay in the Scene View: moving and focusing (the F key), selection and Picking, and comparison display of Standard and Logarithmic (objective and subjective, before and after the warp)."
-translationOf: 37934aeda169a964
+translationOf: d93abadd51bd77b6
 ---
 # Working in the Scene View
 
@@ -99,18 +99,18 @@ The following items appear only while a RadialCamera is chosen.
 
 ### The coordinate fields
 
-The coordinate fields of the Overlay show the Logical position and angles, which are the source of truth. They do not show the values of the Unity Transform (the finite copy). When you enter a value and press Enter, the Camera moves to that position. Enter the position as a finite decimal number or in scientific notation.
+The coordinate fields of the Overlay show the Logical position and angles, which are the source of truth. They do not show the values of the Unity Transform (the finite copy). When you enter a value and press Enter, the Camera moves to that position. Enter the position as a finite decimal number or in scientific notation. You can also add a unit (`km`, `au`, `ly` and so on). Note that `1 m` (with a space) is 1 metre and `1m` (without a space) is 1 millimetre ([Place objects](../01_QuickStart/place-objects.md)).
 
-### The Omni Settings Overlay
+### "Controls and Display" in the Omni Overlay
 
-In the "Omni Settings" Overlay, you change the detailed settings of the viewpoint operations.
+Open "Controls and Display" in the Omni Overlay to change the detailed settings of the viewpoint operations.
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
-| Show Safety Boundary Faces | Shows the finite safety boundary of the Scene View as semi-transparent faces in X, Y and Z. For normal editing, leave it off | Check on the screen |
-| Grid Base (10^n m) | The base size (lower limit) of one grid cell. It thins out in powers of 10 to match the apparent spacing on the screen | Check on the screen |
-| Flight speed | When nothing is selected, the standard Unity Speed. When something is selected, the speed step (one step is double. Here from -10 to +10) | Check on the screen |
-| Flight Time to Target (s) | When something is selected, makes the speed such that the distance to the surface is covered in about this many seconds | Check on the screen |
+| Show Safety Boundary Faces | Shows the finite safety boundary of the Scene View as semi-transparent faces in X, Y and Z. For normal editing, leave it off | Off |
+| Grid Base (10^n m) | The base size (lower limit) of one grid cell. It thins out in powers of 10 to match the apparent spacing on the screen | 0 (1 m) |
+| Flight speed | When nothing is selected, the standard Unity Speed. When something is selected, the speed step (one step is double. Here from -10 to +10) | With nothing selected, Unity's setting. Check the speed step for a selection on the screen |
+| Flight Time to Target (s) | When something is selected, makes the speed such that the distance to the surface is covered in about this many seconds | 2.5 seconds |
 | Wheel Approach per Notch | When something is selected, the proportion by which one notch shortens the remaining distance to the surface | Shorten by 5% (leave 95%) |
 | Invert Look X, Invert Look Y | Inverts the direction of looking around with the right button | Off |
 | Reset Grid to Defaults | Returns the display and color of the plane to the defaults | None |
@@ -127,7 +127,7 @@ The basis of rotation when you look around with the right button.
 | View Lock | Always uses the camera's up direction at the moment you pressed the right button for horizontal rotation |
 | Roll Lock | Keeps the tilt at the moment you pressed the right button and changes only the pitch and yaw. The pitch stops at ±89.9° |
 
-Check the default value on the screen.
+The default is World Lock.
 
 ## What happens when you change a setting
 

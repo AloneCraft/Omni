@@ -2,7 +2,7 @@
 id: quickstart.check-result
 status: draft
 description: Press Play and check that near and distant objects are visible at the same time. How to compare with standard rendering, and where to look when the result differs.
-translationOf: 60d1e4ea0e60784f
+translationOf: c86a858df0deeb31
 ---
 # Check the result
 
@@ -11,7 +11,7 @@ Press Play and check that the nearby sphere and the distant bodies are visible i
 ## Prerequisites
 
 - You have completed [Place objects](place-objects.md).
-- In the switch panel of the Omni Manager, the `Open Scenes` row is `Logarithmic`.
+- In the switch panel of the Omni Manager, the `Open Scene cameras` row shows `Logarithmic Rendering`.
 
 ## Steps
 

@@ -2,7 +2,7 @@
 id: quickstart.camera
 status: draft
 description: Check the RadialCamera Inspector on a Camera, and learn that you only need to set the logical near and logical far values.
-translationOf: 24aace10e6044bfb
+translationOf: f87750c323dbb5b0
 ---
 # Set up the camera
 
@@ -10,7 +10,7 @@ A Camera that draws with logarithmic rendering has a `RadialCamera`. You only se
 
 ## See where the Near you set clips
 
-Before editing the Quick Start scene, move Near in the diagram. The blue line is the Near you set; the dashed line is where clipping actually happens. At the screen centre, drawing starts slightly closer than the value you set.
+Before editing the Quick Start scene, move Near in the diagram. The blue line is the Near you set; the dashed line is where clipping actually happens. At the screen centre, drawing starts slightly closer than the value you set. Converted URP Lit and similar shaders clip at the logical near per pixel, so nothing remains with them.
 
 <iframe class="omni-interactive" src="../../Shared/Interactive/view-scale-explorer/index.html" title="See where the Near you set clips" loading="lazy" height="820"></iframe>
 
@@ -20,8 +20,8 @@ Before editing the Quick Start scene, move Near in the diagram. The blue line is
 
 | Item | Meaning | Default |
 | --- | --- | --- |
-| Near (logical near) | The distance in logical space that the Camera's near clip plane represents, in m. The smaller it is, the more the near area is magnified | `0.3` |
-| Far (logical far) | The upper limit of the logical distance to draw. Objects farther than this are not drawn | The largest representable value (about 3.96 × 10^28 m), which is effectively unlimited |
+| Near (logical near) | The distance in logical space that the Camera's near clip plane represents, in m. The smaller it is, the more the near area is magnified | The Near of the Camera it is added to (`0.3` by Unity's default) |
+| Far (logical far) | The upper limit of the logical distance to draw. Objects farther than this are not drawn | The largest representable value (about 3.96 × 10^28 m), which is effectively unlimited. When Omni Manager adds the component automatically, it is the Far of the original Camera |
 
 - Both values are distances in logical space, before the mapping. The Camera's `Clipping Planes` in Unity are distances in render space, after the mapping, so they are different values.
 - The magnification M (View Scale) is decided automatically by `Camera Near Clip Plane ÷ logical near`. There is no field to enter it.
@@ -72,7 +72,7 @@ For example, when the Camera's near clip plane is `0.1` and the logical near is 
 
 - If you see `Far must be larger than Near.`, make `Far` larger than `Near`. The range to draw is empty.
 - A warning also appears if `Near` or `Far` is 0 or less. Use positive values.
-- If objects seem to be clipped closer than the distance you set, check `Camera Near Clip` and `Logical Near Clip` in `Diagnostics`. With perspective projection, the logical near plane cannot be represented by one hardware plane, so a small part of an object nearer than the near value can remain at the center of the screen (`Center Under-clip`). The amount is shown in `Diagnostics`.
+- If objects seem to be clipped closer than the distance you set, check `Camera Near Clip` and `Logical Near Clip` in `Diagnostics`. With perspective projection, the logical near plane cannot be represented by one hardware plane, so a small part of an object nearer than the near value can remain at the center of the screen (`Center Under-clip`). Converted URP Lit and similar shaders clip at the logical near per pixel, so nothing remains with them. The amount is shown in `Diagnostics`.
 
 ## Related
 

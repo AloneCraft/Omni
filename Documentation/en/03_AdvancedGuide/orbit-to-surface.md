@@ -2,7 +2,7 @@
 id: advanced.orbit-to-surface
 status: draft
 description: Using the Moon demo as teaching material, this page explains how to approach continuously from orbital height down to the sand and rocks of the surface (automatic choice of terrain detail, fetching heights, a logical near proportional to altitude, and advancing at the pace the ground can keep up with). It requires the experimental VirtualGeometry.
-translationOf: 595f3b20a7030eb8
+translationOf: edf6c16f965071c8
 ---
 # Descend from orbit to the surface
 
@@ -12,7 +12,7 @@ The Moon demo (`Assets/Samples/Omni/<version>/Demos/Moon/Moon.unity`) approaches
 
 ## What you will build
 
-It starts with the round shape of the whole Moon. As the altitude drops, mountains and craters come into view, and finally, just above the ground, you see the bumps of the sand and the horizon. One orbit takes about 3 minutes, and the distance to the camera changes from 5,000 km to 2 m.
+It starts with the round shape of the whole Moon. As the altitude drops, mountains and craters come into view, and finally, just above the ground, you see the bumps of the sand and the horizon. One orbit takes about 3 minutes, and the distance to the camera changes from 5,000 km to 1 cm.
 
 These WebGPU captures are from the Moon demo. The orbital silhouette gives way to a horizon and local relief. In the walkthrough, track camera altitude separately from terrain data loading.
 

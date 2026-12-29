@@ -2,7 +2,7 @@
 id: guide.shader-conversion
 status: draft
 description: "What shader conversion does from the user's point of view: when it runs, what it adds, where the output goes, and how failure looks. For the rules on how to write shaders, it points to the Developer Guide."
-translationOf: 562f923e3ca10107
+translationOf: f1f9068b0d3f9378
 ---
 # Shader conversion
 
@@ -22,7 +22,7 @@ A standard Shader draws by placing vertices at their standard positions. To draw
 
 Normally you do nothing. When you switch to Logarithmic Rendering in the Omni Manager, only the Shaders that are needed are created automatically. No manual advance generation is needed.
 
-1. In the Omni Manager, press "Switch to Logarithmic Rendering".
+1. In "Switch to" of the Omni Manager, choose "Logarithmic Rendering" and press "Apply".
 2. Read the contents in the confirmation window and press "Apply Logarithmic Rendering".
 3. Check the state of the created Shaders in the [Shaders tab](omni-manager-shaders.md).
 
@@ -31,7 +31,7 @@ Normally you do nothing. When you switch to Logarithmic Rendering in the Omni Ma
 | Situation | Conversion |
 | --- | --- |
 | Switching from Standard to Logarithmic | Runs. Only the Shaders that are needed |
-| Before a Player build that uses logarithmic rendering | Runs. The logarithmic versions are recreated with the current converter |
+| Before a Player build that uses logarithmic rendering | Runs. Missing logarithmic versions are created. Bundled versions are used as they are. If you changed your own Shader, update it first with "Update logarithmic Shader" |
 | Asset import, Editor startup, Play, builds that do not use logarithmic rendering | Does not run |
 
 A build that uses logarithmic rendering is one where any of the following holds: the Omni Manager has Logarithmic recorded, any of the Scenes being built has an enabled RadialCamera or RadialCameraToggle, or it references an Asset that Omni created in `Assets/Radial`.
@@ -51,7 +51,7 @@ When you call `BuildPipeline.BuildPlayer` from your own script, call `Omni.Edito
 - The GUIDs of generated Shaders and HLSL are computed from the GUID of the original Asset. They stay the same even if you delete `Assets/Radial` and regenerate, or move the original file, so references do not break. The same applies to the copies of Materials that Omni creates. However, if you edited a copy of a built-in Material or a Package Material yourself, those edits are lost when you delete `Assets/Radial` ([Managing materials](materials.md)).
 - If a Shader used by a Material that was saved in the logarithmic state is missing from `Assets/Radial`, Omni creates it again when you switch to logarithmic and before a build.
 - The generated text does not contain dates or absolute paths of the machine it was developed on.
-- If you edit a generated asset by hand, it stops overwriting it, because the output hash does not match.
+- Do not edit generated assets by hand. Edits to the logarithmic version of your own Shader are overwritten at the next update. If you edit a bundled version, it no longer matches, and Omni stops before switching or building.
 
 ## Settings
 

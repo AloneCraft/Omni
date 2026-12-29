@@ -2,7 +2,7 @@
 id: guide.limitations
 status: draft
 description: A list that gathers the limits of each logarithmic rendering feature in one place. Each row links to the page that has the detailed explanation.
-translationOf: 8d591e90473c0b38
+translationOf: 10fdde01e46d559e
 ---
 # Limitations
 
@@ -81,7 +81,7 @@ To know in advance what cannot be done and what to be careful about.
 | --- | --- | --- |
 | Saving returns it to standard, or the Camera settings disappear | `RadialCamera` is a change to the Scene | [Operation and state symptoms](../Support/Troubleshooting/operation-and-state.md) |
 | If you open a demo without pressing Play, the keys do not work | A specification of Unity's Game View | [Operation and state symptoms](../Support/Troubleshooting/operation-and-state.md) |
-| Many "Unsupported" in the Verification Hub | Not a bug | [Verification Hub](verification-hub.md) |
+| Many "Unsupported" in the Verification Hub (only in the Omni development project) | Not a bug | [Verification Hub](verification-hub.md) |
 | Nothing is shown when you open a demo | Demos are distributed with Standard Rendering. Switch to logarithmic | [Not visible or not changing](../Support/Troubleshooting/not-visible.md) |
 
 ## Others

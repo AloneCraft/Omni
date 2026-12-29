@@ -76,7 +76,7 @@ The default logical Far, the maximum of `Scalar` (about 3.96×10²⁸ m).
 public Omni.Logical.Scalar EffectiveNearClip { get; }
 ```
 
-The logical Near used for rendering. Returns `DefaultNearClip` when `nearClip` is 0 or less.
+The logical Near used for rendering. When `nearClip` is 0, returns the authored Near of the Camera on the same GameObject. Returns `DefaultNearClip` when `nearClip` is negative or the Camera's Near cannot be used.
 
 ### EffectiveFarClip
 

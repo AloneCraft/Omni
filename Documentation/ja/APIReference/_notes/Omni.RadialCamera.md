@@ -39,7 +39,7 @@ float log2M = radial.EffectiveLog2ViewScale; // 約 26.58
 
 ### EffectiveNearClip
 
-描画に使う論理 Near です。`nearClip` が 0 以下のときは `DefaultNearClip` を返します。
+描画に使う論理 Near です。`nearClip` が 0 のときは、同じ GameObject の Camera に設定した Near を返します。`nearClip` が負のときと、Camera の Near を使えないときは、`DefaultNearClip` を返します。
 
 ### EffectiveFarClip
 

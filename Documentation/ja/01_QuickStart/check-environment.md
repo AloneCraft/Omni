@@ -18,7 +18,7 @@ Omni を入れる前に、Unity、URP、Input System の版と、描画の設定
 
 - Visual Effect Graph は本体の依存です。Unity Timeline と Cinemachine は連携を使う場合に導入します。
 - Entities と Entities Graphics は任意です。入っているときだけ、DOTS の検査が有効になります。
-- 上の版より新しい Unity や URP では、Omni が URP のシェーダーを書き換える位置が合わず、変換が止まることがあります。Unity 6.6 以前と Unity 7.0 は未対応です。
+- 上の版より新しい Unity や URP では、Omni が URP のシェーダーを書き換える位置が合わず、変換が止まることがあります。対数へ切り替えるには、版が、同梱の変換器と一致する必要があります。今の変換器は `6000.7.1f1` と `17.7.0` の組だけです。Unity 6.6 以前と Unity 7.0 は未対応です。
 
 ## 手順
 
@@ -57,7 +57,7 @@ Android、iOS、WebGL 2、OpenGL ES 3.0 は、Omni の対数レンダリング�
 
 ## うまくいかないとき
 
-- 検証した範囲より新しい版に Omni を入れると、Editor の起動時に、`[Omni]` で始まる警告が Console に 1 回出ます。Omni Manager の通知にも警告が出続けます。警告は変換を止めません。描画が正しいかは、[Verification Hub](../02_UserGuide/verification-hub.md) で確かめてください。
+- 検証した範囲より新しい版に Omni を入れると、Editor の起動時に、`[Omni]` で始まる警告が Console に 1 回出ます。Omni Manager の通知にも警告が出続けます。一致する変換器が無い版では、対数への切り替えは始まりません。検証した版の Unity と URP を使ってください([Omni Manager の全体](../02_UserGuide/omni-manager.md))。
 - 描画の設定のどこを直すかは、[初期設定](initial-setup.md)に続けて書いています。
 
 ## 関連

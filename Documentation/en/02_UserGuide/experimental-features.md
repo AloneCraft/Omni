@@ -2,7 +2,7 @@
 id: guide.experimental-features
 status: draft
 description: Experimental features (VirtualGeometry, Streaming, VirtualObject, PcgWfc, ProceduralTree, Exploration and others) are not officially supported. How to install them, the entry point of each feature, the packages needed, and the limits.
-translationOf: 922a16bdf65bf1af
+translationOf: cfeabb693852aaf5
 ---
 # Experimental features
 
@@ -53,7 +53,7 @@ The tens of thousands of blocks of VoidDebris, and the DOTS demo, need Entities,
 - `com.unity.physics` (for VoidDebris)
 - `com.unity.entities.graphics` (for the DOTS demo)
 
-The range that was checked is as follows (Unity `6000.6.8f1`, an empty project, Editor batch run). In every combination (Omni itself only, Omni itself and Experimental, with Samples imported, with Entities and so on added), no compile errors or warnings appeared. The four demo Scenes opened without missing scripts. Playing and drawing were not done in this check.
+The range that was checked is as follows (Unity `6000.6.8f1`, an empty project, Editor batch run). In every combination (Omni itself only, Omni itself and Experimental, with Samples imported, with Entities and so on added), no compile errors or warnings appeared. The four demo Scenes opened without missing scripts. Playing and drawing were not done in this check. This is a record from a version earlier than the currently supported one (`6000.7.1f1`).
 
 The assemblies (asmdef) of the experimental features are not referenced automatically (`autoReferenced: false`). To use them from your own scripts, add them explicitly to the Assembly Definition References of the asmdef on the using side.
 
@@ -88,8 +88,8 @@ If you attach `PcgWfcPreview` to an empty GameObject, it draws the cells, the pl
 
 ### VoidMegastructure and VoidDebris (demos)
 
-- If you open `Assets/Omni/Experimental/Demos/VoidMegastructure/VoidMegastructure.unity` and press Play, a structure is built around the origin, and it becomes finer as you approach.
-- If you open `Assets/Omni/Experimental/Demos/VoidDebris/VoidDebris.unity` and press Play, a mass of blocks is made. It is not cut out automatically in the Editor. In a Player, every 6 seconds, or on click, it cuts out a sphere in front and flies it.
+- If you open `Assets/Samples/Omni Experimental/<version>/Void Megastructure and Debris/VoidMegastructure/VoidMegastructure.unity` and press Play, a structure is built around the origin, and it becomes finer as you approach.
+- If you open `Assets/Samples/Omni Experimental/<version>/Void Megastructure and Debris/VoidDebris/VoidDebris.unity` and press Play, a mass of blocks is made. It is not cut out automatically in the Editor. In a Player, every 6 seconds, or on click, it cuts out a sphere in front and flies it.
 
 ### ProceduralTree
 
@@ -103,8 +103,8 @@ These are C# components, independent of Unity and of the Scene, that handle sear
 
 ### DOTS Radial (research demo)
 
-- `Assets/Omni/Experimental/Demos/Dots/DotsRadialResearchBase.unity` lines up the logarithmic variants of 17 kinds of standard URP 3D shaders, using DOTS rendering data.
-- `Assets/Omni/Experimental/Demos/Dots/DotsRadialRouteComparison.unity` compares the same objects drawn with GameObjects and drawn with DOTS.
+- `Assets/Samples/Omni Experimental/<version>/DOTS Radial Research/Dots/DotsRadialResearchBase.unity` lines up the logarithmic variants of 17 kinds of standard URP 3D shaders, using DOTS rendering data.
+- `Assets/Samples/Omni Experimental/<version>/DOTS Radial Research/Dots/DotsRadialRouteComparison.unity` compares the same objects drawn with GameObjects and drawn with DOTS.
 
 **Omni 0.1 stops logarithmic rendering of objects drawn with DOTS and Entities Graphics** (it stops before the switch and before a Player build). This demo is for exploring what lies beyond that.
 

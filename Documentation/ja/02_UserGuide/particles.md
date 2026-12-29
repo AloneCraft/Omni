@@ -27,7 +27,7 @@ URP の Particle 用シェーダーの Material を、対数レンダリング�
 ## 操作
 
 1. Particle System の Renderer に、URP の Particle 用の Material を割り当てます(Particles/Lit、Particles/Simple Lit、Particles/Unlit)。
-2. Omni Manager で「対数レンダリングへ切り替える」を押し、確認の画面から適用します。Material が対数版のシェーダーに切り替わります([Omni Manager の Material](omni-manager-materials.md))。
+2. Omni Manager の「切り替え先」で「対数レンダリング」を選んで「適用」を押し、確認の画面から適用します。Material が対数版のシェーダーに切り替わります([Omni Manager の Material](omni-manager-materials.md))。
 3. `RadialCamera` のあるカメラで Play して確かめます。
 
 ## 対応の状況
@@ -68,13 +68,13 @@ Omni 専用の設定項目は、Particle System にはありません。関係�
 ## 設定を変えたときの結果
 
 - Material を対数版へ切り替えると、粒子は対数の写像で描かれます。標準へ戻すと、元のシェーダーへ戻ります。
-- 変換できない Particle 用のシェーダー(自作など)は、黄色と黒の斜線(診断表示)で描かれます。対応のさせ方は[自作シェーダーを対数に対応させる](shader-conversion.md)を見てください。
+- 変換できない Particle 用のシェーダー(自作など)は、黄色と黒の斜線(診断表示)で描かれます。対応のさせ方は[自作シェーダーを対数に対応させる](../04_DeveloperGuide/custom-shaders.md)を見てください。
 
 ## ほかの機能との関係
 
 - Particle System は Mesh Renderer ではないので、一括描画(Scene BRG)には載りません。通常の描画で描かれます([Scene BRG](scene-brg.md))。
 - 地面などとの交差を柔らかくする Soft Particle は、[Soft Particle](soft-particles.md) を見てください。
-- Motion Vectors: URP 17.5 の標準の Particle シェーダーには MotionVectors の Pass が無いため、変換器もその Pass を足しません。
+- Motion Vectors: URP 17.7 の標準の Particle シェーダーには MotionVectors の Pass が無いため、変換器もその Pass を足しません。
 
 ## 注意
 

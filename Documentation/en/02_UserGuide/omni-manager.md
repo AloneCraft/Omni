@@ -2,7 +2,7 @@
 id: guide.omni-manager
 status: draft
 description: "The layout of the Omni Manager window: switching the rendering mode, the change review screen, the notifications area, the four tabs and the buttons at the top."
-translationOf: 8811fa58ebc56cd2
+translationOf: 8f8de7ef718fc927
 ---
 # Omni Manager overview
 
@@ -203,7 +203,7 @@ When matching bundled Shaders cover the selected targets, the switch needs no co
 ## What happens when you change a setting
 
 - When you change "Target", the display of a switch failure disappears, and the lists and states are counted again over the range you chose.
-- Turning off "Auto-add RadialCamera" does not remove a RadialCamera that is already attached. Removing it is done by "Restore Standard Rendering".
+- Turning off "Auto-add RadialCamera" does not remove a RadialCamera that is already attached. It is removed when you apply "Standard Rendering".
 - The record of Logarithmic Rendering is saved in `ProjectSettings/Omni/RenderingMode.json`.
 
 ## Relationship to other features

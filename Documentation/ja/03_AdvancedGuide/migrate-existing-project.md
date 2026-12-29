@@ -7,15 +7,17 @@ description: "既存の URP プロジェクトへ Omni を入れて、対数レ�
 
 実現できる範囲: **本体だけでできる(core)**。Omni 本体の機能だけで、このページの手順を試せます。
 
-すでにある URP のプロジェクトへ Omni を入れ、対数レンダリングへ切り替えます。標準の URP のシェーダーは、お使いの環境で対数版に変換されます。変換できないものは、似たものへ推測で置き換えず、診断表示になります。
+すでにある URP のプロジェクトへ Omni を入れ、対数レンダリングへ切り替えます。標準の URP のシェーダーの対数版は、Omni が同梱しています。自作のシェーダーなどは、お使いの環境で変換します。変換できないものは、似たものへ推測で置き換えず、診断表示になります。
 
 ## 完成イメージ
 
-既存の Scene が、対数レンダリングで表示されます。Omni Manager の切替欄で、対象の範囲の行が `対数` になり、変換できなかった Material が、あれば診断表示で見つかります。
+既存の Scene が、対数レンダリングで表示されます。Omni Manager の切替欄で、`切り替え先` の欄が `対数レンダリング` になり、変換できなかった Material が、あれば診断表示で見つかります。
 
 先に元の Shader 名を控え、切替後に同じ Material の行を開きます。標準に戻したときにもこの行を照合すれば、参照が戻ったことを確認できます。
 
 ![切替後の Materials タブ](../../Shared/Images/materials-tab.png)
+
+この画像は、以前の版の画面です。今の版では、列の数と配置が違います。
 
 ## 前提
 
@@ -50,9 +52,9 @@ Omni を更新する前にも、`Assets/Radial` を、バージョン管理か�
 ### 4. 対数レンダリングへ切り替える
 
 1. 切り替えたい Scene を開きます。Omni Manager を開きます。
-2. `対数レンダリングへ切り替える` を押します。
+2. `切り替え先` で `対数レンダリング` を選び、`適用` を押します。
 3. `マテリアル N 件を切り替え` などの内容を読みます。共有している Material と、プロジェクト共通の描画設定は、同じものを使う、ほかの Scene にも反映されます。
-4. `対数レンダリングを適用` を押して、完了を待ちます。最初の適用では、お使いの URP のシェーダーから対数版を作るので、時間がかかります。
+4. `対数レンダリングを適用` を押して、完了を待ちます。最初の適用では、同梱の対数版の取り込みと、自作のシェーダーなどの変換があるので、時間がかかります。
 5. 適用の後に、Console を確かめます。
 
 詳しい操作は[対数レンダリングへ切り替える](../01_QuickStart/switch-to-radial.md)にあります。
@@ -73,7 +75,7 @@ Logical Transform の階層には、規則があります。Logical Transform �
 
 Built-in RP のプロジェクトは、先に URP へ移します。Unity 標準の、URP への変換の機能を使います。
 
-Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader だけです。URP の Material Upgrader に任せて、元の Material は書き換えず、Omni の管理 Material の写しに適用します。
+Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader を使う、Unity 組み込みの Material だけです。`Assets/` にある Material は、同じ Shader でも対象外なので、先に Unity の変換の機能で URP へ移してください。URP の Material Upgrader に任せて、元の Material は書き換えず、Omni の管理 Material の写しに適用します。
 
 - `Particles/Standard Unlit`
 - `Particles/Standard Surface`
@@ -86,7 +88,7 @@ Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader 
 | 症状 | 原因 | 直し方 |
 | --- | --- | --- |
 | ビルドが、Renderer を理由に止まる | Deferred か Deferred+ の Renderer がある。使っていない品質レベルのものも含む | ビルド対象の品質レベルの Renderer を、Forward か Forward+ にする |
-| 一部の Material が、黄色と黒の斜線に赤い X で出る | 変換の対応表に無い Shader。似た Shader へ推測で置き換えない | 自作の Shader は[独自のシェーダーを対応させる](../04_DeveloperGuide/custom-shaders.md)を見る。TextMesh Pro の既定の文字は、自動で替わる。Overlay などの特別な文字の Shader は、変換できない。TMP_SDF-URP Lit / Unlit の Shader Graph を使うか、代わりの Shader を `OmniRadialShaderSubstitutes` に登録する |
+| 一部の Material が、黄色と黒の斜線に赤い X で出る | 変換できない Shader。似た Shader へ推測で置き換えない | 自作の Shader は[独自のシェーダーを対応させる](../04_DeveloperGuide/custom-shaders.md)を見る。TextMesh Pro の既定の文字は、自動で替わる。Overlay などの特別な文字の Shader は、変換できない。TMP_SDF-URP Lit / Unlit の Shader Graph を使うか、代わりの Shader を `OmniRadialShaderSubstitutes` に登録する |
 | 切り替えが止まる。理由が「埋め込みの Material」 | Scene に埋め込まれた Material(「(Instance)」)があり、元の資産が無い | Renderer に、`Assets/` の下の Material の資産を割り当てる |
 | 切り替えが止まる。SubScene や Entities Graphics がある | Omni 0.1 は、DOTS / Entities Graphics を、対数の対象にしない | DOTS の物体を別の Scene に分けるか、対象外として扱う |
 | Transform を書く部品の警告が出る | Logical Transform は、Unity の Transform の唯一の書き手。Cinemachine Brain、vcam、CharacterController、kinematic でない Rigidbody は、同じ Transform を書こうとして競合する | Rigidbody を kinematic にする。CharacterController は、別の GameObject へ移す。Cinemachine や物理との同居は、[ほかのアセットと連携する](../04_DeveloperGuide/third-party-assets.md)と[物理演算と連携する](../04_DeveloperGuide/physics.md)を見る |
@@ -108,7 +110,7 @@ Omni が自動で URP へ移すのは、次の Built-in の Particle の Shader 
 
 ## 結果
 
-- Omni Manager の切替欄で、対象の範囲の行が `対数` です。変換できない Material があるときは、`対数(警告 N件)` です。
+- Omni Manager の切替欄で、`切り替え先` の欄が `対数レンダリング` です。変換できない Material があるときは、`対数(警告 N件)` です。
 - 変換できた Scene が、対数レンダリングで表示されます。
 - 標準へ戻すには、`標準レンダリング` を選んで、同じ手順で適用します。
 

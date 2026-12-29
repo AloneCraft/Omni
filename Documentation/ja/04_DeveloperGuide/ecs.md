@@ -19,7 +19,7 @@ description: "ECS(DOTS)と Entities Graphics は、Omni 0.1 では対数描画�
 
 あなたがすること: DOTS の物体は、別の Scene に分けるか、0.1 の対象外として扱います。Entities のパッケージが入っていない環境では、この検査は常に通過します。
 
-状態は[既知の問題](../Support/KnownIssues/index.md)でも案内します。
+状態は[制限事項](../02_UserGuide/limitations.md)でも案内します。
 
 ## 0.1 で DOTS と一緒に使える経路
 

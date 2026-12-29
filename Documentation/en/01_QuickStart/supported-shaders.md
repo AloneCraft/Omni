@@ -2,7 +2,7 @@
 id: quickstart.supported-shaders
 status: draft
 description: After switching, check each Material's state on the Materials tab. Materials that could not be converted show a diagonal-stripe diagnostic display, and how to tell them apart.
-translationOf: 7694aee58a393b8e
+translationOf: ffb9ceaea254ca7d
 ---
 # Check that your shaders are supported
 
@@ -14,25 +14,27 @@ Select one material and read its original shader and current state. For a conver
 
 ![Where to inspect each material’s conversion](../../Shared/Images/materials-tab.png)
 
+This image shows an earlier version. The number and layout of the columns differ in the current version.
+
 ## Steps
 
 1. Open the `Materials` tab of the Omni Manager.
-2. Set `Display:` at the top to `All`. Set it to `Needs preparation` or `Problems` to show only the rows that need attention.
+2. Click the `Problem` heading of the list to sort it, so that the rows that need attention come together. Use the search field at the upper right to filter.
 3. Check the `Current Shader state` column in the list.
-4. Select a row. The details below show `Asset path`, `Source Shader`, `Logarithmic Shader` and `Logarithmic version status`.
+4. Hover over the `Shader in use`, `Logarithmic version status` and `Problem` cells to see details and reasons.
 
-The list columns are `Material`, `Shader in use`, `Current Shader state` and `Usage`.
+The list columns are `Material`, `Shader in use`, `Current Shader state`, `Logarithmic version status`, `Usage` and `Problem`.
 
 ## Reading the state
 
 | `Current Shader state` | Meaning | What to do |
 | --- | --- | --- |
-| Standard | Still uses the standard Shader | After switching, set `Display:` to `Problems` and check the reason |
+| Standard | Still uses the standard Shader | After switching, check the reason in the `Problem` column |
 | Logarithmic | Uses the logarithmic Shader | Nothing |
 | Conversion error / Diagnostic display active | Could not be converted, and replaced by a diagnostic Material | See "When the diagnostic display appears" below |
 | Conversion not required / Excluded | Confirmed that conversion is not needed (such as Fullscreen or Skybox) | Nothing |
 
-- Even if Materials that cannot be converted remain, the switch still completes. In this case, the row for the target scope at the top shows `Logarithmic (warnings N)`.
+- Even if Materials that cannot be converted remain, the switch still completes (only an unconvertible Decal stops it, with nothing changed). In this case, the `Switch to` field at the top shows `Logarithmic (warnings N)`.
 - The warnings area shows `Conversion error / Diagnostic display active: N Material(s) that cannot be converted (M Renderer slot(s) that use them)`. This area disappears when you reopen the Omni Manager.
 
 ## When the diagnostic display appears

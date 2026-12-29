@@ -20,7 +20,7 @@ Omni は、元の Shader をコピーし、コピーのほうへ対数の処理�
 - **見分け方**: Material で選べる手書きの Shader の対数版は、Shader の名前が `Omni/Radial/` で始まります。例: `Omni/Radial/Art/Rock`。
 - **対応**: 対数版の GUID は、元の Shader の GUID から計算します。対応の一覧は保存しません。元を移動しても、対数版を消して作り直しても、Material の参照は切れません。
 - **1 対 1**: 元の Shader 1 つに、対数版は 1 つです。同じ Shader を使う Material は、同じ対数版を使います。
-- **直すとき**: 元の Shader を直し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直します。対数版を手で編集すると、上書きが止まります。
+- **直すとき**: 元の Shader を直し、[Shaders タブ](omni-manager-shaders.md)の「対数版を更新」を押すか、切り替え直します。Shader Graph は、対数版のファイルを消してから切り替え直します。対数版は手で編集しません。自作の Shader の対数版への編集は、次の更新で上書きされます。同梱の対数版を編集すると、中身が合わないとして使えなくなります。
 - **変換できないとき**: 対数版は使わず、Material は診断表示になります。直すか、[代わりの Shader を登録](shader-conversion.md#設定項目)します。
 
 Material の参照がどう替わるかは、[マテリアルの管理の図](materials.md#しくみ)で確かめられます。
@@ -42,7 +42,7 @@ Material の参照がどう替わるかは、[マテリアルの管理の図](ma
 ここで挙げる `Verification/Examples` は開発プロジェクト内の検証Sceneです。配布版で開ける例は、[Quick Startサンプル](../01_QuickStart/sample-scene.md)にあります。
 
 1. 対応の一覧(下の表)で、使っている Shader を探します。
-2. 検証用の Scene を見たいときは、`Assets/Developer/Verification/Core/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。
+2. 検証用の Scene は、Omni の開発プロジェクトだけにあります。見たいときは、`Assets/Developer/Verification/Core/Examples` の `Shader_NN_名前.unity` を開きます。各 Scene は、左が元の URP、中央が Radial の恒等、右が Radial の対数の 3 列です([Verification Hub で描画を確かめる](verification-hub.md))。
 3. 状態は、Omni Manager の「シェーダー」のタブで確かめます([Shaders タブ](omni-manager-shaders.md))。
 
 ## 設定項目
@@ -134,7 +134,7 @@ Shader Graph の 9 本と Decal は、Graph から作った Shader に同じ規�
 | 変換不能 | 対数へ変換できなかった | その Material は診断表示になる。古い対数版は使わない | 対数を使うビルドは止まる |
 
 - 保証の表を作った環境は、Unity 6000.7.1f1 と、組み込みの `com.unity.render-pipelines.universal-config`(Unity 6.7 の URP テンプレートの既定)の組だけです。
-- 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.7.1f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。Unity 付属の URP のファイルは、パッチの版ごとに少しずつ変わるので、6000.7.1f1 以外では、多くの項目が「検査のみ合格」になります。描画とビルドは止まりません。
+- 判定は、Unity の版の文字列ではなく、ファイルの中身で決まります。6000.7.1f1 と中身が同じファイルなら「保証済み」、違うファイルがあれば「検査のみ合格」です。「検査のみ合格」では、描画とビルドは止まりません。ただし、同梱の変換器と一致しない版の Unity や URP では、判定の前に、対数への切り替えとビルドが始まりません([Omni Manager の全体](omni-manager.md))。
 - 古いテンプレートの `universal-config` を、プロジェクトに埋め込んでいる場合は、ShaderLab の Shader が「検査のみ合格」になります。
 - 保証の表は、上の手書きの 17 本と、URP 同梱の Shader Graph の 9 本と、VFX のテンプレートの 1 項目に、Unity 6000.7.1f1 と URP 17.7.0 の組で、「保証済み」の記録があります。
 - Decal と TMP_SDF-URP の Shader Graph、SSAO、画面の影(`ScreenSpaceShadows`)、地形の小物(`TerrainDetailLit`)の Shader は、今の保証の表では、「検査のみ合格」止まりです。
@@ -149,14 +149,14 @@ Shader Graph の 9 本と Decal は、Graph から作った Shader に同じ規�
 | URP 標準の 2D の Shader(Sprite と Mesh2D の Lit と Unlit、Sprite Mask)、Renderer2D の内部の Light と Shadow の Shader | 変換せず、診断表示にもしない。標準のまま残る。Omni Manager では「変換不要・対象外」 |
 | 物の位置に関わらない手書きの全画面(Fullscreen、Blit)の Shader と、Skybox | 変換の対象に入れない |
 | TextMesh Pro の Overlay、Bitmap、Surface、Sprite の Shader(既定の文字は[自動で切り替わる](shader-graph.md#textmesh-pro-の文字)) | 変換せず、拒否する。Mobile 版のものは、標準のまま残る。TMP_SDF-URP の Lit か Unlit の Shader Graph を使うか、`OmniRadialShaderSubstitutes` に代わりの Shader を登録する |
-| Deferred 専用の Shader、HDRP、Built-in Render Pipeline の Shader | 対象外 |
+| Deferred 専用の Shader、HDRP、Built-in Render Pipeline の Shader | 対象外(例外は、Unity 組み込みの一部の Particle の Material だけ。[既存のプロジェクトを移す](../03_AdvancedGuide/migrate-existing-project.md)) |
 | CGPROGRAM だけの Built-in 形式の Shader | 変換を拒否する。Shader Graph へ移すか、代わりの Shader を登録する |
 
 霧のように深度から距離を求める Fullscreen の Shader Graph も変換します。H2 が有効なときは、画面効果用の透視深度を Scene Depth で読み、物理的な奥行きへ戻します。変換を省くと、遠方の霧が薄く見える場合があります。
 
 ## 設定を変えたときの結果
 
-- Unity や URP の版を変えると、保証の段階が「保証済み」から「検査のみ合格」に変わることがあります。変換と描画は、そのまま使えます。
+- Unity や URP の版を変えると、一致する変換器が無ければ、対数への切り替えと、対数を使うビルドが始まりません。一致する変換器があっても、中身の違う項目は「検査のみ合格」に変わります。その場合、変換と描画はそのまま使えます。
 - Unity や URP が、Omni の検証した範囲(URP と Shader Graph と VFX Graph は 17.7.x、Unity は 6000.7 系)より新しくなると、変換が止まることがあります。Omni は、URP の Shader のソースを文字列として書き換えるためです。Unity 7.0 は、未対応です。
 
 ## ほかの機能との関係

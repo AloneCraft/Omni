@@ -25,7 +25,7 @@ Omni の Sequencer は、演出のカメラと光源の姿勢を、Logical の�
 
 ## 前提
 
-- Pose Bake の型は、アセンブリ Omni.Sequencer.Runtime の、名前空間 `Omni.Logical` にあります。Timeline のトラックは、パッケージ `Unity.Timeline` を使います。
+- Pose Bake の型は、アセンブリ Omni.Sequencer.Runtime の、名前空間 `Omni.Logical` にあります。Timeline のトラックは、Omni と同じ版の Omni Timeline(`com.alonecraft.omni.timeline`)と、Unity の Timeline(`com.unity.timeline`)が要ります([導入手順](../01_QuickStart/install.md))。
 - 空間の値は、`Scalar`・`Position3`・`Quaternion` のまま保存します。`float` や `double` にしません。`double` を使うのは、時刻(最初のサンプルの時刻と間隔)だけです。画角、クリップ、光の強さと色は、空間の量ではないので `float` です。
 
 ## 焼き込んだ姿勢を読む
@@ -41,7 +41,7 @@ Omni の Sequencer は、演出のカメラと光源の姿勢を、Logical の�
 | `expectedContentHash` | シーケンスの内容のハッシュ。空なら照合しません |
 | `rejection`(出力) | 使えない理由 |
 
-固定小数点の構成(総ビット数、小数部のビット数)は、いつも照合されます。Project Settings で構成を変えたあとに、古い焼き込みを使わないためです。
+固定小数点の構成(総ビット数、小数部のビット数)は、いつも照合されます。構成の違う Omni の版で作った焼き込みを使わないためです。構成は Omni の版ごとに固定で、設定では変わりません。
 
 `PoseBakeRejection` の主な値です(全部は API リファレンスを見てください)。
 
@@ -208,7 +208,7 @@ public static class PoseBakeBuilder
 
 ## 再生の状態を見る
 
-Timeline の `PoseBakeTrack` と `LightBakeTrack` が、焼き込みを再生します。トラックは、再生の毎フレーム、`TryValidate` で焼き込みを確かめます。使えないときは、リアルタイムの経路へ倒す設計です(`PoseBakeRejection` の説明)。
+Timeline の `PoseBakeTrack` と `LightBakeTrack` が、焼き込みを再生します。トラックは、再生の毎フレーム、`TryValidate` で焼き込みを確かめます。使えないときは、対象に何も書かず、理由を報告します。代わりの動きは、自分で用意します(`PoseBakeRejection` の説明)。
 
 `BakePlaybackController`(`MonoBehaviour`)は、トラックの結果を集めます。
 
@@ -314,9 +314,9 @@ public static class PathPlayerExample
 
 ## 注意
 
-- **Pose Bake は、固定の演出のためのものです。** ユーザーがカメラを操作したときは、`PoseBakeRejection.UserCameraOverride` の理由で、焼き込みを適用しないことがあります。
+- **Pose Bake は、固定の演出のためのものです。** ユーザーがカメラを操作しても、自動では止まりません。止めたいときは、`ExternalOverride` に `PoseBakeRejection.UserCameraOverride` を設定します。
 - **Observer(観察カメラ)の視点の差分が要る状態では、焼き込みは使えません。** 焼き込みは、絶対の Logical 座標です(`ObserverEyeRequired`)。
-- **焼いたあとに Project Settings で固定小数点の構成を変えると、古い焼き込みは `PrecisionMismatch` で使えなくなります。** 焼き直してください。
+- **固定小数点の構成が違う Omni の版で作った焼き込みは、`PrecisionMismatch` で使えません。** 焼き直してください。
 - **`PoseBakeChannel` の `Write` 系は、ベイカー向けです。** 再生中の値を、書き換えるためには使いません。
 
 ## 根拠にしたソース

@@ -22,7 +22,7 @@ The public include files in `Packages/com.alonecraft.omni/Runtime/Sharders`. Ord
 // include the pass implementation after this
 ```
 
-For Omni to treat the shader as Radial-capable, it must declare `_RadialGlobal_UseRadialTransform` in its Properties ([Global properties and defines](../ShaderProperties/globals.md)). The bundled Radial shaders (for example `Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`) are working examples of the Properties declarations and the include order.
+For Omni to treat the shader as Radial-capable, it must declare `_RadialGlobal_UseRadialTransform` in its Properties ([Global properties and defines](../ShaderProperties/globals.md)). The Radial shaders (for example `Assets/Radial/Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader`, which is added when you switch to logarithmic rendering) are working examples of the Properties declarations and the include order.
 
 ## How it works
 

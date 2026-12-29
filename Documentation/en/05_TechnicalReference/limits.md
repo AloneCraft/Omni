@@ -2,7 +2,7 @@
 id: technical.limits
 status: draft
 description: The ranges of values Omni can handle (Logical fixed point, GPU float exponents), the limits on projection near and far, and geometric limits such as large triangles, huge spheres, and distant VFX and lights, listed with the implementation constants they rest on.
-translationOf: 92037ad926450e58
+translationOf: 4fc383dc796e7094
 ---
 # Numerical and geometric limits
 
@@ -124,7 +124,7 @@ Multiplying the near and the far by the same factor does not change the ratio, s
 
 ## Limits
 
-- Many of the values above are observations in the environment that was checked (Windows, Direct3D 12, Unity 6000.6.8f1) or implementation constants. The values at which things start to break down with other Graphics APIs have not been checked.
+- Many of the values above are observations in the environment that was checked (Windows, Direct3D 12, Unity 6000.6.8f1) or implementation constants. That Unity version is earlier than the currently supported one (6000.7.1f1). The values at which things start to break down with other Graphics APIs have not been checked.
 - The observed values for large triangles are for a particular Scene and camera position. The limit changes with the distance from the camera and the shape of the triangle.
 
 ## Sources

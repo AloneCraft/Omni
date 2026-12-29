@@ -2,7 +2,7 @@
 id: guide.omni-manager-scene-brg
 status: draft
 description: "The Batched rendering (BRG) tab of the Omni Manager: how to read the setup state, the operations to recheck and to generate all BRG Materials, how to read a failure, and how to take a Renderer out of Scene BRG."
-translationOf: 36449844b025ccba
+translationOf: 8c630ae2a7e00abe
 ---
 # Batched rendering (BRG) tab
 
@@ -97,7 +97,7 @@ Both run at the next safe Editor update. You cannot press them during Play or du
 
 ### Taking a Renderer out of Scene BRG
 
-The following Renderers are not put into Scene BRG, and are drawn through the ordinary Radial MeshRenderer path. Only that Renderer is taken out. Scene BRG for the whole Scene does not stop.
+The following Renderers are not put into Scene BRG, and are drawn through the ordinary Radial MeshRenderer path. Only that Renderer is taken out. Scene BRG for the whole Scene does not stop. The full list of conditions, including Renderers in a `LODGroup`, is in [Scene BRG](scene-brg.md).
 
 | Condition | Reason |
 | --- | --- |

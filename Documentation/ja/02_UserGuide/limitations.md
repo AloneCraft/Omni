@@ -80,7 +80,7 @@ description: "対数レンダリングの機能ごとの制限を 1 か所に集
 | --- | --- | --- |
 | 保存すると標準に戻る、Camera の設定が消える | `RadialCamera` は Scene の変更 | [操作と状態の症状](../Support/Troubleshooting/operation-and-state.md) |
 | Play せずにデモを開くとキーが効かない | Unity の Game View の仕様 | [操作と状態の症状](../Support/Troubleshooting/operation-and-state.md) |
-| 検証 Hub で「Unsupported」が多い | 不具合ではない | [検証 Hub](verification-hub.md) |
+| 検証 Hub(Omni の開発プロジェクトだけにある)で「Unsupported」が多い | 不具合ではない | [検証 Hub](verification-hub.md) |
 | デモを開いても何も映らない | 標準レンダリングで配るため。対数へ切り替える | [表示されない・変わらない](../Support/Troubleshooting/not-visible.md) |
 
 ## そのほか

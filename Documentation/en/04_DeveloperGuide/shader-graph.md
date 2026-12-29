@@ -2,7 +2,7 @@
 id: developer.shader-graph
 status: draft
 description: "The rules for converting a Shader Graph for Omni's logarithmic rendering: the Custom Function entry points, the nodes the converter replaces automatically, the nodes it cannot replace and the warnings, and the limits on depth."
-translationOf: a37ba86872d50766
+translationOf: fcd4ac1c413797d9
 ---
 # Working with Shader Graph
 
@@ -86,7 +86,7 @@ Use Custom Function (Type = File) for heavy processing. The entry points are in 
 | Function | Input (space) | Output (space) | Who places it |
 | --- | --- | --- | --- |
 | `RadialKeepObjectPosition` | `PositionOS`: Object space (unmapped). The other 10 are arguments that keep the declaration | Passes the Object-space position through as it is. The vertex hook does the actual mapping | The converter (Lit / Unlit) |
-| `RadialGetLogicalViewDirection` | `PositionOS`: Object space (unmapped) | The logical view vector before normalization (logical space) | The converter (Lit with Emission) |
+| `RadialGetLogicalViewDirection` | `PositionOS`: Object space (unmapped) | The normalized logical view direction (from the surface toward the camera) | The converter (Lit with Emission) |
 | `RadialPreserveEmission` | The logical view vector and the original Emission | Passes Emission through as it is. Saves the logical view vector to the fragment | The converter (Lit with Emission) |
 | `RadialPreserveDecalAlpha` | The original Alpha | Passes it through as it is. Enables the Projector's depth reconstruction | The converter (Decal) |
 | `RadialPreserveFullscreenColor` | The original color | Passes it through as it is. Enables the replacement of Scene Depth with physical depth | The converter (Fullscreen) |

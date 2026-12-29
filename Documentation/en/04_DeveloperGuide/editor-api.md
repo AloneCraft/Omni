@@ -2,7 +2,7 @@
 id: developer.editor-api
 status: draft
 description: "Three tasks shown with editor API code examples: preparing the logarithmic variants from a build script, reading and writing the recorded rendering mode, and automating the capture for an issue report."
-translationOf: 287498ca6ae8a750
+translationOf: 2e13d8fd59110ced
 ---
 # Using the editor API
 
@@ -22,14 +22,14 @@ If the figure does not appear, [open the interactive figure on its own](../../Sh
 ## Prerequisites
 
 - All three are in editor assemblies. `OmniRadialBuildPreparation` is in the Omni.Editor assembly (namespace Omni.Editor.Build). `OmniRenderingModeSettings` and `OmniIssueReport` are in the Omni.Manager assembly (namespaces Omni.Editor.Manager and Omni.Editor.Manager.Issues). When you call them from your own asmdef, add references to that asmdef.
-- The logarithmic variants of the standard URP shaders are bundled for each combination of versions. To use them, Omni places them in `Assets/Radial` (not tracked by Git) in your environment. So in a freshly fetched project or a CI work tree, you need to prepare them before the build.
+- The logarithmic variants of the standard URP shaders are bundled for each combination of versions. To use them, Omni places them in `Assets/Radial` in your environment. Put `Assets/Radial` under version control ([Files Omni creates in your project](../APIReference/Configuration/project-files.md)). In a project or CI work tree fetched without it, you need to prepare them before the build.
 
 ## Prepare the logarithmic variants from a build script
 
 `OmniRadialBuildPreparation.Prepare(scenePaths)` does the following before a build that needs logarithmic rendering.
 
 1. It recreates, with the same GUIDs, the logarithmic shaders and the Omni copies of Materials that Materials, Scenes, or Prefabs refer to but that no longer exist.
-2. It recreates the logarithmic variants of the standard URP shaders with the current converter.
+2. It checks the logarithmic variants of the standard URP shaders and prepares any that are missing. Bundled variants are used as they are.
 3. It writes the conversion-guarantee result (guaranteed, validated only, or unconvertible) to the build log, one line for each family.
 4. If a variant cannot be created, or any result is "unconvertible", it throws `BuildFailedException`. This is a state in which the build must not start.
 

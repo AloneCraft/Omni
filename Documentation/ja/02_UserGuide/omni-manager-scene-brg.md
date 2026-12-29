@@ -96,7 +96,7 @@ URP の Forward(Forward+ ではない)の Renderer で描く Camera がある間
 
 ### Scene BRG から Renderer を外す
 
-次の Renderer は、Scene BRG に載せず、通常の Radial の MeshRenderer の経路で描きます。外れるのはその Renderer だけで、Scene 全体の Scene BRG は止まりません。
+次の Renderer は、Scene BRG に載せず、通常の Radial の MeshRenderer の経路で描きます。外れるのはその Renderer だけで、Scene 全体の Scene BRG は止まりません。`LODGroup` の Renderer なども含む全部の条件は、[Scene BRG](scene-brg.md) にあります。
 
 | 条件 | 理由 |
 | --- | --- |

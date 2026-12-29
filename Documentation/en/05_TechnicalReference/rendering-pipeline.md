@@ -2,7 +2,7 @@
 id: technical.rendering-pipeline
 status: draft
 description: How Omni prepares the mapping values per camera, hands them to regular Renderers, Scene BRG, Terrain, VFX and external draw paths, and draws on the GPU, with the split of work between CPU and GPU.
-translationOf: ec9a9a5772d630e8
+translationOf: c08a3be36d73ba44
 ---
 # The rendering pipeline
 
@@ -86,7 +86,7 @@ The preparation runs just before URP renders the camera (`beginCameraRendering`)
 | 4 | CPU | Builds the conservative bounds handed to Unity's standard culling |
 | 5 to 7 | GPU | For each vertex, computes the mapping quantity $x$ and the mapped distance $F$, then projects to clip space |
 | 8 | GPU | For each pixel, computes the mapping again and writes depth |
-| 9 | GPU | Computes lighting at the physical position. Normals are transformed by the inverse transpose of the Jacobian $J$ |
+| 9 | GPU | Computes lighting at the physical position. Normals are transformed by the object's rotation and scale before the mapping. The Jacobian $J$ of the mapping is not used |
 
 ## Implementation formulas
 

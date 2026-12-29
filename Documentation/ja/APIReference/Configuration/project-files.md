@@ -41,8 +41,8 @@ Omni が生成物を置くルートです。`Assets/Radial` の下の Material �
 | `Diagnostics/` | 「Omni Shader Diagnostic」の「Export Report」 | Shader の診断結果(`<Shader 名>.omni-shader-diagnostic.json`)。必要なときだけ作る |
 
 - 元のファイルがなくなったと確かめられ、どこからも参照されていない生成物は、Editor が落ち着いたときに、OS のごみ箱へ移します。バージョン管理では、削除として見えます。消すのは、変換した Shader、sidecar、管理 Material、診断用の Material に限ります。ベイクの記録は消しません。
-- 「標準レンダリング」へ戻すと、参照を元の Material へ戻します。診断用の Material は消します。管理 Material は、「プロジェクト全体」の範囲では、その範囲の対象になる Material の複製だけを消します。「ロード済み Scene」の範囲では、ほかの Scene が参照しているかもしれないので、残します。
-- モデル(FBX など)、Package、組み込みの Material の複製は、「プロジェクト全体」の範囲の対象ではありません。それを使う Scene を開き、「ロード済み Scene」の範囲で戻します。
+- 「標準レンダリング」へ戻すと、参照を元の Material へ戻します。診断用の Material は消します。管理 Material は、「プロジェクト全体」の範囲では、その範囲の対象になる Material の複製だけを消します。「開いているシーン」の範囲では、ほかの Scene が参照しているかもしれないので、残します。
+- モデル(FBX など)、Package、組み込みの Material の複製は、「プロジェクト全体」の範囲の対象ではありません。それを使う Scene を開き、「開いているシーン」の範囲で戻します。
 
 ### バージョン管理
 

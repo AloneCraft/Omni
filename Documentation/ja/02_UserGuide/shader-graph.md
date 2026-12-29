@@ -29,7 +29,7 @@ Shader Graph で作った Material を、対数レンダリングで、遠い距
 
 1. **Graph を作る。** Target を `Universal` にして、Lit か Unlit で作ります。画面全体の効果は Fullscreen、投影は Decal です。
 2. **Material を作る。** その Graph を使う Material を作り、物へ割り当てます。
-3. **対数へ切り替える。** Omni Manager で、対数レンダリングへ切り替えます。変換が自動で走り、`Assets/Radial/User` に、写しが作られます。元の Graph は変わりません。
+3. **対数へ切り替える。** Omni Manager で、対数レンダリングへ切り替えます。変換が自動で走り、`Assets/Radial/User` に、写しが作られます。元の Graph は変わりません。後で元の Graph を直したときは、`Assets/Radial/User` の写しを消してから、切り替え直します(編集しただけでは作り直されません)。
 4. **確かめる。** 遠い距離の実際の画面で、見た目を確かめます。Omni Manager の「シェーダー」のタブで、視線の警告などを確かめます([Shaders タブ](omni-manager-shaders.md))。
 
 ### 変換できる Graph

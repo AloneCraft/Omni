@@ -73,7 +73,7 @@ Decal の設定項目は URP のものがそのまま使えます。Omni 専用�
 - Affect Base Color か Affect Emission のどちらかが有効。
 - Alpha のブロックが 1 つだけ。
 
-詳しくは[自作シェーダーを対数に対応させる](shader-conversion.md)と[Shader Graph](shader-graph.md)を見てください。
+詳しくは[自作シェーダーを対数に対応させる](../04_DeveloperGuide/custom-shaders.md)と[Shader Graph](shader-graph.md)を見てください。
 
 ## 設定を変えたときの結果
 
@@ -90,7 +90,7 @@ Decal の設定項目は URP のものがそのまま使えます。Omni 専用�
 
 次の順に確かめます。
 
-1. Omni Manager の Material 一覧で、Decal の Material が診断表示(黄色と黒の斜線)になっていないか確かめます。なっていれば、変換できていません。
+1. 対数への切り替えが止まっていないか確かめます。変換できない Decal があると、Omni は何も変えずに切り替えを止め、Omni Manager の通知と Console に理由を出します。
 2. URP の Renderer に、Decal の Renderer Feature が入っているか確かめます(標準の URP の前提です)。
 3. Rendering Path が Forward か Forward+ か確かめます。Deferred / Deferred+ は未対応です([Forward と Forward+](forward-and-forward-plus.md))。
 4. 検証用 Scene(`Decal_ProjectedChecker` など)を開き、標準と対数の列で投影が出るか見ます。そこでも出ないなら、環境の問題の可能性があります。

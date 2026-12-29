@@ -49,7 +49,7 @@ Omni Manager のウィンドウは、Omni Overlay の「Omni Manager」のチェ
 | ボタン | 内容 |
 | --- | --- |
 | 観察カメラを置く(Place Observer Camera) | 観察カメラ(Radial Observer Rig)の Prefab を Scene に置く。Cinemachine が入っていないときは、導入を確かめる画面が出る |
-| Report Issue | 描画の不具合を報告するための、画面の撮影を始める |
+| 不具合を報告する(Report Issue) | 描画の不具合を報告するための、画面の撮影を始める |
 
 「観察カメラを置く」は、Undo で取り消せます。選択中の GameObject があるときは、その子に置きます。
 

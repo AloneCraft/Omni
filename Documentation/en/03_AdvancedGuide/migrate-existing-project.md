@@ -2,21 +2,23 @@
 id: advanced.migrate-existing-project
 status: draft
 description: Steps for adding Omni to an existing URP project and switching to logarithmic rendering. It explains what to check before you start, how Built-in RP Materials are handled, and the common pitfalls (custom shaders, Deferred, other components that write the Transform, and Terrain with 5 or more layers).
-translationOf: be4ef33247f75d21
+translationOf: 98fe72820c1900cd
 ---
 # Migrate an existing project to Omni
 
 What is feasible: **Core only (core)**. You can try the steps on this page with only the features of the Omni core package.
 
-You add Omni to an existing URP project and switch to logarithmic rendering. The standard URP shaders are converted to logarithmic versions in your environment. What cannot be converted is not replaced with something similar by guesswork; it appears as the diagnostic display.
+You add Omni to an existing URP project and switch to logarithmic rendering. Omni bundles logarithmic versions of the standard URP shaders. Your own shaders and others are converted in your environment. What cannot be converted is not replaced with something similar by guesswork; it appears as the diagnostic display.
 
 ## What you will build
 
-Your existing Scene is displayed with logarithmic rendering. In the switch panel of the Omni Manager, the row for the target scope becomes `Logarithmic`, and any Materials that could not be converted can be found by the diagnostic display.
+Your existing Scene is displayed with logarithmic rendering. In the switch panel of the Omni Manager, the `Switch to` field shows `Logarithmic Rendering`, and any Materials that could not be converted can be found by the diagnostic display.
 
 Record the source shader name, switch rendering mode, then inspect the same material row. Revisit the row after restoring Standard to check the reference.
 
 ![The Materials tab after switching](../../Shared/Images/materials-tab.png)
+
+This image shows an earlier version. The number and layout of the columns differ in the current version.
 
 ## Prerequisites
 
@@ -51,9 +53,9 @@ Before you update Omni as well, put `Assets/Radial` under version control or int
 ### 4. Switch to logarithmic rendering
 
 1. Open the Scene you want to switch. Open the Omni Manager.
-2. Press `Switch to Logarithmic Rendering`.
+2. In `Switch to`, choose `Logarithmic Rendering` and press `Apply`.
 3. Read the contents, such as `Materials to switch: N`. Shared Materials and project-wide rendering settings are also reflected in other Scenes that use the same ones.
-4. Press `Apply Logarithmic Rendering` and wait for it to finish. The first time you apply, it takes time because the logarithmic versions are made from your URP shaders.
+4. Press `Apply Logarithmic Rendering` and wait for it to finish. The first time you apply, it takes time because the bundled logarithmic versions are imported and your own shaders are converted.
 5. After applying, check the Console.
 
 The detailed operation is in [Switch to logarithmic rendering](../01_QuickStart/switch-to-radial.md).
@@ -74,7 +76,7 @@ The Logical Transform hierarchy has a rule. If a Logical Transform has an ancest
 
 Move a Built-in RP project to URP first. Use Unity's standard conversion feature to URP.
 
-Omni moves only the following Built-in Particle Shaders to URP automatically. It leaves this to URP's Material Upgrader and does not rewrite the original Materials; it applies the upgrade to a copy of Omni's managed Material.
+Omni automatically moves to URP only Unity's built-in Materials that use the following Built-in Particle Shaders. Materials under `Assets/` are not covered even with the same Shaders, so move them to URP first with Unity's conversion feature. It leaves this to URP's Material Upgrader and does not rewrite the original Materials; it applies the upgrade to a copy of Omni's managed Material.
 
 - `Particles/Standard Unlit`
 - `Particles/Standard Surface`
@@ -87,7 +89,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 | Symptom | Cause | How to fix it |
 | --- | --- | --- |
 | The build stops, citing the Renderer | There is a Deferred or Deferred+ Renderer, including ones of unused quality levels | Set the Renderers of the build target's quality levels to Forward or Forward+ |
-| Some Materials appear as yellow-and-black stripes with a red X | A Shader that is not in the conversion table. It is not replaced with a similar Shader by guesswork | For your own Shader, see [Support custom shaders](../04_DeveloperGuide/custom-shaders.md). Default TextMesh Pro text switches automatically. Special text Shaders such as Overlay cannot be converted. Use the TMP_SDF-URP Lit / Unlit Shader Graphs, or register a replacement Shader in `OmniRadialShaderSubstitutes` |
+| Some Materials appear as yellow-and-black stripes with a red X | A Shader that cannot be converted. It is not replaced with a similar Shader by guesswork | For your own Shader, see [Support custom shaders](../04_DeveloperGuide/custom-shaders.md). Default TextMesh Pro text switches automatically. Special text Shaders such as Overlay cannot be converted. Use the TMP_SDF-URP Lit / Unlit Shader Graphs, or register a replacement Shader in `OmniRadialShaderSubstitutes` |
 | The switch stops. The reason is "embedded Material" | The Scene has an embedded Material ("(Instance)") and there is no original asset | Assign a Material asset under `Assets/` to the Renderer |
 | The switch stops. There is a SubScene or Entities Graphics | Omni 0.1 does not target DOTS / Entities Graphics for logarithmic rendering | Separate the DOTS objects into another Scene, or treat them as out of scope |
 | A warning about a component that writes the Transform appears | The Logical Transform is the only writer of the Unity Transform. Cinemachine Brain, vcams, CharacterController and non-kinematic Rigidbodies try to write the same Transform and conflict | Make the Rigidbody kinematic. Move the CharacterController to another GameObject. For coexisting with Cinemachine or physics, see [Work with other assets](../04_DeveloperGuide/third-party-assets.md) and [Work with physics](../04_DeveloperGuide/physics.md) |
@@ -109,7 +111,7 @@ Other Built-in Shaders (Legacy Shaders and so on) remain unsupported and appear 
 
 ## Results
 
-- In the switch panel of the Omni Manager, the row for the target scope is `Logarithmic`. When there are Materials that cannot be converted, it is `Logarithmic (warnings N)`.
+- In the switch panel of the Omni Manager, the `Switch to` field shows `Logarithmic Rendering`. When there are Materials that cannot be converted, it is `Logarithmic (warnings N)`.
 - The converted Scene is displayed with logarithmic rendering.
 - To go back to standard, choose `Standard Rendering` and apply it with the same steps.
 
