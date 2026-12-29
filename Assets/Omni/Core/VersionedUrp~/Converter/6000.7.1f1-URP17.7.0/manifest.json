@@ -144,7 +144,7 @@
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs",
-            "hash": "4e4fe9c93398edac7c17bd4a256c6cdd150bd93df1b2863bb65af41eecd97239"
+            "hash": "8f80184e4859fba0c26c08478ae1520c473c03d1651735c2132b890987054da9"
         },
         {
             "path": "Hlsl/HlslShaderRelativeIncludeFork.cs.meta",
@@ -296,5 +296,5 @@
         }
     ],
     "deletes": [],
-    "resolvedHash": "d8b664d69711009e54d79a8bbd1d539ebc1a38b0159580ed53bdb7e8bf0f438c"
+    "resolvedHash": "bc2b6571643f4238d5515182f3d404b890235cc5b2651d9d7d55f4284128ba0f"
 }

@@ -47,7 +47,7 @@ A converter applies when the contents of the resolved URP and related packages m
 
 | Unity | Universal RP | URP Config | Shader Graph | Conversion targets | Representative rendering |
 | --- | --- | --- | --- | --- | --- |
-| `6000.7.1f1` | `17.7.0` | `17.7.0` | `17.7.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | Verified |
+| `6000.7.1f1` | `17.7.0` | `17.7.0` | `17.7.0` | ShaderLab, Shader Graph, Terrain, SSAO, Screen Space Shadows | No record |
 
 ### Unity and URP series (from Unity)
 
