@@ -23,6 +23,8 @@ namespace Omni.Editor.Manager.Hlsl
             internal string FailureReason;
             /// <summary>生成先の論理パスと、その内容です。</summary>
             internal readonly List<KeyValuePair<string, string>> Sidecars = new List<KeyValuePair<string, string>>();
+            /// <summary>奥行きを足した、URP の Lit を改造した色の Pass（ClearCoat）の生成先です。</summary>
+            internal readonly HashSet<string> LegacyClearCoatPasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         private static readonly string[] EmptySymbols = new string[0];
@@ -64,10 +66,40 @@ namespace Omni.Editor.Manager.Hlsl
 
             result.Text = ApplyEdits(patchedText, edits);
             annotations?.Track(result.Text, "0.1.0", ShaderConversionAnnotations.RelativeIncludes);
+            ApplyLegacyClearCoatFacePlane(result, annotations);
             ApplyUnityToonDxc(result, sourcePath, fs, annotations);
             if (result.Text != null && sourcePath == UnityToonRoot + "UnityToon.shader")
                 ApplyUnityToonOutline(result, fs, annotations);
             return result;
+        }
+
+        /// <summary>
+        /// 面と視線の交点を使う SubShader では、改造した Lit の色の Pass も、標準の Lit と同じ交点から奥行きを求めます。
+        /// 求め方がそろわないと、標準の Lit とほぼ同じ位置で重なる面の前後が入れ替わります。
+        /// </summary>
+        private static void ApplyLegacyClearCoatFacePlane(Result result, ShaderConversionAnnotations annotations)
+        {
+            if (result.LegacyClearCoatPasses.Count == 0 ||
+                !ShaderLabParser.TryParse(result.Text, out ShaderLabDocument document, out _, out _)) return;
+            var edits = new List<(int Start, int End, string Text)>();
+            foreach (SubShaderNode sub in document.Shader.SubShaders)
+            {
+                if (sub.Tags?.Find(HlslRadialFacePlaneRewrite.FacePlaneTagName) == null) continue;
+                foreach (PassNode pass in sub.Passes)
+                foreach (ProgramNode program in pass.Programs)
+                {
+                    if (program.IsIncludeBlock) continue;
+                    HlslScanResult scan = HlslDirectiveScanner.Scan(result.Text, program.Body.Start,
+                        program.Body.End, null, EmptySymbols);
+                    foreach (HlslInclude include in scan.Includes)
+                        if (result.LegacyClearCoatPasses.Contains(include.RawPath))
+                            edits.Add((include.LineStart, include.LineStart,
+                                "#pragma use_dxc\n#define OMNI_LEGACY_LIT_FACE_PLANE 1\n#include \"" +
+                                OmniProductPaths.Combine("Runtime/Sharders/RadialFacePlane.hlsl") + "\"\n"));
+                }
+            }
+            result.Text = ApplyEdits(result.Text, edits);
+            annotations?.Track(result.Text, "0.1.0", "Use the Face Plane depth in the legacy Clear Coat color pass.");
         }
 
         private const string UnityToonRoot = "Packages/com.unity.toonshader/Runtime/Shaders/";
@@ -311,15 +343,22 @@ namespace Omni.Editor.Manager.Hlsl
             annotations?.Track(result.Text, "0.1.0", reason);
         }
 
-        /// <summary>DepthNormals と同じ交点から画素の深度を求める部分です。色と輪郭で共有します。</summary>
         private static string ToonFaceDepth(string depthPosition) =>
+            FaceDepth("i", "pos", depthPosition, "omniOutputDepth");
+
+        /// <summary>DepthNormals と同じ交点から画素の深度を求める部分です。Toon の色と輪郭、改造した Lit の色で共有します。</summary>
+        private static string FaceDepth(string input, string clip, string depthPosition, string output) =>
             "    if (OmniFacePlaneActive())\n    {\n" +
             "        OmniFacePlaneHit omniHit = OmniFacePlaneReadHit(\n" +
-            "            GetAttributeAtVertex(i.omniFacePosition, 0), GetAttributeAtVertex(i.omniFacePosition, 1), GetAttributeAtVertex(i.omniFacePosition, 2),\n" +
-            "            GetAttributeAtVertex(i.omniFaceRelative, 0), GetAttributeAtVertex(i.omniFaceRelative, 1), GetAttributeAtVertex(i.omniFaceRelative, 2),\n" +
-            "            i.pos);\n        if (!omniHit.valid) clip(-1.0f);\n" +
-            "        omniOutputDepth = OmniFacePlaneDepth(omniHit);\n    }\n    else\n" +
-            "        omniOutputDepth = OmniRadialResolveFragmentDepth(i." + depthPosition + ", i.pos.z, 1.0f, true);\n";
+            "            " + FaceVertices(input + ".omniFacePosition") + ",\n" +
+            "            " + FaceVertices(input + ".omniFaceRelative") + ",\n" +
+            "            " + input + "." + clip + ");\n        if (!omniHit.valid) clip(-1.0f);\n" +
+            "        " + output + " = OmniFacePlaneDepth(omniHit);\n    }\n    else\n" +
+            "        " + output + " = OmniRadialResolveFragmentDepth(" + input + "." + depthPosition + ", " +
+            input + "." + clip + ".z, 1.0f, true);\n";
+
+        private static string FaceVertices(string value) =>
+            "GetAttributeAtVertex(" + value + ", 0), GetAttributeAtVertex(" + value + ", 1), GetAttributeAtVertex(" + value + ", 2)";
 
         private static string ToonDxcPath(string path) =>
             HlslSidecarMaterializer.DestinationPathFor("ToonDxc/" + path);
@@ -416,7 +455,15 @@ namespace Omni.Editor.Manager.Hlsl
                     }
                     annotations?.Track(content, "0.1.0",
                         "Reconstruct physical lighting coordinates for the legacy Clear Coat pass.");
+                    if (legacyClearCoat && !TryRewriteLegacyClearCoatDepth(ref content))
+                    {
+                        output.FailureReason = $"The ClearCoat forward depth contract changed in {file}.";
+                        return file;
+                    }
+                    annotations?.Track(content, "0.1.0",
+                        "Write the same fragment depth as the standard Lit pass for the legacy Clear Coat pass.");
                     result = HlslSidecarMaterializer.DestinationPathFor(file);
+                    if (legacyClearCoat) output.LegacyClearCoatPasses.Add(result);
                     output.Sidecars.Add(new KeyValuePair<string, string>(result, annotations?.Render() ?? content));
                 }
 
@@ -460,6 +507,61 @@ namespace Omni.Editor.Manager.Hlsl
                 // Keep the original clip coordinates for the screen-space shadow variant.
                 ("output.shadowCoord = GetShadowCoord(vertexInput);", "output.shadowCoord = GetShadowCoord(lightingInput);"),
             };
+            return TryReplaceAll(ref source, replacements);
+        }
+
+        /// <summary>
+        /// 色の Pass にも、標準の Lit と同じ奥行き（SV_Depth）を画素ごとに書かせます。ラスタの奥行きのままだと、
+        /// 三角形の途中で対数の奥行きがずれ、すぐ近くで重なる標準の Lit の面と前後が入れ替わります。
+        /// </summary>
+        private static bool TryRewriteLegacyClearCoatDepth(ref string source)
+        {
+            if (source.Contains("SV_Depth") || source.Contains("TEXCOORD8") || source.Contains("TEXCOORD9") ||
+                source.Contains("TEXCOORD10"))
+                return false;
+            const string assignment = "output.positionCS = vertexInput.positionCS;";
+            const string fragment = "half4 LitPassFragment(Varyings input) : SV_Target";
+            const string stereo = "UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);";
+            return TryReplaceAll(ref source, new[]
+            {
+                ("struct Varyings",
+                    "#if defined(OMNI_RADIAL_VERTEX_INJECT_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)\n" +
+                    "#include \"" + OmniProductPaths.Combine("Runtime/Sharders/RadialInject.hlsl") + "\"\n" +
+                    "#define OMNI_LEGACY_LIT_DEPTH 1\n#endif\nstruct Varyings"),
+                (": SV_POSITION;",
+                    ": SV_POSITION;\n#if defined(OMNI_LEGACY_LIT_DEPTH)\n" +
+                    "    float4 omniDepthPositionOS : TEXCOORD8;\n#if defined(OMNI_LEGACY_LIT_FACE_PLANE)\n" +
+                    "    nointerpolation float4 omniFacePosition : TEXCOORD9;\n" +
+                    "    nointerpolation float4 omniFaceRelative : TEXCOORD10;\n#endif\n#endif"),
+                (assignment,
+                    assignment + "\n#if defined(OMNI_LEGACY_LIT_DEPTH)\n" +
+                    "    UNITY_TRANSFER_INSTANCE_ID(input, output);\n" +
+                    "    output.omniDepthPositionOS = OmniRadialInvariantDepthPosition(input.positionOS.xyz);\n" +
+                    "    output.positionCS = OmniRadialLogicalNearRasterClip(output.positionCS);\n" +
+                    "#if defined(OMNI_LEGACY_LIT_FACE_PLANE)\n" +
+                    "    OmniFacePlaneVertex omniFace = OmniFacePlaneVertexValues(input.positionOS.xyz);\n" +
+                    "    output.omniFacePosition = omniFace.positionOS;\n    output.omniFaceRelative = omniFace.relative;\n" +
+                    "    output.positionCS = OmniFacePlaneRasterClip(output.positionCS);\n#endif\n" +
+                    // 同次座標をまとめて拡縮し、模様・法線・影の位置の補間に元の透視の重みを使う。
+                    "    float omniAuthoredW = TransformWorldToHClip(lightingInput.positionWS).w;\n" +
+                    "    if (OmniRadialUsesSharedUnityTransform() && unity_OrthoParams.w < 0.5 &&\n" +
+                    "        OmniRadialUseRigidAnchorValue() < 0.5 && OmniRadialCurveValue().y >= -0.5 &&\n" +
+                    "        omniAuthoredW > 1e-6 && output.positionCS.w > 1e-6)\n    {\n" +
+                    "        float omniScale = omniAuthoredW / output.positionCS.w;\n" +
+                    "        output.positionCS *= omniScale;\n        output.omniDepthPositionOS *= omniScale;\n    }\n#endif"),
+                (fragment,
+                    "half4 LitPassFragment(Varyings input\n#if defined(OMNI_LEGACY_LIT_DEPTH)\n" +
+                    "    , out float outputDepth : SV_Depth\n#endif\n) : SV_Target"),
+                (stereo,
+                    stereo + "\n#if defined(OMNI_LEGACY_LIT_DEPTH)\n    UNITY_SETUP_INSTANCE_ID(input);\n" +
+                    "#if defined(OMNI_LEGACY_LIT_FACE_PLANE)\n" +
+                    FaceDepth("input", "positionCS", "omniDepthPositionOS", "outputDepth") + "#else\n    " +
+                    HlslRadialDepthRewrite.FragmentDepthAssignment + "\n#endif\n#endif"),
+            });
+        }
+
+        private static bool TryReplaceAll(ref string source, (string Anchor, string Replacement)[] replacements)
+        {
             var edits = new List<(int Start, int End, string Text)>();
             foreach ((string anchor, string replacement) in replacements)
             {

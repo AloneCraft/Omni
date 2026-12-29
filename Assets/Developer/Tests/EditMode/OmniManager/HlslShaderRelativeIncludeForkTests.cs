@@ -106,6 +106,49 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void Apply_LegacyClearCoatWritesTheSameFragmentDepthAsStandardLit()
+        {
+            const string pass = "Assets/Coat/Shaders/LitForwardPass.hlsl";
+            var fs = new FakeFileSystem();
+            fs.Files[pass] = LegacyClearCoatPass;
+            fs.Files["Assets/Coat/ShaderLibrary/Lighting.hlsl"] = "// lighting\n";
+            string SubShader(string tags) => "SubShader { " + tags + " Pass { HLSLPROGRAM\n#include \"" + pass +
+                "\"\nENDHLSL } }\n";
+            var result = HlslShaderRelativeIncludeFork.Apply("Shader \"Fixture/Coat\" {\n" +
+                SubShader("Tags { \"OmniRadialDepth\" = \"FacePlane\" }") + SubShader("Tags { \"OmniRadial\" = \"True\" }") + "}",
+                "Assets/Coat/Shaders/Lit.shader", fs);
+
+            Assert.That(result.FailureReason, Is.Null);
+            var sidecar = result.Sidecars.Single();
+            Assert.That(sidecar.Value, Does.Contain("out float outputDepth : SV_Depth"));
+            Assert.That(sidecar.Value, Does.Contain("outputDepth = OmniFacePlaneDepth(omniHit);"));
+            Assert.That(sidecar.Value, Does.Contain(HlslRadialDepthRewrite.FragmentDepthAssignment));
+            // 画面座標と奥行き用の位置は同じ倍率にする。片方だけだと三角形の途中で位置がずれる。
+            Assert.That(sidecar.Value, Does.Contain("output.positionCS *= omniScale;"));
+            Assert.That(sidecar.Value, Does.Contain("output.omniDepthPositionOS *= omniScale;"));
+            // 交点の計算は、交点方式の SubShader だけで使う。
+            Assert.That(result.Text.Split(new[] { "OMNI_LEGACY_LIT_FACE_PLANE" }, StringSplitOptions.None).Length, Is.EqualTo(2));
+            Assert.That(result.Text.IndexOf("OMNI_LEGACY_LIT_FACE_PLANE", StringComparison.Ordinal),
+                Is.LessThan(result.Text.LastIndexOf("SubShader", StringComparison.Ordinal)));
+        }
+
+        [Test]
+        public void Apply_RejectsChangedClearCoatFragmentWithoutPublishingSidecars()
+        {
+            const string pass = "Assets/Coat/Shaders/LitForwardPass.hlsl";
+            var fs = new FakeFileSystem();
+            fs.Files[pass] = LegacyClearCoatPass.Replace("half4 LitPassFragment(Varyings input) : SV_Target",
+                "half4 LitPassFragment(Varyings input, bool front : SV_IsFrontFace) : SV_Target");
+            fs.Files["Assets/Coat/ShaderLibrary/Lighting.hlsl"] = "// lighting\n";
+            var result = HlslShaderRelativeIncludeFork.Apply(
+                "#include \"" + pass + "\"\n", "Assets/Coat/Shaders/Lit.shader", fs);
+
+            Assert.That(result.FailureReason, Does.Contain("forward depth contract changed"));
+            Assert.That(result.Sidecars, Is.Empty);
+            Assert.That(result.Text, Is.Null);
+        }
+
+        [Test]
         public void Apply_RejectsChangedClearCoatLightingAnchorWithoutPublishingSidecars()
         {
             const string pass = "Assets/Coat/Shaders/LitForwardPass.hlsl";
@@ -311,6 +354,7 @@ namespace Omni.Editor.Manager.Tests
         private const string LegacyClearCoatPass =
             "#ifndef LIGHTWEIGHT_FORWARD_LIT_PASS_INCLUDED\n" +
             "#include \"../ShaderLibrary/Lighting.hlsl\"\n" +
+            "struct Varyings {\n    float4 positionCS               : SV_POSITION;\n};\n" +
             "Varyings LitPassVertex(Attributes input) {\n" +
             "    half3 viewDirWS = GetCameraPositionWS() - vertexInput.positionWS;\n" +
             "    half3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS);\n" +
@@ -318,7 +362,8 @@ namespace Omni.Editor.Manager.Tests
             "    output.positionWS = vertexInput.positionWS;\n" +
             "    output.shadowCoord = GetShadowCoord(vertexInput);\n" +
             "    output.positionCS = vertexInput.positionCS;\n" +
-            "}\nSurfaceDataAdvanced surfaceData;\n" +
-            "half4 color = LightweightFragmentAdvanced(inputData, surfaceData);\n";
+            "}\nhalf4 LitPassFragment(Varyings input) : SV_Target\n{\n" +
+            "    UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);\nSurfaceDataAdvanced surfaceData;\n" +
+            "half4 color = LightweightFragmentAdvanced(inputData, surfaceData);\n}\n";
     }
 }
