@@ -535,7 +535,8 @@ def load_policy(path=POLICY):
             if (not isinstance(capture, dict) or not all(isinstance(capture.get(name), str) and capture[name].strip()
                     for name in ("scene", "capture")) or ("pixels" in capture) == ("rgbSha256" in capture)):
                 raise ValueError("Invalid perceptual maximum allowance capture")
-            scopes = {(s, capture["scene"], capture["capture"], *resolution) for s in samples}
+            environment = tuple(sorted(approval.get("editorEnvironment", {}).items()))
+            scopes = {(s, capture["scene"], capture["capture"], *resolution, environment) for s in samples}
             if scopes & reviewed_captures:
                 raise ValueError("Duplicate perceptual maximum allowance capture")
             reviewed_captures.update(scopes)
@@ -548,17 +549,20 @@ def load_policy(path=POLICY):
                 continue
             if not isinstance(capture["pixels"], list) or not capture["pixels"]:
                 raise ValueError("Invalid perceptual maximum allowance pixels")
-            coordinates = set()
+            # One edge pixel may take several reviewed colours when Standard itself varies between launches.
+            reviewed_pixels = set()
             for pixel in capture["pixels"]:
                 xy = pixel.get("xy") if isinstance(pixel, dict) else None
                 if (not isinstance(xy, list) or len(xy) != 2
                         or any(type(v) is not int or not 0 <= v < size for v, size in zip(xy, resolution))
-                        or tuple(xy) in coordinates
                         or any(not isinstance(pixel.get(name), list) or len(pixel[name]) != 3
                                or any(type(v) is not int or not 0 <= v <= 255 for v in pixel[name])
                                for name in ("standardRgb", "logRgb"))):
                     raise ValueError("Invalid perceptual maximum allowance pixel")
-                coordinates.add(tuple(xy))
+                reviewed = (*xy, *pixel["standardRgb"], *pixel["logRgb"])
+                if reviewed in reviewed_pixels:
+                    raise ValueError("Duplicate perceptual maximum allowance pixel")
+                reviewed_pixels.add(reviewed)
     large_world_sha = policy.get("largeWorldThinPlateSceneSha256")
     if large_world_sha is not None and (not isinstance(large_world_sha, str)
             or len(large_world_sha) != 64 or any(c not in "0123456789abcdef" for c in large_world_sha)):

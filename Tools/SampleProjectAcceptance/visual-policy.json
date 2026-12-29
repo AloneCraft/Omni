@@ -23,7 +23,10 @@
     "agreedAt": "2026-12-08"
   },
   "basis": "初期値。Run231（Core 521ec8f4）の206組で、標準どうし・標準と復元の組は大半がバイト一致し、残りもこの範囲内に収まった。緩める変更はユーザーの合意を記録する。",
-  "agreements": [],
+  "agreements": [
+    {"sample": "toon", "key": "3ca21401b0a1439188d445956244f86b-0", "category": "nondeterministic", "reason": "UnityChan_Firefly は標準を2回撮るだけで絵が変わり、標準と比べられない。", "agreedBy": "ユーザー", "agreedAt": "2026-12-30"},
+    {"sample": "fantasy", "key": "Assets/ThirdParty/FantasyKingdom/Scenes/Loader.unity", "category": "noCapture", "reason": "Loader は標準に撮影できる Game の Camera が無く、標準と比べられない。", "agreedBy": "ユーザー", "agreedAt": "2026-12-30"}
+  ],
   "perceptualMaximumAllowances": [
     {
       "samples": ["Universal3Dsample"],
@@ -476,6 +479,492 @@
             {"xy": [311, 308], "standardRgb": [117, 119, 123], "logRgb": [171, 172, 173]},
             {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]},
             {"xy": [431, 234], "standardRgb": [144, 146, 148], "logRgb": [108, 111, 117]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["toon"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "標準どうしの撮影の揺れで、導入後の標準にだけ出た1画素。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s8; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/KageBall/KageBall.unity",
+          "capture": "84e407fe6ccc4b6291f02236f927d15e-0",
+          "pixels": [
+            {"xy": [467, 76], "standardRgb": [255, 1, 0], "logRgb": [27, 107, 255]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["toon"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "鏡に映る絵で、影の奥行きの基準が約2.4 mmずれるために動く影の境目と、輪郭の1画素。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s8; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Unity Toon Shader/0.16.1-preview/URP/Scenes/Mirror/MirrorTest.unity",
+          "capture": "8e8190a88fc14c63bfd0533ebee7efd9-0",
+          "pixels": [
+            {"xy": [195, 196], "standardRgb": [236, 176, 123], "logRgb": [1, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convdecal"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "capture": "9acd9e0559b154c41b9864a33e171300-0",
+          "pixels": [
+            {"xy": [445, 225], "standardRgb": [143, 145, 147], "logRgb": [104, 108, 113]},
+            {"xy": [431, 234], "standardRgb": [108, 111, 117], "logRgb": [144, 146, 148]},
+            {"xy": [360, 241], "standardRgb": [94, 94, 82], "logRgb": [126, 126, 99]},
+            {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convssao"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "capture": "9acd9e0559b154c41b9864a33e171300-0",
+          "pixels": [
+            {"xy": [431, 234], "standardRgb": [108, 111, 117], "logRgb": [144, 146, 148]},
+            {"xy": [360, 241], "standardRgb": [94, 94, 82], "logRgb": [126, 126, 99]},
+            {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]}
+          ]
+        },
+        {
+          "scene": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "capture": "a06de2668e5751c46b1a227ca804bd6a-0",
+          "pixels": [
+            {"xy": [139, 101], "standardRgb": [196, 206, 223], "logRgb": [97, 109, 126]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convsss", "convsssfp", "convsssfwd", "convsssoff", "convxr"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "薄い板の重なりで残った、板のふちの1画素幅。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/LargeWorld.unity",
+          "capture": "649c9fc6423ff2849bb37df1ac6c012f-0",
+          "pixels": [
+            {"xy": [370, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 45]},
+            {"xy": [371, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 45]},
+            {"xy": [372, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [373, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [374, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [375, 57], "standardRgb": [40, 42, 106], "logRgb": [113, 42, 46]},
+            {"xy": [376, 57], "standardRgb": [40, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [377, 57], "standardRgb": [40, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [378, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [379, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [380, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [381, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [382, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [383, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [384, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [385, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [386, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [387, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [388, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [389, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [390, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [391, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 46]},
+            {"xy": [392, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [393, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [394, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [395, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [396, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [397, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [398, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [399, 57], "standardRgb": [41, 43, 106], "logRgb": [113, 43, 47]},
+            {"xy": [400, 57], "standardRgb": [41, 44, 106], "logRgb": [113, 44, 47]},
+            {"xy": [401, 57], "standardRgb": [41, 44, 106], "logRgb": [113, 44, 47]},
+            {"xy": [402, 57], "standardRgb": [41, 44, 106], "logRgb": [114, 44, 47]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["convsss", "convsssfp", "convsssfwd", "convsssoff", "convxr"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/ConversionTests/Scenes/SSAO.unity",
+          "capture": "a06de2668e5751c46b1a227ca804bd6a-0",
+          "pixels": [
+            {"xy": [139, 101], "standardRgb": [198, 208, 225], "logRgb": [99, 111, 128]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["duotone"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Duotone/Color.unity",
+          "capture": "1b47476b440ab394d9ff09aaa892ba4b-0",
+          "pixels": [
+            {"xy": [218, 122], "standardRgb": [0, 0, 255], "logRgb": [255, 0, 0]},
+            {"xy": [446, 209], "standardRgb": [0, 0, 255], "logRgb": [255, 0, 0]},
+            {"xy": [237, 212], "standardRgb": [255, 0, 0], "logRgb": [0, 0, 255]},
+            {"xy": [412, 237], "standardRgb": [255, 0, 0], "logRgb": [0, 0, 255]}
+          ]
+        },
+        {
+          "scene": "Assets/Duotone/Basic.unity",
+          "capture": "da7c367d4cf36cb4484c3b7feef09aa6-0",
+          "pixels": [
+            {"xy": [471, 227], "standardRgb": [116, 0, 32], "logRgb": [243, 255, 0]},
+            {"xy": [360, 269], "standardRgb": [116, 0, 32], "logRgb": [243, 255, 0]},
+            {"xy": [172, 358], "standardRgb": [243, 255, 0], "logRgb": [116, 0, 32]},
+            {"xy": [445, 358], "standardRgb": [243, 255, 0], "logRgb": [116, 0, 32]},
+            {"xy": [448, 358], "standardRgb": [116, 0, 32], "logRgb": [243, 255, 0]}
+          ]
+        },
+        {
+          "scene": "Assets/Duotone/Statue.unity",
+          "capture": "fdd0851763b48a84486407cc6d090c18-0",
+          "pixels": [
+            {"xy": [477, 121], "standardRgb": [26, 14, 63], "logRgb": [255, 0, 63]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["fantasy"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+          "capture": "23d8661265deed742959416ea58475f7-0",
+          "pixels": [
+            {"xy": [126, 155], "standardRgb": [132, 126, 103], "logRgb": [114, 89, 85]},
+            {"xy": [280, 163], "standardRgb": [114, 105, 108], "logRgb": [76, 85, 84]},
+            {"xy": [281, 163], "standardRgb": [127, 113, 117], "logRgb": [83, 87, 88]},
+            {"xy": [333, 164], "standardRgb": [116, 109, 107], "logRgb": [81, 94, 84]},
+            {"xy": [292, 174], "standardRgb": [91, 100, 89], "logRgb": [144, 139, 119]},
+            {"xy": [190, 297], "standardRgb": [83, 71, 64], "logRgb": [129, 96, 79]},
+            {"xy": [191, 297], "standardRgb": [83, 76, 70], "logRgb": [131, 116, 105]},
+            {"xy": [207, 328], "standardRgb": [134, 133, 97], "logRgb": [84, 88, 71]}
+          ]
+        },
+        {
+          "scene": "Assets/ThirdParty/FantasyKingdom/Scenes/Demo.unity",
+          "capture": "23d8661265deed742959416ea58475f7-1",
+          "pixels": [
+            {"xy": [126, 155], "standardRgb": [132, 126, 103], "logRgb": [114, 89, 85]},
+            {"xy": [280, 163], "standardRgb": [114, 105, 108], "logRgb": [76, 85, 84]},
+            {"xy": [281, 163], "standardRgb": [127, 113, 117], "logRgb": [83, 87, 88]},
+            {"xy": [333, 164], "standardRgb": [116, 109, 107], "logRgb": [81, 94, 84]},
+            {"xy": [292, 174], "standardRgb": [91, 100, 89], "logRgb": [144, 139, 119]},
+            {"xy": [190, 297], "standardRgb": [83, 71, 64], "logRgb": [129, 96, 79]},
+            {"xy": [191, 297], "standardRgb": [83, 76, 70], "logRgb": [131, 116, 105]},
+            {"xy": [207, 328], "standardRgb": [134, 133, 97], "logRgb": [84, 88, 71]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["mml"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/ThirdParty/MeasuredMaterialLibraryURP/Measured Materials Library/URP/Sample Scenes/AllMaterialsScene.unity",
+          "capture": "fb7166a85bb6da94a92b682b1f3a8088-0",
+          "pixels": [
+            {"xy": [373, 61], "standardRgb": [5, 5, 5], "logRgb": [119, 87, 50]},
+            {"xy": [184, 159], "standardRgb": [0, 0, 0], "logRgb": [54, 33, 32]},
+            {"xy": [389, 179], "standardRgb": [0, 0, 0], "logRgb": [122, 119, 111]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["shadergraph"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Shader Graph/17.6.0/Terrain/Scenes/TerrainURP.unity",
+          "capture": "97e4f1426f336d24caeecfc7f2f23d4b-0",
+          "pixels": [
+            {"xy": [196, 76], "standardRgb": [26, 31, 34], "logRgb": [63, 70, 79]},
+            {"xy": [241, 219], "standardRgb": [29, 33, 36], "logRgb": [116, 109, 92]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+          "capture": "f2c18ae0b9bfc9144bd2c396b2cc4caa-0",
+          "pixels": [
+            {"xy": [132, 35], "standardRgb": [46, 44, 44], "logRgb": [122, 116, 115]},
+            {"xy": [59, 349], "standardRgb": [71, 65, 64], "logRgb": [161, 160, 160]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Shader Graph/17.6.0/FeatureExamples/Scenes/URPFeatureExamplesScene.unity",
+          "capture": "f2c18ae0b9bfc9144bd2c396b2cc4caa-1",
+          "pixels": [
+            {"xy": [132, 35], "standardRgb": [46, 44, 44], "logRgb": [122, 116, 115]},
+            {"xy": [59, 349], "standardRgb": [71, 65, 64], "logRgb": [161, 160, 160]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["shadergraph"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "Omni が地形を常に細かい形で描くために動く輪郭。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+          "capture": "dfbc8f4b16e6f8a458e6acd8cc62bbcc-0",
+          "pixels": [
+            {"xy": [20, 129], "standardRgb": [167, 198, 232], "logRgb": [86, 89, 42]},
+            {"xy": [57, 134], "standardRgb": [87, 88, 41], "logRgb": [170, 201, 234]},
+            {"xy": [66, 135], "standardRgb": [170, 201, 234], "logRgb": [87, 89, 43]},
+            {"xy": [76, 136], "standardRgb": [89, 89, 41], "logRgb": [171, 202, 235]},
+            {"xy": [121, 151], "standardRgb": [189, 220, 247], "logRgb": [94, 94, 46]},
+            {"xy": [129, 157], "standardRgb": [197, 228, 252], "logRgb": [92, 91, 49]},
+            {"xy": [140, 168], "standardRgb": [220, 250, 255], "logRgb": [92, 91, 45]},
+            {"xy": [141, 169], "standardRgb": [222, 252, 255], "logRgb": [89, 89, 47]},
+            {"xy": [145, 174], "standardRgb": [233, 255, 255], "logRgb": [91, 91, 48]},
+            {"xy": [148, 178], "standardRgb": [241, 255, 255], "logRgb": [86, 89, 46]},
+            {"xy": [151, 182], "standardRgb": [231, 255, 255], "logRgb": [86, 88, 40]},
+            {"xy": [319, 184], "standardRgb": [214, 238, 240], "logRgb": [84, 84, 39]},
+            {"xy": [154, 186], "standardRgb": [97, 96, 49], "logRgb": [211, 233, 235]},
+            {"xy": [155, 187], "standardRgb": [93, 93, 45], "logRgb": [206, 227, 229]},
+            {"xy": [156, 188], "standardRgb": [92, 93, 44], "logRgb": [199, 219, 221]},
+            {"xy": [299, 188], "standardRgb": [188, 205, 207], "logRgb": [75, 75, 33]},
+            {"xy": [157, 189], "standardRgb": [94, 92, 45], "logRgb": [193, 211, 213]},
+            {"xy": [293, 190], "standardRgb": [75, 77, 36], "logRgb": [170, 184, 186]},
+            {"xy": [277, 192], "standardRgb": [104, 89, 60], "logRgb": [150, 159, 161]},
+            {"xy": [162, 193], "standardRgb": [83, 83, 37], "logRgb": [162, 174, 176]},
+            {"xy": [164, 194], "standardRgb": [84, 83, 37], "logRgb": [153, 163, 164]},
+            {"xy": [165, 194], "standardRgb": [87, 86, 42], "logRgb": [153, 163, 164]},
+            {"xy": [166, 194], "standardRgb": [87, 88, 43], "logRgb": [152, 162, 164]},
+            {"xy": [167, 194], "standardRgb": [87, 88, 42], "logRgb": [152, 162, 163]},
+            {"xy": [89, 195], "standardRgb": [149, 131, 96], "logRgb": [82, 83, 36]},
+            {"xy": [27, 196], "standardRgb": [90, 89, 44], "logRgb": [129, 120, 83]},
+            {"xy": [12, 198], "standardRgb": [97, 97, 54], "logRgb": [110, 131, 91]},
+            {"xy": [52, 198], "standardRgb": [120, 117, 84], "logRgb": [56, 66, 23]},
+            {"xy": [178, 199], "standardRgb": [43, 43, 29], "logRgb": [134, 116, 87]},
+            {"xy": [71, 200], "standardRgb": [60, 70, 23], "logRgb": [106, 100, 78]},
+            {"xy": [140, 201], "standardRgb": [100, 88, 59], "logRgb": [142, 140, 136]},
+            {"xy": [141, 201], "standardRgb": [101, 89, 60], "logRgb": [146, 140, 136]},
+            {"xy": [65, 202], "standardRgb": [113, 115, 69], "logRgb": [92, 107, 95]},
+            {"xy": [94, 202], "standardRgb": [117, 104, 76], "logRgb": [153, 137, 100]},
+            {"xy": [98, 202], "standardRgb": [67, 60, 43], "logRgb": [135, 125, 105]},
+            {"xy": [100, 202], "standardRgb": [42, 42, 28], "logRgb": [127, 118, 100]},
+            {"xy": [101, 202], "standardRgb": [42, 42, 28], "logRgb": [131, 120, 100]},
+            {"xy": [102, 202], "standardRgb": [42, 42, 28], "logRgb": [124, 113, 92]},
+            {"xy": [104, 202], "standardRgb": [42, 42, 28], "logRgb": [120, 111, 91]},
+            {"xy": [105, 202], "standardRgb": [42, 42, 29], "logRgb": [124, 117, 101]},
+            {"xy": [106, 202], "standardRgb": [42, 42, 29], "logRgb": [119, 116, 105]},
+            {"xy": [2, 203], "standardRgb": [90, 103, 34], "logRgb": [100, 85, 57]},
+            {"xy": [69, 203], "standardRgb": [63, 56, 47], "logRgb": [84, 97, 50]},
+            {"xy": [82, 203], "standardRgb": [41, 40, 28], "logRgb": [85, 83, 73]},
+            {"xy": [132, 203], "standardRgb": [116, 130, 111], "logRgb": [112, 104, 69]},
+            {"xy": [2, 204], "standardRgb": [91, 105, 25], "logRgb": [106, 91, 61]},
+            {"xy": [176, 204], "standardRgb": [84, 123, 92], "logRgb": [63, 72, 43]},
+            {"xy": [31, 205], "standardRgb": [99, 116, 93], "logRgb": [106, 90, 61]},
+            {"xy": [66, 205], "standardRgb": [107, 117, 94], "logRgb": [37, 42, 33]},
+            {"xy": [15, 206], "standardRgb": [104, 90, 61], "logRgb": [85, 101, 76]},
+            {"xy": [45, 207], "standardRgb": [121, 133, 107], "logRgb": [52, 62, 34]},
+            {"xy": [314, 342], "standardRgb": [81, 93, 112], "logRgb": [121, 125, 133]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Shader Graph/17.6.0/ProductionReady/Scenes/URPProductionReadyShaders.unity",
+          "capture": "dfbc8f4b16e6f8a458e6acd8cc62bbcc-1",
+          "pixels": [
+            {"xy": [20, 129], "standardRgb": [167, 198, 232], "logRgb": [86, 89, 42]},
+            {"xy": [57, 134], "standardRgb": [87, 88, 41], "logRgb": [170, 201, 234]},
+            {"xy": [66, 135], "standardRgb": [170, 201, 234], "logRgb": [87, 89, 43]},
+            {"xy": [76, 136], "standardRgb": [89, 89, 41], "logRgb": [171, 202, 235]},
+            {"xy": [121, 151], "standardRgb": [189, 220, 247], "logRgb": [94, 94, 46]},
+            {"xy": [129, 157], "standardRgb": [197, 228, 252], "logRgb": [92, 91, 49]},
+            {"xy": [140, 168], "standardRgb": [220, 250, 255], "logRgb": [92, 91, 45]},
+            {"xy": [141, 169], "standardRgb": [222, 252, 255], "logRgb": [89, 89, 47]},
+            {"xy": [145, 174], "standardRgb": [233, 255, 255], "logRgb": [91, 91, 48]},
+            {"xy": [148, 178], "standardRgb": [241, 255, 255], "logRgb": [86, 89, 46]},
+            {"xy": [151, 182], "standardRgb": [231, 255, 255], "logRgb": [86, 88, 40]},
+            {"xy": [319, 184], "standardRgb": [214, 238, 240], "logRgb": [84, 84, 39]},
+            {"xy": [154, 186], "standardRgb": [97, 96, 49], "logRgb": [211, 233, 235]},
+            {"xy": [155, 187], "standardRgb": [93, 93, 45], "logRgb": [206, 227, 229]},
+            {"xy": [156, 188], "standardRgb": [92, 93, 44], "logRgb": [199, 219, 221]},
+            {"xy": [299, 188], "standardRgb": [188, 205, 207], "logRgb": [75, 75, 33]},
+            {"xy": [157, 189], "standardRgb": [94, 92, 45], "logRgb": [193, 211, 213]},
+            {"xy": [293, 190], "standardRgb": [75, 77, 36], "logRgb": [170, 184, 186]},
+            {"xy": [277, 192], "standardRgb": [104, 89, 60], "logRgb": [150, 159, 161]},
+            {"xy": [162, 193], "standardRgb": [83, 83, 37], "logRgb": [162, 174, 176]},
+            {"xy": [164, 194], "standardRgb": [84, 83, 37], "logRgb": [153, 163, 164]},
+            {"xy": [165, 194], "standardRgb": [87, 86, 42], "logRgb": [153, 163, 164]},
+            {"xy": [166, 194], "standardRgb": [87, 88, 43], "logRgb": [152, 162, 164]},
+            {"xy": [167, 194], "standardRgb": [87, 88, 42], "logRgb": [152, 162, 163]},
+            {"xy": [89, 195], "standardRgb": [149, 131, 96], "logRgb": [82, 83, 36]},
+            {"xy": [27, 196], "standardRgb": [90, 89, 44], "logRgb": [129, 120, 83]},
+            {"xy": [52, 198], "standardRgb": [120, 117, 84], "logRgb": [56, 65, 23]},
+            {"xy": [178, 199], "standardRgb": [43, 43, 29], "logRgb": [134, 116, 87]},
+            {"xy": [72, 200], "standardRgb": [60, 70, 25], "logRgb": [111, 109, 78]},
+            {"xy": [145, 200], "standardRgb": [86, 75, 49], "logRgb": [117, 116, 114]},
+            {"xy": [140, 201], "standardRgb": [100, 88, 59], "logRgb": [138, 135, 132]},
+            {"xy": [141, 201], "standardRgb": [101, 89, 60], "logRgb": [142, 138, 135]},
+            {"xy": [196, 201], "standardRgb": [43, 43, 29], "logRgb": [97, 109, 94]},
+            {"xy": [94, 202], "standardRgb": [117, 104, 76], "logRgb": [153, 137, 100]},
+            {"xy": [98, 202], "standardRgb": [67, 60, 43], "logRgb": [131, 120, 100]},
+            {"xy": [100, 202], "standardRgb": [42, 42, 28], "logRgb": [122, 113, 95]},
+            {"xy": [101, 202], "standardRgb": [42, 42, 28], "logRgb": [128, 116, 97]},
+            {"xy": [103, 202], "standardRgb": [42, 42, 28], "logRgb": [122, 112, 90]},
+            {"xy": [104, 202], "standardRgb": [42, 42, 28], "logRgb": [123, 114, 93]},
+            {"xy": [105, 202], "standardRgb": [42, 42, 29], "logRgb": [125, 120, 104]},
+            {"xy": [106, 202], "standardRgb": [42, 42, 29], "logRgb": [119, 116, 103]},
+            {"xy": [2, 203], "standardRgb": [94, 108, 27], "logRgb": [100, 85, 57]},
+            {"xy": [17, 203], "standardRgb": [113, 99, 65], "logRgb": [98, 117, 102]},
+            {"xy": [34, 203], "standardRgb": [116, 129, 107], "logRgb": [111, 94, 64]},
+            {"xy": [69, 203], "standardRgb": [63, 56, 47], "logRgb": [85, 98, 50]},
+            {"xy": [54, 204], "standardRgb": [110, 97, 67], "logRgb": [27, 28, 30]},
+            {"xy": [73, 204], "standardRgb": [59, 56, 34], "logRgb": [108, 93, 63]},
+            {"xy": [133, 204], "standardRgb": [63, 68, 59], "logRgb": [85, 103, 85]},
+            {"xy": [149, 204], "standardRgb": [119, 108, 75], "logRgb": [73, 85, 63]},
+            {"xy": [176, 204], "standardRgb": [84, 123, 92], "logRgb": [116, 107, 73]},
+            {"xy": [87, 206], "standardRgb": [61, 67, 54], "logRgb": [100, 118, 99]},
+            {"xy": [1, 208], "standardRgb": [109, 96, 65], "logRgb": [91, 107, 76]},
+            {"xy": [37, 208], "standardRgb": [195, 170, 143], "logRgb": [114, 106, 72]},
+            {"xy": [40, 208], "standardRgb": [103, 119, 102], "logRgb": [36, 42, 32]},
+            {"xy": [314, 342], "standardRgb": [81, 93, 112], "logRgb": [121, 125, 133]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["urp"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "計算の細かさの限界で入れ替わる縁や模様の画素。カメラをごくわずかに動かすと標準でも同じ色が出るか、標準の側が揺れる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Decals/PaintSplat/PaintSplat.unity",
+          "capture": "43da964a9f8d64b21bcfe5ecded1f664-0",
+          "pixels": [
+            {"xy": [452, 67], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]},
+            {"xy": [130, 119], "standardRgb": [50, 132, 160], "logRgb": [98, 98, 98]},
+            {"xy": [439, 124], "standardRgb": [111, 111, 111], "logRgb": [67, 175, 211]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/CameraStacking/MixedFOV/MixedFOV.unity",
+          "capture": "48080bb42ca764d16b01109d0a6133cf-0",
+          "pixels": [
+            {"xy": [125, 300], "standardRgb": [137, 143, 150], "logRgb": [182, 101, 69]}
+          ]
+        },
+        {
+          "scene": "Assets/Samples/Universal RP/17.6.0/URP Package Samples/Shaders/Lit/Lit.unity",
+          "capture": "9acd9e0559b154c41b9864a33e171300-0",
+          "pixels": [
+            {"xy": [445, 225], "standardRgb": [104, 108, 113], "logRgb": [143, 145, 147]},
+            {"xy": [445, 225], "standardRgb": [143, 145, 147], "logRgb": [104, 108, 113]},
+            {"xy": [431, 234], "standardRgb": [144, 146, 148], "logRgb": [108, 111, 117]},
+            {"xy": [360, 241], "standardRgb": [94, 94, 82], "logRgb": [126, 126, 99]},
+            {"xy": [33, 357], "standardRgb": [170, 84, 20], "logRgb": [202, 207, 214]}
+          ]
+        }
+      ]
+    },
+    {
+      "samples": ["vfx"],
+      "editorEnvironment": {"unity": "6000.7.1f1", "urp": "17.7.0"},
+      "resolution": [640, 360],
+      "agreedBy": "ユーザー",
+      "agreedAt": "2026-12-30",
+      "reason": "細い光の帯の縁。計算の細かさの限界に、影の計算のわずかな違いが加わる。座標と標準・対数の色がすべて一致する場合だけ、最大の色差から除く。",
+      "evidence": "TestResults/A671/runs/a671-s9; TestResults/A671/remaining-differences/差の一覧1〜4.png",
+      "captures": [
+        {
+          "scene": "Assets/Samples/Visual Effect Graph/17.6.0/VFXLearningTemplates/Scenes/URP_VFX_Learning_Templates.unity",
+          "capture": "84154a0bc034cba4faed1a9772976246-0",
+          "pixels": [
+            {"xy": [312, 170], "standardRgb": [119, 78, 61], "logRgb": [164, 112, 90]},
+            {"xy": [368, 212], "standardRgb": [99, 81, 81], "logRgb": [126, 113, 124]},
+            {"xy": [320, 260], "standardRgb": [207, 141, 106], "logRgb": [23, 23, 23]},
+            {"xy": [311, 268], "standardRgb": [21, 23, 27], "logRgb": [139, 150, 161]},
+            {"xy": [311, 269], "standardRgb": [255, 234, 200], "logRgb": [255, 255, 255]},
+            {"xy": [285, 281], "standardRgb": [115, 218, 255], "logRgb": [132, 138, 144]},
+            {"xy": [326, 281], "standardRgb": [114, 223, 255], "logRgb": [111, 112, 116]},
+            {"xy": [301, 294], "standardRgb": [43, 85, 120], "logRgb": [69, 137, 190]},
+            {"xy": [366, 300], "standardRgb": [113, 176, 236], "logRgb": [201, 255, 255]},
+            {"xy": [313, 305], "standardRgb": [255, 151, 20], "logRgb": [198, 107, 17]},
+            {"xy": [312, 306], "standardRgb": [124, 211, 255], "logRgb": [72, 146, 209]},
+            {"xy": [266, 316], "standardRgb": [255, 198, 35], "logRgb": [255, 244, 39]},
+            {"xy": [309, 324], "standardRgb": [255, 255, 102], "logRgb": [24, 45, 66]},
+            {"xy": [273, 326], "standardRgb": [99, 197, 255], "logRgb": [120, 235, 255]},
+            {"xy": [275, 330], "standardRgb": [120, 236, 255], "logRgb": [100, 201, 255]},
+            {"xy": [316, 336], "standardRgb": [65, 124, 174], "logRgb": [86, 81, 78]}
           ]
         }
       ]
