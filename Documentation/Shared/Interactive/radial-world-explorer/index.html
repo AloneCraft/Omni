@@ -111,14 +111,14 @@ const TEXT = {
 		viewScaleHelp: '小さいほど一様な縮小に近く、大きいほど遠くが強く縮みます。左の絵は、どの値でも同じです。',
 		spinOn: '客観カメラを止める', spinOff: '客観カメラを回す', reset: '視点を戻す',
 		capEye: '<b>主観カメラ</b> 目から見た絵(ドラッグで見回す)',
-		capObs: '<b>客観カメラ</b> 同じ世界を外から見た絵(ドラッグで回す)',
+		capObs: '<b>客観カメラ</b> 外から見た絵(ドラッグで回す、ホイールで寄る)',
 		hObject: '物体', hLogical: '目からの距離(写像前)', hMapped: '描画の距離(写像後)', hThin: '奥行きの縮み(横の何分の 1 か)',
 		objects: ['人(高さ 1.7 m)', '木(高さ 6.5 m)', '家(高さ 11 m)', '塔(高さ 160 m)', '山(高さ 2.5 km)', '巨大な球(直径 100 km)'],
 		off: '写像なし',
-		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。',
+		note1: 'オレンジの輪は、目から 1 m、10 m、100 m、1 km、10 km、100 km の距離です。写像後の世界では、輪がほぼ同じ間隔に並びます。赤い点と線は、目の位置と視野です。右の絵は、ホイール(タッチでは2本指の開閉)でいちばん寄ると目の位置になります。左と同じ向きに回すと、左と同じ形が見えます。',
 		noteDish: '強く縮んだ巨大な球を外から見ると、平たい円ではなく、目の側がへこんだ皿になります。どの向きも同じように距離を縮めるので、球の表側の点は、目からほぼ同じ距離に並ぶからです。小さい物では、へこみは見えません。',
-		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。左の絵の明るさは写像の前の形で、右の絵の明るさは縮んだ形で計算しています。',
-		capEyeShort: '<b>目から見た絵</b>', capObsShort: '<b>外から見た絵</b>(ドラッグで回す)',
+		note2: 'この図は説明用の小さな描画です。写像の式は Omni と同じですが、深度・影・照明の扱いは含みません。明るさは、左右の絵のどちらも写像の前の形で計算しています。',
+		capEyeShort: '<b>目から見た絵</b>', capObsShort: '<b>外から見た絵</b>(ドラッグ、ホイール)',
 		capTruth: '小さい絵: 縮めない場合の正しい絵',
 		noGl: 'この図は WebGL を使います。お使いのブラウザーでは表示できません。',
 		other: 'English',
@@ -131,14 +131,14 @@ const TEXT = {
 		viewScaleHelp: 'Smaller values approach a uniform shrink; larger values compress distant things more strongly. The left picture is the same for every value.',
 		spinOn: 'Stop the observer camera', spinOff: 'Orbit the observer camera', reset: 'Reset the views',
 		capEye: '<b>Eye camera</b> What the eye sees (drag to look around)',
-		capObs: '<b>Observer camera</b> The same world seen from outside (drag to orbit)',
+		capObs: '<b>Observer camera</b> Seen from outside (drag to orbit, wheel to zoom)',
 		hObject: 'Object', hLogical: 'Distance from the eye (unmapped)', hMapped: 'Render distance (mapped)', hThin: 'Depth squeeze (relative to width)',
 		objects: ['Person (1.7 m tall)', 'Tree (6.5 m tall)', 'House (11 m tall)', 'Tower (160 m tall)', 'Mountain (2.5 km tall)', 'Giant sphere (100 km across)'],
 		off: 'no mapping',
-		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view.',
+		note1: 'The orange rings are 1 m, 10 m, 100 m, 1 km, 10 km and 100 km from the eye. In the mapped world they are almost evenly spaced. The red dot and lines are the eye position and its field of view. Zoom the right picture all the way in with the wheel (pinch on touch screens) to move to the eye position; turn it the same way as the left one to see the same shapes.',
 		noteDish: 'Seen from outside, the strongly compressed giant sphere is not a flat disk. It is a dish whose hollow side faces the eye. The distance shrinks the same way in every direction, so the points on the near side of the sphere end up at almost the same distance from the eye. On small objects the hollow is too shallow to see.',
-		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. The left picture is shaded from the shapes before the mapping, and the right picture from the compressed shapes.',
-		capEyeShort: '<b>From the eye</b>', capObsShort: '<b>From outside</b> (drag to orbit)',
+		note2: 'This is a small renderer for explanation. The mapping formula is the same as Omni\'s, but depth, shadows and lighting data are not part of it. Both pictures are shaded from the shapes before the mapping.',
+		capEyeShort: '<b>From the eye</b>', capObsShort: '<b>From outside</b> (drag, wheel)',
 		capTruth: 'Inset: the correct picture without the mapping',
 		noGl: 'This tool uses WebGL, which your browser cannot display.',
 		other: '日本語',
@@ -279,7 +279,7 @@ const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl', { antialias: true });
 const VS = `
 attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
-uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform float uShape; uniform vec3 uCenter;
+uniform mat4 uViewProj; uniform float uLog2M; uniform float uMapped; uniform vec3 uCenter;
 varying vec3 vColor; varying vec3 vNormal;
 float log2OnePlus(float y) { return y < 1.0e-3 ? (y - 0.5 * y * y) * 1.4426950408889634 : log2(1.0 + y); }
 float mapLog2(float x) { return max(x, 0.0) + log2OnePlus(exp2(-abs(x))); }
@@ -288,17 +288,9 @@ void main() {
 	vec3 p = aPos - uCenter;
 	float d = length(p);
 	// 向きは変えず、距離だけを F(d) = log2(1 + d M) へ写す。
+	// 法線は写像しない。Omni と同じく、明るさは左右の絵のどちらも写像の前の形で決める。
 	vColor = aColor; vNormal = aNormal;
-	if (uMapped > 0.5 && d > 0.0) {
-		float x = log2(d) + uLog2M, f = mapLog2(x);
-		// 縮んだ形の法線。放射方向の成分へ、接線と放射の倍率の比 (F/d) / F' を掛ける。
-		if (uShape > 0.5) {
-			vec3 u = p / d;
-			float r = dot(aNormal, u);
-			vNormal = normalize(aNormal + u * r * (f * 0.6931471805599453 * (1.0 + exp2(-x)) - 1.0));
-		}
-		p *= f / d;
-	}
+	if (uMapped > 0.5 && d > 0.0) p *= mapLog2(log2(d) + uLog2M) / d;
 	gl_Position = uViewProj * vec4(p, 1.0);
 }`;
 const FS = `
@@ -319,7 +311,7 @@ function setup() {
 	gl.linkProgram(program);
 	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
 	gl.useProgram(program);
-	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uShape', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
+	for (const name of ['uViewProj', 'uLog2M', 'uMapped', 'uCenter', 'uLight', 'uUnlit']) uniforms[name] = gl.getUniformLocation(program, name);
 	sceneBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, sceneBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
 	lineBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
 	gizmoBuffer = gl.createBuffer();
@@ -334,7 +326,7 @@ function bind(buffer) {
 }
 
 // ───────────────────────── 状態と描画
-const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52 };
+const DEFAULTS = { eyeYaw: 0, eyePitch: 0.02, obsYaw: 0.75, obsPitch: 0.52, obsZoom: 1 };
 // eyeX は目を右へ動かした距離(m)。recenter が false なら、原点を中心に写像した世界を作り置きして、目だけを動かす。
 const state = { ...DEFAULTS, spin: false, eyeX: 0, recenter: true };
 const mInput = document.getElementById('m');
@@ -342,8 +334,7 @@ const onInput = document.getElementById('on');
 const stage = document.getElementById('stage');
 const EYE_FOV = 56 * Math.PI / 180;
 
-function drawScene(viewProj, mapped, log2M, center = 0, shape = false) {
-	gl.uniform1f(uniforms.uShape, shape ? 1 : 0);
+function drawScene(viewProj, mapped, log2M, center = 0) {
 	gl.uniform3f(uniforms.uCenter, center, 0, 0);
 	gl.uniformMatrix4fv(uniforms.uViewProj, false, viewProj);
 	gl.uniform1f(uniforms.uLog2M, log2M);
@@ -393,13 +384,20 @@ function render() {
 
 	// 客観カメラ: 写像後(または写像なし)の世界の外から、世界の全体が入るように見る。
 	gl.viewport(...obsRect); gl.scissor(...obsRect);
-	gl.clearColor(0.055, 0.078, 0.125, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	// 背景は、目の位置では左と同じ空の色、離れるほど暗い色。
+	const sky = Math.min(state.obsZoom, 1);
+	gl.clearColor(0.62 + (0.055 - 0.62) * sky, 0.78 + (0.078 - 0.78) * sky, 0.93 + (0.125 - 0.93) * sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 	const R = scale(FAR);
+	// obsZoom が 1 なら世界の全体が入る位置、0 なら目の位置。間は、位置と画角を続けて変える。
+	// 向きは obsYaw と obsPitch だけで決まるので、目の位置で主観カメラと同じ向きにすれば、同じ絵になる。
+	const zoom = state.obsZoom, k = Math.min(zoom, 1);
 	const target = [0, R * 0.12, -R * 0.35];
-	const dist = R * 2.5;
-	const obsEye = [target[0] + dist * Math.cos(state.obsPitch) * Math.sin(state.obsYaw), target[1] + dist * Math.sin(state.obsPitch), target[2] + dist * Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
-	const obsViewProj = mul(perspective(38 * Math.PI / 180, vw / vh, R * 0.02, R * 12), lookAt(obsEye, target, [0, 1, 0]));
-	drawScene(obsViewProj, mapped, log2M, center, true);
+	const off = [Math.cos(state.obsPitch) * Math.sin(state.obsYaw), Math.sin(state.obsPitch), Math.cos(state.obsPitch) * Math.cos(state.obsYaw)];
+	const obsEye = [0, 1, 2].map((i) => eyeAt[i] + (target[i] - eyeAt[i]) * k + R * 2.5 * zoom * off[i]);
+	const obsFov = EYE_FOV + (38 * Math.PI / 180 - EYE_FOV) * k;
+	const obsNear = (scale(0.8) * 0.5) ** (1 - k) * (R * 0.02) ** k;
+	const obsViewProj = mul(perspective(obsFov, vw / vh, obsNear, R * 12), lookAt(obsEye, [obsEye[0] - off[0] * R, obsEye[1] - off[1] * R, obsEye[2] - off[2] * R], [0, 1, 0]));
+	drawScene(obsViewProj, mapped, log2M, center);
 
 	// 目の位置と視野(中心を通る直線は、写像しても直線のまま)。写像後の単位でそのまま描く。
 	const g = [];
@@ -464,29 +462,46 @@ if (!gl) {
 	stage.innerHTML = `<p class="fallback">${TEXT[lang].noGl}</p>`;
 } else {
 	setup();
-	let drag = null;
-	canvas.addEventListener('pointerdown', (e) => {
+	// 押している指(またはマウス)。主観の側で始めたものは見回し、客観の側は回転と寄り引き。
+	const pointers = new Map();
+	const inEyeHalf = (e) => {
 		const rect = canvas.getBoundingClientRect();
-		const stacked = rect.height > rect.width;
-		const inEye = stacked ? e.clientY - rect.top < rect.height / 2 : e.clientX - rect.left < rect.width / 2;
-		drag = { x: e.clientX, y: e.clientY, eye: inEye };
+		return rect.height > rect.width ? e.clientY - rect.top < rect.height / 2 : e.clientX - rect.left < rect.width / 2;
+	};
+	const zoomBy = (amount) => { state.obsZoom = Math.max(0, Math.min(2, state.obsZoom + amount)); };
+	const spread = () => { const [a, b] = [...pointers.values()].filter((q) => !q.eye); return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+	canvas.addEventListener('pointerdown', (e) => {
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, eye: inEyeHalf(e) });
 		canvas.setPointerCapture(e.pointerId);
 	});
 	canvas.addEventListener('pointermove', (e) => {
+		const drag = pointers.get(e.pointerId);
 		if (!drag) return;
 		const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+		const before = drag.eye ? 0 : spread();
 		drag.x = e.clientX; drag.y = e.clientY;
 		if (drag.eye) {
 			state.eyeYaw = Math.max(-1.2, Math.min(1.2, state.eyeYaw - dx * 0.004));
 			state.eyePitch = Math.max(-0.5, Math.min(0.6, state.eyePitch + dy * 0.004));
+		} else if (before) {
+			zoomBy((before - spread()) * 0.005);
 		} else {
-			state.obsYaw -= dx * 0.008;
-			state.obsPitch = Math.max(0.06, Math.min(1.45, state.obsPitch + dy * 0.006));
+			// 目の近くでは、絵が同じ速さで動くように回転を遅くする。
+			const speed = 0.5 + 0.5 * Math.min(state.obsZoom, 1);
+			state.obsYaw -= dx * 0.008 * speed;
+			state.obsPitch = Math.max(-1.5, Math.min(1.5, state.obsPitch + dy * 0.006 * speed));
 		}
 		render();
 	});
-	const end = () => { drag = null; };
+	const end = (e) => { pointers.delete(e.pointerId); };
 	canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+	// ホイールは客観の側でだけ使う。主観の側では、ページがそのまま送られる。
+	canvas.addEventListener('wheel', (e) => {
+		if (inEyeHalf(e)) return;
+		e.preventDefault();
+		zoomBy(e.deltaY * (e.deltaMode === 1 ? 0.03 : 0.001));
+		render();
+	}, { passive: false });
 	let last = 0;
 	const tick = (now) => {
 		if (!state.spin) return;
