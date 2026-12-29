@@ -1250,7 +1250,9 @@ namespace Omni.Editor.Manager.Radial
             return text.Replace("v2f vert(vertdata v)", IndirectGrassProjection + "\nv2f vert(vertdata v)")
                 .Replace("o.vertex = TransformWorldToHClip(worldPos);",
                     "float omniWeight;\n" +
-                    "                o.vertex = OmniIndirectGrassWorldToHClip(worldPos, omniWeight);\n" +
+                    "                float unusedLogicalEye;\n" +
+                    "                float unusedMappedEye;\n" +
+                    "                o.vertex = OmniIndirectGrassWorldToHClip(worldPos, omniWeight, unusedLogicalEye, unusedMappedEye);\n" +
                     "                o.vertex /= omniWeight;\n" +
                     "                float4 physicalClip = TransformWorldToHClip(worldPos);\n" +
                     "                // Use the original rounding of XYW only for numerically equivalent projections.\n" +
@@ -1263,17 +1265,24 @@ namespace Omni.Editor.Manager.Radial
                 .Replace("float4 col : SV_Target;", "float4 col : SV_Target;\n                float depth : SV_Depth;")
                 .Replace("return fragout;",
                     "float unusedWeight;\n" +
-                    "                float4 omniClip = OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight);\n" +
+                    "                float logicalEye;\n" +
+                    "                float mappedEye;\n" +
+                    "                float4 omniClip = OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight, logicalEye, mappedEye);\n" +
                     "                fragout.depth = OmniRadialCameraStateValue().x > 0.5f &&\n" +
                     "                    OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY) &&\n" +
                     "                    omniClip.w > 0.0f && all(isfinite(omniClip))\n" +
-                    "                    ? OmniRadialProjectedRawDepth(omniClip) : i.vertex.z;\n" +
+                    "                    ? (OmniH2Active(_RadialGlobal_LinearDepthRange)\n" +
+                    "                        ? OmniH2EncodeEye(logicalEye, 0.0f, _RadialGlobal_LinearDepthRange)\n" +
+                    "                        : OmniRadialEncodeCameraDepth(mappedEye, OmniRadialProjectedRawDepth(omniClip), _RadialGlobal_LinearDepthRange))\n" +
+                    "                    : i.vertex.z;\n" +
                     "                return fragout;");
         }
 
-        private const string IndirectGrassProjection = @"float4 OmniIndirectGrassWorldToHClip(float3 worldPosition, out float omniWeight)
+        private const string IndirectGrassProjection = @"float4 OmniIndirectGrassWorldToHClip(float3 worldPosition, out float omniWeight, out float logicalEye, out float mappedEye)
             {
                 omniWeight = 1.0f;
+                logicalEye = 0.0f;
+                mappedEye = 0.0f;
                 float4 state = OmniRadialCameraStateValue();
                 if (state.x <= 0.5f || !OmniRadialDiagnosticFeatureEnabled(OMNI_RADIAL_DIAGNOSTIC_GEOMETRY))
                     return TransformWorldToHClip(worldPosition);
@@ -1290,6 +1299,7 @@ namespace Omni.Editor.Manager.Radial
                     relative = shifted;
                     exponent = shiftedExponent;
                 }
+                logicalEye = -dot(OmniRadialCameraViewRow2Value().xyz, relative) * RadialExp2Finite(exponent);
                 float4 curve = OmniRadialCameraCurveValue();
                 RadialMapSample omniSample = RadialSampleRelativeExponent(relative, exponent, curve.y, curve.w);
                 float3 mapped = omniSample.mappedRelative;
@@ -1299,6 +1309,7 @@ namespace Omni.Editor.Manager.Radial
                 float3 cameraRelative = mapped - OmniRadialCameraEyeSample().mappedRelative;
                 float3 view = float3(dot(OmniRadialCameraViewRow0Value().xyz, cameraRelative),
                     dot(OmniRadialCameraViewRow1Value().xyz, cameraRelative), dot(OmniRadialCameraViewRow2Value().xyz, cameraRelative));
+                mappedEye = -view.z;
                 return mul(OmniRadialRasterProjection(UNITY_MATRIX_P), float4(view, 1.0f));
             }";
 

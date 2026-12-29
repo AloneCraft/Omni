@@ -124,8 +124,10 @@ fragdata frag(v2f i) {
             StringAssert.Contains("o.vertex.z * (physicalClip.w / o.vertex.w)", shader);
             StringAssert.Contains("ComputeFogFactor(TransformWorldToHClip(worldPos).z)", shader);
             StringAssert.Contains("float depth : SV_Depth;", shader);
-            StringAssert.Contains("OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight)", shader);
-            StringAssert.Contains("OmniRadialProjectedRawDepth(omniClip) : i.vertex.z", shader);
+            StringAssert.Contains("OmniIndirectGrassWorldToHClip(i.worldPos, unusedWeight, logicalEye, mappedEye)", shader);
+            // ほかの物と前後を比べられるよう、カメラの深度の配分に合わせて書きます。
+            StringAssert.Contains("OmniH2EncodeEye(logicalEye, 0.0f, _RadialGlobal_LinearDepthRange)", shader);
+            StringAssert.Contains("OmniRadialEncodeCameraDepth(mappedEye, OmniRadialProjectedRawDepth(omniClip), _RadialGlobal_LinearDepthRange)", shader);
             StringAssert.Contains("clip(tex.a - _AlphaCutoff);", shader);
             Assert.Less(shader.IndexOf("clip(tex.a", System.StringComparison.Ordinal),
                 shader.IndexOf("fragout.depth =", System.StringComparison.Ordinal));
