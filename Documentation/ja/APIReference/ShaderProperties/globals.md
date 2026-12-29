@@ -16,6 +16,12 @@ Radial の Shader が読むグローバルの値と define です。
 
 成分の意味は Omni の内部の約束です。独自の Shader では、`RadialInject.hlsl` の関数を通して読むことを勧めます。include の使い分けは [include ファイル](../HLSL/includes.md)、写像は [Radial の写像](../../05_TechnicalReference/radial-mapping.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=globals" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/api-map/index.html?area=shader&type=globals)
+
 | 名前 | ソース | 説明 |
 | --- | --- | --- |
 | `_OmniRadialCamera_State` | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | カメラの状態です。x は、このカメラで Radial の写像が有効なら 1、無効なら 0 です（ワープが無効、写像しない、Radial の対象が無い、ワープの中心を決められない、のどれかなら 0）。y、z、w は Omni の内部の印（ラベルの表示、視点の扱い、カメラ相対のインスタンスのデータを使うか）です。 |

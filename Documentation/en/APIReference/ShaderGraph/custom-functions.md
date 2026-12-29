@@ -17,6 +17,12 @@ The Shader Graph Custom Function (Type = File) functions in `Packages/com.alonec
 
 Some functions only pass their value through. They exist to keep this include in the graph, which enables the replacements inside it (vertex hooks, depth reconstruction). See [Shader Graph and custom shaders](../../02_UserGuide/shader-graph.md) for the whole conversion and [Include files](../HLSL/includes.md) for the role of each include.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=custom-functions" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../Shared/Interactive/api-map/index.html?area=shader&type=custom-functions)
+
 Source: `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`
 
 ## RadialKeepObjectPosition

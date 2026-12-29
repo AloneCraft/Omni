@@ -39,6 +39,12 @@ public sealed class OrbitRadius : MonoBehaviour
 
 Inspector の欄は 10 進の全桁で表示します。数値のほかに式（`+`、`*`、`pi`、`sqrt` など）も受け付けます。保存するのは評価した値だけです。式を使えるのは Editor の Inspector だけで、スクリプトの `FromString` と `Scalar.TryParse` は数値だけを受け付けます。使える式は [Logical 座標と Proxy](../../../../02_UserGuide/logical-transform.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=scalar-field" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=scalar-field)
+
 ## Inspector の項目
 
 - **Limbs** (`m_Limbs`、`ulong[]`)  

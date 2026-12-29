@@ -23,6 +23,12 @@ A vector with three [Scalar](./scalar.md) (Q95.96) components, X, Y and Z. It is
 
 Component-wise operations follow the same rules as `Scalar`. When a result is out of range, the method returns `false` and the `out` value is `Zero`. Dot and cross products add up several products and then round once.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=vector3" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=vector3)
+
 ## Static fields
 
 ### Zero

@@ -21,6 +21,12 @@ public readonly struct UnitInterval : IEquatable<UnitInterval>, IComparable<Unit
 
 A fixed-point type that holds a ratio from 0 to 1 inclusive. It has 126 fractional bits, so the resolution is 2⁻¹²⁶ (about 1.18×10⁻³⁸). `TryParse` does not accept values outside 0 to 1.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=unit-interval" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=unit-interval)
+
 ## Constants
 
 ### FractionalBits

@@ -25,6 +25,12 @@ public readonly struct Matrix3x3 : IEquatable<Omni.Logical.Matrix3x3>
 
 **列を図形として読む例。** 単位行列の `M01` だけを1にすると、単位Xは (1, 0, 0) のまま、単位Yは (1, 1, 0) へ移ります。正方形の上辺が横へ1ずれる形がShearです。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=matrix3x3" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=matrix3x3)
+
 ## 静的フィールド
 
 ### Identity

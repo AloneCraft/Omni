@@ -2,7 +2,7 @@
 id: technical.limits
 status: draft
 description: The ranges of values Omni can handle (Logical fixed point, GPU float exponents), the limits on projection near and far, and geometric limits such as large triangles, huge spheres, and distant VFX and lights, listed with the implementation constants they rest on.
-translationOf: 521445db9a58dcaa
+translationOf: 92037ad926450e58
 ---
 # Numerical and geometric limits
 
@@ -13,6 +13,10 @@ This page lists the ranges of values Omni can handle and the conditions where th
 - The source of truth for position (Logical, unmapped) represents up to about $\pm 3.96\times10^{28}$ m in steps of $1.26\times10^{-29}$ m. A calculation that would overflow is not silently rounded; APIs whose names start with `Try` return a failure.
 - The GPU computes in single-precision `float`, so powers-of-two exponents are clamped to the range $\pm 126$ to keep values finite. Huge absolute coordinates are never made `float`; only the difference from the camera is passed.
 - The main geometric limits are large triangles that span the range where the mapping bends strongly (beyond about $1/M$ in logical distance), and the shape of huge spheres at the scale of Jupiter and Saturn.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=limits" title="Where the limits are" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=limits).
 
 ## Symbols
 
@@ -95,7 +99,7 @@ When you approach a huge sphere at the scale of Jupiter or Saturn, the sphere lo
 ### Shader variants
 
 | Item | Limit | Where |
-| --- | --- | --- |
+| --- | ---: | --- |
 | Variants per Pass and stage of one shader | 65,536 | `OmniShaderVariantBudget.PerStageLimit` |
 | Total variants of the whole build | 500,000 | `OmniShaderVariantBudget.TotalLimit` |
 

@@ -2,7 +2,7 @@
 id: technical.coordinate-spaces
 status: draft
 description: Definitions of logical space (unmapped) and render space (mapped), camera-relative values, the mantissa-and-exponent representation, and which values change when the camera moves. The rule that huge absolute coordinates are never turned into float.
-translationOf: a334d3abca0624dc
+translationOf: b5537d0fef4cd7e4
 ---
 # Coordinate spaces
 
@@ -152,7 +152,7 @@ The Decal Projector and Screen Space Shadows reconstruct a logical-space positio
 An object 1 astronomical unit ($1.496\times10^{11}$ m) from the origin, seen from a Camera 10 m away. The `float` step was computed as $2^{\lfloor\log_2 x\rfloor - 23}$.
 
 | Representation | Magnitude of the value | Step |
-| --- | --- | --- |
+| --- | ---: | --- |
 | Absolute coordinates held as `float` | $1.496\times10^{11}$ m | 16 384 m |
 | Absolute coordinates held as `double` | $1.496\times10^{11}$ m | $3.05\times10^{-5}$ m |
 | `Scalar` in logical space | $1.496\times10^{11}$ m | $1.26\times10^{-29}$ m |

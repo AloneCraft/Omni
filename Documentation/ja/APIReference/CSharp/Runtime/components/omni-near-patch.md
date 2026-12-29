@@ -38,6 +38,12 @@ patch.Reach = 100000f;    // 視点からこの距離(m)の箱を作り直す
 patch.LongEdge = 100000f; // これより長い辺の三角形だけが対象
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=omni-near-patch" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=omni-near-patch)
+
 ## Inspector の項目
 
 - **Reach** (`m_Reach`、`float`、既定値 `100000f`)  

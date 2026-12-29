@@ -41,6 +41,12 @@ IDisposable registration =
 registration.Dispose();
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=external-draw-paths" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=external-draw-paths)
+
 ## 静的メソッド
 
 ### Register

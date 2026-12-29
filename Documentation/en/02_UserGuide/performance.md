@@ -2,7 +2,7 @@
 id: guide.performance
 status: draft
 description: The settings that affect load under logarithmic rendering (Rendering Path, Scene BRG, shader variants, shadows) and how to investigate. Numbers that have not been measured are not given.
-translationOf: e1fcfc7836164c0f
+translationOf: 411692e6ac05586b
 ---
 # Performance
 
@@ -18,6 +18,10 @@ This page explains the settings that affect the load of logarithmic rendering (R
 - When it has become heavy after switching to logarithmic rendering.
 - When a Player Build has stopped because of the number of shader variants.
 - When you decide the settings for shadows and batched rendering.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=performance" title="Where the extra cost goes" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=performance).
 
 ## Settings that affect the load
 
@@ -38,7 +42,7 @@ Mainly the direction of the effect is given. Speed has been measured only for ov
 In a Player Build, URP makes as many shader variants (combinations of a shader) as there are combinations of the settings in use. Many variants increase the build time and memory. An Omni build stops when it exceeds the following limits.
 
 | Limit | Value |
-| --- | --- |
+| --- | ---: |
 | The number of variants of one Shader, Pass and stage (vertex, pixel), after removing unneeded combinations | 65,536 |
 | The total number of variants in the whole build | 500,000 |
 

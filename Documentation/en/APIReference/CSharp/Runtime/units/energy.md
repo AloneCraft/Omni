@@ -23,6 +23,12 @@ A non-negative energy in J (joules). Like [Mass](./mass.md), it is stored as a d
 
 It can also be created from eV, MeV, rest mass or photon frequency. The constants used for conversion are the SI defined values (1 eV = 1.602176634×10⁻¹⁹ J, c = 299792458 m/s, h = 6.62607015×10⁻³⁴ J·s). When a product has more than 38 digits, digits from the 39th onward are rounded with round-half-to-even. On failure the method returns `false`, and `energy` is `Zero`.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=energy" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=energy)
+
 ## Static properties
 
 ### Zero

@@ -37,6 +37,12 @@ The values of `Mode` (`OmniRenderingModeSettings.RenderingMode`) are:
 
 For the switching flow, see [Switch between standard and logarithmic rendering](../../../../01_QuickStart/switch-to-radial.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-rendering-mode-settings" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-rendering-mode-settings)
+
 ## Static properties
 
 ### Mode

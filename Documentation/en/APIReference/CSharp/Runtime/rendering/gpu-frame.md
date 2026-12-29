@@ -22,6 +22,12 @@ public readonly struct GpuFrame
 
 The eye position is not a huge absolute coordinate. It is the position relative to the mapping center, split into a **mantissa and a power-of-two exponent** (`EyeRelative` and `EyeRelativeExponent`). For the mapping formula, see [The Radial mapping](../../../../05_TechnicalReference/radial-mapping.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=gpu-frame" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=gpu-frame)
+
 ## Fields
 
 ### Mode

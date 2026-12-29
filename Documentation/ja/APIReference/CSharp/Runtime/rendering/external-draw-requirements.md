@@ -27,6 +27,12 @@ public enum ExternalDrawRequirements : byte
 | カメラの描画データを用意する | `CameraPacket` |
 | Scene Viewの描画内容も用意する | `SceneViewContent`（CameraPacketの準備を含む） |
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=external-draw-requirements" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=external-draw-requirements)
+
 ## 値
 
 | 名前 | 値 | 説明 |

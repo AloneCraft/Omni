@@ -13,6 +13,10 @@ description: "Omni が扱える値の範囲(Logical の固定小数点、GPU の
 - GPU は単精度の `float` で計算するので、2 の指数を $\pm 126$ の範囲へ収めて有限の値を保ちます。巨大な絶対座標は `float` にせず、カメラからの差だけを渡します。
 - 幾何の主な限界は、写像が大きく曲がる範囲(論理の距離で約 $1/M$ より先)にまたがる大きな三角形と、木星・土星級の巨大な球の形です。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=limits" title="どこに限界があるか" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=limits)。
+
 ## 記号
 
 | 記号 | 意味 | 単位 |
@@ -94,7 +98,7 @@ description: "Omni が扱える値の範囲(Logical の固定小数点、GPU の
 ### シェーダーの variant
 
 | 項目 | 上限 | 場所 |
-| --- | --- | --- |
+| --- | ---: | --- |
 | 1 つのシェーダーの Pass・stage ごとの variant | 65,536 | `OmniShaderVariantBudget.PerStageLimit` |
 | ビルド全体の variant の合計 | 500,000 | `OmniShaderVariantBudget.TotalLimit` |
 

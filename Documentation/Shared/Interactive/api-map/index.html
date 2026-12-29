@@ -1,0 +1,285 @@
+<!doctype html>
+<!--
+  API のしくみの図。?area=<分野>&type=<ページのファイル名> で、分野の流れを出し、開いているページの段を示す。
+  段の中身は、各型の説明(APIReference/_notes)と解説ページ(02_UserGuide、04_DeveloperGuide)のとおりに書く。
+  型を足したら、ここの AREAS にも足す(Tools/ApiGenerator が、載っていない型を知らせる)。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title></title>
+<script src="../figure-kit.js"></script>
+<style>
+.flow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 22px; margin: 0; padding: 0; list-style: none; }
+.flow li { position: relative; display: grid; min-width: 0; }
+.flow li + li::before { content: ''; position: absolute; top: 50%; right: 100%; width: 22px; height: 2px; background: repeating-linear-gradient(90deg, var(--k-muted) 0 5px, transparent 5px 9px); animation: flow 0.9s linear infinite; }
+@keyframes flow { to { background-position: 9px 0; } }
+.flow button { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; padding: 10px 6px; border: 1.5px solid var(--k-line); border-radius: 10px; background: var(--k-panel); text-align: center; line-height: 1.4; overflow-wrap: anywhere; }
+.flow button:hover { background: var(--k-soft); }
+.flow button[aria-pressed=true] { border-color: var(--k-omni); background: var(--k-bg); box-shadow: 0 0 0 1.5px var(--k-omni); }
+.flow .k-icon { width: 24px; height: 24px; }
+.flow b { font-size: 13px; }
+.flow .here { padding: 0 8px; border-radius: 999px; background: var(--k-omni); color: var(--k-bg); font-size: 12px; font-weight: 700; }
+.flow li[data-state=stop] button { border-color: var(--k-bad); color: var(--k-bad); }
+.flow li[data-state=skip] button { opacity: 0.45; border-style: dashed; }
+.flow li[data-state=skip]::before, .flow li[data-state=stop] ~ li::before { animation: none; opacity: 0.3; }
+.detail { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--k-line); border-radius: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.chips li { padding: 1px 9px; border: 1px solid var(--k-line); border-radius: 999px; font-size: 13px; overflow-wrap: anywhere; }
+.chips li[aria-current] { border-color: var(--k-omni); background: var(--k-omni); color: var(--k-bg); font-weight: 700; }
+@media (max-width: 560px) {
+	.flow { grid-auto-flow: row; gap: 18px; }
+	.flow li + li::before { top: auto; right: auto; bottom: 100%; left: 24px; width: 2px; height: 18px; background: repeating-linear-gradient(180deg, var(--k-muted) 0 5px, transparent 5px 9px); animation-name: flow-down; }
+	@keyframes flow-down { to { background-position: 0 9px; } }
+	.flow button { grid-template-columns: 24px 1fr auto; justify-items: start; align-items: center; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) { .flow li + li::before { animation: none; } }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+(() => {
+'use strict';
+const K = OmniFigure, { t, make, icon } = K;
+const query = new URLSearchParams(location.search);
+
+// 段: [絵, [日, 英](短い名前), [日, 英](説明), [型のファイル名]]
+const s = (mark, name, text, types = []) => ({ mark, name, text, types });
+// 条件: { label, steps: { 段の番号: { state, text } } }。state は stop(ここで止まる)か skip(通らない)。
+const AREAS = {
+	components: {
+		title: ['置いてから画面に出るまで', 'From placement to the screen'],
+		steps: [
+			s('globe', ['物を置く', 'Place objects'], ['Logical Transform が、位置・回転・Scale の正本です。', 'Logical Transform is the source of truth for position, rotation and scale.'], ['logical-transform', 'transform-hierarchy', 'detach-status', 'detach-result', 'navigation-bounds']),
+			s('camera', ['カメラを決める', 'Set the camera'], ['RadialCamera が、論理の Near と Far を持ちます。', 'RadialCamera holds the logical near and far distances.'], ['radial-camera', 'radial-settings', 'radial-camera-toggle', 'radial-switch-excluded-camera']),
+			s('layers', ['描き方を選ぶ', 'Choose how to draw'], ['物ごとに、形を保つ・比べる・一括描画から外す、を指定できます。指定しなければ、頂点ごとに写します。', 'Per object you can keep its shape, compare, or leave the batched path. Otherwise every vertex is mapped.'], ['radial-rigid-anchor', 'radial-identity-warp', 'radial-scene-batch-renderer-exclusion', 'omni-near-patch']),
+			s('eye', ['距離を縮めて描く', 'Draw with compressed distance'], ['カメラから見た向きを保ち、距離だけを対数で縮めて描きます。', 'Direction from the camera is kept; only the distance is compressed logarithmically.']),
+		],
+		modes: [
+			{ label: ['対数が有効', 'Radial on'] },
+			{ label: ['対数が無効', 'Radial off'], steps: { 2: { state: 'skip', text: ['対数が無効の間は、写像をしません。', 'No mapping while radial is off.'] }, 3: { text: ['標準の Unity と同じ描画になります。RadialCameraToggle で見比べられます。', 'Drawing matches standard Unity. RadialCameraToggle lets you compare.'] } } },
+		],
+	},
+	logical: {
+		title: ['大きな座標を、精度を保って GPU へ渡す', 'Passing large coordinates to the GPU without losing precision'],
+		steps: [
+			s('paper', ['固定小数点で持つ', 'Store fixed-point'], ['位置と長さは Q95.96(192 bit)、回転は Q1.126(128 bit)で持ちます。', 'Positions and lengths are Q95.96 (192-bit); rotations are Q1.126 (128-bit).'], ['scalar', 'position3', 'vector3', 'quaternion', 'rotation-scalar', 'matrix3x3', 'scalar-field', 'precision']),
+			s('code', ['そのまま計算する', 'Compute in logical space'], ['float へ変えずに、Logical のまま計算します。', 'Math stays in logical types, not float.'], ['math', 'vector3', 'quaternion', 'matrix3x3']),
+			s('range', ['カメラとの差を取る', 'Subtract the camera'], ['2 つの位置の差を、Logical のまま求めます(Position3.TryDifference)。', 'The difference of two positions is taken in logical space (Position3.TryDifference).'], ['position3', 'vector3']),
+			s('eye', ['float にして描く', 'Convert to float and draw'], ['小さくなった差だけを float にします。', 'Only the small difference becomes float.'], ['vector3']),
+		],
+		modes: [
+			{ label: ['差を取ってから float', 'Subtract, then float'] },
+			{ label: ['先に float(悪い例)', 'Float first (bad)'], steps: { 2: { state: 'stop', text: ['絶対位置を先に float へ丸めると、小さな差が消えます。1 天文単位では、1 刻みが約 16 km です。', 'Rounding absolute positions first erases small differences. At 1 au one float step is about 16 km.'] }, 3: { state: 'skip' } } },
+		],
+	},
+	units: {
+		title: ['量ごとの型で、誤差をためない', 'A type for each quantity, so error does not accumulate'],
+		steps: [
+			s('paper', ['値を作る', 'Create a value'], ['型ごとの作り方で作ります。範囲の外の値は作れません。', 'Each type has its own constructors; out-of-range values are rejected.']),
+			s('clock', ['時間・角度・比率', 'Time, angle, ratio'], ['時間は秒の固定小数点(小数部 64 bit)、角度は 1 回転を 2⁶⁴ に分けて持ちます。', 'Time is fixed-point seconds (64 fraction bits); angle splits one turn into 2⁶⁴ parts.'], ['duration', 'time-scale', 'unit-interval', 'angle', 'angular-velocity']),
+			s('globe', ['物理の量を持つ', 'Physical quantities'], ['質量・エネルギー・重力パラメータは、10 進の係数(最大 38 桁)と指数で持ちます。', 'Mass, energy and gravitational parameter use a decimal coefficient (up to 38 digits) and exponent.'], ['mass', 'energy', 'gravitational-parameter']),
+			s('check', ['演算する', 'Operate'], ['時間や角度の加算は丸めません。範囲を超える演算は false を返します。', 'Time and angle addition does not round. Out-of-range operations return false.']),
+		],
+	},
+	rendering: {
+		title: ['1 回の描画の流れ', 'One camera render'],
+		steps: [
+			s('layers', ['描く物を集める', 'Collect'], ['Renderer・Terrain・BRG は、Omni が集めます。', 'Omni collects renderers, terrain and BRG.'], ['external-draw-paths', 'external-draw-requirements']),
+			s('camera', ['カメラの状態を作る', 'Build the view'], ['カメラの描画ごとに、写像の中心・Near・Far・GPU 用の値を公開します。', 'For each render it publishes warp center, near, far and GPU values.'], ['radial-view-registry', 'view-snapshot', 'gpu-frame']),
+			s('globe', ['姿勢を渡す', 'Pass transforms'], ['物の位置と向きを、写像の中心からの相対の値にしてシェーダーへ渡します。', 'Each object pose is passed to shaders relative to the warp center.'], ['render-pose', 'draw-transform', 'radial-global-render-system']),
+			s('eye', ['描いて仕上げる', 'Draw and finish'], ['描いた後に、必要なら動きのぼかしをかけます。', 'After drawing, motion blur is applied if enabled.'], ['omni-motion-blur', 'omni-motion-blur-feature']),
+		],
+		modes: [
+			{ label: ['Omni が集める物', 'Collected by Omni'] },
+			{ label: ['独自の描画', 'Your own draw path'], steps: {
+				0: { text: ['GPU 駆動などの独自の描画は、ExternalDrawPaths に登録します。', 'Register custom paths such as GPU-driven drawing with ExternalDrawPaths.'] },
+				1: { text: ['RadialViewRegistry から、描画中のカメラの値を読みます。', 'Read the current view from RadialViewRegistry.'] },
+				2: { text: ['RenderPose から DrawTransform を作り、MaterialPropertyBlock へ書きます。', 'Build a DrawTransform from a RenderPose and write it to a MaterialPropertyBlock.'] },
+			} },
+		],
+	},
+	lighting: {
+		title: ['描く位置と、光を計算する位置', 'Where to draw and where to light'],
+		steps: [
+			s('building', ['原点の近くで焼く', 'Bake near the origin'], ['Lightmap と Probe は、原点の近く(1 万 m の内側)に置いて焼きます。', 'Bake lightmaps and probes near the origin (within 10 km).']),
+			s('range', ['空間を対応付ける', 'Map the spaces'], ['表示のために動かした Root と、焼いた空間を対応付けます。OmniLightingSpace は、今は検証用だけが使います。', 'Links a moved display root to the baked space. OmniLightingSpace is used only for verification today.'], ['omni-light-probe-space', 'omni-light-probe-space-requirement', 'omni-adaptive-probe-volume-space', 'omni-adaptive-probe-volume-space-requirement', 'omni-lighting-space']),
+			s('light', ['物理の位置で照らす', 'Light the physical position'], ['明るさ・影・反射は、写像する前の位置で計算します。', 'Brightness, shadows and reflections use the position before mapping.']),
+			s('mountain', ['影を作る', 'Shadows'], ['Virtual Shadows を使う Scene と、すぐ描き直す物を指定できます。', 'Mark scenes that use Virtual Shadows and objects that need immediate redraw.'], ['omni-virtual-shadow-dynamic-caster', 'omni-virtual-shadows-scene-switch']),
+			s('eye', ['写像した位置に描く', 'Draw at the mapped position'], ['画面のどこに出るかと前後関係は、写像した後の位置で決まります。', 'Screen position and depth order use the mapped position.']),
+		],
+		modes: [
+			{ label: ['Forward+', 'Forward+'] },
+			{ label: ['Forward', 'Forward'], steps: { 2: { text: ['追加のライトは一括描画の物に当たりません。Omni は一括描画を止め、通常の描画で描きます。', 'Additional lights do not reach batched objects, so Omni stops batching and draws normally.'] } } },
+		],
+	},
+	observer: {
+		title: ['縮んだ世界を、外から見る', 'Looking at the compressed world from outside'],
+		steps: [
+			s('hand', ['Rig を置く', 'Place the rig'], ['Omni Manager の「観察カメラを置く」で置きます。Cinemachine と Input System が要ります。', 'Use “Place observer cameras” in Omni Manager. Cinemachine and Input System are required.'], ['radial-observer-rig', 'observer-layout-preset', 'observer-corner']),
+			s('layers', ['枠を決める', 'Set up slots'], ['周回の枠と、角度を固定した枠があります。', 'Slots either orbit or keep a fixed angle.'], ['radial-observer-slot', 'observer-slot-kind']),
+			s('camera', ['枠のカメラを動かす', 'Move slot cameras'], ['右ドラッグで回し、ホイールで距離を変えます。', 'Right-drag to orbit; wheel to change distance.'], ['radial-observer-orbit', 'radial-observer-channel-guard']),
+			s('eye', ['主カメラの写像を見る', 'View the source mapping'], ['主カメラの RadialCamera が写した世界を、画面の隅の枠に出します。', 'Corner frames show the world as mapped by the source RadialCamera.']),
+		],
+		modes: [
+			{ label: ['主カメラの対数が有効', 'Source radial on'] },
+			{ label: ['無効・破棄・未発見', 'Off or missing'], steps: { 3: { state: 'stop', text: ['枠が消え、画面の右下に Radial が OFF と出ます。', 'Frames disappear and “Radial OFF” appears at the lower right.'] } } },
+		],
+	},
+	sequencer: {
+		title: ['焼いた演出を再生する', 'Playing back a baked sequence'],
+		steps: [
+			s('paper', ['スクリプトで焼く', 'Bake by script'], ['姿勢を等間隔の時刻で保存します。位置は Logical のままです。焼く画面はありません。', 'Poses are stored at fixed time steps, positions staying logical. There is no bake window.'], ['pose-bake', 'pose-bake-channel', 'pose-bake-channel-kind']),
+			s('clock', ['Timeline に置く', 'Place on the Timeline'], ['Track に Clip を置き、どのチャンネルで動かすかを指定します。', 'Put clips on a track and choose the channel.'], ['pose-bake-track', 'pose-bake-clip', 'light-bake-track']),
+			s('check', ['使えるか確かめる', 'Validate'], ['Track は毎フレーム、焼いたデータを使えるかを確かめ、結果を 1 か所に集めます。', 'Each frame tracks check the bake and report to one place.'], ['bake-playback-controller', 'pose-bake-rejection']),
+			s('range', ['時刻の値を求める', 'Sample the time'], ['位置は線形、回転は正規化した線形、クリップ範囲は対数で補間します。', 'Position is linear, rotation normalized-linear, clip planes logarithmic.'], ['pose-bake-sampler']),
+			s('camera', ['対象へ書く', 'Write to targets'], ['Logical Transform と Light へ書きます。', 'Values go to Logical Transform and Light.']),
+		],
+		modes: [
+			{ label: ['焼いたデータが使える', 'Bake usable'] },
+			{ label: ['使えない', 'Not usable'], steps: { 2: { state: 'stop', text: ['理由を BakePlaybackController へ報告し、対象には書きません。代わりの姿勢は利用者が決めます。', 'The reason is reported to BakePlaybackController and nothing is written. You decide the fallback pose.'] }, 3: { state: 'skip' }, 4: { state: 'skip' } } },
+		],
+	},
+	celestial: {
+		title: ['天体の値を 1 か所から読む', 'One source for celestial values'],
+		steps: [
+			s('paper', ['資産に書く', 'Author the asset'], ['直径や質量を、10 進の文字列で持ちます。変えたら Revision を増やします。', 'Diameters and masses are decimal strings. Increase Revision after edits.'], ['celestial-catalog-asset', 'celestial-body-authoring']),
+			s('check', ['読んで検証する', 'Load and validate'], ['Logical の型へ、検証しながら変換します。', 'Values are validated and converted to logical types.'], ['celestial-catalog-runtime']),
+			s('galaxy', ['読み取り専用の値', 'Read-only snapshot'], ['検証済みで、変わらない値として渡します。', 'Handed out as validated, immutable values.'], ['celestial-catalog-snapshot', 'celestial-body-snapshot']),
+			s('eye', ['描画と演出で使う', 'Use in rendering and sequences'], ['同じ値を、描画と演出の両方が読みます。', 'Rendering and sequences read the same values.']),
+		],
+		modes: [
+			{ label: ['Revision を増やした', 'Revision increased'] },
+			{ label: ['Revision が同じ', 'Same revision'], steps: { 1: { state: 'skip', text: ['前回の結果(成功の値か、失敗の理由)をそのまま返します。資産の変更は反映されません。', 'The previous result (value or error) is returned; edits to the asset are not picked up.'] } } },
+		],
+	},
+	editor: {
+		title: ['Editor で準備してビルドするまで', 'From editor setup to build'],
+		steps: [
+			s('hand', ['描画の方式を選ぶ', 'Choose the mode'], ['Omni Manager で選んだ方式を、プロジェクトに記録します。', 'The mode chosen in Omni Manager is recorded in the project.'], ['omni-rendering-mode-settings', 'omni-rendering-mode-settings-rendering-mode']),
+			s('code', ['シェーダーを変換する', 'Convert shaders'], ['元の Shader は変えず、対数版を別に作ります。代わりの Shader と、確認済みの記録を登録できます。', 'Sources are untouched; radial versions are generated. Substitutes and confirmations can be registered.'], ['omni-radial-shader-substitutes', 'omni-custom-shader-conversion-confirmations', 'omni-radial-graph-warning-acknowledgements']),
+			s('light', ['照明の空間を作る', 'Set up lighting spaces'], ['表示 Root に、Light Probe と APV の対応をまとめて設定します。', 'Configures Light Probe and APV mapping on the display root.'], ['omni-light-probe-space-authoring', 'omni-adaptive-probe-volume-space-authoring']),
+			s('building', ['ビルドの準備', 'Prepare the build'], ['対数版の標準 URP Shader が揃っていることを確かめます。足りなければビルドは止まります。', 'Checks that radial URP shaders are present; the build stops if not.'], ['omni-radial-build-preparation']),
+			s('info', ['不具合を報告する', 'Report issues'], ['比較画像と診断を、手元にまとめます。送信はしません。', 'Collects comparison images and diagnostics locally; nothing is sent.'], ['omni-issue-report']),
+		],
+		modes: [
+			{ label: ['変換できる', 'Convertible'] },
+			{ label: ['変換できない', 'Not convertible'], steps: { 1: { state: 'stop', text: ['その材質は診断表示(黄色と黒の斜線)になります。', 'The material shows the diagnostic pattern (yellow and black stripes).'] }, 3: { state: 'stop', text: ['対数を使うビルドは止まります。', 'Builds that need radial stop.'] } } },
+		],
+	},
+	shader: {
+		title: ['シェーダーが対数に対応するまで', 'How shaders gain radial support'],
+		steps: [
+			s('paper', ['元を書く', 'Write the source'], ['編集するのは、元の Shader と Shader Graph です。', 'You edit the original shader or graph.']),
+			s('code', ['変換器が読む', 'Converter reads it'], ['変換を拒否する文や、Pass 単位の診断の指示を解釈します。', 'It interprets rejection statements and per-pass diagnostic directives.'], ['shader-injection', 'custom-functions']),
+			s('layers', ['対数版を作る', 'Generate radial version'], ['生成物は作り直される側です。手で直しません。', 'Outputs are regenerated; do not edit them.'], ['defines']),
+			s('eye', ['描画中に値を読む', 'Read values at render time'], ['写像の式とカメラの値を、公開の include から使います。', 'Mapping functions and camera values come from public includes.'], ['includes', 'radial-warp', 'globals']),
+		],
+	},
+	// ここから下は、本文のページが使う流れ。
+	runtime: {
+		title: ['コードから位置を扱う', 'Handling positions from code'],
+		steps: [
+			s('hand', ['足す', 'Add'], ['Logical Transform は Omni.Logical.Transform.AddTo(gameObject) で足します。AddComponent を直接呼ぶと、確認の画面が出ます。', 'Add it with Omni.Logical.Transform.AddTo(gameObject). Calling AddComponent directly opens a confirmation dialog.']),
+			s('paper', ['Logical のまま読み書き', 'Read and write logical'], ['位置・回転・Scale は、Scalar・Position3・Quaternion のまま扱います。', 'Keep position, rotation and scale as Scalar, Position3 and Quaternion.']),
+			s('code', ['Try で計算する', 'Compute with Try'], ['範囲を超えるかもしれない演算は、Try で始まるメソッドです。結果を bool で受けます。', 'Operations that may overflow start with Try and return bool.']),
+			s('eye', ['境界で float にする', 'Convert at the boundary'], ['float へ変えるのは、描画や Unity の API へ渡す場面だけです。', 'Convert to float only when handing values to rendering or Unity APIs.']),
+		],
+		modes: [
+			{ label: ['範囲の中', 'In range'] },
+			{ label: ['範囲を超える', 'Overflow'], steps: { 2: { state: 'stop', text: ['Try のメソッドが false を返します。黙って丸めません。失敗したときの扱いを決めます。', 'The Try method returns false; nothing is silently rounded. Decide how to handle it.'] }, 3: { state: 'skip' } } },
+		],
+	},
+	ai: {
+		title: ['AI に変換を頼む流れ', 'Asking an AI to convert a shader'],
+		steps: [
+			s('layers', ['Shader を選ぶ', 'Pick a shader'], ['Omni Manager の「シェーダー」タブで行を選びます。', 'Select a row in the Shaders tab of Omni Manager.']),
+			s('paper', ['依頼文をコピー', 'Copy the prompt'], ['チャット用は全文、エージェント用はファイルのパスだけが入ります。', 'The chat prompt holds full sources; the agent prompt holds file paths only.']),
+			s('code', ['AI が振り分ける', 'AI classifies'], ['A〜H に振り分けます。書き換えるのは A(通常の URP の HLSL)だけです。', 'It sorts the shader into A–H and rewrites only A (ordinary URP HLSL).']),
+			s('check', ['機械が判定する', 'Machine check'], ['AI の返事ではなく、Shader の実際の内容を判定します。', 'Omni checks the actual shader, not the AI reply.']),
+			s('eye', ['目で確かめる', 'Confirm by eye'], ['見た目を確かめてから「確認済みにする」を押します。', 'Check the look, then press Confirm.']),
+		],
+		modes: [
+			{ label: ['書き換える(A)', 'Rewrite (A)'] },
+			{ label: ['書き換えない(B〜H)', 'No rewrite (B–H)'], steps: { 2: { state: 'stop', text: ['書き換えず、理由と選べる道を報告します。', 'It reports the reason and your options without editing.'] }, 3: { state: 'skip' }, 4: { state: 'skip' } } },
+		],
+	},
+	performance: {
+		title: ['どこに負荷が増えるか', 'Where the extra cost goes'],
+		steps: [
+			s('camera', ['CPU: カメラごと', 'CPU per camera'], ['写像の値を準備します。カメラの台数に比例します。', 'Mapping values are prepared; grows with camera count.']),
+			s('globe', ['CPU: 物ごと', 'CPU per object'], ['Logical Transform の下の物などに、Renderer ごとの値を書きます。台数と物の数に比例します。', 'Per-renderer values are written for objects under a Logical Transform; grows with cameras × objects.']),
+			s('range', ['カリング', 'Culling'], ['保守的になり、描く物が減りにくくなります。', 'Culling is conservative, so fewer objects are rejected.']),
+			s('mountain', ['GPU: 頂点', 'GPU per vertex'], ['写像の計算(log₂ と 2ˣ)が増えます。', 'Adds the mapping math (log₂ and 2ˣ).']),
+			s('layers', ['GPU: 画素', 'GPU per pixel'], ['深度(SV_Depth)を書くため、早い深度テストが使えません。重ね描きが多いほど大きくなります。', 'Writing SV_Depth disables early-Z; cost grows with overdraw.']),
+		],
+	},
+	limits: {
+		title: ['どこに限界があるか', 'Where the limits are'],
+		steps: [
+			s('paper', ['位置の正本', 'Stored position'], ['約 ±3.96×10²⁸ m を、約 1.26×10⁻²⁹ m の刻みで持ちます。溢れる計算は false を返します。', 'About ±3.96×10²⁸ m in steps of about 1.26×10⁻²⁹ m. Overflow returns false.']),
+			s('building', ['Unity の Transform', 'Unity Transform'], ['原点から 1 万 m を超えると、表示用の写しになります。', 'Beyond 10 km from the origin it is only a display proxy.']),
+			s('code', ['GPU の float', 'GPU float'], ['カメラからの差だけを渡し、2 の指数は ±126 に収めます。', 'Only camera-relative differences are sent; exponents are clamped to ±126.']),
+			s('camera', ['投影', 'Projection'], ['ハードウェアの Far ÷ Near は 2²⁰ 以下です。超えると Far を縮めます。', 'Hardware far/near is at most 2²⁰; far is shortened beyond that.']),
+			s('mountain', ['大きな形', 'Large shapes'], ['1/M より遠くにまたがる大きな三角形と、木星級の球は、形が崩れることがあります。', 'Huge triangles spanning beyond 1/M and Jupiter-sized spheres can distort.']),
+		],
+	},
+};
+
+const NAMES = { globals: 'グローバルのプロパティ', defines: 'define', includes: 'include', 'custom-functions': 'Custom Function', 'shader-injection': 'Shader Injection', 'radial-warp': 'RadialWarp.hlsl', math: 'Math', precision: 'Precision', 'logical-transform': 'Logical Transform', 'omni-rendering-mode-settings-rendering-mode': 'RenderingMode', 'omni-custom-shader-conversion-confirmations': 'ConversionConfirmations', 'omni-radial-graph-warning-acknowledgements': 'GraphWarningAcknowledgements' };
+const EN_NAMES = { globals: 'Global properties' };
+const label = (type) => (!K.ja && EN_NAMES[type]) || NAMES[type] || type.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
+
+const area = AREAS[query.get('area')] || AREAS.components;
+const type = query.get('type') || '';
+const main = document.querySelector('main');
+main.append(K.header(area.title, ['段を押すと説明が出ます。条件を切り替えると、流れの変わる所が分かります。', 'Press a step for details. Switch the condition to see what changes.']));
+
+const here = area.steps.findIndex((step) => step.types.includes(type));
+let mode = area.modes?.[Number(query.get('mode'))] ? Number(query.get('mode')) : 0, timer = 0;
+let selected = here >= 0 ? here : Number(Object.keys(area.modes?.[mode].steps || {})[0] || 0);
+
+const list = make('ol', 'flow');
+const buttons = area.steps.map((step, i) => {
+	const button = make('button', '', icon(step.mark), make('b', '', t(step.name)), ...(i === here ? [make('span', 'here', t(['このページ', 'This page']))] : []));
+	button.type = 'button';
+	button.addEventListener('click', () => { stop(); select(i); });
+	list.append(make('li', '', button));
+	return button;
+});
+const detail = make('section', 'detail');
+detail.setAttribute('aria-live', 'polite');
+
+const change = (i) => area.modes?.[mode].steps?.[i] || {};
+const draw = () => {
+	const step = area.steps[selected], now = change(selected);
+	buttons.forEach((b, i) => {
+		b.setAttribute('aria-pressed', String(i === selected));
+		b.parentElement.dataset.state = change(i).state || '';
+	});
+	const text = make('p', '', t(now.text || step.text));
+	const chips = make('ul', 'chips', ...step.types.map((name) => { const li = make('li', '', label(name)); if (name === type) li.setAttribute('aria-current', 'true'); return li; }));
+	detail.replaceChildren(text, ...(step.types.length ? [chips] : []));
+};
+const select = (i) => { selected = i; draw(); };
+
+// 順に送る。止まる段があれば、そこで終える。
+const play = K.action(['順に見る', 'Play'], 'range', () => {
+	if (timer) { stop(); return; }
+	const last = area.steps.findIndex((_, i) => change(i).state === 'stop');
+	const end = last < 0 ? area.steps.length - 1 : last;
+	select(0);
+	play.lastChild.textContent = t(['止める', 'Stop']);
+	timer = setInterval(() => { if (selected >= end) stop(); else select(selected + 1); }, 2200);
+});
+const stop = () => { clearInterval(timer); timer = 0; play.lastChild.textContent = t(['順に見る', 'Play']); };
+
+const controls = make('div', 'k-row', ...(area.modes ? [K.seg(['条件', 'Condition'], area.modes.map((m, i) => ({ value: i, label: m.label })), mode, (v) => { stop(); mode = Number(v); const first = Object.keys(area.modes[mode].steps || {})[0]; select(first === undefined ? selected : Number(first)); })] : []), play);
+main.append(controls, list, detail);
+draw();
+})();
+</script>
+</body>
+</html>

@@ -38,6 +38,12 @@ patch.Reach = 100000f;    // rebuild the box within this distance (m) of the vie
 patch.LongEdge = 100000f; // only triangles with an edge longer than this are handled
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=omni-near-patch" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=omni-near-patch)
+
 ## Inspector fields
 
 - **Reach** (`m_Reach`, `float`, default `100000f`)  

@@ -32,6 +32,12 @@ public sealed class CelestialBodyAuthoring
 | 自転軸の傾き | 解析できればよい（符号の制限なし） |
 | 軌道（`HasOrbitRecord` がオンのとき） | 中心のキーはキーと同じ規則で、カタログにあり、自分自身ではない。軌道長半径と周期は正。離心率は 0 以上 1 未満。軌道傾斜角は解析できればよい |
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-body-authoring" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-body-authoring)
+
 ## Inspector の項目
 
 - **Key** (`m_Key`、`string`、既定値 `string.Empty`)  

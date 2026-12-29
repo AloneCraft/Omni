@@ -22,6 +22,12 @@ public sealed class CelestialCatalogSnapshot
 
 同じ元の内容からは、必ず同じ `Fingerprint` を作ります。ほかのデータが、どのカタログの内容から作られたかを確かめるのに使えます。通常は [CelestialCatalogRuntime](./celestial-catalog-runtime.md) か `CelestialCatalogAsset.TryCreateSnapshot` で得ます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-catalog-snapshot" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-catalog-snapshot)
+
 ## 定数
 
 ### FingerprintSchemaVersion

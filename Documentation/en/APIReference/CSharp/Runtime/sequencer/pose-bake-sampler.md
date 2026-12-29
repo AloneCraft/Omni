@@ -40,6 +40,12 @@ For the functions that take a `float` fraction (field of view, clip range, light
 
 **Try two samples.** With uniformly spaced position samples at 0 s and 1 s, set X to 2 m and 6 m respectively. At 0.5 s the interpolated X is 4 m. Reading past the final sample still gives 6 m.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-sampler" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-sampler)
+
 ## Static methods
 
 ### TryResolveSample

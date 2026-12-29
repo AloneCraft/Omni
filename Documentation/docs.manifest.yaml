@@ -703,6 +703,7 @@ sections:
           - DevelopmentDocs/Verification.md
           - Assets/Omni/Core/Runtime/Diagnostics
         brief: "負荷に効く設定(variant、Scene BRG、ベイク、影)と調べ方を書く。数値は実測したものだけを、測定条件(機種、版、Scene、Run ID)と一緒に載せる。実測が無い項目は載せない。"
+        media: [interactive.api-map]
       - id: guide.sequencer
         media: [interactive.rendering-examples]
         file: sequencer
@@ -954,6 +955,7 @@ sections:
           - Assets/Omni/Core/Runtime/Logical/Math.cs
           - AGENTS.md
         brief: "Logical Transform をコードから足す(Transform.AddTo)、位置を読み書きする、Scalar の計算と Try で始まる API の使い方をコード例で示す。AddComponent を直接呼ぶと確認の画面が出る点を注意に書く。"
+        media: [interactive.api-map]
       - id: developer.editor-api
         file: editor-api
         title: { ja: "Editor API の使い方", en: "Using the editor API" }
@@ -964,6 +966,7 @@ sections:
           - Assets/Omni/Core/Documentation/IssueReporting.md
           - Assets/Omni/Core/Editor/Manager/IssueReporting
         brief: "ビルドスクリプトから対数版を準備する、描画方式の設定を読む、不具合報告の撮影を自動で行う、をコード例で示す。"
+        media: [interactive.api-map]
       - id: developer.logical-and-render-coordinates
         file: logical-and-render-coordinates
         title: { ja: "論理座標と描画座標を扱う", en: "Working with logical and render coordinates" }
@@ -993,6 +996,7 @@ sections:
           - Assets/Omni/Core/Documentation/CustomShaderGuide.md
           - Assets/Omni/Core/Editor/Manager/AiConversion
         brief: "Omni Manager から AI へ変換を依頼する流れ、状態アイコンの意味、退避から戻す方法、結果を受け取ったときに確かめることを書く。"
+        media: [interactive.api-map]
       - id: developer.hlsl-functions
         media: [interactive.shader-conversion]
         file: hlsl-functions
@@ -1034,6 +1038,7 @@ sections:
           - Assets/Omni/Core/Runtime/Render
           - CHANGELOG.md
         brief: "Omni が集める Renderer の外で描く経路(Graphics.RenderMeshIndirect、Compute で作ったバッファーなど)を ExternalDrawPaths でつなぐ手順と、その経路が持たないもの(Picking、比較表示、影)を書く。"
+        media: [interactive.api-map]
       - id: developer.renderer-features
         media: [interactive.shader-conversion]
         file: renderer-features
@@ -1267,6 +1272,7 @@ sections:
           - DevelopmentDocs/CurrentWork.md
           - Assets/Omni/Core/Documentation/KnownBehaviours.md
         brief: "扱える値の範囲、GPU 側の float による限界(指数 ±126 など)、大きな三角形・巨大な球の分割数といった幾何の限界を、実装の定数を根拠に一覧にする。"
+        media: [interactive.api-map]
       - id: technical.performance
         file: performance
         title: { ja: "性能の特性とベンチマーク", en: "Performance characteristics and benchmarks" }
@@ -1276,6 +1282,7 @@ sections:
           - DevelopmentDocs/ShaderVariantPolicy.md
           - Assets/Omni/Core/Runtime/Diagnostics
         brief: "標準の描画に対して増える処理(頂点、画素、CPU)を定性的に示す。ベンチマークは実測値だけを、条件と Run ID と一緒に載せる。実測していない数値は載せない。"
+        media: [interactive.api-map]
       - id: technical.differences-from-urp
         media: [interactive.camera-relative]
         file: differences-from-urp
@@ -1550,6 +1557,7 @@ media:
   - { id: diag.shader-conversion-before-after, kind: svg, file: "Shared/Diagrams/shader-conversion-before-after.svg", method: svg, tier: B, status: done, purpose: "変換の前と後でシェーダーに何が足されるか。" }
   - { id: diag.lighting-evaluation-space, kind: svg, file: "Shared/Diagrams/lighting-evaluation-space.svg", method: svg, tier: A, status: done, purpose: "ラスタライズは写像後の位置、照明は物理の位置で行うこと。" }
   - { id: diag.coordinate-spaces, kind: svg, file: "Shared/Diagrams/coordinate-spaces.svg", method: svg, tier: A, status: done, purpose: "論理空間(写像前)と描画空間(写像後)、カメラ相対、仮数と指数の関係。" }
+  - { id: interactive.api-map, kind: interactive, file: "Shared/Interactive/api-map/index.html", method: html, tier: A, status: done, purpose: "API と関連する本文のページで、そのページの内容が働く段を、流れの中に示す。" }
   - { id: interactive.coordinate-notation, kind: interactive, file: "Shared/Interactive/coordinate-notation/index.html", method: html, tier: A, status: done, purpose: "本文の記号の説明と座標図の対応する点を線で結ぶ。" }
   - { id: diag.camera-move-transform, kind: svg, file: "Shared/Diagrams/camera-move-transform.svg", method: svg, tier: A, status: done, purpose: "カメラが動いたとき、どの空間のどの値が変わるか。" }
   - { id: diag.fixed-point-layout, kind: svg, file: "Shared/Diagrams/fixed-point-layout.svg", method: svg, tier: A, status: done, purpose: "Q95.96 の 192 bit の並び(符号、整数部、小数部)。" }

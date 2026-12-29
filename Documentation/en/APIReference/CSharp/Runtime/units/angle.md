@@ -25,6 +25,12 @@ Adding angles is exact, so no error builds up no matter how many times you add. 
 
 Start at 350° and turn forward by 20°. You arrive at 10°. Numeric comparison orders 10° before 350°, so it cannot tell you which direction was travelled.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=angle" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=units&type=angle)
+
 ## Static fields
 
 ### Zero

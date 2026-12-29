@@ -27,6 +27,12 @@ public sealed class OmniCustomShaderConversionConfirmations : ScriptableObject
 - 承認した検出は、検出箇所の指紋の一覧として、元の Shader ごとに持ちます。確認済みにする前にも承認できます。
 - 操作は Omni Manager の Shaders タブからもできます。Undo できる操作は、その場でファイルに保存します。Editor 専用で、Editor のメインスレッドで呼びます。流れは [AI で Shader を変換する](../../../../04_DeveloperGuide/ai-shader-conversion.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-custom-shader-conversion-confirmations" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-custom-shader-conversion-confirmations)
+
 ## Inspector の項目
 
 - **Entries** (`entries`、`List<Entry>`、既定値 `new List<Entry>()`)  

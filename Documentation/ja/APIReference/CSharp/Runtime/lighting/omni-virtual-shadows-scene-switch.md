@@ -27,6 +27,12 @@ public sealed class OmniVirtualShadowsSceneSwitch : MonoBehaviour
 - すべての Scene で使うときは、Component ではなく、Feature の「全ての Scene で使う」をオンにします。
 - 設定する項目はありません。有効な Component の数だけを、Feature が見ます。使い方の全体は [影](../../../../02_UserGuide/shadows.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-virtual-shadows-scene-switch" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-virtual-shadows-scene-switch)
+
 ## 静的プロパティ
 
 ### ActiveCount

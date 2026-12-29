@@ -2,7 +2,7 @@
 id: guide.observer-camera
 status: draft
 description: What RadialObserverRig is for, how to place it, its layouts and settings, and what to keep in mind. It pulls back from the logarithmically compressed world with another camera. Needs Cinemachine and the Input System.
-translationOf: b5cad4703982aed8
+translationOf: cf9254963690faaf
 ---
 # Observer camera
 
@@ -100,7 +100,7 @@ The frames fit inside the screen and do not overlap each other.
 There are five frames in the Prefab.
 
 | Number | Frame | Kind | Yaw | Pitch |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | ---: | ---: |
 | 0 | Orbit | Orbit | 0 | 25 |
 | 1 | Front | Fixed | 0 | 0 |
 | 2 | Right | Fixed | 90 | 0 |
@@ -112,7 +112,7 @@ The Camera field of view (Field Of View) of a frame is 50 degrees by default (5 
 ### Controls of the orbit frame (RadialObserverOrbit)
 
 | Setting | Meaning | Default |
-| --- | --- | --- |
+| --- | --- | ---: |
 | Spin Degrees Per Second | The speed of the automatic orbit (degrees per second). It is not affected by `Time.timeScale` | 12 |
 | Resume Delay Seconds | The time (seconds) from the last operation until it returns to the automatic orbit | 3 |
 | Drag Degrees Per Pixel | The rotation (degrees) per pixel of right-button drag. It works only while the mouse is inside the frame | 0.2 |

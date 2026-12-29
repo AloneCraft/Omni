@@ -26,6 +26,12 @@ public sealed class OmniMotionBlurFeature : ScriptableRendererFeature
 - Radial で描くときは、Omni の切り替え(Renderer Feature が持つマテリアルも対象)が、変換した Graph へ差し替えます。
 - URP の Motion Blur と同じく、Scene View などではなく、Game のカメラ(Post Processing が有効なもの)だけで働きます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=omni-motion-blur-feature" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=omni-motion-blur-feature)
+
 ## Inspector の項目
 
 - **Blur Material** (`blurMaterial`、`Material`)  

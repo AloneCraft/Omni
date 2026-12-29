@@ -22,6 +22,12 @@ public enum DetachStatus
 
 For the failure values, `TryDetach` leaves the Scene as it was.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=detach-status" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=detach-status)
+
 ## Values
 
 | Name | Value | Description |

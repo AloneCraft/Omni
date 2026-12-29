@@ -24,6 +24,12 @@ public readonly struct DrawTransform
 
 Component ではなく、Scene や Prefab には保存されません。作ったら [RadialGlobalRenderSystem.WriteRadialTransformParameters](./radial-global-render-system.md) で `MaterialPropertyBlock` へ書き、シェーダーへ渡します。外部の描画経路での使い方は [独自の GPU 描画とつなぐ](../../../../04_DeveloperGuide/external-draw-paths.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=draw-transform" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=draw-transform)
+
 ## 静的メソッド
 
 ### TryCreate

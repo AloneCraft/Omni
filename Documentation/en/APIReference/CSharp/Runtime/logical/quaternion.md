@@ -23,6 +23,12 @@ A quaternion with four [RotationScalar](./rotation-scalar.md) (Q1.126) component
 
 The constructor and `TryFromFloat4` do not normalize. Normalize with `TryNormalize` before using a value as a rotation. `TryRotate` assumes a normalized quaternion. It has the same name as Unity's `Quaternion`, so an alias such as `using L = Omni.Logical;` makes them easier to tell apart.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=quaternion" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=quaternion)
+
 ## Static fields
 
 ### Identity

@@ -18,6 +18,10 @@ description: "対数描画で負荷に効く設定(Rendering Path、Scene BRG、
 - Player Build が、Shader の variant の数で止まったとき。
 - 影や一括描画の設定を決めるとき。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=performance" title="どこに負荷が増えるか" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=performance)。
+
 ## 負荷に効く設定
 
 おもに、効き方の向きを書きます。速さを測って確かめたのは、対数描画の重ね描きと、Scene BRG の CPU の負荷だけです。
@@ -37,7 +41,7 @@ description: "対数描画で負荷に効く設定(Rendering Path、Scene BRG、
 Player Build では、URP が、使う設定の組み合わせの数だけ Shader の variant(Shader の組み合わせ)を作ります。variant が多いと、ビルドの時間とメモリが増えます。Omni のビルドは、次の上限を超えると止まります。
 
 | 上限 | 値 |
-| --- | --- |
+| --- | ---: |
 | 1 つの Shader・Pass・段(頂点・画素)の variant の数(不要な組み合わせを除いた後) | 65,536 |
 | ビルド全体の variant の合計 | 500,000 |
 

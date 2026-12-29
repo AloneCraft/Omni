@@ -16,6 +16,12 @@ Global values and defines read by Radial shaders.
 
 The component meanings are an internal Omni contract. In your own shaders, reading them through the functions in `RadialInject.hlsl` is recommended. See [Include files](../HLSL/includes.md) for which include to use and [Radial mapping](../../05_TechnicalReference/radial-mapping.md) for the mapping.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=globals" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../Shared/Interactive/api-map/index.html?area=shader&type=globals)
+
 | Name | Source | Description |
 | --- | --- | --- |
 | `_OmniRadialCamera_State` | `Assets/Omni/Core/Runtime/Sharders/RadialInject.hlsl` | The camera state. x is 1 when the Radial mapping is active for this camera and 0 otherwise (it is 0 if the warp is disabled, the mapping is identity, there are no Radial targets, or the warp center cannot be resolved). y, z and w are internal Omni flags (label visibility, eye handling, and whether camera-relative instance data is used). |

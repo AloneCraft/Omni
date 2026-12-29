@@ -23,6 +23,12 @@ public readonly struct GravitationalParameter : IEquatable<GravitationalParamete
 
 軌道の計算に使うときは `TryToLogicalScalar` で [Scalar](../logical/scalar.md) に直し、[AngularVelocity.TryFromKepler](./angular-velocity.md) などに渡します。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=gravitational-parameter" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=gravitational-parameter)
+
 ## プロパティ
 
 ### IsZero

@@ -23,6 +23,12 @@ public readonly struct Energy : IEquatable<Energy>, IComparable<Energy>
 
 eV、MeV、静止質量、光子の周波数からも作れます。変換に使う定数は SI の定義値です（1 eV = 1.602176634×10⁻¹⁹ J、c = 299792458 m/s、h = 6.62607015×10⁻³⁴ J·s）。積が 38 桁を超えるときは、39 桁目以降を最近接偶数で丸めます。失敗すると `false` を返し、`energy` は `Zero` になります。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=energy" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=energy)
+
 ## 静的プロパティ
 
 ### Zero

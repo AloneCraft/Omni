@@ -36,6 +36,12 @@ bounds.Center = Vector3.zero;
 bounds.Size = new Vector3(400000f, 20000f, 400000f); // m
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=navigation-bounds" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=navigation-bounds)
+
 ## Inspector fields
 
 - **Center** (`m_Center`, `UnityEngine.Vector3`, default `UnityEngine.Vector3.zero`)  

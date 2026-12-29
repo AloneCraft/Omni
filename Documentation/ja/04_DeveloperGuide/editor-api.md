@@ -14,6 +14,10 @@ description: "ビルドスクリプトから対数版を準備する、描画方
 - 不具合報告の撮影は、`OmniIssueReport.CaptureComparison` で自動化できます。Editor のメインスレッドから呼びます。
 - これらは Editor 専用です。Player のコードからは呼べません。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=editor" title="Editor で準備してビルドするまで" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=editor)。
+
 ## 前提
 
 - 3 つとも、Editor のアセンブリにあります。`OmniRadialBuildPreparation` は Omni.Editor アセンブリ(名前空間は Omni.Editor.Build)、`OmniRenderingModeSettings` と `OmniIssueReport` は Omni.Manager アセンブリ(名前空間は Omni.Editor.Manager と Omni.Editor.Manager.Issues)にあります。独自の asmdef から呼ぶときは、その asmdef に参照を足してください。

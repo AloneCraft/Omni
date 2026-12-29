@@ -27,6 +27,12 @@ public sealed class OmniRadialShaderSubstitutes : ScriptableObject
 - 代わりの Shader は、元の Shader の全ての Property を、同じ名前・同じ型で宣言する必要があります(Float と Range は同じ型として扱います)。また、URP の Shader として通常の検査(OmniShaderPipelineValidator)を通る必要があります。どちらかを満たさないと、変換しません。名前が `Hidden/` で始まる Shader は、代わりには使えません。
 - Editor 専用です。変換の全体は [Shader の変換](../../../../02_UserGuide/shader-conversion.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-radial-shader-substitutes" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-radial-shader-substitutes)
+
 ## Inspector の項目
 
 - **Entries** (`entries`、`List<Entry>`、既定値 `new List<Entry>()`)  

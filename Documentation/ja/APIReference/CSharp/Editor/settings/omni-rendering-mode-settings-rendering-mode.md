@@ -22,6 +22,12 @@ public enum RenderingMode
 
 対数を記録すると、Scene を開いたとき、Play を始めたとき、Player Build のときに、Camera へ RadialCamera を付け直します。標準は、保存済みの Scene の RadialCamera を自動では外しません。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-rendering-mode-settings-rendering-mode" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-rendering-mode-settings-rendering-mode)
+
 ## 値
 
 | 名前 | 値 | 説明 |

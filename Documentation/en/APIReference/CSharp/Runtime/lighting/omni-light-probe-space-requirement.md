@@ -27,6 +27,12 @@ public sealed class OmniLightProbeSpaceRequirement : MonoBehaviour
 
 For details, see [Lighting spaces](../../../../02_UserGuide/light-probes.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-light-probe-space-requirement" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-light-probe-space-requirement)
+
 ## Properties
 
 ### ExpectedBakedSpaceRoot

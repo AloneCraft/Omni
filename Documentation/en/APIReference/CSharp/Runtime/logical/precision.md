@@ -20,6 +20,12 @@ public static class Precision
 
 Constants that describe the number formats of Logical coordinates. [Scalar](./scalar.md), used for positions, distances and scale, is Q95.96 (192 bits). [RotationScalar](./rotation-scalar.md), used for rotations, is Q1.126 (128 bits). The formats are fixed and do not change at runtime or through settings.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=precision" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=precision)
+
 ## Constants
 
 ### TotalBits

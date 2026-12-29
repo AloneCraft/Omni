@@ -22,6 +22,12 @@ public enum RenderingMode
 
 When logarithmic is recorded, RadialCamera is added to Cameras again when a Scene opens, when Play starts, and at Player Build. Standard does not automatically remove RadialCamera from saved Scenes.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=editor&amp;type=omni-rendering-mode-settings-rendering-mode" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=editor&type=omni-rendering-mode-settings-rendering-mode)
+
 ## Values
 
 | Name | Value | Description |

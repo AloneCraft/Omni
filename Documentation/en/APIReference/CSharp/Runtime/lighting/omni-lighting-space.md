@@ -40,6 +40,12 @@ if (space.TryToLightingPosition(logicalPosition, out Vector3 finite))
 }
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-lighting-space" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-lighting-space)
+
 ## Inspector fields
 
 - **Logical Origin** (`logicalOrigin`, `Omni.Logical.Transform`)  

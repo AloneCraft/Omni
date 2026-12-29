@@ -24,6 +24,12 @@ public enum ObserverLayoutPreset
 
 <iframe class="omni-interactive" src="../../../../../Shared/Interactive/authoring-examples/index.html?case=observer" title="画面内で観察枠を配置する" loading="lazy" height="570"></iframe>
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=observer-layout-preset" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=observer-layout-preset)
+
 ## 値
 
 | 名前 | 値 | 説明 |

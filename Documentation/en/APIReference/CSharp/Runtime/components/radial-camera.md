@@ -37,6 +37,12 @@ radial.SetViewScale(1e8f); // the Camera's Near plane represents Near ÷ 10⁸ m
 float log2M = radial.EffectiveLog2ViewScale; // about 26.58
 ```
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-camera" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-camera)
+
 ## Inspector fields
 
 - **Near Clip** (`nearClip`, `Omni.Logical.ScalarField`)  

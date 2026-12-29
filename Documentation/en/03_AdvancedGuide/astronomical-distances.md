@@ -2,7 +2,7 @@
 id: advanced.astronomical-distances
 status: draft
 description: How to handle distances in light years and astronomical units accurately in the Inspector and in code. Using the Quick Start Scene as a base, it explains the number forms that the Logical Transform fields accept, the fields that accept expressions, how to build and compute with Scalar, and what to watch out for so that nothing is reduced to float.
-translationOf: c6f50d067adf0f2d
+translationOf: c896050aa17ab267
 ---
 # Work with astronomical distances
 
@@ -41,7 +41,7 @@ Rotation uses a different format (128 bits).
 The only unit of length in Omni is the meter. You cannot write units such as light years or astronomical units in a field. Convert the following values to meters and enter them.
 
 | Unit | Value in meters |
-| --- | --- |
+| --- | ---: |
 | 1 astronomical unit (au) | 149,597,870,700 |
 | 1 light year (ly) | 9,460,730,472,580,800 |
 | 1 parsec (pc) | about 3.0857×10¹⁶ |

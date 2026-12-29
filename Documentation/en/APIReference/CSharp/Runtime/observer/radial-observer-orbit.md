@@ -31,6 +31,12 @@ Every frame it does the following:
 
 While the rig has no framing result (for example when there is no source), it writes nothing. This component does not have `[ExecuteAlways]`, so it does not run in Edit Mode. See [Radial Observer Camera](../../../../02_UserGuide/observer-camera.md) for the controls.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=radial-observer-orbit" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=radial-observer-orbit)
+
 ## Inspector fields
 
 - **Rig** (`m_Rig`, `RadialObserverRig`)  

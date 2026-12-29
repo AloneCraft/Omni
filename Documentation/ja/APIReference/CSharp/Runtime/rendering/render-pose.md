@@ -24,6 +24,12 @@ public readonly struct RenderPose
 
 Logical の値から作るときは `TryCreate` を使います。外部の描画経路では、できた姿勢を [DrawTransform](./draw-transform.md) へ渡します。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=render-pose" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=render-pose)
+
 ## 静的メソッド
 
 ### TryCreate

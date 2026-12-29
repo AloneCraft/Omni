@@ -22,6 +22,12 @@ Constants and functions for [Scalar](./scalar.md) (Q95.96). Everything is comput
 
 Expressions in the Inspector of [ScalarField](./scalar-field.md) (`pi`, `sqrt`, `floor` and so on) are evaluated with the constants and functions of this type.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=math" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=math)
+
 ## Static properties
 
 ### Pi

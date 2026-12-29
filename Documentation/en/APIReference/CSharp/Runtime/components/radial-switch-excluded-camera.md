@@ -27,6 +27,12 @@ public sealed class RadialSwitchExcludedCamera : MonoBehaviour
 - Use it in comparison Scenes that show standard Unity and Omni side by side in one Scene. For the switching steps, see [Switch between standard and logarithmic rendering](../../../../01_QuickStart/switch-to-radial.md).
 - It has no settings. Only its presence matters.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-switch-excluded-camera" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-switch-excluded-camera)
+
 ---
 
 <small>This page is generated from the Omni 0.1.0 source.</small>

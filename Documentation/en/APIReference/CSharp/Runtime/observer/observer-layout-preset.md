@@ -24,6 +24,12 @@ For example, requesting 100% in Combined gives the orbit view 80% of the width a
 
 <iframe class="omni-interactive" src="../../../../../Shared/Interactive/authoring-examples/index.html?case=observer" title="Arrange the observer slots in the viewport" loading="lazy" height="570"></iframe>
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=observer-layout-preset" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=observer-layout-preset)
+
 ## Values
 
 | Name | Value | Description |

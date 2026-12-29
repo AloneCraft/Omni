@@ -30,6 +30,12 @@ public class PoseBakeTrack : TrackAsset
 
 再生の規則は [Sequencer と Pose Bake](../../../../02_UserGuide/sequencer.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake-track" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake-track)
+
 ## Inspector の項目
 
 - **Channel Target Path** (`m_ChannelTargetPath`、`string`、既定値 `""`)  

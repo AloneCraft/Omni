@@ -15,6 +15,10 @@ description: "Omni の対数描画が標準の URP の描画に対して増や�
 - CPU は、カメラ 1 台ごとに写像の値を準備し、Logical Transform の下の物などには Renderer ごとの値を書きます。カメラの台数と、そうした物の数に比例して増えます。
 - 写像を使うカメラでは、カリングが保守的になり(描く物が減りにくい)、Scene BRG はカリングの平面で物を外しません。
 
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=performance" title="どこに負荷が増えるか" loading="lazy" height="360"></iframe>
+
+図が表示されない場合は、[操作できる図を単独で開きます](../../Shared/Interactive/api-map/index.html?area=performance)。
+
 ## 記号
 
 | 記号 | 意味 |

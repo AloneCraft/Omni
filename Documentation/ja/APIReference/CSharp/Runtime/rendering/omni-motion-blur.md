@@ -24,6 +24,12 @@ public sealed class OmniMotionBlur : VolumeComponent
 
 URP の Motion Blur と併用しないでください(二重にぼかします)。強さ・上限・品質の意味は URP の Motion Blur と同じです。この Volume は URP のパイプライン(`UniversalRenderPipelineAsset`)だけが対象です。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=omni-motion-blur" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=omni-motion-blur)
+
 ## Inspector の項目
 
 - **Intensity** (`intensity`、`ClampedFloatParameter`、既定値 `new ClampedFloatParameter(0f, 0f, 1f)`)  

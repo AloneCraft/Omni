@@ -20,6 +20,12 @@ public static class Precision
 
 Logical 座標の数値の形式を表す定数です。位置・距離・Scale の [Scalar](./scalar.md) は Q95.96（192 bit）、回転の [RotationScalar](./rotation-scalar.md) は Q1.126（128 bit）です。形式は固定で、実行時や設定で変わりません。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=precision" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=precision)
+
 ## 定数
 
 ### TotalBits

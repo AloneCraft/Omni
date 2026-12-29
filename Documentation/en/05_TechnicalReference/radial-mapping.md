@@ -6,7 +6,7 @@ verified:
   commit: f71de82f4
   date: 2026-11-28
   method: Every formula, constant and function name was checked against the files listed under Sources. The numerical examples were computed from the same formula in double precision. No numerical comparison with GPU output was made.
-translationOf: 7616f85760da03e9
+translationOf: dbeb48073592233a
 ---
 # The radial logarithmic mapping
 
@@ -174,7 +174,7 @@ Shaders receive a value that says whether to map. `OMNI_RADIAL_MODE_SMOOTHLOG` (
 Values for $M = 1$, computed from the definition above in double precision.
 
 | Logical distance $d$ | Landmark | Render distance $F(d)$ | $s_t = F/d$ | $s_r = F'(d)$ |
-| --- | --- | --- | --- | --- |
+| --- | --- | ---: | ---: | ---: |
 | $10^{-3}$ m | 1 mm | 0.0014 | 1.44 | 1.44 |
 | $1$ m | | 1.0000 | 1.00 | 0.721 |
 | $10^{3}$ m | 1 km | 9.9672 | $9.97\times10^{-3}$ | $1.44\times10^{-3}$ |

@@ -2,7 +2,7 @@
 id: technical.performance
 status: draft
 description: The work Omni's logarithmic rendering adds compared with standard URP rendering (CPU, vertices, pixels, build), measured results for overdraw, and how to measure performance.
-translationOf: cfb96578a41b20ef
+translationOf: 80d1ef12ead40112
 ---
 # Performance characteristics and benchmarks
 
@@ -15,6 +15,10 @@ This page explains **where Omni's logarithmic rendering adds work** compared wit
 - The main candidates for cost are writing per-pixel depth (`SV_Depth`) and the per-pixel recomputation of the mapping that it needs. A shader that writes `SV_Depth` cannot use the GPU's early depth test (early-Z). The difference becomes large where many objects overlap ([Measured overdraw](#measured-overdraw)).
 - The CPU prepares the mapping values once per camera, and writes per-Renderer values for objects such as those under a Logical Transform. The cost grows with the number of cameras and the number of such objects.
 - On a mapping camera, culling becomes conservative (fewer objects are removed), and Scene BRG does not remove objects with culling planes.
+
+<iframe class="omni-interactive" src="../../Shared/Interactive/api-map/index.html?area=performance" title="Where the extra cost goes" loading="lazy" height="360"></iframe>
+
+If the figure does not appear, [open the interactive figure on its own](../../Shared/Interactive/api-map/index.html?area=performance).
 
 ## Symbols
 

@@ -20,6 +20,12 @@ public enum ObserverSlotKind
 
 Whether an observer slot ([RadialObserverSlot](./radial-observer-slot.md)) orbits or keeps a fixed angle.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=observer-slot-kind" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=observer-slot-kind)
+
 ## Values
 
 | Name | Value | Description |

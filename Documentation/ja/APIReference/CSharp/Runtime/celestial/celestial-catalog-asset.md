@@ -26,6 +26,12 @@ public sealed class CelestialCatalogAsset : ScriptableObject
 - 同梱のデモ（EarthToMoon、SolarSystem）は、`Assets/Omni/Resources/Omni/CelestialCatalog.asset` に置いた共有のカタログを、[CelestialCatalogRuntime](./celestial-catalog-runtime.md) から読みます。
 - 天体ごとの値は [CelestialBodyAuthoring](./celestial-body-authoring.md) に、10 進の文字列で書きます。使うときは、必ず `TryCreateSnapshot` などで検証した [CelestialCatalogSnapshot](./celestial-catalog-snapshot.md) にしてから読みます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=celestial&amp;type=celestial-catalog-asset" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=celestial&type=celestial-catalog-asset)
+
 ## Inspector の項目
 
 - **Revision** (`m_Revision`、`int`、既定値 `1`)  

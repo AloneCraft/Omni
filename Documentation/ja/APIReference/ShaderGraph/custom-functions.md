@@ -17,6 +17,12 @@ description: "RadialWarpNode.hlsl の Shader Graph の Custom Function の、入
 
 値をそのまま通すだけの関数があるのは、Graph にこの include を保たせ、include の中の置き換え（頂点のフック、深度の復元）を有効にするためです。変換の全体は [Shader Graph と独自の Shader](../../02_UserGuide/shader-graph.md) を、include の役割は [include ファイル](../HLSL/includes.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=custom-functions" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/api-map/index.html?area=shader&type=custom-functions)
+
 ソース: `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`
 
 ## RadialKeepObjectPosition

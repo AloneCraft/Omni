@@ -24,6 +24,12 @@ public static class RadialGlobalRenderSystem
 
 Take the per-object transform from [DrawTransform](./draw-transform.md) and the camera values from `GpuFrame` on [ViewSnapshot](./view-snapshot.md), then attach the `MaterialPropertyBlock` you wrote to the draw. For the full procedure, see [Connecting your own GPU drawing](../../../../04_DeveloperGuide/external-draw-paths.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=radial-global-render-system" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=radial-global-render-system)
+
 ## Static methods
 
 ### WriteRadialTransformParameters

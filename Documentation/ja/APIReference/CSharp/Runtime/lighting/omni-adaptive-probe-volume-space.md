@@ -40,6 +40,12 @@ worldOffset を適用する条件は次のとおりです。
 
 [部屋を動かす例](../../../../02_UserGuide/light-probes.md)で、表示Rootが8 mずれたときのWorld Offsetの符号と、向きが一致しない場合の扱いを試せます。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-adaptive-probe-volume-space" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-adaptive-probe-volume-space)
+
 ## 定数
 
 ### DedicatedVolumePriority

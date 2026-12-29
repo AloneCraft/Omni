@@ -27,6 +27,12 @@ public sealed class OmniVirtualShadowsSceneSwitch : MonoBehaviour
 - To use Virtual Shadows in every Scene, turn on the Feature's "use in all Scenes" setting instead of adding this Component.
 - It has no settings. The Feature only looks at how many enabled Components exist. For the overall usage, see [Shadows](../../../../02_UserGuide/shadows.md).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=lighting&amp;type=omni-virtual-shadows-scene-switch" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=lighting&type=omni-virtual-shadows-scene-switch)
+
 ## Static properties
 
 ### ActiveCount

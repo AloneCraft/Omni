@@ -24,6 +24,12 @@ public sealed class OmniMotionBlur : VolumeComponent
 
 Do not use it together with URP's Motion Blur (the image would be blurred twice). The meaning of intensity, clamp and quality is the same as in URP's Motion Blur. This Volume applies only to the URP pipeline (`UniversalRenderPipelineAsset`).
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=rendering&amp;type=omni-motion-blur" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=rendering&type=omni-motion-blur)
+
 ## Inspector fields
 
 - **Intensity** (`intensity`, `ClampedFloatParameter`, default `new ClampedFloatParameter(0f, 0f, 1f)`)  

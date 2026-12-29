@@ -26,6 +26,12 @@ A ScriptableObject that stores the camera and light poses of a fixed sequence as
 
 See [Sequencer and Pose Bake](../../../../02_UserGuide/sequencer.md) for how to create one and the playback rules.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=sequencer&amp;type=pose-bake" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=sequencer&type=pose-bake)
+
 ## Inspector fields
 
 - **Format Version** (`m_FormatVersion`, `int`)  

@@ -20,6 +20,12 @@ public enum ObserverCorner
 
 The screen corner the observer slots are placed against. Chosen with `Corner` on [RadialObserverRig](./radial-observer-rig.md). In every layout ([ObserverLayoutPreset](./observer-layout-preset.md)) the group of slots is placed touching this corner.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=observer-corner" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=observer-corner)
+
 ## Values
 
 | Name | Value | Description |

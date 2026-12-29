@@ -37,6 +37,12 @@ radial.SetViewScale(1e8f); // Camera の Near の面が、論理で Near ÷ 10�
 float log2M = radial.EffectiveLog2ViewScale; // 約 26.58
 ```
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=components&amp;type=radial-camera" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=components&type=radial-camera)
+
 ## Inspector の項目
 
 - **Near Clip** (`nearClip`、`Omni.Logical.ScalarField`)  

@@ -25,6 +25,12 @@ Matrix-vector and matrix-matrix products add up the three products of each compo
 
 **Read the columns as directions.** Start with identity and set only `M01` to 1. Unit X remains (1, 0, 0), while unit Y becomes (1, 1, 0). The top edge of a unit square moves sideways by one unit: a shear.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=matrix3x3" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=matrix3x3)
+
 ## Static fields
 
 ### Identity

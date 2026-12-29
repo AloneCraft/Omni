@@ -23,6 +23,12 @@ A 128-bit fixed-point number used for each component of a [Quaternion](./quatern
 
 The position error caused by rotation rounding is about 2×10⁻³⁸ times the distance. This is a separate type from the position type [Scalar](./scalar.md) (192 bits). Its public API covers only conversion, negation and comparison; rotation math uses the methods of `Quaternion`.
 
+## How it works
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=logical&amp;type=rotation-scalar" title="Where this page fits" loading="lazy" height="360"></iframe>
+
+[Open the figure in a new tab](../../../../../Shared/Interactive/api-map/index.html?area=logical&type=rotation-scalar)
+
 ## Constants
 
 ### FractionalBits

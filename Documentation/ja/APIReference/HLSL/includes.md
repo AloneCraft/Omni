@@ -24,6 +24,12 @@ description: "Packages/com.alonecraft.omni/Runtime/Sharders の公開の include
 
 Omni がその Shader を Radial に対応していると判定するには、Properties で `_RadialGlobal_UseRadialTransform` を宣言する必要があります（[グローバルのプロパティと define](../ShaderProperties/globals.md)）。同梱の Radial 版の Shader（例: `Assets/Omni/Radial/Universal Render Pipeline/Shaders/Lit.shader`）が、Properties の宣言と include の順の実例です。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../Shared/Interactive/api-map/index.html?area=shader&amp;type=includes" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../Shared/Interactive/api-map/index.html?area=shader&type=includes)
+
 ## RadialWarpNode.hlsl
 
 `Assets/Omni/Core/Runtime/Sharders/RadialWarpNode.hlsl`

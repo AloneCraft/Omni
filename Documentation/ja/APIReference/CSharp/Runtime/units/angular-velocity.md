@@ -23,6 +23,12 @@ public readonly struct AngularVelocity : IEquatable<AngularVelocity>, IComparabl
 
 rad/s から作るときは、2π（分解能 2⁻⁹⁶ に丸めた値）で割り、最近接偶数で丸めます。範囲を超える演算は `false` を返し、`out` の値は `Zero` になります。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=units&amp;type=angular-velocity" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=units&type=angular-velocity)
+
 ## 定数
 
 ### FractionalBits

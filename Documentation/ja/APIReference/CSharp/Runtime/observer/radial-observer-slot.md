@@ -35,6 +35,12 @@ public sealed class RadialObserverSlot : MonoBehaviour
 
 平行投影の Camera は使いません。Radial は平行投影では常に恒等の写像になり、変形後の世界を見られないためです。平行投影の Camera を設定すると、Inspector で値を変えたときに Console に警告を出します。詳しくは [Radial 観察カメラ](../../../../02_UserGuide/observer-camera.md) を見てください。
 
+## しくみ
+
+<iframe class="omni-interactive" src="../../../../../Shared/Interactive/api-map/index.html?area=observer&amp;type=radial-observer-slot" title="このページが働く場所の図" loading="lazy" height="360"></iframe>
+
+[図を別のタブで開く](../../../../../Shared/Interactive/api-map/index.html?area=observer&type=radial-observer-slot)
+
 ## Inspector の項目
 
 - **Camera** (`m_Camera`、`Camera`)  
