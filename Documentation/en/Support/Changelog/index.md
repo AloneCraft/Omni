@@ -70,4 +70,5 @@ The earlier GitHub release of 0.1.0 used the package name `com.omni.rendering` a
 - Omni Core: In Forward rendering, distant opaque objects no longer disappear when the camera far clip plane is much farther than the shadow distance and Logarithmic Rendering is on.
 - Omni Core: In Forward rendering with Logarithmic Rendering, the lights and probes chosen for an object no longer change with the distance between the camera and the world origin.
 - Omni Core: Semi-transparent blending in the opaque queue (for example the clipped outlines of Unity Toon Shader) now matches standard rendering where only the sky is behind the object. Omni draws the sky after opaque objects again, as URP does.
+- Omni Core: Scene BRG no longer reports a missing `UnityCG.cginc` for converted shaders that also contain a Built-in Render Pipeline version, such as Unity Toon Shader.
 <!-- END GENERATED:changelog -->
