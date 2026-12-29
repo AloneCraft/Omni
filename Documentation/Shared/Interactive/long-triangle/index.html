@@ -505,8 +505,8 @@ function render() {
 		scene = { top: buildTop(P, tris, quads) };
 		eyeMesh = buildEye(P, tris);
 		lastKey = key;
-		if (!ray) ray = defaultRay(P);
 	}
+	if (!ray) ray = defaultRay(P); // 選択中のボタンをもう一度押すと、場面は同じまま視線だけが空になる
 	sizeCanvas(topCanvas); sizeCanvas(eyeCanvas);
 	const A = analyze(P, tris, ray);
 	drawTop(P, A);
